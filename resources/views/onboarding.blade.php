@@ -5,7 +5,6 @@
 <html lang="ja" data-theme="{{ \App\Support\Themes::current() }}">
 <head>
   <meta charset="UTF-8">
-  @include('partials.icons')
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ECS はじめてのログイン（初期設定）</title>
   <link rel="stylesheet" href="/ecs/style.css?v={{ \App\Support\Asset::ver('ecs/style.css') }}">
@@ -58,7 +57,7 @@
 </head>
 <body>
   <div class="ob-card">
-    @include('partials.brand_logo')
+    <div class="brand">ECS<small>スタッフアサイン管理</small></div>
 
     <div class="ob-hello">ようこそ、{{ $me->name }} さん</div>
     <p class="ob-lead">

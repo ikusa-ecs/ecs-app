@@ -5,7 +5,6 @@
 <html lang="ja" data-theme="{{ \App\Support\Themes::current() }}">
 <head>
   <meta charset="UTF-8">
-  @include('partials.icons')
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ECS スタッフ一覧</title>
   <link rel="stylesheet" href="/ecs/style.css?v={{ \App\Support\Asset::ver('ecs/style.css') }}">

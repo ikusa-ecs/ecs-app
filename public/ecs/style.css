@@ -370,8 +370,6 @@ a:hover { text-decoration: underline; }
   padding: 4px 24px 8px;
   letter-spacing: 1px;
 }
-/* ログイン・確認コード・パスワード再設定・初回設定の上に出すロゴ（partials/brand_logo.blade.php）。 */
-.brand .brand-logo-text { display: block; margin: 0 auto 8px; }
 .sidebar .logo small {
   display: block;
   font-size: 11px;

@@ -2,7 +2,6 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  @include('partials.icons')
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ECS 2段階認証</title>
   <link rel="stylesheet" href="/ecs/style.css?v={{ \App\Support\Asset::ver('ecs/style.css') }}">
@@ -28,7 +27,7 @@
 </head>
 <body>
   <div class="login-card">
-    @include('partials.brand_logo')
+    <div class="brand">ECS<small>スタッフアサイン管理</small></div>
     <h1>2段階認証</h1>
     <p class="lead">
       登録メールアドレス宛に確認コードを送りました。<br>
