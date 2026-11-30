@@ -996,12 +996,21 @@ class PastProjectImportController extends Controller
                 // ⚠ 作り直すと、ECSで確定にした人までシートの取込で「仮」に戻っていた。
                 //   シートにまだ並んでいる人は、確定と「誰がいつ確定したか」をそのまま引き継ぐ。
                 $wasConfirmed = [];
+                // 同じく「人ごとの備考」も覚えておく（2026-11-30 小沼さん）。
+                // ⚠ 作り直すと、ECSで書いた備考（アサイン表の「備考」列）が取込のたびに消えていた。
+                //   シートの備考が空の人は、ECSの備考をそのまま引き継ぐ。
+                $wasRemark = [];
                 if ($roles) {
                     $old = Assignment::where('project_id', $project->id)
                         ->whereDate('date', $date)
                         ->whereIn('role', $roles);
-                    foreach ((clone $old)->where('status', '確定')->get() as $o) {
-                        $wasConfirmed[(string) $o->staff_id] = $o->only(['assigned_by', 'assigned_at', 'confirmed_by', 'confirmed_at']);
+                    foreach ((clone $old)->get() as $o) {
+                        if ($o->status === '確定') {
+                            $wasConfirmed[(string) $o->staff_id] = $o->only(['assigned_by', 'assigned_at', 'confirmed_by', 'confirmed_at']);
+                        }
+                        if (trim((string) $o->remark) !== '') {
+                            $wasRemark[(string) $o->staff_id] = (string) $o->remark;
+                        }
                     }
                     $old->delete();
                     // まとめて消したぶんは Assignment の見張りを通らない＝Dを外したとき用に、写しの合わせ直しを予約する。
@@ -1009,6 +1018,8 @@ class PastProjectImportController extends Controller
                 }
 
                 foreach ($assignments as $a) {
+                    // 備考の決まり（2026-11-30 小沼さん）：シートに書いてあればシートのとおり、空ならECSにあった備考を残す。
+                    $remark = isset($a['remark']) ? $a['remark'] : ($wasRemark[(string) $a['id']] ?? null);
                     // 同じ案件×同じ人×同じ日は1行（unique）。取り違え防止でIDで入れる。
                     // 「誰がいつ確定したか」の記録は AssignmentStamp が正本（2026-08-20）。
                     // ⚠ 既存行を探すときは whereDate で「日付部分」だけ照合する。
@@ -1023,6 +1034,8 @@ class PastProjectImportController extends Controller
                         $status = $row->status === '確定' ? '確定' : $assignStatus;
                         // 読めない役割の書き方（BKなど）は担当メモへ。ECSで書いたメモがあれば上書きしない。
                         $memo = isset($a['note']) && trim((string) $row->note) === '' ? ['note' => $a['note']] : [];
+                        // 備考はシートに書いてあるときだけ上書き（空なら行に残っている備考に触らない）。
+                        $memo += isset($a['remark']) ? ['remark' => $a['remark']] : [];
                         $row->update(['role' => $a['role'], 'status' => $status] + $memo
                             + AssignmentStamp::forUpdate($row, $status));
                     } elseif (isset($wasConfirmed[(string) $a['id']])) {
@@ -1033,6 +1046,7 @@ class PastProjectImportController extends Controller
                             'role' => $a['role'],
                             'status' => '確定',
                             'note' => $a['note'] ?? null,
+                            'remark' => $remark,
                         ] + $wasConfirmed[(string) $a['id']]);
                     } else {
                         Assignment::create([
@@ -1042,6 +1056,7 @@ class PastProjectImportController extends Controller
                             'role' => $a['role'],
                             'status' => $assignStatus,
                             'note' => $a['note'] ?? null,
+                            'remark' => $remark,
                         ] + AssignmentStamp::forCreate($assignStatus));
                     }
                     $assignCount++;
@@ -1173,7 +1188,9 @@ class PastProjectImportController extends Controller
      *    アサイン表にいる人がECSから黙って外れていた）。一覧で知らせるのは今までどおり。
      *   役割が空欄のときは「現場」として FC で入れる（誰が入ったかは残したいため）。
      *
-     * @return list<array{id:string, role:string, note?:string}>
+     * remark＝シートの人ごとの備考（空でないときだけ。2026-11-30 小沼さん）。
+     *
+     * @return list<array{id:string, role:string, note?:string, remark?:string}>
      */
     private function assignmentsFromPeople(array $rows, array $people, array &$missing,
         array &$ambiguous, array &$unknownRoles): array
@@ -1206,8 +1223,15 @@ class PastProjectImportController extends Controller
                 }
             }
 
+            // 人ごとの備考（2026-11-30 小沼さん）。空のときは入れない＝取込でECSの備考を消さないため。
+            // ⚠ assignments.remark は255文字まで（MySQLで入りきらずに止まらないよう切る）。
+            $remark = mb_substr(trim((string) ($person['remark'] ?? '')), 0, 255);
+
+            // 1マスに複数人が書いてあって複数IDに分かれたときは、全員に同じ備考を入れる。
             foreach ($found['ids'] as $id) {
-                $out[] = ['id' => $id, 'role' => $role] + ($note !== '' ? ['note' => $note] : []);
+                $out[] = ['id' => $id, 'role' => $role]
+                    + ($note !== '' ? ['note' => $note] : [])
+                    + ($remark !== '' ? ['remark' => $remark] : []);
             }
         }
 

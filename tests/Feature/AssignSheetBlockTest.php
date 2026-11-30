@@ -125,9 +125,9 @@ class AssignSheetBlockTest extends TestCase
         $html = $this->sheet($date)->assertOk()->getContent();
 
         $this->assertStringContainsString('テスト派遣会社', $html);
-        // NOは15まで＝派遣の1行（1〜2）＋空き行13（3〜15）。
+        // NOは15まで＝D未定の行（1・2026-11-30）＋派遣の1行（2〜3）＋空き行12（4〜15）。
         $this->assertSame(14, substr_count($html, 'class="mrow mblk'));
-        $this->assertStringContainsString('1<br>〜2', $html);
+        $this->assertStringContainsString('2<br>〜3', $html);
     }
 
     /** 空の項目は隠さず「未入力」を出す。必須の段階で色が変わる。 */

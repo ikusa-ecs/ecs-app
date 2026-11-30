@@ -32,6 +32,11 @@ final class SheetSkipMemory
         $people = [];
         foreach (($diff['people'] ?? []) as $kind => $list) {
             $list = array_map('strval', (array) $list);
+            // 備考の差分（2026-11-30 小沼さん）は、空なら指紋に入れない。
+            // ⚠ 入れると、前に覚えた指紋（備考の欄が無かったころ）と全部ずれて、外した案件が🔕にならなくなる。
+            if ($kind === 'remark' && $list === []) {
+                continue;
+            }
             sort($list);
             $people[$kind] = $list;
         }

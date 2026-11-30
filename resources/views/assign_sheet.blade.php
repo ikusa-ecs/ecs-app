@@ -178,6 +178,12 @@
   .dslot-btn { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 5px;
     border: 1px solid var(--warn-line); background: var(--warn-soft); color: #b45309; cursor: pointer;
     font-family: inherit; }
+  /* D枠（2026-11-30）。✎編集 を押さなくても名前を選べる。「D未定」は赤い札（日別ボードの「空き D」と同じ色の考え方）。 */
+  .mrow.mblk.slot.d-slot .d-pick { display: flex; gap: 3px; align-items: center; width: 100%; }
+  .mrow.mblk.slot.d-slot .d-pick .m-addname { display: block; flex: 1; min-width: 0; }
+  .mrow.mblk.slot.d-slot .d-pick .dslot-btn { flex: none; padding: 1px 6px; }
+  html[data-theme="dark"] .mrow.mblk.slot.d-slot .d-pick .m-addname { background: var(--surface-2); color: var(--ink); border-color: var(--field-line); }
+  .d-undecided { font-size: 9.5px; font-weight: 800; padding: 0 5px; border-radius: 4px; background: #fde2e2; color: var(--danger); }
   .acard-members { margin-top: 4px; }
   .acard-members .mhead { display: flex; font-size: 10px; font-weight: 800; color: #a89680;
     background: #f6f1ea; padding: 3px 9px; }
@@ -647,7 +653,15 @@
             'read' => $c['assembly'] . ($c['alcohol'] !== '' ? ' 酒:' . $c['alcohol'] : ''), 'empty' => ($c['assembly'] === '' && $c['alcohol'] === ''),
             // 集合形式が空だと「集合形式　酒:有」と読めてしまう（小沼さん 11/27・12/23 月島JFE）＝見出しを分ける。
             'html' => $pair(['形式' => (string) $c['assembly'], '酒' => (string) $c['alcohol']], ['形式']),
-            'inputs' => [['f' => 'assembly_type', 'v' => $c['assembly'], 'ph' => '集合形式'],
+            // 集合形式は選ぶ欄（2026-11-30 小沼さん「選択式じゃなかった？」＝案件登録と同じ拠点ごとの選択肢・OfficeOptions）。
+            // ⚠ 今の値が選択肢に無い（昔の取込など）ときも消えないように、その値も選択肢に足す。
+            'inputs' => [['f' => 'assembly_type', 'v' => $c['assembly'], 't' => 'select', 'ph' => '集合形式',
+                          'opts' => (function () use ($c) {
+                            $office = $c['office'] !== '' ? $c['office'] : \App\Support\OfficeScope::DEFAULT_OFFICE;
+                            $list = \App\Support\OfficeOptions::get($office, 'assembly_type');
+                            if ($c['assembly'] !== '' && ! in_array($c['assembly'], $list, true)) { $list[] = $c['assembly']; }
+                            return ['' => '形式—'] + array_combine($list, $list);
+                          })()],
                          ['f' => 'alcohol', 'v' => $c['alcohol'], 't' => 'select', 'opts' => ['' => '酒—', '有' => '酒有', '無' => '酒無']]]],
           ['edit' => true, 'lbl' => '物品/ケータ',
             'read' => $c['goods'] . ($c['catering'] !== '' ? ' ' . $c['catering'] : ''), 'empty' => ($c['goods'] === '' && $c['catering'] === ''),
@@ -836,15 +850,9 @@
             <span class="c-jn">巡回</span><span class="c-rm">備考</span>
             <span class="m-edit-btn" onclick="ecsSheetToggleEdit(this)">✎編集</span>
           </div>
-          @if ($c['dUndecided'])
-            {{-- Dは必ず要るので、決まっていない案件では枠だけ先に立てられるようにする（2026-09-28 baba要望）。
-                 押すと「D／イベプラ（未定）」の枠ができ、あとでD決めの画面から人を入れる。
-                 ⚠ 見出しのすぐ下に置く（2026-09-29）。以前はいちばん下＝15〜30行の下にあって見つからなかった。 --}}
-            <div class="mblk-foot m-edit">
-              <button type="button" class="dslot-btn" onclick="ecsSheetAddDirectorSlot(this)"
-                      title="Dの枠を作ります。人はまだ決めません（D決めの画面で決めます）">🎬 D枠を作る（イベプラ）</button>
-            </div>
-          @endif
+          {{-- Dが決まっていない案件は、1番の行が「D未定」の枠になる（2026-11-30 小沼さん）。
+               そこで名前を選ぶ（Dで入る）か、「イベプラ」を押してイベプラ待ちの枠にする。
+               ⚠ 以前は見出しの下の「🎬 D枠を作る（イベプラ）」ボタン（✎編集 のときだけ）だった。行の中に移した。 --}}
           {{-- ⚠ 使ったNOの最後＝行の数ではない（派遣10名は1行で10個のNOを使う）。正本＝AssignSlots。 --}}
           @php $used = \App\Support\AssignSlots::lastNo($c['blockLines']); @endphp
           @foreach ($c['blockLines'] as $line)
@@ -943,9 +951,21 @@
   // 同じ名前の人がいるときだけ「名前（拠点）」にして見分ける。
   $empAll = collect($employeeGroups)->flatMap(fn ($g) => collect($g['people'])->map(fn ($e) => $e + ['office' => $g['office']]));
   $dupNames = $empAll->countBy('name')->filter(fn ($k) => $k > 1)->keys()->all();
-  $empLabel = $empAll->mapWithKeys(fn ($e) => [(in_array($e['name'], $dupNames, true) ? $e['name'].'（'.$e['office'].'）' : $e['name']) => $e['id']]);
+  $labelOf = fn ($e) => in_array($e['name'], $dupNames, true) ? $e['name'].'（'.$e['office'].'）' : $e['name'];
+  $empLabel = $empAll->mapWithKeys(fn ($e) => [$labelOf($e) => $e['id']]);
+  // D枠の候補（2026-11-30）＝いま見ている拠点のイベプラが上（その中は入社日の古い順）→ ほかの拠点のイベプラ → それ以外。
+  // ⚠ 名前の表記は sheetEmpList と同じ（$labelOf）＝ID探し（ECS_SHEET_EMP）がそのまま使える。
+  $firstOffice = $employeeGroups[0]['office'] ?? '';
+  $dirLabels = $empAll->values()->map(fn ($e, $i) => $e + ['i' => $i])
+    ->sortBy(fn ($e) => [
+      ! empty($e['planner']) ? ($e['office'] === $firstOffice ? 0 : 1) : 2,
+      ! empty($e['planner']) && $e['office'] === $firstOffice ? (($e['hire'] ?? '') !== '' ? $e['hire'] : '9999') : '',
+      $e['i'],
+    ])
+    ->map($labelOf)->values();
 @endphp
 <datalist id="sheetEmpList">@foreach ($empLabel as $label => $id)<option value="{{ $label }}"></option>@endforeach</datalist>
+<datalist id="sheetDirList">@foreach ($dirLabels as $label)<option value="{{ $label }}"></option>@endforeach</datalist>
 <script>window.ECS_SHEET_EMP = @json($empLabel);</script>
 @verbatim
 <script>
@@ -1067,6 +1087,17 @@
         if (!(res && res.ok)) {
           sel.disabled = false; sel.value = '';
           alert('入れられませんでした。' + (res && res.message ? '\n' + res.message : ''));
+          return;
+        }
+        // 手で作ったDの枠（イベプラ待ちなど）に人を入れたら、その枠は役目を終えたので消す（2026-11-30）。
+        // ⚠ 消さないと「D決め」の画面に「イベプラ待ち」の目印が残り続ける。消せなくても人は入っているので読み直す。
+        var slotId = row.getAttribute('data-slot');
+        if (slotId && row.getAttribute('data-role') === 'D') {
+          fetch('/assign-sheet/slot', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF, 'Accept': 'application/json' },
+            body: JSON.stringify({ project_id: row.getAttribute('data-project'), slot_id: slotId, field: 'delete', value: '' })
+          }).then(function () { ecsSheetReload(); }, function () { ecsSheetReload(); });
           return;
         }
         ecsSheetReload();

@@ -26,18 +26,34 @@
   // （名前を入れると、この役割で入る）。役割・担当・備考を書きたいときは、ふつうの空き行を使う。
   $auto = !empty($s['auto']);
   if ($auto) { $blank = false; }
+  // D枠（2026-11-30 小沼さん「日別ボードみたいにD枠があって選べるように」）。
+  //   自動の「D未定」（AssignSlots::directorAutoSlot）と、手で作ったDの枠（イベプラ待ちなど）の両方。
+  //   ✎編集 を押さなくても、ここで名前を選べる（Dで入る）。イベプラ待ちにするボタンは「D未定」のときだけ。
+  $dAuto = !empty($s['dAuto']);
+  $isD = ($sRole === 'D');
 @endphp
-<div class="mrow mblk slot {{ $auto ? 'auto-slot' : '' }} {{ $blank ? 'vacant' : '' }} {{ $needEmpty ? 'need-empty' : '' }}"
-     data-project="{{ $c['id'] }}" data-slot="{{ $slotId }}" @if ($auto) data-role="{{ $sRole }}" title="このコンテンツ・規模で必要な{{ $sRole }}の空き（マスタの必要人数から自動）。名前を入れると{{ $sRole }}で入ります" @endif>
+<div class="mrow mblk slot {{ $auto ? 'auto-slot' : '' }} {{ $isD ? 'd-slot' : '' }} {{ $blank ? 'vacant' : '' }} {{ $needEmpty ? 'need-empty' : '' }}"
+     data-project="{{ $c['id'] }}" data-slot="{{ $slotId }}"
+     @if ($dAuto) data-role="D" title="ディレクター（D）がまだ決まっていません。名前を選ぶとDで入ります（仮）。「イベプラ」を押すと、イベプラで決める枠にします"
+     @elseif ($isD) data-role="D" title="Dの枠です。名前を選ぶとDで入ります（仮）"
+     @elseif ($auto) data-role="{{ $sRole }}" title="このコンテンツ・規模で必要な{{ $sRole }}の空き（マスタの必要人数から自動）。名前を入れると{{ $sRole }}で入ります" @endif>
   <span class="c-no">{{ $no }}</span>
   <span class="c-nm">
     @if ($sMark !== '')<span class="slot-mark">{{ $sMark }}</span>@endif
-    @if ($auto)<span class="auto-mark">空き</span>@endif
+    @if ($dAuto)<span class="d-undecided">D未定</span>@elseif ($auto)<span class="auto-mark">空き</span>@endif
     {{-- 書いてある枠（イベプラ・ポジション・備考など）を枠ごと消す（2026-11-11 小沼さん）。✎編集 のときだけ出る。 --}}
     @if ($slotId !== '')<button type="button" class="m-edit m-slotdel" title="この枠を消す（イベプラの印・ポジション・担当・備考ごと）" onclick="ecsSheetDeleteSlot(this)">✕ 枠を消す</button>@endif
     {{-- 社員をここから入れる。選ぶと assignments に「仮」で入り、この行は人の行に変わる。 --}}
     {{-- 名前を少し打つと候補が出る（2026-11-11 小沼さん）。候補は画面に1つの #sheetEmpList（全社員を空き行ごとに書かない＝軽さはそのまま）。 --}}
+    @if ($isD)
+      {{-- Dの候補はイベプラが上（#sheetDirList）。 --}}
+      <span class="d-pick">
+        <input class="m-addname d-addname" type="text" list="sheetDirList" placeholder="Dを選ぶ（名前を打つ）" autocomplete="off" title="Dを入れます（仮で入ります）。名前を少し打つと候補が出ます（イベプラが上）" onchange="ecsSheetAddMember(this)">
+        @if ($dAuto)<button type="button" class="dslot-btn" onclick="ecsSheetAddDirectorSlot(this)" title="人はまだ決めず、「イベプラで決める」枠にします（D決めの画面にも目印が出ます）">イベプラ</button>@endif
+      </span>
+    @else
     <input class="m-edit m-addname" type="text" list="sheetEmpList" placeholder="＋社員（名前を打つ）" autocomplete="off" title="社員を入れます（仮で入ります）。名前を少し打つと候補が出ます" onchange="ecsSheetAddMember(this)">
+    @endif
   </span>
   <span class="c-p">
     @if ($sRole !== '')<span class="pos-badge slot-pos">{{ $sRole }}</span>@endif

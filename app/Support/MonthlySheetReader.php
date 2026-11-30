@@ -114,6 +114,12 @@ final class MonthlySheetReader
     private const ASSIGN_PATROL_LABEL = '巡回';
 
     /**
+     * 人ごとの「備考」の列の見出し（2026-11-30 小沼さん）。ECSでは assignments.remark（アサイン表の「備考」列）に入れる。
+     * ⚠ 案件そのものの「備考」（上の項目の '備考'）とは別物。こちらはメンバーのブロックの見出し行（NOの行）の中だけで探す。
+     */
+    private const ASSIGN_REMARK_LABEL = '備考';
+
+    /**
      * 氏名の欄に書かれる「まだ決まっていない枠」の書き方（2026-08-27 baba）。
      *
      * 名古屋のシートは、スタッフで埋める予定の枠に**「メンバー」と書いて場所を取ってある**。
@@ -777,7 +783,9 @@ final class MonthlySheetReader
     /**
      * アサインされた人（氏名＋役割）と、まだ決まっていない枠の数を読む。
      *
-     * @return array{people: list<array{name:string, role:string}>, slots:int}
+     * remark＝人ごとの備考（見出しに「備考」がある表だけ。空でも入れる）。
+     *
+     * @return array{people: list<array{name:string, role:string, remark?:string}>, slots:int}
      */
     private static function readPeople(array $rows, int $col, int $assignRow): array
     {
@@ -785,6 +793,7 @@ final class MonthlySheetReader
         $nameOffset = null;
         $roleOffset = null;
         $patrolOffset = null;
+        $remarkOffset = null;
         for ($off = 0; $off < self::BLOCK_WIDTH; $off++) {
             $v = self::norm(self::cell($rows, $assignRow, $col + $off));
             if ($v === self::norm(self::ASSIGN_NAME_LABEL)) {
@@ -792,6 +801,10 @@ final class MonthlySheetReader
             }
             if ($v === self::norm(self::ASSIGN_PATROL_LABEL)) {
                 $patrolOffset = $off;
+            }
+            // 人ごとの備考の列（2026-11-30 小沼さん）。見るのはこの見出し行（NOの行）だけ＝案件の「備考」とは取り違えない。
+            if ($v === self::norm(self::ASSIGN_REMARK_LABEL)) {
+                $remarkOffset = $off;
             }
             foreach (self::ASSIGN_ROLE_LABELS as $label) {
                 if ($v === self::norm($label)) {
@@ -829,7 +842,12 @@ final class MonthlySheetReader
             if ($role === '' && $patrolOffset !== null) {
                 $role = self::roleFromPatrolCell(self::cell($rows, $r, $col + $patrolOffset));
             }
-            $people[] = ['name' => $name, 'role' => $role];
+            $person = ['name' => $name, 'role' => $role];
+            // 見出しに「備考」が無い表は remark を付けない（今までどおり）。空かどうかの扱いは取込側で決める。
+            if ($remarkOffset !== null) {
+                $person['remark'] = self::cell($rows, $r, $col + $remarkOffset);
+            }
+            $people[] = $person;
         }
 
         return ['people' => $people, 'slots' => $slots];

@@ -325,14 +325,20 @@ class AssignSheetController extends Controller
                 // ブロックに並べる行（アサイン済み・派遣・空き枠をポジション順に並べてNOを振ったもの）。
                 // ⚠ 並べ方の正本＝App\Support\AssignSlots::rows（画面で並べ直さない）。
                 // ＋必要ポジションの空き枠（自動・保存しない・2026-11-11 小沼さん）。正本＝AssignSlots::autoSlots / PositionTemplate。
-                'blockLines'  => AssignSlots::rows(
-                    $members->all(),
-                    $dispatchesByProject[$p->id] ?? [],
-                    array_merge($slotsByProject[$p->id] ?? [], AssignSlots::autoSlots(
-                        PositionTemplate::of($p), $members->all(), $dispatchesByProject[$p->id] ?? [], $slotsByProject[$p->id] ?? [],
-                        (int) ($p->required_count ?? 0)   // 運営人数を超えて空きを出さない
-                    ))
-                ),
+                // Dが決まっていない案件は、1番に「D未定」の枠を自動で出す（2026-11-30 小沼さん「日別ボードみたいにD枠があって選べるように」）。
+                // ⚠ 運営人数の行を1つ使う＝ほかの自動の空き枠の数にも入れる（運営人数を超えて空きを出さないため）。
+                'blockLines'  => (function () use ($p, $members, $dispatchesByProject, $slotsByProject) {
+                    $slots = array_merge($slotsByProject[$p->id] ?? [], AssignSlots::directorAutoSlot($members->all(), $slotsByProject[$p->id] ?? []));
+
+                    return AssignSlots::rows(
+                        $members->all(),
+                        $dispatchesByProject[$p->id] ?? [],
+                        array_merge($slots, AssignSlots::autoSlots(
+                            PositionTemplate::of($p), $members->all(), $dispatchesByProject[$p->id] ?? [], $slots,
+                            (int) ($p->required_count ?? 0)   // 運営人数を超えて空きを出さない
+                        ))
+                    );
+                })(),
                 // Dがまだ決まっていない（人がアサインされていない）＝「D枠を作る」ボタンを出す。
                 'dUndecided'  => AssignSlots::directorUndecided($members->all()),
             ];
@@ -702,10 +708,13 @@ class AssignSheetController extends Controller
     private function employeeGroups(?string $officeScope): array
     {
         $groups = [];
-        Person::where('role', 'employee')->where('active', true)->byKana()->get(['id', 'name', 'office'])
+        Person::where('role', 'employee')->where('active', true)->byKana()->get(['id', 'name', 'office', 'department', 'departments', 'hire_date'])
             ->each(function ($e) use (&$groups) {
                 $off = trim((string) $e->office) !== '' ? trim((string) $e->office) : OfficeScope::DEFAULT_OFFICE;
-                $groups[$off][] = ['id' => $e->id, 'name' => $e->name];
+                // planner・hire＝D枠の候補を「イベプラが上・その中は歴順」に並べるため（日別ボードの＋社員と同じ・2026-11-30）。
+                $groups[$off][] = ['id' => $e->id, 'name' => $e->name,
+                    'planner' => $e->hasDepartment(\App\Support\Departments::PLANNER),
+                    'hire' => optional($e->hire_date)->format('Y-m-d') ?? ''];
             });
 
         uksort($groups, function ($a, $b) use ($officeScope) {

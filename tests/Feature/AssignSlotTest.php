@@ -145,18 +145,42 @@ class AssignSlotTest extends TestCase
         $this->assertSame('member', $lines[1]['kind'], 'その下にアサイン済みのOP');
     }
 
-    /** 「D枠を作る」ボタンが画面に出る＝見出しのすぐ下（1番の行より上）。以前はいちばん下で見つからなかった（2026-09-29）。 */
-    public function test_D枠ボタンは見出しのすぐ下に出る(): void
+    /**
+     * Dが決まっていない案件は、1番の行が「D未定」の枠（2026-11-30 小沼さん「日別ボードみたいにD枠があって選べるように」）。
+     * その行で名前を選べて（Dで入る）、「イベプラ」ボタンでイベプラ待ちの枠にできる。
+     */
+    public function test_D未定の枠が1番に出て選べる(): void
     {
         $p = $this->project();
 
-        $html = $this->sheet($p)->assertOk()->getContent();
+        $card = collect($this->sheet($p)->assertOk()->original->getData()['cards'])->firstWhere('id', $p->id);
+        $this->assertSame(1, $card['blockLines'][0]['no']);
+        $this->assertSame('D', $card['blockLines'][0]['role']);
+        $this->assertTrue(! empty($card['blockLines'][0]['s']['dAuto']), '1番は自動のD未定');
 
-        $btn = strpos($html, 'ecsSheetAddDirectorSlot(this)');
+        $html = $this->sheet($p)->getContent();
         $row1 = strpos($html, '<span class="c-no">1</span>');
-        $this->assertNotFalse($btn, 'ボタンが出ている');
+        $row2 = strpos($html, '<span class="c-no">2</span>');
         $this->assertNotFalse($row1);
-        $this->assertLessThan($row1, $btn, '1番の行より上');
+        $inRow1 = substr($html, $row1, ($row2 ?: strlen($html)) - $row1);
+        $this->assertStringContainsString('D未定', $inRow1);
+        $this->assertStringContainsString('list="sheetDirList"', $inRow1, 'Dの候補（イベプラが上）から選べる');
+        $this->assertStringContainsString('ecsSheetAddDirectorSlot(this)', $inRow1, '「イベプラ」ボタン');
+        $this->assertStringContainsString('<datalist id="sheetDirList">', $html);
+    }
+
+    /** イベプラ待ちの枠を作ったら、自動の「D未定」は出さない（Dの枠が2つ並ばない）。そのD枠でも名前を選べる。 */
+    public function test_イベプラ待ちの枠があればD未定は出さない(): void
+    {
+        $p = $this->project();
+        $this->actingAsPerson($this->manager())->postJson('/assign-sheet/director-slot', ['project_id' => $p->id])->assertOk();
+
+        $card = collect($this->sheet($p)->assertOk()->original->getData()['cards'])->firstWhere('id', $p->id);
+        $dLines = collect($card['blockLines'])->filter(fn ($l) => $l['role'] === 'D');
+        $this->assertCount(1, $dLines);
+        $this->assertTrue(empty($dLines->first()['s']['dAuto']), '手で作ったイベプラの枠だけ');
+
+        $this->sheet($p)->assertSee('data-role="D" title="Dの枠です', false);
     }
 
     /** Dに人が入っている案件には「D枠を作る」ボタンを出さない。 */

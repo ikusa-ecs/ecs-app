@@ -115,14 +115,14 @@ final class SheetDiff
      *
      * @param  array<string, mixed>  $attrs       これから入れる中身（projectAttributes が作ったもの）
      * @param  ?Project  $existing                上書きされる案件（null＝新規）
-     * @param  list<array{id: string, role: string}>  $assignments  これから入れる人
+     * @param  list<array{id: string, role: string, remark?: string}>  $assignments  これから入れる人
      * @param  ?string  $date                     開催日（Y-m-d）
      * @return array{kind: string, changes: list<array{label: string, was: string, now: string}>,
-     *               people: array{add: list<string>, remove: list<string>, role: list<string>, swap: list<string>}}
+     *               people: array{add: list<string>, remove: list<string>, role: list<string>, swap: list<string>, remark: list<string>}}
      */
     public static function forCase(array $attrs, ?Project $existing, array $assignments, ?string $date): array
     {
-        $empty = ['add' => [], 'remove' => [], 'role' => [], 'swap' => []];
+        $empty = ['add' => [], 'remove' => [], 'role' => [], 'swap' => [], 'remark' => []];
 
         if ($existing === null) {
             return ['kind' => 'new', 'changes' => [], 'people' => $empty];
@@ -151,7 +151,8 @@ final class SheetDiff
             ? $empty
             : self::peopleDiff((string) $existing->id, $date, $assignments);
 
-        $moved = $changes !== [] || $people['add'] !== [] || $people['remove'] !== [] || $people['role'] !== [] || $people['swap'] !== [];
+        $moved = $changes !== [] || $people['add'] !== [] || $people['remove'] !== [] || $people['role'] !== [] || $people['swap'] !== []
+            || $people['remark'] !== [];
 
         return ['kind' => $moved ? 'changed' : 'same', 'changes' => $changes, 'people' => $people];
     }
@@ -164,20 +165,27 @@ final class SheetDiff
      *   シートに出てこない役割（例：D決め画面で入れたSD）は消えない。
      *   ここで全部の役割をくらべると「この人が消えます」と嘘の警告を出してしまう。
      *
-     * @param  list<array{id: string, role: string}>  $assignments
-     * @return array{add: list<string>, remove: list<string>, role: list<string>, swap: list<string>}
+     * remark＝備考が変わる人（2026-11-30 小沼さん）。シートの備考が空の人は出さない
+     *   （取込はECSの備考を残す＝変わらないため）。
+     *
+     * @param  list<array{id: string, role: string, remark?: string}>  $assignments
+     * @return array{add: list<string>, remove: list<string>, role: list<string>, swap: list<string>, remark: list<string>}
      */
     private static function peopleDiff(string $projectId, string $date, array $assignments): array
     {
         $now = [];
+        $nowRemark = [];
         foreach ($assignments as $a) {
             $now[(string) $a['id']] = (string) $a['role'];
+            if (isset($a['remark']) && trim((string) $a['remark']) !== '') {
+                $nowRemark[(string) $a['id']] = trim((string) $a['remark']);
+            }
         }
 
         $roles = array_values(array_unique(array_values($now)));
         if ($roles === []) {
             // シートに人が1人も並んでいない＝取込は誰も消さないし入れない。
-            return ['add' => [], 'remove' => [], 'role' => [], 'swap' => []];
+            return ['add' => [], 'remove' => [], 'role' => [], 'swap' => [], 'remark' => []];
         }
 
         $was = [];
@@ -187,6 +195,27 @@ final class SheetDiff
             ->get();
         foreach ($rows as $row) {
             $was[(string) $row->staff_id] = (string) $row->role;
+        }
+
+        // 備考がECSの今の備考と違う人（2026-11-30 小沼さん）。
+        // ⚠ 取込は「この取込が入れる役割」以外の行も、同じ人なら備考を書き換える（既存行を update する枝）。
+        //   なのでここは役割で絞らず、この日のその人の行とくらべる。
+        // ⚠ 増える人（ECSにまだ行が無い）は「増える」に出るので、備考の差分には出さない（二重に出さない）。
+        $remark = [];
+        if ($nowRemark !== []) {
+            $ecsRemark = Assignment::where('project_id', $projectId)
+                ->whereDate('date', $date)
+                ->whereIn('staff_id', array_keys($nowRemark))
+                ->get(['staff_id', 'remark'])
+                ->mapWithKeys(fn ($r) => [(string) $r->staff_id => trim((string) $r->remark)])
+                ->all();
+            foreach ($nowRemark as $id => $text) {
+                if (! array_key_exists($id, $ecsRemark) || $ecsRemark[$id] === $text) {
+                    continue;
+                }
+                $old = $ecsRemark[$id] === '' ? '（なし）' : $ecsRemark[$id];
+                $remark[] = self::personLabel($id).'：備考 '.$old.' → '.$text;
+            }
         }
 
         // 役割ごとに「入る人」「抜ける人」を集める。
@@ -230,7 +259,7 @@ final class SheetDiff
             }
         }
 
-        return ['add' => $add, 'remove' => $remove, 'role' => $role, 'swap' => $swap];
+        return ['add' => $add, 'remove' => $remove, 'role' => $role, 'swap' => $swap, 'remark' => $remark];
     }
 
     /** 2つの値を「同じ中身」と見るか。 */

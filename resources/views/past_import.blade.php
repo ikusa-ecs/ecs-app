@@ -848,6 +848,8 @@
     (p.add || []).forEach(function (n) { who.push('<li>👤 増える：<b>' + pjEsc(n) + '</b></li>'); });
     (p.remove || []).forEach(function (n) { who.push('<li>👤 外れる：<b>' + pjEsc(n) + '</b></li>'); });
     (p.role || []).forEach(function (n) { who.push('<li>👤 ポジション変更：<b>' + pjEsc(n) + '</b></li>'); });
+    // 人ごとの備考が変わる人（2026-11-30 小沼さん）。シートの備考が空の人は出ない（ECSの備考を残すため）。
+    (p.remark || []).forEach(function (n) { who.push('<li>👤 <b>' + pjEsc(n) + '</b></li>'); });  // n＝「名前：備考 旧 → 新」
     if (!items.length && !who.length) { return ''; }
 
     var rest = items.length - 4;

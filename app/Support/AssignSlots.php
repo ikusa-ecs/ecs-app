@@ -176,6 +176,28 @@ class AssignSlots
         return $out;
     }
 
+    /**
+     * Dがまだ決まっていない案件の「D未定」の枠（自動・保存しない・2026-11-30 小沼さん）。
+     * 日別ボードの「空き D」と同じ考え方。名前を入れるとDで入る／「イベプラ」を押すとイベプラ待ちの枠（保存する）になる。
+     * ⚠ 手で作ったDの枠（イベプラの印など）があるときは出さない＝そちらがD枠（二重に並べない）。
+     *
+     * @return list<array>  0件か1件（slot と同じ形＋auto=true・dAuto=true）
+     */
+    public static function directorAutoSlot(array $members, array $slots): array
+    {
+        if (! self::directorUndecided($members)) {
+            return [];
+        }
+        foreach ($slots as $s) {
+            if ((string) ($s['role'] ?? '') === 'D') {
+                return [];
+            }
+        }
+
+        return [['id' => '', 'no' => 0, 'role' => 'D', 'note' => '', 'patrol' => null,
+            'remark' => '', 'placeholder' => '', 'auto' => true, 'dAuto' => true]];
+    }
+
     /** ブロックで使い終わったNOの最後（空き行はこの次から）。 */
     public static function lastNo(array $lines): int
     {
