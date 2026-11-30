@@ -476,6 +476,12 @@
         </div>
       </div>
 
+@endverbatim
+{{-- 自分が物品担当の案件（2026-11-30）。「アサインされた案件」と「営業担当の案件」のあいだに出す。0件の人には出ない。
+     下のSFの商談と同じく、ここだけ区間をいったん閉じて開き直している。 --}}
+@include('partials.my_goods')
+@verbatim
+
       <!-- ② 営業担当の案件 -->
       <div class="panel mp-wrap" style="margin-top:12px;">
         <div class="panel-head"><h2>営業担当の案件</h2></div>
