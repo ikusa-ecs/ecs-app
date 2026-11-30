@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\GoogleCalendarLink;
 use App\Support\GoogleCalendarSync;
+use App\Support\MyGoodsCases;
 use App\Support\OfficeScope;
 use App\Support\PersonalCases;
 use App\Support\SfInboxOwner;
@@ -64,6 +65,8 @@ class MyPageController extends Controller
                 'name' => (string) (SfOpportunityMap::get($item->payload ?? [], SfOpportunityMap::F_NAME) ?? '（商談名なし）'),
                 'date' => SfOpportunityMap::get($item->payload ?? [], SfOpportunityMap::F_DATE),
             ])->all() : [],
+            // 自分が物品担当の案件（2026-11-30 小沼さん）。今日から2週間＋それより先。Dでない・アサインなしは要注意。
+            'myGoods' => MyGoodsCases::for($me, $today),
             'sfOffices' => $sfOffices,
             // 登録フォームの拠点のはじめの値＝押す本人の拠点（2026-11-20 小沼さん）。SFの担当拠点は表に参考として出すだけ。
             // 本人の拠点が選択肢に無い／空なら null＝「選んでください」＋必須（推測で東京などに入れない）。
