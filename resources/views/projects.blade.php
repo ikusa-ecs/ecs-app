@@ -10,7 +10,8 @@
   window.ECS_CASES = @json($cases);
   window.ECS_CSRF = '{{ csrf_token() }}';   // ケータリング等の保存に使う合言葉
   window.ECS_REPEAT_CLIENTS = @json($repeatClients ?? []);   // リピート（常連）クライアント名の集合（名前→true）
-  window.ECS_EMPLOYEES = @json($employees ?? []);   // D／SD／物品担当プルダウン用の社員一覧（id,name）
+  window.ECS_EMPLOYEES = @json($employees ?? []);   // D／SDプルダウン用の社員一覧（id,name）
+  window.ECS_GOODS_EMPLOYEES = @json($goodsEmployees ?? []);   // 物品担当の候補（在籍の社員ぜんぶ・id,name）。名前を打つと候補が出る欄で使う（2026-11-30）
   window.ECS_SHOW_OFFICE = @json($showOfficeBadge ?? false);   // 拠点バッジを出すか（全拠点表示のときだけ）
   window.ECS_CAN_SHARE = @json($canManageShare ?? false);      // コピー/巻き取り操作ができるか（管理者以上）
   window.ECS_OFFICE_LIST = @json($officeOptions ?? []);        // 絞り込み「拠点」の選択肢（拠点マスタの順）
@@ -1085,6 +1086,62 @@
     return `<select class="cell-edit" onchange="onCellSaveEmployee(${idx}, '${id}', '${field}', this)">${opts}</select>`;
   }
 
+  // ===== 物品担当＝名前を少し打つと候補が出る欄（2026-11-30 小沼さん）=====
+  // 候補は「在籍の社員ぜんぶ」（window.ECS_GOODS_EMPLOYEES）。D・SDのプルダウンとは別の一覧。
+  // 候補の置き場（datalist）は画面に1つだけ作って、どの案件の欄からも同じものを使う。
+  const GOODS_EMPLOYEES = Array.isArray(window.ECS_GOODS_EMPLOYEES) ? window.ECS_GOODS_EMPLOYEES : [];
+  function goodsEmpName(id) {
+    const e = GOODS_EMPLOYEES.find(x => x.id === id);
+    return e ? e.name : '';
+  }
+  // 打った名前 → 社員ID。空白の有無の違いは同じ人とみなす。見つからなければ空。
+  function goodsEmpId(name) {
+    const flat = String(name || '').replace(/[\s　]+/g, '');
+    if (!flat) return '';
+    const e = GOODS_EMPLOYEES.find(x => String(x.name).replace(/[\s　]+/g, '') === flat);
+    return e ? e.id : '';
+  }
+  function ensureGoodsList() {
+    if (document.getElementById('goodsEmpList')) return;
+    const dl = document.createElement('datalist');
+    dl.id = 'goodsEmpList';
+    GOODS_EMPLOYEES.forEach(e => {
+      const o = document.createElement('option');
+      o.value = e.name;
+      dl.appendChild(o);
+    });
+    document.body.appendChild(dl);
+  }
+  function goodsInputHtml(idx, id, currentId, currentName) {
+    try { ensureGoodsList(); } catch (e) {}
+    // いまの担当の名前。候補に無い人（名簿から外れた人など）は、一覧が持っている名前をそのまま出す。
+    const shown = currentId ? (goodsEmpName(currentId) || (currentName && currentName !== '未定' ? currentName : '')) : '';
+    return `<input class="cell-edit" type="text" list="goodsEmpList" autocomplete="off" value="${escAttr(shown)}"`
+         + ` data-cur="${escAttr(shown)}" placeholder="未定（名前を打つと候補が出ます）" title="名前を少し打つと候補が出ます。空にすると「未定」に戻ります（入れると保存）"`
+         + ` onchange="onCellSaveGoods(${idx}, '${id}', this)">`;
+  }
+  // 物品担当を入れたとき：名前を社員IDに直して保存。名簿に無い名前は保存せず、元の表示に戻す。
+  function onCellSaveGoods(idx, id, inp) {
+    const typed = inp.value.trim();
+    let val = '';
+    if (typed !== '') {
+      val = goodsEmpId(typed);
+      if (!val) {
+        alert('「' + typed + '」は社員名簿に見つかりません。候補から選んでください。');
+        inp.value = inp.getAttribute('data-cur') || '';
+        return;
+      }
+    }
+    saveCell(id, 'goods_owner_id', val);
+    const name = val ? goodsEmpName(val) : '';
+    inp.value = name;
+    inp.setAttribute('data-cur', name);
+    if (projects[idx]) {
+      projects[idx].goods = name || '未定';
+      projects[idx].goodsId = val || null;
+    }
+  }
+
   // 移動・音響プルダウンHTML（自由記述の候補一覧）。現在値が一覧に無ければ先頭に足して選択。空＝未設定。
   function textSelectHtml(idx, id, field, options, currentVal, noneLabel) {
     const cur = (currentVal && currentVal !== 'ー') ? String(currentVal) : '';
@@ -1467,7 +1524,7 @@
             </div>
             <div class="d-item">
               <span class="d-label">物品担当</span>
-              ${employeeSelectHtml(p._i, p.id, 'goods_owner_id', p.goodsId, '未定')}
+              ${goodsInputHtml(p._i, p.id, p.goodsId, p.goods)}
             </div>
             <div class="d-item">
               <span class="d-label">運営場所</span>

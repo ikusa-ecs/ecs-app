@@ -282,6 +282,20 @@ class ProjectController extends Controller
             ->map(fn (Person $e) => ['id' => $e->id, 'name' => $e->name])
             ->values();
 
+        // 物品担当の候補（2026-11-30 小沼さん）。D・SDとちがい、**在籍の社員を全員**出す
+        // ＝「アサインの候補に出さない」人も物品担当にはなる（Dに立たない人が物品を持つことがあるため）。
+        // 画面では「名前を少し打つと候補が出る欄」にする。同じ名前の人がいるときだけ「名前（拠点）」で見分ける。
+        // いま物品担当に入っている人は、退職していても残す（欄が空に見えないように）。
+        $goodsIds = $projects->pluck('goods_owner_id')->filter()->unique()->values()->all();
+        $goodsPeople = Person::employees()->inService($goodsIds)->byKana()->get(['id', 'name', 'office']);
+        $goodsDup = $goodsPeople->countBy('name')->filter(fn ($n) => $n > 1)->keys()->all();
+        $goodsEmployees = $goodsPeople->map(fn (Person $e) => [
+            'id' => $e->id,
+            'name' => in_array($e->name, $goodsDup, true)
+                ? $e->name.'（'.(trim((string) $e->office) ?: \App\Support\OfficeScope::DEFAULT_OFFICE).'）'
+                : $e->name,
+        ])->values();
+
         // 月の切替（前月・翌月・表示中の月）。画面の上の「‹ 前月 ／ 年月 ／ 翌月 ›」に使う。
         // サイドバーの年月フォルダ用（2026-10-28）。案件のある月を、3か月前から先まで出す（それより前は「過去案件」）。
         // 押すとその月の一覧を開く。件数はこの画面と同じ拠点の絞り込みで数える。
@@ -319,6 +333,7 @@ class ProjectController extends Controller
             'cases' => $cases,
             'repeatClients' => $repeatClients,
             'employees' => $employees,
+            'goodsEmployees' => $goodsEmployees,
             // 拠点バッジは「全拠点」表示のときだけ出す（単体拠点なら自明・baba 2026-07-29）。
             'showOfficeBadge' => $officeScope === null,
             // コピー/巻き取り操作ができるか（アサイン担当＝管理者以上）。

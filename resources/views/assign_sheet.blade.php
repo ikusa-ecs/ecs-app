@@ -653,8 +653,8 @@
             'read' => $c['goods'] . ($c['catering'] !== '' ? ' ' . $c['catering'] : ''), 'empty' => ($c['goods'] === '' && $c['catering'] === ''),
             'html' => $pair(['物品' => (string) $c['goods'], 'ケータ' => (string) $c['catering']]),
             // 物品担当（2026-11-09）。社員から選ぶ。今の担当が退職などで名簿に無くても、選び直すまでは残す。
-            'inputs' => [['f' => 'goods_owner_id', 'v' => $c['goodsId'], 't' => 'select', 'ph' => '物品担当',
-                          'opts' => ['' => '物品担当—'] + ($c['goodsId'] !== '' ? [$c['goodsId'] => $c['goods'] !== '' ? $c['goods'] : $c['goodsId']] : []) + $goodsOpts],
+            // 2026-11-30 小沼さん：プルダウンをやめ、メンバーの入れ替えと同じ「名前を少し打つと候補が出る欄」にした（'t' => 'emp'）。
+            'inputs' => [['f' => 'goods_owner_id', 'v' => (string) $c['goods'], 't' => 'emp', 'ph' => '物品担当'],
                          ['f' => 'catering', 'v' => $c['catering'], 'ph' => 'ケータリング', 'w' => 'wide']]],
           ['edit' => true, 'lbl' => '移動', 'strong' => true,
             'read' => $c['transport'], 'empty' => ($c['transport'] === ''),
@@ -794,6 +794,9 @@
                         @endforeach
                       </span>
                     </details>
+                  @elseif (($in['t'] ?? 'text') === 'emp')
+                    {{-- 社員を名前で選ぶ欄（物品担当）。少し打つと候補が出る（候補は画面に1つの #sheetEmpList）。空にすると担当なし。 --}}
+                    <input class="pe-in {{ $in['w'] ?? '' }}" type="text" list="sheetEmpList" autocomplete="off" value="{{ $in['v'] }}" data-cur="{{ $in['v'] }}" placeholder="{{ $in['ph'] ?? '' }}（名前を打つ）" title="{{ $in['ph'] ?? $r['lbl'] }}：名前を少し打つと候補が出ます。空にすると担当なし（入れると保存）" onchange="ecsSheetSaveEmp(this,'{{ $in['f'] }}')">
                   @elseif (($in['t'] ?? 'text') === 'select')
                     <select class="pe-in {{ $in['w'] ?? '' }}" title="{{ $in['ph'] ?? $r['lbl'] }}（選ぶと保存）" onchange="ecsSheetSaveProject(this,'{{ $in['f'] }}',this.value)">
                       @foreach ($in['opts'] as $ov => $ol)
@@ -1181,6 +1184,23 @@
         if (field === 'note' && window.ecsSheetNoteMoreInit) { try { ecsSheetNoteMoreInit(); } catch (e) {} }
       })
       .catch(function () { finish(); alert('通信エラーで保存できませんでした。'); });
+  }
+
+  // 社員を名前で選ぶ欄（物品担当・2026-11-30）。打った名前を社員IDに直して保存する。
+  // 空＝担当なし。名簿に無い名前は保存せず、元の名前に戻す。
+  function ecsSheetSaveEmp(inp, field) {
+    var typed = (inp.value || '').trim();
+    var id = '';
+    if (typed !== '') {
+      id = ecsSheetEmpId(typed);
+      if (!id) {
+        alert('「' + typed + '」は社員名簿に見つかりません。候補から選んでください。');
+        inp.value = inp.getAttribute('data-cur') || '';
+        return;
+      }
+    }
+    inp.setAttribute('data-cur', typed);
+    ecsSheetSaveProject(inp, field, id);
   }
 
   // 移動・音響のチェックを付け外ししたら、選んでいるものを「+」でつないで保存する（2026-11-09）。
