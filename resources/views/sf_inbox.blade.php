@@ -94,6 +94,8 @@
     <div class="si-card">
       <div class="si-head">
         <span class="si-badge {{ $item->status }}">{{ \App\Models\SfInboxItem::LABELS[$item->status] ?? $item->status }}</span>
+        {{-- 仕組みが見送りにした商談（商品がアサインのいらないものだけ・2026-11-30）。人が押した見送りと見分ける。 --}}
+        @if ($item->isAutoSkipped())<span class="si-badge" title="商品が「無視」のものだけなので、はじめから見送りに入れました。ちがっていたら「取り込み待ちに戻す」を押してください。">自動：アサイン不要の商品だけ</span>@endif
         @if ($item->is_sample)<span class="si-badge sample">見本</span>@endif
         @include('partials.sf_yomi_badge', ['yomi' => $p['yomi'] ?? null])
         <span class="si-title">{{ $p['sf_name'] ?? '（商談名なし）' }}</span>

@@ -110,6 +110,102 @@ class SfPullTest extends TestCase
         $this->assertSame(80, SfInboxItem::first()->payload['ninzu__c']);
     }
 
+    /** 商品の明細つきの商談（商品は名前で対応表を引く）。 */
+    private function oppWith(string $id, array $productNames, array $more = []): array
+    {
+        $lines = array_map(fn ($n) => ['PricebookEntry' => ['Product2' => ['Name' => $n]]], $productNames);
+
+        return $this->opp($id, 'Aヨミ', array_merge(['OpportunityLineItems' => ['records' => $lines]], $more));
+    }
+
+    private function product(string $name, string $handling): void
+    {
+        \App\Models\SfProduct::create(['sf_product_id' => '01t'.substr(md5($name), 0, 15), 'name' => $name, 'handling' => $handling]);
+    }
+
+    public function test_商品がアサイン不要のものだけの商談は_はじめから見送りに入る(): void
+    {
+        $this->configure();
+        $this->product('WEBサイト制作（デジマ）', \App\Models\SfProduct::IGNORE);
+        $this->product('ギフト手配（ビジパ）', \App\Models\SfProduct::IGNORE);
+        $this->product('チャンバラ合戦（合戦・運動）', \App\Models\SfProduct::PENDING);
+
+        $this->fakeSf([
+            $this->oppWith(self::ID1, ['WEBサイト制作（デジマ）', 'ギフト手配（ビジパ）']),   // 無視だけ → 見送り
+            $this->oppWith(self::ID2, ['ギフト手配（ビジパ）', 'チャンバラ合戦（合戦・運動）']), // イベントの商品と一緒 → 届く
+            $this->opp('006AAAAAAAAAAAAAA3'),                                                  // 商品なし → 届く
+        ]);
+        SfPull::run();
+
+        $one = SfInboxItem::where('sf_opportunity_id', self::ID1)->first();
+        $this->assertSame(SfInboxItem::SKIPPED, $one->status);
+        $this->assertTrue($one->isAutoSkipped());
+        $this->assertSame(SfInboxItem::WAITING, SfInboxItem::where('sf_opportunity_id', self::ID2)->first()->status);
+        $this->assertSame(SfInboxItem::WAITING, SfInboxItem::where('sf_opportunity_id', '006AAAAAAAAAAAAAA3')->first()->status);
+    }
+
+    public function test_自動の見送りは_受信箱の見送りに札つきで出て_取り込み待ちには出ない(): void
+    {
+        $this->configure();
+        $this->product('WEBサイト制作（デジマ）', \App\Models\SfProduct::IGNORE);
+        $this->fakeSf([$this->oppWith(self::ID1, ['WEBサイト制作（デジマ）'], ['Name' => 'サイト制作だけの商談'])]);
+        SfPull::run();
+        $me = \Database\Factories\PersonFactory::new()->manager()->create(['office' => '東京', 'must_onboard' => false]);
+
+        $this->actingAsPerson($me)->get('/sf-inbox?office=all&show=skipped')
+            ->assertOk()->assertSee('サイト制作だけの商談')->assertSee('自動：アサイン不要の商品だけ');
+        $this->actingAsPerson($me)->get('/sf-inbox?office=all&show=waiting')
+            ->assertOk()->assertDontSee('サイト制作だけの商談');
+    }
+
+    public function test_自動の見送りは_イベントの商品が足されたら取り込み待ちに戻る(): void
+    {
+        $this->configure();
+        $this->product('WEBサイト制作（デジマ）', \App\Models\SfProduct::IGNORE);
+        $this->product('チャンバラ合戦（合戦・運動）', \App\Models\SfProduct::PENDING);
+        $this->fakeSf([$this->oppWith(self::ID1, ['WEBサイト制作（デジマ）'])]);
+        SfPull::run();
+        $this->assertTrue(SfInboxItem::first()->isAutoSkipped());
+
+        $this->fakeSf([$this->oppWith(self::ID1, ['WEBサイト制作（デジマ）', 'チャンバラ合戦（合戦・運動）'])]);
+        SfPull::run();
+
+        $item = SfInboxItem::first();
+        $this->assertSame(SfInboxItem::WAITING, $item->status);
+        $this->assertNull($item->decided_by);
+    }
+
+    public function test_人が取り込み待ちに戻した商談は_もう自動では隠さない(): void
+    {
+        $this->configure();
+        $this->product('WEBサイト制作（デジマ）', \App\Models\SfProduct::IGNORE);
+        $this->fakeSf([$this->oppWith(self::ID1, ['WEBサイト制作（デジマ）'])]);
+        SfPull::run();
+        // 人が「取り込み待ちに戻す」を押した形（decided_by にその人が入る）
+        SfInboxItem::first()->update(['status' => SfInboxItem::WAITING, 'decided_by' => 'E001', 'decided_at' => now()]);
+
+        $this->fakeSf([$this->oppWith(self::ID1, ['WEBサイト制作（デジマ）'], ['ninzu__c' => 80])]);
+        SfPull::run();
+
+        $item = SfInboxItem::first();
+        $this->assertSame(SfInboxItem::WAITING, $item->status);
+        $this->assertSame(80, $item->payload['ninzu__c']);
+    }
+
+    public function test_届いたあとで商品が無視になったら_次に読んだとき見送りへ(): void
+    {
+        $this->configure();
+        $this->product('WEBサイト制作（デジマ）', \App\Models\SfProduct::PENDING);
+        $this->fakeSf([$this->oppWith(self::ID1, ['WEBサイト制作（デジマ）'])]);
+        SfPull::run();
+        $this->assertSame(SfInboxItem::WAITING, SfInboxItem::first()->status);
+
+        \App\Models\SfProduct::query()->update(['handling' => \App\Models\SfProduct::IGNORE]);
+        SfPull::run(true);
+
+        $this->assertTrue(SfInboxItem::first()->isAutoSkipped());
+    }
+
     public function test_登録ずみと見送りは中身を書き換えない(): void
     {
         $this->configure();

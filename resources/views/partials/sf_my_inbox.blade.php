@@ -110,7 +110,7 @@
       <summary style="cursor:pointer; color:var(--muted);">見送った商談（{{ count($__sfSkipped) }}件）</summary>
       @foreach ($__sfSkipped as $s)
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0; border-bottom:1px solid var(--line);">
-          <span style="flex:1; min-width:180px;">{{ $s['name'] }}<span class="sfm-sub">　開催日 {{ $s['date'] ?? '未定' }}</span></span>
+          <span style="flex:1; min-width:180px;">{{ $s['name'] }}<span class="sfm-sub">　開催日 {{ $s['date'] ?? '未定' }}@if ($s['item']->isAutoSkipped())　（自動：アサイン不要の商品だけ）@endif</span></span>
           <form method="POST" action="/mypage/sf-inbox/{{ $s['item']->id }}/reopen" style="margin:0;">
             @csrf
             <button class="btn sm" type="submit">取り込み待ちに戻す</button>

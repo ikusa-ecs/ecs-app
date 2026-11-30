@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\SfInboxItem;
+use App\Models\SfProduct;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 
@@ -155,10 +156,14 @@ final class SfPull
             if (! in_array($stage, self::NEW_STAGES, true)) {
                 return null;
             }
+            // 商品がアサインのいらないものだけなら、はじめから見送りに入れる（消さない＝受信箱の「見送り」から戻せる）
+            $auto = self::noAssignOnly($payload);
             SfInboxItem::create([
                 'sf_opportunity_id' => $id,
                 'payload' => $payload,
-                'status' => SfInboxItem::WAITING,
+                'status' => $auto ? SfInboxItem::SKIPPED : SfInboxItem::WAITING,
+                'decided_by' => $auto ? SfInboxItem::AUTO_NO_ASSIGN : null,
+                'decided_at' => $auto ? now() : null,
                 'owner_email' => $email,
                 'received_at' => now(),
                 'is_sample' => false,
@@ -167,16 +172,61 @@ final class SfPull
             return 'created';
         }
 
-        // 見本（is_sample）と、人がもう決めたもの（登録ずみ・見送り）は触らない
-        if ($item->is_sample || $item->status !== SfInboxItem::WAITING) {
+        if ($item->is_sample) {
+            return null;   // 見本は触らない
+        }
+
+        // 仕組みが見送りにした商談：中身は新しくし、イベントの商品が足されたら取り込み待ちに戻す
+        if ($item->isAutoSkipped()) {
+            $back = ! self::noAssignOnly($payload);
+            if (! $back && $item->payload == $payload && $item->owner_email === $email) {
+                return null;
+            }
+            $item->update(['payload' => $payload, 'owner_email' => $email] + ($back
+                ? ['status' => SfInboxItem::WAITING, 'decided_by' => null, 'decided_at' => null]
+                : []));
+
+            return 'updated';
+        }
+
+        // 人がもう決めたもの（登録ずみ・見送り）は触らない
+        if ($item->status !== SfInboxItem::WAITING) {
             return null;
         }
-        if ($item->payload == $payload && $item->owner_email === $email) {
+
+        // まだ誰も触っていない取り込み待ち（decided_by が空）で、商品がアサインのいらないものだけになったら見送りへ。
+        // ⚠ 人が「取り込み待ちに戻す」を押した商談（decided_by にその人が入る）は、もう自動では隠さない。
+        $auto = $item->decided_by === null && self::noAssignOnly($payload);
+        if (! $auto && $item->payload == $payload && $item->owner_email === $email) {
             return null;
         }
-        $item->update(['payload' => $payload, 'owner_email' => $email]);
+        $item->update(['payload' => $payload, 'owner_email' => $email] + ($auto
+            ? ['status' => SfInboxItem::SKIPPED, 'decided_by' => SfInboxItem::AUTO_NO_ASSIGN, 'decided_at' => now()]
+            : []));
 
         return 'updated';
+    }
+
+    /**
+     * 商品が「無視」（アサインがいらない商品＝WEB制作・ギフト手配など）だけの商談か（2026-11-30 あつしさんOK）。
+     *
+     *   ・商品が1つも無い商談は false（中身が分からないものは隠さない）。
+     *   ・未対応・対応表に無い商品が1つでもあれば false（人が見る）。
+     *   ・どの商品が「無視」かは、Salesforce商品の対応表（sf_products.handling）で人が決める。
+     */
+    public static function noAssignOnly(array $payload): bool
+    {
+        $products = SfOpportunityMap::products($payload);
+        if ($products === []) {
+            return false;
+        }
+        foreach ($products as $p) {
+            if ($p['handling'] !== SfProduct::IGNORE) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** SFが付けてくる管理用の印（attributes）を落とす。ECSでは使わず、中身の見比べのじゃまになる。 */

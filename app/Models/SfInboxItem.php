@@ -23,6 +23,19 @@ class SfInboxItem extends Model
     /** 見送り（消さずに残す）。 */
     public const SKIPPED = 'skipped';
 
+    /**
+     * 「人ではなく仕組みが見送りにした」の印（decided_by に入れる・2026-11-30）。
+     * 商品がぜんぶ「無視」（アサインがいらない商品）だけの商談は、はじめから見送りに入れる（App\Support\SfPull）。
+     * 人が押した見送りと見分けるために使う。人が「取り込み待ちに戻す」を押すと decided_by はその人に変わる。
+     */
+    public const AUTO_NO_ASSIGN = 'auto:no-assign';
+
+    /** 仕組みが見送りにした商談か（画面の札に使う）。 */
+    public function isAutoSkipped(): bool
+    {
+        return $this->status === self::SKIPPED && $this->decided_by === self::AUTO_NO_ASSIGN;
+    }
+
     public const LABELS = [
         self::WAITING => '取り込み待ち',
         self::REGISTERED => '登録ずみ',
