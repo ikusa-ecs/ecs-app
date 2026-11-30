@@ -6,6 +6,7 @@
 <html lang="ja" data-theme="{{ \App\Support\Themes::current() }}">
 <head>
   <meta charset="UTF-8">
+  @include('partials.icons')
   <meta name="viewport" content="width=device-width, initial-scale=1.0" id="ecsViewport">
   {{-- 「PC表示に切り替える」を選んでいる端末では、画面の幅を1200pxとして扱わせる。
        ＝スマホでも今までのPCの見た目のまま（指で拡大・移動して見る形）になる。

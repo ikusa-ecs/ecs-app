@@ -11,6 +11,7 @@
 @verbatim
 <head>
 <meta charset="UTF-8">
+@include('partials.icons')
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ECS 使い方ガイド（スタッフ向け）</title>
 <style>

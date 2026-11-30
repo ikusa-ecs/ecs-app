@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  @include('partials.icons')
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ECS ログイン</title>
   <link rel="stylesheet" href="/ecs/style.css?v={{ \App\Support\Asset::ver('ecs/style.css') }}">
@@ -13,7 +14,6 @@
     }
     .login-card .brand { font-size: 30px; font-weight: 800; letter-spacing: 2px; color: var(--brand-ink); text-align: center; }
     .login-card .brand small { display:block; font-size: 12px; font-weight: 400; color: var(--muted); letter-spacing: 0; margin-top: 4px; }
-    .login-card .brand img { display: block; margin: -14px auto -6px; }
     .login-card h1 { font-size: 17px; text-align: center; margin: 22px 0 6px; }
     .login-card p.lead { text-align: center; color: var(--muted); font-size: 13px; margin: 0 0 22px; }
     .sent { display:none; background: var(--ok-soft); color:#166534; border-radius:10px; padding:14px; font-size:13px; margin-bottom:16px; }
@@ -31,8 +31,7 @@
 </head>
 <body>
   <div class="login-card">
-    {{-- 仮アイコン（ひし形パズル＋ECSの文字）。絵は public/ecs/icon/logo-login.png。正式版ができたら絵だけ差し替える。 --}}
-    <div class="brand"><img src="/ecs/icon/logo-login.png?v={{ \App\Support\Asset::ver('ecs/icon/logo-login.png') }}" alt="ECS" width="170" height="170"><small>スタッフアサイン管理</small></div>
+    @include('partials.brand_logo')
     <h1>ログイン</h1>
     <p class="lead">登録済みのメールアドレスとパスワードでログインしてください。</p>
 

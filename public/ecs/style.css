@@ -378,6 +378,9 @@ a:hover { text-decoration: underline; }
 .sidebar .logo .logo-mark-white { display: none; }
 html[data-theme="orange"] .sidebar .logo .logo-mark { display: none; }
 html[data-theme="orange"] .sidebar .logo .logo-mark-white { display: block; }
+/* ログイン・確認コード・パスワード再設定・初回設定の上に出すロゴ（partials/brand_logo.blade.php）。 */
+.brand .brand-logo-mark { display: block; margin: -16px auto -10px; } /* 絵のまわりに余白があるので、そのぶん詰める */
+.brand .brand-logo-text { display: block; margin: 0 auto 8px; }
 .sidebar .logo small {
   display: block;
   font-size: 11px;
