@@ -369,17 +369,8 @@ a:hover { text-decoration: underline; }
   color: #4b3a2c;
   padding: 4px 24px 8px;
   letter-spacing: 1px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
-/* 左メニューの仮アイコン（ひし形パズル）。ふだんは色つき、濃いオレンジの画面だけ白ぬきを出す。 */
-.sidebar .logo .logo-mark { width: 32px; height: 32px; flex: none; }
-.sidebar .logo .logo-mark-white { display: none; }
-html[data-theme="orange"] .sidebar .logo .logo-mark { display: none; }
-html[data-theme="orange"] .sidebar .logo .logo-mark-white { display: block; }
 /* ログイン・確認コード・パスワード再設定・初回設定の上に出すロゴ（partials/brand_logo.blade.php）。 */
-.brand .brand-logo-mark { display: block; margin: -16px auto -10px; } /* 絵のまわりに余白があるので、そのぶん詰める */
 .brand .brand-logo-text { display: block; margin: 0 auto 8px; }
 .sidebar .logo small {
   display: block;

@@ -2,13 +2,8 @@
 {{-- リンク先：Blade化が済んだ画面は「/dashboard」のようなきれいなURL、まだの画面は「/ecs/◯◯.html」（モックのまま動く）。 --}}
 {{-- グループ見出し（案件／アサイン等）はクリックで開閉できる。開閉状態はブラウザに記憶（localStorage）。 --}}
 <aside class="sidebar">
-  {{-- 仮アイコン（ひし形パズル）。絵は public/ecs/icon/。濃いオレンジの画面だけ白ぬきの絵に入れ替える
-       （入れ替えの指定は public/ecs/style.css の .logo-mark）。デザイナーの正式版ができたら絵だけ差し替える。 --}}
-  <div class="logo">
-    <img class="logo-mark" src="/ecs/icon/mark.png?v={{ \App\Support\Asset::ver('ecs/icon/mark.png') }}" alt="" width="32" height="32">
-    <img class="logo-mark logo-mark-white" src="/ecs/icon/mark-white.png?v={{ \App\Support\Asset::ver('ecs/icon/mark-white.png') }}" alt="" width="32" height="32">
-    <span class="logo-text">ECS<small>スタッフアサイン管理</small></span>
-  </div>
+  {{-- ひし形パズルのマークは 2026-12-01 に外した（小沼さん）。ECSの文字だけ出す。 --}}
+  <div class="logo">ECS<small>スタッフアサイン管理</small></div>
   <nav>
     {{-- ⚠ ここから下（社員向けのメニュー一覧）は「社員以上」にだけ出す。
          理由：マイプロフィール(/profile)・パスワード変更(/password)はスタッフも入れる画面で、
