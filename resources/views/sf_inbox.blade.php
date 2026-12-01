@@ -49,8 +49,17 @@
   <p class="si-lead">
     Salesforceの商談は、<b>まずこの受信箱に入ります。</b>入っただけでは、ECSの案件は何も変わりません。<br>
     1件ずつ「ECSに入れるとこうなる」を見て、<b>「案件として登録」</b>か<b>「見送り」</b>を選んでください。見送りにしても消えずに残ります。<br>
-    <span class="si-sub">※ いまはまだSalesforceにつないでいません（自動では届きません）。見本で動きを試せます。</span>
+    <span class="si-sub">※ Salesforceは5分おきに自動で読みに行きます（朝5時は全部読み直し）。</span>
   </p>
+
+  {{-- 最後に自動で読んだときの結果（2026-12-01）。時刻が進んでいなければ、自動の読み取りが止まっている。 --}}
+  @if ($lastRun === null)
+    <div class="si-flash warn">Salesforceからは、まだ一度も読んでいません（鍵が未設定か、自動の読み取りがまだ動いていません）。</div>
+  @elseif ($lastRun['status'] === 'ok')
+    <div class="si-flash ok">最後に読んだ時刻：{{ $lastRun['at']->format('n/j H:i') }}　✅ {{ $lastRun['message'] }}</div>
+  @else
+    <div class="si-flash err">最後に読んだ時刻：{{ $lastRun['at']->format('n/j H:i') }}　❌ {{ $lastRun['message'] }}</div>
+  @endif
 
   @if (session('status'))
     <div class="si-flash ok">{{ session('status') }}</div>

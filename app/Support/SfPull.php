@@ -27,6 +27,8 @@ final class SfPull
     /** 前に読めた時刻（UTC）を覚えておく名前。 */
     private const LAST_OK_KEY = 'sf_pull.last_ok';
 
+    private const LAST_RUN_KEY = 'sf_pull.last_run';   // 最後の結果（うまくいった・失敗した どちらも）
+
     /** 取りこぼし防止に、前に読めた時刻より少し前から読み直す（分）。同じ商談を2回読んでも結果は同じ。 */
     private const OVERLAP_MINUTES = 10;
 
@@ -112,8 +114,10 @@ final class SfPull
             $records = SfClient::query(self::soql($since));
         } catch (\Throwable $e) {
             report($e);
+            $error = ['status' => 'error', 'read' => 0, 'created' => 0, 'updated' => 0, 'message' => $e->getMessage()];
+            self::rememberRun($error);
 
-            return ['status' => 'error', 'read' => 0, 'created' => 0, 'updated' => 0, 'message' => $e->getMessage()];
+            return $error;
         }
 
         $result = ['status' => 'ok', 'read' => count($records), 'created' => 0, 'updated' => 0, 'message' => ''];
@@ -131,8 +135,39 @@ final class SfPull
 
         Cache::forever(self::LAST_OK_KEY, $startedUtc->toIso8601String());
         $result['message'] = "SFから{$result['read']}件読みました（新しく受信箱へ {$result['created']}件・中身を更新 {$result['updated']}件）。";
+        self::rememberRun($result);
 
         return $result;
+    }
+
+    /** 最後に読んだときの結果を覚える（受信箱の画面に出す＝サーバーに入らなくても、動いているか・どこでつまずいたか分かる）。 */
+    private static function rememberRun(array $result): void
+    {
+        Cache::forever(self::LAST_RUN_KEY, [
+            'at' => now()->toIso8601String(),
+            'status' => $result['status'],
+            'message' => $result['message'],
+        ]);
+    }
+
+    /**
+     * 最後に読んだときの結果。まだ一度も読んでいなければ null。
+     *
+     * @return array{at: Carbon, status: string, message: string}|null
+     */
+    public static function lastRun(): ?array
+    {
+        $r = Cache::get(self::LAST_RUN_KEY);
+        if (! is_array($r) || ! is_string($r['at'] ?? null)) {
+            return null;
+        }
+        try {
+            $at = Carbon::parse($r['at'])->timezone('Asia/Tokyo');
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return ['at' => $at, 'status' => (string) ($r['status'] ?? ''), 'message' => (string) ($r['message'] ?? '')];
     }
 
     /**

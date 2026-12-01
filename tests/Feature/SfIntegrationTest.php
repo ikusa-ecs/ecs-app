@@ -320,4 +320,22 @@ class SfIntegrationTest extends TestCase
         $this->assertStringContainsString('kaijoanken__r.Name', $soql);
         $this->assertStringNotContainsString('Venue_Address__c', $soql);
     }
+
+    public function test_受信箱の上に_最後に読んだ時刻と結果が出る(): void
+    {
+        config(['services.salesforce.url' => 'https://example.my.salesforce.com', 'services.salesforce.client_id' => 'id', 'services.salesforce.client_secret' => 'secret']);
+        \Illuminate\Support\Facades\Cache::flush();
+
+        // まだ読んでいない
+        $this->actingAsPerson($this->manager())->get('/sf-inbox')->assertOk()->assertSee('まだ一度も読んでいません');
+
+        // 失敗したら、赤でその理由
+        \Illuminate\Support\Facades\Http::fake([
+            '*/services/oauth2/token' => \Illuminate\Support\Facades\Http::response(['access_token' => 'tok', 'instance_url' => 'https://example.my.salesforce.com']),
+            '*/services/data/*' => \Illuminate\Support\Facades\Http::response([['errorCode' => 'INVALID_FIELD', 'message' => "No such column 'abc__c' on entity 'Opportunity'."]], 400),
+        ]);
+        \App\Support\SfPull::run(true);
+        $this->actingAsPerson($this->manager())->get('/sf-inbox')->assertOk()
+            ->assertSee('最後に読んだ時刻')->assertSee('INVALID_FIELD')->assertSee("No such column 'abc__c'");
+    }
 }

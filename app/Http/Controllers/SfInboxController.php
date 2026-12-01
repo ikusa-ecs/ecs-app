@@ -75,6 +75,8 @@ class SfInboxController extends Controller
             'show' => $show,
             'offices' => $offices,
             'officeScope' => $officeScope,
+            // 最後に自動で読んだときの結果（null＝まだ一度も読んでいない）
+            'lastRun' => \App\Support\SfPull::lastRun(),
             // タブ・ボタンのリンクに付ける拠点（「全拠点」は 'all'＝空文字にしない）。
             'officeParam' => OfficeScope::param($officeScope),
             'counts' => [
