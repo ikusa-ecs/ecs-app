@@ -47,7 +47,8 @@ final class SfClient
         for ($page = 0; $page < 50; $page++) {
             $res = Http::withToken($token)->acceptJson()->timeout(30)->get($url, $params);
             if (! $res->successful()) {
-                throw new RuntimeException('SFの読み取りに失敗しました（'.$res->status().'・'.self::errorCode($res->json()).'）');
+                // SFの説明文も付ける（INVALID_FIELD なら「どの項目が読めないか」が書いてある。鍵は入っていない）
+                throw new RuntimeException('SFの読み取りに失敗しました（'.$res->status().'・'.self::errorCode($res->json()).'）'.self::errorDetail($res->json()));
             }
             $body = (array) $res->json();
             foreach ((array) ($body['records'] ?? []) as $rec) {
@@ -90,6 +91,22 @@ final class SfClient
         $instance = $body['instance_url'] ?? null;
 
         return [$token, is_string($instance) && $instance !== '' ? rtrim($instance, '/') : $base];
+    }
+
+    /** 読み取りのエラーで、SFの説明文（例「No such column 'X' on entity 'Opportunity'」）を1行で返す。無ければ空。 */
+    private static function errorDetail(mixed $body): string
+    {
+        $msg = is_array($body) ? ($body[0]['message'] ?? null) : null;
+        if (! is_string($msg) || trim($msg) === '') {
+            return '';
+        }
+        $msg = preg_replace('/\s+/u', ' ', trim($msg)) ?? '';
+        // 肝心の1文だけ抜く（SFの文は検索文の写しや長い案内が前後に付く）
+        if (preg_match("/(No such column '[^']*' on entity '[^']*'|Didn't understand relationship '[^']*'[^.]*)/", $msg, $m)) {
+            return ' '.$m[1];
+        }
+
+        return ' '.mb_substr($msg, 0, 300);
     }
 
     /** SFの返事から「エラーの種類」だけ取り出す（中身の文章や鍵は出さない）。 */

@@ -272,4 +272,23 @@ class SfPullTest extends TestCase
 
         $this->assertSame(2, $r['created']);
     }
+
+    public function test_読み取りのエラーには_どの項目が読めないかも出す(): void
+    {
+        $this->configure();
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake([
+            '*/services/oauth2/token' => Http::response(['access_token' => 'tok', 'instance_url' => 'https://example.my.salesforce.com']),
+            '*/services/data/*' => Http::response([[
+                'errorCode' => 'INVALID_FIELD',
+                'message' => "\nSELECT Id, dairiten__r.Name FROM Opportunity\n ^\nERROR at Row:1:Column:12\nDidn't understand relationship 'dairiten__r' in field path. If you are attempting to use a custom relationship, be sure to append the '__r'",
+            ]], 400),
+        ]);
+
+        $r = SfPull::run(true);
+        $this->assertSame('error', $r['status']);
+        $this->assertStringContainsString('INVALID_FIELD', $r['message']);
+        $this->assertStringContainsString("Didn't understand relationship 'dairiten__r'", $r['message']);
+        $this->assertStringNotContainsString('SELECT', $r['message']);
+    }
 }
