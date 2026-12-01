@@ -13,6 +13,13 @@
   table.cu td.nw { white-space: nowrap; }
   .cu-title { font-size: 11.5px; color: var(--muted); }
   .cu-empty { background: var(--panel, #fff); border: 1px dashed var(--line); border-radius: 10px; padding: 20px; font-size: 13px; color: var(--muted); line-height: 1.9; }
+  .cu-hand-bg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 1000; display: none; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; }
+  .cu-hand-bg.open { display: flex; }
+  .cu-hand-box { background: var(--panel, #fff); color: var(--ink, #222); border-radius: 12px; padding: 16px 18px; width: 100%; max-width: 620px; font-size: 13px; line-height: 1.7; }
+  .cu-hand-box h3 { margin: 0 0 8px; font-size: 15px; }
+  .cu-slot { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+  .cu-slot label { display: block; cursor: pointer; padding: 2px 0; }
+  .cu-match { font-size: 11px; font-weight: 800; color: #2f7a3a; }
   .cu-warn { background: var(--panel, #fff); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 12.5px; margin-bottom: 12px; }
 </style>
 @endpush
@@ -67,13 +74,31 @@
               <td class="cu-title">{{ $r['title'] }}</td>
               <td class="nw"><span class="cu-cal" data-id="{{ $r['id'] }}"></span>
                 {{-- 手で作った連日の予定など、ECSが探せない予定を人が見て印を付ける（2026-12-01）。Googleは呼ばない＝未連携でも押せる。 --}}
-                <br><button type="button" class="pcal-btn cu-mark" data-id="{{ $r['id'] }}" style="margin-top:4px;" title="カレンダーにもう予定があることを確かめた案件に、印を付けます（Googleには何もしません）">✔ 登録済みにする</button></td>
+                <br><button type="button" class="pcal-btn cu-mark" data-id="{{ $r['id'] }}" style="margin-top:4px;" title="カレンダーにもう予定があることを確かめた案件に、印を付けます（Googleには何もしません）">✔ 登録済みにする</button>
+                {{-- 🔗 手でつなぐ（2026-12-01）：その日の予定を候補に出して、人が選んでつなぐ。Googleを読むので連携ずみの人だけ。 --}}
+                @if ($gcal['configured'] && $gcal['linked'])
+                  <br><button type="button" class="pcal-btn cu-hand" data-id="{{ $r['id'] }}" data-name="{{ $r['day'] }} {{ $r['content'] }}" style="margin-top:4px;" title="その日のカレンダーの予定から選んでつなぎます（予定の中身は書き換えません）">🔗 手でつなぐ</button>
+                @endif</td>
             </tr>
           @endforeach
         </tbody>
       </table>
     </div>
   @endif
+
+  {{-- 🔗 手でつなぐ の選ぶ窓（1つだけ置いて、押した行の中身を入れる） --}}
+  <div class="cu-hand-bg" id="cuHandBg">
+    <div class="cu-hand-box">
+      <h3>🔗 手でつなぐ：<span id="cuHandName"></span></h3>
+      <div class="pcal-note">開催日のカレンダーの予定です（連日の終日予定も、その日にかかれば出ます）。つなぐ予定を選んでください。
+        <b>予定の中身は書き換えません。</b>ARENAは枠ごとに選べます（空の枠があってもよい・1つ以上）。</div>
+      <div id="cuHandBody">読んでいます…</div>
+      <div style="margin-top:10px; text-align:right;">
+        <button type="button" class="pcal-btn" id="cuHandCancel">やめる</button>
+        <button type="button" class="pcal-btn" id="cuHandOk" disabled>この予定とつなぐ</button>
+      </div>
+    </div>
+  </div>
 @endsection
 
 @push('scripts')
@@ -118,6 +143,105 @@
       }
     });
   });
+
+  // ===== 🔗 手でつなぐ（2026-12-01 小沼さん）=====
+  // 候補を読んで窓に出す → 枠ごとに1つ（または「つながない」）を選ぶ → 確定で保存。⚠ 1件ずつ守る（失敗しても画面は止めない）。
+  var cuHand = { id: '', btn: null };
+  function cuHandClose() {
+    try { document.getElementById('cuHandBg').classList.remove('open'); } catch (e) { /* 閉じられなくても続ける */ }
+  }
+  function cuHandPicks() {
+    var picks = {};
+    var n = 0;
+    document.querySelectorAll('#cuHandBody input[type=radio]:checked').forEach(function (r) {
+      try {
+        picks[r.getAttribute('data-kind')] = r.value;
+        if (r.value) n++;
+      } catch (e) { /* 1つ読めなくても続ける */ }
+    });
+    return { picks: picks, n: n };
+  }
+  function cuHandRender(slots) {
+    var h = '';
+    Object.keys(slots || {}).forEach(function (kind) {
+      try {
+        var s = slots[kind] || {};
+        var name = 'cuh_' + kind;
+        h += '<div class="cu-slot"><b>' + cuEsc(s.label) + '</b>';
+        if (s.error) h += '<div class="pcal-note">⚠ このカレンダーを読めませんでした（編集できる権限があるか確かめてください）</div>';
+        h += '<label><input type="radio" name="' + cuEsc(name) + '" data-kind="' + cuEsc(kind) + '" value="" checked> つながない</label>';
+        (s.events || []).forEach(function (ev) {
+          try {
+            h += '<label><input type="radio" name="' + cuEsc(name) + '" data-kind="' + cuEsc(kind) + '" value="' + cuEsc(ev.id) + '"> '
+              + cuEsc(ev.when) + '　' + cuEsc(ev.summary || '（題名なし）')
+              + (ev.match ? ' <span class="cu-match">同じ企業名</span>' : '') + '</label>';
+          } catch (e) { /* 1件出せなくても続ける */ }
+        });
+        if (!(s.events || []).length && !s.error) h += '<div class="pcal-note">この日の予定は見つかりませんでした。</div>';
+        h += '</div>';
+      } catch (e) { /* 1つの枠が壊れても続ける */ }
+    });
+    var body = document.getElementById('cuHandBody');
+    body.innerHTML = h || '候補がありません。';
+    body.querySelectorAll('input[type=radio]').forEach(function (r) {
+      r.addEventListener('change', function () {
+        try { document.getElementById('cuHandOk').disabled = cuHandPicks().n === 0; } catch (e) { /* 何もしない */ }
+      });
+    });
+  }
+  document.querySelectorAll('.cu-hand').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      try {
+        cuHand.id = btn.getAttribute('data-id');
+        cuHand.btn = btn;
+        document.getElementById('cuHandName').textContent = btn.getAttribute('data-name') || '';
+        document.getElementById('cuHandBody').textContent = 'カレンダーを読んでいます…';
+        document.getElementById('cuHandOk').disabled = true;
+        document.getElementById('cuHandBg').classList.add('open');
+        fetch('/calendar-unregistered/' + encodeURIComponent(cuHand.id) + '/candidates', { headers: { 'Accept': 'application/json' } })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+          .then(function (res) {
+            var j = res.j || {};
+            if (!res.ok || !j.ok) {
+              if (j.needLink && window.ECSCal) { window.ECSCal.needLink(); }
+              throw new Error(j.message || '候補を読めませんでした');
+            }
+            cuHandRender(j.slots);
+          })
+          .catch(function (e) {
+            document.getElementById('cuHandBody').textContent = '⚠ ' + (e && e.message ? e.message : '候補を読めませんでした');
+          });
+      } catch (e) {
+        alert('⚠ 開けませんでした');
+      }
+    });
+  });
+  try {
+    document.getElementById('cuHandCancel').addEventListener('click', cuHandClose);
+    document.getElementById('cuHandOk').addEventListener('click', function () {
+      var ok = this;
+      try {
+        var p = cuHandPicks();
+        if (p.n === 0) { alert('つなぐ予定を1つ以上選んでください'); return; }
+        ok.disabled = true;
+        fetch('/calendar-unregistered/' + encodeURIComponent(cuHand.id) + '/link', {
+          method: 'POST',
+          headers: { 'X-CSRF-TOKEN': window.ECS_CSRF || '', 'Accept': 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ picks: p.picks })
+        })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+          .then(function (res) {
+            if (!res.ok || !res.j || !res.j.ok) throw new Error((res.j && res.j.message) || 'つなげませんでした');
+            cuHandClose();
+            var tr = cuHand.btn ? cuHand.btn.closest('tr') : null;
+            if (tr) tr.parentNode.removeChild(tr);   // つないだ案件は「登録済み」のタブへ
+          })
+          .catch(function (e) { ok.disabled = false; alert('⚠ ' + (e && e.message ? e.message : 'つなげませんでした')); });
+      } catch (e) {
+        ok.disabled = false;
+      }
+    });
+  } catch (e) { /* 窓が無い（一覧が空など）ときは何もしない */ }
 
   // ===== 🔗 まとめてつなぐ（2026-12-01 小沼さん）=====
   // 終わったら一覧を読み直す（つないだ案件は消える）。結果は読み直したあとも見えるよう、この画面のあいだだけ覚えておく。

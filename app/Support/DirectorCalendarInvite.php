@@ -89,6 +89,10 @@ final class DirectorCalendarInvite
 
         $changed = false;
         foreach ($records as $row) {
+            // 「手でつないだ」の目印の行など、予定IDの無い行は飛ばす（2026-12-01）。
+            if ((string) $row->google_event_id === '' || (string) $row->calendar_id === '') {
+                continue;
+            }
             $url = ProjectEventCalendar::eventsUrl($row->calendar_id).'/'.rawurlencode($row->google_event_id);
             $prev = array_map('mb_strtolower', (array) ($row->invited_emails ?? []));
             $got = Http::withToken($token)->get($url);

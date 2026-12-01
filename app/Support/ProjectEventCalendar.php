@@ -7,6 +7,7 @@ use App\Models\Project;
 use App\Models\ProjectCalendarEvent;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -49,6 +50,14 @@ final class ProjectEventCalendar
      */
     public const KIND_MANUAL = 'manual';
 
+    /**
+     * 人が候補から予定を選んで「手でつないだ」案件の目印（2026-12-01 小沼さん）。
+     * つないだ予定そのものは、ふつうの種類（main・arena_allday など・linked=true）の行に予定IDを残す。
+     * この目印の行は calendar_id・google_event_id が空（D招待は予定IDの無い行を飛ばす）。
+     * ⚠ 目印がある案件は「直す」で中身を上書きしない（人が選んだ手作りの予定のため・ARENAで一部の枠だけ選んだときも）。
+     */
+    public const KIND_HAND_LINK = 'hand_link';
+
     /** 人が印を付ける（Googleは呼ばない）。 */
     public static function markManual(Person $me, Project $project): void
     {
@@ -62,6 +71,106 @@ final class ProjectEventCalendar
     public static function unmarkManual(Project $project): bool
     {
         return ProjectCalendarEvent::where('project_id', $project->id)->where('kind', self::KIND_MANUAL)->delete() > 0;
+    }
+
+    /**
+     * 「手でつないだ」を外す＝その案件のつなぎの記録を全部消す（Googleの予定は消さない・触らない）。
+     * 目印（KIND_HAND_LINK）がある案件だけ。作った予定の案件は消さない。
+     */
+    public static function unlinkHand(Project $project): bool
+    {
+        if (! ProjectCalendarEvent::where('project_id', $project->id)->where('kind', self::KIND_HAND_LINK)->exists()) {
+            return false;
+        }
+
+        return ProjectCalendarEvent::where('project_id', $project->id)->delete() > 0;
+    }
+
+    /**
+     * 「🔗 手でつなぐ」の候補（2026-12-01 小沼さん）。作る予定の枠（ARENAは3つ）ごとに、その日の登録先カレンダーの予定を全部出す。
+     * 企業名で絞らない（人が見て選ぶ）。同じ企業名の予定を上に並べる。
+     * 連日の終日予定も、その日にかかれば出る（dayEvents はその日に重なる予定を読む）。
+     * どこかの案件にもうつないだ予定・ECSが作った予定は出さない。
+     *
+     * @return array<string, array{label:string, events:list<array{id:string, summary:string, when:string, match:bool}>, error:bool}>
+     */
+    public static function handCandidates(string $token, Project $project): array
+    {
+        $plan = self::plan($project);
+        if (! $plan['ok']) {
+            throw new RuntimeException($plan['reason']);
+        }
+        $cache = [];
+        $date = $project->start_date->format('Y-m-d');
+        $known = ProjectCalendarEvent::where('google_event_id', '!=', '')->pluck('google_event_id')->flip()->all();
+        $key = self::clientKey((string) ($project->client ?? ''));
+
+        $out = [];
+        foreach ($plan['items'] as $kind => $item) {
+            $events = self::dayEvents($token, $item['calendar'], $date, $cache);
+            $list = [];
+            foreach ($events ?? [] as $c) {
+                if (isset($known[$c['id']]) || $c['ecs']) {
+                    continue;
+                }
+                $match = mb_strlen($key) >= 2 && mb_stripos(self::squash($c['summary']), $key) !== false;
+                $list[] = ['id' => $c['id'], 'summary' => $c['summary'], 'when' => $c['when'], 'match' => $match];
+            }
+            usort($list, fn ($a, $b) => (int) $b['match'] <=> (int) $a['match']);
+            $out[$kind] = ['label' => self::KIND_LABELS[$kind] ?? $kind, 'events' => $list, 'error' => $events === null];
+        }
+
+        return $out;
+    }
+
+    /**
+     * 「🔗 手でつなぐ」で選んだ予定につなぐ（予定IDを覚えるだけ・中身は書き換えない）。
+     * 選べるのは、いまの候補（handCandidates）に入っている予定だけ（ほかの日・よその案件の予定はつながない）。
+     *
+     * @param  array<string, string>  $picks  kind => 予定ID（空＝その枠はつながない。最低1つは要る）
+     * @return int つないだ数
+     */
+    public static function linkByHand(Person $me, Project $project, array $picks): int
+    {
+        if (ProjectCalendarEvent::where('project_id', $project->id)->exists()) {
+            throw new RuntimeException('この案件はもう登録済みです（ページを読み直してください）');
+        }
+        $plan = self::plan($project);
+        if (! $plan['ok']) {
+            throw new RuntimeException($plan['reason']);
+        }
+        $picks = array_filter(array_map(fn ($v) => trim((string) $v), array_intersect_key($picks, $plan['items'])), fn ($v) => $v !== '');
+        if (! $picks) {
+            throw new RuntimeException('つなぐ予定を1つ以上選んでください');
+        }
+        if (count(array_unique($picks)) !== count($picks)) {
+            throw new RuntimeException('同じ予定を2つの枠につなぐことはできません');
+        }
+        $cands = self::handCandidates(GoogleCalendarSync::tokenFor($me), $project);
+        foreach ($picks as $kind => $eventId) {
+            if (! collect($cands[$kind]['events'] ?? [])->contains('id', $eventId)) {
+                throw new RuntimeException('選んだ予定がカレンダーに見つかりません（開き直してください）');
+            }
+        }
+
+        $now = Carbon::now();
+        DB::transaction(function () use ($me, $project, $plan, $picks, $now) {
+            foreach ($picks as $kind => $eventId) {
+                $item = $plan['items'][$kind];
+                ProjectCalendarEvent::updateOrCreate(['project_id' => $project->id, 'kind' => $kind], [
+                    'calendar_id' => $item['calendar'], 'google_event_id' => $eventId, 'linked' => true,
+                    'title' => mb_substr((string) $item['body']['summary'], 0, 255), 'fingerprint' => self::fingerprint($item),
+                    'registered_by' => $me->id, 'registered_at' => $now,
+                ]);
+            }
+            // 目印の行（予定IDは空）。だれ・いつもここに残る。
+            ProjectCalendarEvent::updateOrCreate(['project_id' => $project->id, 'kind' => self::KIND_HAND_LINK], [
+                'calendar_id' => '', 'google_event_id' => '', 'linked' => true, 'title' => null, 'fingerprint' => null,
+                'registered_by' => $me->id, 'registered_at' => $now,
+            ]);
+        });
+
+        return count($picks);
     }
 
     /** 画面に出す名前。 */
@@ -148,6 +257,10 @@ final class ProjectEventCalendar
         if ($records->contains('kind', self::KIND_MANUAL)) {
             return ['state' => 'done', 'reason' => '', 'label' => $label, 'manual' => true];
         }
+        // 人が候補から選んで「手でつないだ」案件（2026-12-01）。中身を上書きしないよう「直す」は出さない。
+        if ($records->contains('kind', self::KIND_HAND_LINK)) {
+            return ['state' => 'done', 'reason' => '', 'label' => $label, 'handLinked' => true];
+        }
 
         if (! $plan['ok']) {
             // 登録したあとで押せなくなった（キャンセル・日付未定など）。直すボタンは出さず、理由だけ出す。
@@ -211,6 +324,9 @@ final class ProjectEventCalendar
         }
         if (ProjectCalendarEvent::where('project_id', $project->id)->where('kind', self::KIND_MANUAL)->exists()) {
             throw new RuntimeException('この案件は「登録済み」の印が付いています（作り直すときは、カレンダー登録済みの案件のページで「未登録に戻す」を押してください）');
+        }
+        if (ProjectCalendarEvent::where('project_id', $project->id)->where('kind', self::KIND_HAND_LINK)->exists()) {
+            throw new RuntimeException('この案件は手でカレンダーの予定につないであります（中身は書き換えません。やり直すときは、カレンダー登録済みの案件のページで「未登録に戻す」を押してください）');
         }
         $token = GoogleCalendarSync::tokenFor($me);
         $records = ProjectCalendarEvent::where('project_id', $project->id)->get()->keyBy('kind');

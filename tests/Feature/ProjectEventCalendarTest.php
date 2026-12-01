@@ -471,6 +471,92 @@ class ProjectEventCalendarTest extends TestCase
         Http::assertNotSent(fn ($r) => str_contains($r->url(), '/calendars/'));
     }
 
+    public function test_手でつなぐ_候補を選んでつなぐ・外す(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['client' => '株式会社OFS']);
+        $other = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $p->start_date->format('Y-m-d'), 'client' => '別', 'content_names' => ['謎解き']]);
+        $day = $p->start_date->format('Y-m-d');
+        $this->google['list'][self::TOKYO] = [
+            ['id' => 'h-x', 'summary' => '関係なさそうな予定', 'start' => ['date' => $day]],
+            // 連日の終日予定（前日から翌日まで）＝その日にかかるので出る
+            ['id' => 'h-long', 'summary' => 'OFS様 3日間', 'start' => ['date' => $p->start_date->copy()->subDay()->format('Y-m-d')], 'end' => ['date' => $p->start_date->copy()->addDays(2)->format('Y-m-d')]],
+            ['id' => 'h-used', 'summary' => 'もうつないだ予定', 'start' => ['date' => $day]],
+            ['id' => 'h-ecs', 'summary' => 'ECSが作った', 'start' => ['date' => $day], 'extendedProperties' => ['private' => ['ecsProjectId' => 'P-1']]],
+        ];
+        ProjectCalendarEvent::create(['project_id' => $other->id, 'kind' => 'main', 'calendar_id' => self::TOKYO, 'google_event_id' => 'h-used']);
+        $this->fakeGoogle();
+
+        $slots = $this->actingAsPerson($me)->getJson('/calendar-unregistered/'.$p->id.'/candidates')->assertOk()->json('slots');
+        $this->assertSame(['main'], array_keys($slots));
+        $this->assertSame(['h-long', 'h-x'], array_column($slots['main']['events'], 'id'), '同じ企業名が上・つないだ予定とECSの予定は出さない');
+        $this->assertTrue($slots['main']['events'][0]['match']);
+
+        // 選ばない・候補にない予定は断る
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/'.$p->id.'/link', ['picks' => ['main' => '']])->assertStatus(422);
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/'.$p->id.'/link', ['picks' => ['main' => 'h-used']])->assertStatus(422);
+        $this->assertFalse(ProjectCalendarEvent::where('project_id', $p->id)->exists());
+
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/'.$p->id.'/link', ['picks' => ['main' => 'h-x']])->assertOk()->assertJson(['linked' => 1]);
+        $rows = ProjectCalendarEvent::where('project_id', $p->id)->get()->keyBy('kind');
+        $this->assertSame(['h-x', true, $me->id], [$rows['main']->google_event_id, $rows['main']->linked, $rows['main']->registered_by]);
+        $this->assertSame('', $rows['hand_link']->google_event_id);
+        $this->assertSame([], $this->posted(), '作らない');
+        Http::assertNotSent(fn ($r) => in_array($r->method(), ['PATCH', 'DELETE'], true));
+
+        // 登録済みに「手でつないだ」・案件が変わっても直す（上書き）は出さない・1件ずつの登録も断る
+        $reg = $this->actingAsPerson($me)->get('/calendar-registered')->assertOk()->original->getData()['rows'];
+        $this->assertSame('手でつないだ', $reg->firstWhere('id', $p->id)['how']);
+        $p->update(['guest_count' => 999]);
+        $st = \App\Support\ProjectEventCalendar::state($p->fresh());
+        $this->assertSame(['done', true], [$st['state'], $st['handLinked']]);
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertStatus(422);
+
+        // 外す＝記録だけ消す（Googleは触らない）
+        $this->actingAsPerson($me)->postJson('/calendar-registered/'.$p->id.'/unmark')->assertOk();
+        $this->assertFalse(ProjectCalendarEvent::where('project_id', $p->id)->exists());
+        Http::assertNotSent(fn ($r) => in_array($r->method(), ['PATCH', 'DELETE', 'POST'], true) && str_contains($r->url(), '/calendars/'));
+
+        // スタッフ・未連携は使えない
+        $s = PersonFactory::new()->staff()->create();
+        $this->actingAsPerson($s)->getJson('/calendar-unregistered/'.$p->id.'/candidates')->assertRedirect();
+        $this->actingAsPerson($s)->postJson('/calendar-unregistered/'.$p->id.'/link', ['picks' => ['main' => 'h-x']])->assertRedirect();
+        $me2 = PersonFactory::new()->create(['name' => '未連携', 'office' => '東京', 'permission' => 'employee', 'must_onboard' => false]);
+        $this->actingAsPerson($me2)->getJson('/calendar-unregistered/'.$p->id.'/candidates')->assertStatus(422)->assertJson(['needLink' => true]);
+    }
+
+    public function test_手でつなぐ_ARENAは枠ごと・一部だけでもよい・D招待は予定IDの行だけ(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['client' => 'BTS', 'content_names' => ['ARENA場所貸し(用途記入)'], 'event_start_time' => '12:00', 'event_end_time' => '21:00']);
+        $day = $p->start_date->format('Y-m-d');
+        $this->google['list'][self::ARENA] = [
+            ['id' => 'a-all', 'summary' => 'BTS様', 'start' => ['date' => $day]],
+            ['id' => 'a-t', 'summary' => 'BTS様', 'start' => ['dateTime' => $day.'T12:00:00+09:00'], 'end' => ['dateTime' => $day.'T21:00:00+09:00']],
+        ];
+        $this->fakeGoogle();
+
+        $slots = $this->actingAsPerson($me)->getJson('/calendar-unregistered/'.$p->id.'/candidates')->assertOk()->json('slots');
+        $this->assertSame(['arena_allday', 'arena_timed', 'office_copy'], array_keys($slots));
+        $this->assertSame('12:00〜21:00', collect($slots['arena_timed']['events'])->firstWhere('id', 'a-t')['when']);
+
+        // 同じ予定を2つの枠には断る
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/'.$p->id.'/link', ['picks' => ['arena_allday' => 'a-all', 'arena_timed' => 'a-all']])->assertStatus(422);
+        // 拠点コピーは空のまま2枠だけ
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/'.$p->id.'/link', ['picks' => ['arena_allday' => 'a-all', 'arena_timed' => 'a-t', 'office_copy' => '']])
+            ->assertOk()->assertJson(['linked' => 2]);
+        $this->assertSame(['arena_allday' => 'a-all', 'arena_timed' => 'a-t', 'hand_link' => ''],
+            ProjectCalendarEvent::where('project_id', $p->id)->orderBy('kind')->pluck('google_event_id', 'kind')->all());
+
+        // D招待：予定IDのある2本だけに招待（目印の行は飛ばす）
+        $d = PersonFactory::new()->create(['name' => 'D一郎', 'office' => '東京', 'email' => 'd1@ikusa.co.jp']);
+        \App\Models\Assignment::create(['project_id' => $p->id, 'staff_id' => $d->id, 'date' => $day, 'role' => 'D', 'status' => '確定']);
+        $res = $this->actingAsPerson($me)->postJson('/assign-director/invite-calendar', ['ym' => $p->start_date->format('Y-m')])->assertOk();
+        $this->assertCount(1, $res->json('invited'));
+        $this->assertSame([['email' => 'd1@ikusa.co.jp']], $this->google['attendees']['a-all']);
+        $this->assertSame([['email' => 'd1@ikusa.co.jp']], $this->google['attendees']['a-t']);
+    }
+
     public function test_スタッフは使えない(): void
     {
         $p = $this->project();

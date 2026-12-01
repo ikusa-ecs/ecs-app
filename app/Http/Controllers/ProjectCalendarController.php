@@ -246,11 +246,71 @@ class ProjectCalendarController extends Controller
         if (! $this->mayTouch($project)) {
             return response()->json(['ok' => false, 'message' => 'この案件は変えられません（ほかの拠点の案件です）'], 403);
         }
-        if (! ProjectEventCalendar::unmarkManual($project)) {
-            return response()->json(['ok' => false, 'message' => '手で付けた「登録済み」の印がありません（作った・つないだ予定は戻せません）'], 422);
+        // 手で付けた印、または「手でつないだ」つなぎだけ外せる（Googleの予定は何も変えない）。
+        if (! ProjectEventCalendar::unmarkManual($project) && ! ProjectEventCalendar::unlinkHand($project)) {
+            return response()->json(['ok' => false, 'message' => '手で付けた「登録済み」の印・手でつないだ記録がありません（作った・まとめてつないだ予定は戻せません）'], 422);
         }
 
         return response()->json(['ok' => true]);
+    }
+
+    /** 「🔗 手でつなぐ」の前段のチェック（mark と同じ門＋Google連携ずみ）。だめなら JSON の返事、よければ null。 */
+    private function handGate(?Project $project)
+    {
+        if (! $project) {
+            return response()->json(['ok' => false, 'message' => '案件が見つかりません'], 404);
+        }
+        if (! $this->mayTouch($project)) {
+            return response()->json(['ok' => false, 'message' => 'この案件は変えられません（ほかの拠点の案件です）'], 403);
+        }
+        if (! GoogleCalendarSync::configured()) {
+            return response()->json(['ok' => false, 'message' => 'Googleカレンダーとの連携は、まだ準備中です（管理者の設定待ち）'], 422);
+        }
+        if (! GoogleCalendarLink::whereKey(Auth::id())->exists()) {
+            return response()->json(['ok' => false, 'needLink' => true, 'message' => '先にGoogleカレンダーと連携してください（マイページの「🔗 Googleカレンダーと連携する」）'], 422);
+        }
+
+        return null;
+    }
+
+    /**
+     * 「🔗 手でつなぐ」の候補（GET /calendar-unregistered/{id}/candidates・AJAX・2026-12-01 小沼さん）。
+     * 枠（ふつうは1つ・ARENAは3つ）ごとに、その日の登録先カレンダーの予定。正本＝ProjectEventCalendar::handCandidates。
+     */
+    public function handCandidates(string $id)
+    {
+        $project = Project::find($id);
+        if ($bad = $this->handGate($project)) {
+            return $bad;
+        }
+        try {
+            $slots = ProjectEventCalendar::handCandidates(GoogleCalendarSync::tokenFor(Auth::user()), $project);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['ok' => true, 'slots' => $slots]);
+    }
+
+    /** 「🔗 手でつなぐ」の確定（POST /calendar-unregistered/{id}/link・AJAX）。picks＝{kind: 予定ID}。予定の中身は書き換えない。 */
+    public function handLink(Request $request, string $id)
+    {
+        $project = Project::find($id);
+        if ($bad = $this->handGate($project)) {
+            return $bad;
+        }
+        $picks = (array) $request->input('picks', []);
+        try {
+            $n = ProjectEventCalendar::linkByHand(Auth::user(), $project, array_map(fn ($v) => is_scalar($v) ? (string) $v : '', $picks));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['ok' => true, 'linked' => $n]);
     }
 
     /**
@@ -269,7 +329,8 @@ class ProjectCalendarController extends Controller
             try {
                 $rs = $records->get($p->id, collect());
                 $manual = $rs->contains('kind', ProjectEventCalendar::KIND_MANUAL);
-                $how = $manual ? '手で登録済み' : ($rs->contains('linked', true) ? ($rs->contains('linked', false) ? '作った・つないだ' : 'つないだ') : '作った');
+                $hand = $rs->contains('kind', ProjectEventCalendar::KIND_HAND_LINK);
+                $how = $manual ? '手で登録済み' : ($hand ? '手でつないだ' : ($rs->contains('linked', true) ? ($rs->contains('linked', false) ? '作った・つないだ' : 'つないだ') : '作った'));
                 $first = $rs->sortBy('registered_at')->first();
 
                 return [
@@ -281,6 +342,7 @@ class ProjectCalendarController extends Controller
                     'sales' => (string) ((is_array($p->sales_owners) ? $p->sales_owners : [])[0] ?? ''),
                     'how' => $how,
                     'manual' => $manual,
+                    'hand' => $hand,
                     'who' => (string) ($names[(string) ($first->registered_by ?? '')] ?? ''),
                     'when' => $first && $first->registered_at ? $first->registered_at->format('n/j H:i') : '',
                 ];

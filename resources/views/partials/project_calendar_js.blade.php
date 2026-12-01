@@ -26,7 +26,7 @@
       if (!st) return '';
       var sid = esc(JSON.stringify(String(id)));
       // 手で「登録済み」の印を付けた案件（2026-12-01）は「手動」と出す。直すボタンは出さない（サーバーが state=done にしてくる）。
-      var done = st.label ? '<span class="pcal-done">✅ 登録' + (st.manual ? '済み（手動・' : 'ずみ（') + esc(st.label) + '）</span>' : '';
+      var done = st.label ? '<span class="pcal-done">✅ 登録' + (st.manual ? '済み（手動・' : (st.handLinked ? 'ずみ（手でつないだ・' : 'ずみ（')) + esc(st.label) + '）</span>' : '';
       if (st.state === 'blocked') {
         return (done ? done + ' ' : '') + '<span class="pcal-note">📅 ' + esc(st.reason) + '</span>';
       }

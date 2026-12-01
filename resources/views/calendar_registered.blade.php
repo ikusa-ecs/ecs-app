@@ -14,6 +14,7 @@
   .cu-sub { font-size: 11.5px; color: var(--muted); }
   .cu-how { display: inline-block; font-size: 11px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: #e3edf7; color: #2c6ca0; }
   .cu-how.manual { background: #fdf3e3; color: #92600a; }
+  .cu-how.hand { background: #eaf5ea; color: #2f7a3a; }
   .cu-empty { background: var(--panel, #fff); border: 1px dashed var(--line); border-radius: 10px; padding: 20px; font-size: 13px; color: var(--muted); }
   .cu-btn { padding: 3px 9px; border: 1px solid var(--brand-dark, #6b4423); border-radius: 7px; background: var(--panel, #fff);
     color: var(--brand-dark, #6b4423); font-size: 12px; font-weight: 700; font-family: inherit; cursor: pointer; }
@@ -26,8 +27,8 @@
   @include('partials.calendar_tabs', ['cuTab' => 'registered'])
   <p class="cu-intro">
     拠点のイベントカレンダーに<b>登録済み</b>の、今日から先の案件です（対象の拠点：<b>{{ implode('・', $targets) ?: 'なし' }}</b>）。<br>
-    「作った」＝ECSが予定を作った／「つないだ」＝手で作ってあった予定につないだ／「手で登録済み」＝人が見て印を付けた（Googleには何もしていません）。<br>
-    「手で登録済み」だけは<b>「未登録に戻す」</b>で取り消せます。
+    「作った」＝ECSが予定を作った／「つないだ」＝手で作ってあった予定につないだ／「手でつないだ」＝人が「🔗 手でつなぐ」で予定を選んでつないだ／「手で登録済み」＝人が見て印を付けた（Googleには何もしていません）。<br>
+    「手でつないだ」「手で登録済み」は<b>「未登録に戻す」</b>で取り消せます（Googleのカレンダーの予定は消えません・変わりません）。
     @if ($officeScope)
       <br>※ いまは <b>{{ $officeScope }}</b> の案件だけを出しています。
     @endif
@@ -50,10 +51,10 @@
               <td class="nw">{{ $r['office'] }}</td>
               <td><a href="/project-form?project={{ urlencode($r['id']) }}"><b>{{ $r['content'] }}</b></a><br><span class="cu-sub">{{ $r['client'] }}</span></td>
               <td class="nw">{{ $r['sales'] }}</td>
-              <td class="nw"><span class="cu-how {{ $r['manual'] ? 'manual' : '' }}">{{ $r['how'] }}</span></td>
+              <td class="nw"><span class="cu-how {{ $r['manual'] ? 'manual' : ($r['hand'] ?? false ? 'hand' : '') }}">{{ $r['how'] }}</span></td>
               <td class="nw">{{ $r['who'] }}<br><span class="cu-sub">{{ $r['when'] }}</span></td>
               <td class="nw">
-                @if ($r['manual'])
+                @if ($r['manual'] || ($r['hand'] ?? false))
                   <button type="button" class="cu-btn cu-unmark" data-id="{{ $r['id'] }}">未登録に戻す</button>
                 @endif
               </td>
@@ -72,7 +73,7 @@
   document.querySelectorAll('.cu-unmark').forEach(function (btn) {
     btn.addEventListener('click', function () {
       try {
-        if (!confirm('「登録済み」の印を外して、未登録に戻しますか？（Googleのカレンダーは何も変わりません）')) return;
+        if (!confirm('「登録済み」の印・手でつないだ記録を外して、未登録に戻しますか？（Googleのカレンダーの予定は何も変わりません）')) return;
         btn.disabled = true;
         fetch('/calendar-registered/' + encodeURIComponent(btn.getAttribute('data-id')) + '/unmark', {
           method: 'POST',

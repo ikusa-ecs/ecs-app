@@ -461,6 +461,9 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/calendar-unregistered/link-all', [\App\Http\Controllers\ProjectCalendarController::class, 'linkAll']);
     // 人が「登録済み」の印を付ける／戻す・登録済みの一覧（2026-12-01 小沼さん）。Googleは呼ばない。
     Route::post('/calendar-unregistered/{id}/mark', [\App\Http\Controllers\ProjectCalendarController::class, 'mark']);
+    // 「🔗 手でつなぐ」＝その日の予定を候補に出して、人が選んでつなぐ（2026-12-01 小沼さん）。中身は書き換えない。
+    Route::get('/calendar-unregistered/{id}/candidates', [\App\Http\Controllers\ProjectCalendarController::class, 'handCandidates']);
+    Route::post('/calendar-unregistered/{id}/link', [\App\Http\Controllers\ProjectCalendarController::class, 'handLink']);
     Route::post('/calendar-registered/{id}/unmark', [\App\Http\Controllers\ProjectCalendarController::class, 'unmark']);
     Route::get('/calendar-registered', [\App\Http\Controllers\ProjectCalendarController::class, 'registered']);
     // 収支入力。案件一覧を DB から出す（D または営業担当の案件が対象）。
