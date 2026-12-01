@@ -68,6 +68,14 @@
         ※安全のため「自分自身のAdministrator解除」「最後のAdministratorの解除」はできません。
       </p>
 
+      {{-- イベプラをまとめて管理者に（2026-12-02 小沼さん）。上げるだけ（管理者・Administratorには触らない）。 --}}
+      <form method="POST" action="/admin-console/permission/promote-evepla" style="margin:0 0 10px;"
+            onsubmit="return confirm('イベプラで権限が「社員」の人（{{ $eveplaPromoteCount }}名）を、まとめて「管理者」にします。よいですか？');">
+        @csrf
+        <button type="submit" class="btn primary" @disabled($eveplaPromoteCount === 0)>イベプラをまとめて管理者にする（{{ $eveplaPromoteCount }}名）</button>
+        <span class="ac-sub">在籍中・所属（兼務も）にイベプラがあり、いま「社員」の人だけ。管理者・Administratorの人は変わりません。</span>
+      </form>
+
       <div class="panel" style="max-width:720px; overflow-x:auto;">
         @if ($employees->isEmpty())
           <p class="muted" style="font-size:13px; padding:8px;">社員が登録されていません。（見本データ投入後に一覧が出ます）</p>
@@ -83,7 +91,12 @@
               </tr>
             </thead>
             <tbody>
-              @foreach ($employees as $emp)
+              {{-- 拠点ごとに分けて並べる（2026-12-02 小沼さん）。分け方の正本＝AdminConsoleController::groupByOffice。 --}}
+              @foreach ($employeeGroups as $office => $group)
+                <tr><td colspan="5" style="padding:14px 6px 6px; font-weight:700; color:#3a2d20; border-bottom:2px solid #e6dccf;">
+                  🏢 {{ $office }} <span class="ac-sub" style="font-weight:400;">{{ $group->count() }}名</span>
+                </td></tr>
+              @foreach ($group as $emp)
                 <tr style="border-bottom:1px solid #f0e8dd;">
                   <td style="padding:8px 6px; color:#a08a73; white-space:nowrap;">{{ $emp->id }}</td>
                   <td style="padding:8px 6px; font-weight:600; color:#3a2d20; white-space:nowrap;">{{ $emp->name }}</td>
@@ -96,9 +109,6 @@
                     </span>
                     @if (count($depts) > 1)
                       <span class="ac-sub">＋{{ implode('・', array_slice($depts, 1)) }}</span>
-                    @endif
-                    @if ($emp->office)
-                      <div class="ac-sub">{{ $emp->office }}</div>
                     @endif
                   </td>
                   <td style="padding:8px 6px; white-space:nowrap;">
@@ -119,6 +129,7 @@
                     </form>
                   </td>
                 </tr>
+              @endforeach
               @endforeach
             </tbody>
           </table>

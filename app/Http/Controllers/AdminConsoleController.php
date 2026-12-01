@@ -24,7 +24,12 @@ class AdminConsoleController extends Controller
     {
         return view('admin_console', [
             // 並びは社員名簿と同じ社歴順（入社日の古い人が上・未入力は末尾）。
-            'employees'      => Person::employees()->bySeniority()->get(),
+            'employees'      => $employees = Person::employees()->bySeniority()->get(),
+            // 拠点ごとに分けて並べる（2026-12-02 小沼さん「東京とか名古屋とか所属ごとに分けて」）。
+            // 並びは拠点スイッチと同じ（拠点マスタの順）。拠点が空の人は東京（ほかの画面と同じ考え方＝OfficeScope）。
+            'employeeGroups' => $this->groupByOffice($employees),
+            // 「イベプラをまとめて管理者に」のボタンに出す人数（0なら押せない）。
+            'eveplaPromoteCount' => $this->eveplaToPromote()->count(),
             'staffCount'     => Person::staff()->count(),
             'adminCount'     => Person::where('permission', 'admin')->count(),
             // 表示用ラベル・色はビューの @php に頼らずコントローラから渡す（Blade の @php 挙動に依存しない）
@@ -33,6 +38,28 @@ class AdminConsoleController extends Controller
             // 外のシステムに渡すAPIの鍵（2026-12-02）。使える鍵が上・止めた鍵は下。
             'apiClients'     => \App\Models\ApiClient::orderByRaw('revoked_at is not null')->orderByDesc('id')->get(),
         ]);
+    }
+
+    /**
+     * 社員を拠点ごとに分ける。返り値＝拠点名 => 社員の束（中は社歴順のまま）。
+     * 拠点マスタの順に並べ、マスタに無い拠点（止めた拠点など）は最後に足す＝だれも消えない。
+     *
+     * @return array<string, \Illuminate\Support\Collection>
+     */
+    private function groupByOffice($employees): array
+    {
+        $groups = $employees->groupBy(fn (Person $p) => $p->office ?: \App\Support\OfficeScope::DEFAULT_OFFICE);
+        $out = [];
+        foreach (\App\Support\OfficeScope::options() as $office) {
+            if ($groups->has($office)) {
+                $out[$office] = $groups->pull($office);
+            }
+        }
+        foreach ($groups as $office => $people) {
+            $out[$office] = $people;
+        }
+
+        return $out;
     }
 
     /**
@@ -110,5 +137,30 @@ class AdminConsoleController extends Controller
         $target->save();
 
         return back()->with('admin_status', "{$target->name} さんの権限を「{$old}」→「{$labels[$new]}」に変更しました。");
+    }
+
+    /**
+     * イベプラの社員を、まとめて管理者にする対象（2026-12-02 小沼さん「イベプラは管理者。いっぱいいて面倒」）。
+     * ＝在籍中の社員で、所属（兼務を含む）にイベプラがあり、いまの権限が「社員」の人だけ。
+     * ⚠ 上げるだけ。管理者・Administratorの人には触らない（下げる事故を起こさない）。
+     */
+    private function eveplaToPromote()
+    {
+        return Person::employees()->where('active', true)->where('permission', 'employee')->get()
+            ->filter(fn (Person $p) => in_array('イベプラ', $p->departmentList(), true))
+            ->values();
+    }
+
+    public function promoteEvepla()
+    {
+        $targets = $this->eveplaToPromote();
+        if ($targets->isEmpty()) {
+            return back()->with('admin_status', 'イベプラで「社員」のままの人はいませんでした（変更なし）。');
+        }
+
+        Person::whereIn('id', $targets->pluck('id'))->update(['permission' => 'manager']);
+        \Illuminate\Support\Facades\Log::info('イベプラをまとめて管理者に', ['by' => Auth::id(), 'ids' => $targets->pluck('id')->all()]);
+
+        return back()->with('admin_status', 'イベプラの '.$targets->count().'名 を「社員」→「管理者」に変更しました：'.$targets->pluck('name')->implode('、'));
     }
 }

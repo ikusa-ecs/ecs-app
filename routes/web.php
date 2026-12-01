@@ -244,6 +244,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     // Administrator専用コンソール（権限変更などを集約）。全権のみ＝tier:admin。
     Route::get('/admin-console', [AdminConsoleController::class, 'index'])->middleware('tier:admin');
     Route::post('/admin-console/permission', [AdminConsoleController::class, 'updatePermission'])->middleware('tier:admin');
+    // イベプラの「社員」をまとめて管理者に（2026-12-02 小沼さん）。上げるだけ・下げない。
+    Route::post('/admin-console/permission/promote-evepla', [AdminConsoleController::class, 'promoteEvepla'])->middleware('tier:admin');
     // お知らせメールの一斉送信（2026-10-22・Basic認証の共通パスワードを配るため）。送り先の確認→小分けに送信。
     Route::post('/admin-console/broadcast/preview', [AdminConsoleController::class, 'broadcastPreview'])->middleware('tier:admin');
     Route::post('/admin-console/broadcast/send', [AdminConsoleController::class, 'broadcastSend'])->middleware('tier:admin');
