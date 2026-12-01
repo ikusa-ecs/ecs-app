@@ -54,8 +54,14 @@
         </div>
       @endif
 
-      {{-- ① 権限変更（この画面のメイン機能） --}}
-      <h2 style="margin:6px 0 4px;">権限の変更（昇格・降格）</h2>
+      {{-- ① 権限変更（この画面のメイン機能）
+           2026-12-02 小沼さん「長いからたためるように」：見出しを押すと開く・閉じる。はじめは閉じている。
+           開いたかどうかはこのブラウザが覚える（保存して画面が読み直されても開いたまま）。 --}}
+      <details id="permFold" class="ac-fold">
+      <summary style="cursor:pointer; list-style:none; margin:6px 0 4px;">
+        <h2 style="display:inline; margin:0;"><span class="ac-fold-arrow">▶</span> 権限の変更（昇格・降格）</h2>
+        <span class="muted" style="font-size:12.5px; margin-left:6px;">社員{{ $employees->count() }}名・押すと開きます</span>
+      </summary>
       <p class="muted" style="font-size:12.5px; margin:0 0 12px;">
         社員の権限を変えます。例：一般の社員をアサイン担当（管理者）に昇格。<br>
         ※スタッフ（{{ $staffCount }}名）の権限は「スタッフ」固定のためここには出ません。<br>
@@ -118,6 +124,22 @@
           </table>
         @endif
       </div>
+      </details>
+      <style>
+        .ac-fold > summary::-webkit-details-marker { display: none; }
+        .ac-fold-arrow { display: inline-block; font-size: .7em; transition: transform .15s; vertical-align: middle; }
+        .ac-fold[open] .ac-fold-arrow { transform: rotate(90deg); }
+      </style>
+      <script>
+        (function () {
+          var d = document.getElementById('permFold');
+          if (!d) return;
+          try { if (localStorage.getItem('ecs_admin_perm_open') === '1') d.open = true; } catch (e) {}
+          d.addEventListener('toggle', function () {
+            try { localStorage.setItem('ecs_admin_perm_open', d.open ? '1' : '0'); } catch (e) {}
+          });
+        })();
+      </script>
 
       {{-- ② お知らせメールの一斉送信（2026-10-22 baba要望）。正本＝App\Support\BroadcastMail。
            ⚠ 件名・本文はどこにも保存しない（共通パスワードなどを書くため）。 --}}
