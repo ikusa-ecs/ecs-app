@@ -525,6 +525,27 @@ class ProjectEventCalendarTest extends TestCase
         $this->actingAsPerson($me2)->getJson('/calendar-unregistered/'.$p->id.'/candidates')->assertStatus(422)->assertJson(['needLink' => true]);
     }
 
+    public function test_手でつなぐ_連日の2日目は1日目につないだ予定も選べる(): void
+    {
+        $me = $this->me();
+        $d1 = $this->project(['client' => 'OFS', 'date_type' => '本番']);
+        $d2 = ProjectFactory::new()->create(['office' => '東京', 'date_type' => '本番', 'parent_project_id' => $d1->id, 'start_date' => $d1->start_date->copy()->addDay()->format('Y-m-d'), 'client' => 'OFS', 'content_names' => ['捜査型謎解き']]);
+        $other = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $d2->start_date->format('Y-m-d'), 'client' => '別', 'content_names' => ['謎解き']]);
+        $this->google['list'][self::TOKYO] = [
+            ['id' => 'long', 'summary' => 'OFS様 2日間', 'start' => ['date' => $d1->start_date->format('Y-m-d')]],
+            ['id' => 'ecs1', 'summary' => 'ECSが1日目に作った', 'start' => ['date' => $d1->start_date->format('Y-m-d')], 'extendedProperties' => ['private' => ['ecsProjectId' => (string) $d1->id]]],
+            ['id' => 'used', 'summary' => 'よその案件', 'start' => ['date' => $d2->start_date->format('Y-m-d')]],
+        ];
+        ProjectCalendarEvent::create(['project_id' => $d1->id, 'kind' => 'main', 'calendar_id' => self::TOKYO, 'google_event_id' => 'long']);
+        ProjectCalendarEvent::create(['project_id' => $other->id, 'kind' => 'main', 'calendar_id' => self::TOKYO, 'google_event_id' => 'used']);
+        $this->fakeGoogle();
+
+        $ids = array_column($this->actingAsPerson($me)->getJson('/calendar-unregistered/'.$d2->id.'/candidates')->assertOk()->json('slots.main.events'), 'id');
+        sort($ids);
+        $this->assertSame(['ecs1', 'long'], $ids, '同じ連日の予定は出す・よその案件の予定は出さない');
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/'.$d2->id.'/link', ['picks' => ['main' => 'long']])->assertOk();
+    }
+
     public function test_手でつなぐ_ARENAは枠ごと・一部だけでもよい・D招待は予定IDの行だけ(): void
     {
         $me = $this->me();

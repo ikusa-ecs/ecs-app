@@ -102,7 +102,9 @@ final class ProjectEventCalendar
         }
         $cache = [];
         $date = $project->start_date->format('Y-m-d');
-        $known = ProjectCalendarEvent::where('google_event_id', '!=', '')->pluck('google_event_id')->flip()->all();
+        $known = ProjectCalendarEvent::where('google_event_id', '!=', '')->pluck('project_id', 'google_event_id')->all();
+        // 連日イベント（12/1 小沼さん「連日の予定に手でつなぐはできなかった」）：ほかの日の案件につないだ・ECSが作った予定は、同じ予定を2日目以降にもつなげる。
+        $siblings = array_flip(array_map('strval', ProjectSeries::siblingIds($project)));
         $key = self::clientKey((string) ($project->client ?? ''));
 
         $out = [];
@@ -110,7 +112,8 @@ final class ProjectEventCalendar
             $events = self::dayEvents($token, $item['calendar'], $date, $cache);
             $list = [];
             foreach ($events ?? [] as $c) {
-                if (isset($known[$c['id']]) || $c['ecs']) {
+                $owner = $known[$c['id']] ?? ($c['ecs'] ? $c['ecsId'] : null);
+                if ($owner !== null && ! isset($siblings[(string) $owner])) {
                     continue;
                 }
                 $match = mb_strlen($key) >= 2 && mb_stripos(self::squash($c['summary']), $key) !== false;
@@ -486,6 +489,7 @@ final class ProjectEventCalendar
                 'summary' => (string) ($it['summary'] ?? ''),
                 'timed' => $timed,
                 'ecs' => ($it['extendedProperties']['private']['ecsProjectId'] ?? '') !== '',
+                'ecsId' => (string) ($it['extendedProperties']['private']['ecsProjectId'] ?? ''),
                 'when' => $timed ? Carbon::parse($it['start']['dateTime'])->setTimezone(self::TZ)->format('H:i').'〜'
                     .(isset($it['end']['dateTime']) ? Carbon::parse($it['end']['dateTime'])->setTimezone(self::TZ)->format('H:i') : '') : '終日',
             ];
