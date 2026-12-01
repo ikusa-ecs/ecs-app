@@ -31,8 +31,8 @@ class OfficeScopeAssignTest extends TestCase
         $tokyoEmp = PersonFactory::new()->create(['office' => '東京']);
         PersonFactory::new()->create(['office' => '大阪']);
 
-        $tokyoProject = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-09-01']);
-        ProjectFactory::new()->create(['office' => '大阪', 'start_date' => '2026-09-02']);
+        $tokyoProject = ProjectFactory::new()->create(['office' => '東京', 'start_date' => now()->startOfDay()->addDays(1)->format('Y-m-d')]);
+        ProjectFactory::new()->create(['office' => '大阪', 'start_date' => now()->startOfDay()->addDays(2)->format('Y-m-d')]);
 
         $data = $this->actingAsPerson($tokyoEmp)->get('/assign-director')
             ->assertOk()
@@ -47,7 +47,7 @@ class OfficeScopeAssignTest extends TestCase
     public function test_assign_director_includes_projects_shared_to_my_office(): void
     {
         $tokyoEmp = PersonFactory::new()->create(['office' => '東京']);
-        $osakaProject = ProjectFactory::new()->create(['office' => '大阪', 'start_date' => '2026-09-03']);
+        $osakaProject = ProjectFactory::new()->create(['office' => '大阪', 'start_date' => now()->startOfDay()->addDays(3)->format('Y-m-d')]);
         ProjectShare::create(['project_id' => $osakaProject->id, 'office' => '東京', 'kind' => 'ヘルプ']);
 
         $data = $this->actingAsPerson($tokyoEmp)->get('/assign-director')
@@ -64,11 +64,11 @@ class OfficeScopeAssignTest extends TestCase
         $osakaHelper = PersonFactory::new()->create(['office' => '大阪']);
         $osakaOther = PersonFactory::new()->create(['office' => '大阪']);
 
-        $project = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-09-04']);
+        $project = ProjectFactory::new()->create(['office' => '東京', 'start_date' => now()->startOfDay()->addDays(4)->format('Y-m-d')]);
         Assignment::create([
             'project_id' => $project->id,
             'staff_id' => $osakaHelper->id,
-            'date' => '2026-09-04',
+            'date' => now()->startOfDay()->addDays(4)->format('Y-m-d'),
             'role' => 'D',
             'status' => '仮',
         ]);
@@ -90,8 +90,8 @@ class OfficeScopeAssignTest extends TestCase
     public function test_manager_starts_at_own_office_and_can_switch(): void
     {
         $manager = PersonFactory::new()->manager()->create(['office' => '東京']);
-        $tokyoProject = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-09-05']);
-        $osakaProject = ProjectFactory::new()->create(['office' => '大阪', 'start_date' => '2026-09-06']);
+        $tokyoProject = ProjectFactory::new()->create(['office' => '東京', 'start_date' => now()->startOfDay()->addDays(5)->format('Y-m-d')]);
+        $osakaProject = ProjectFactory::new()->create(['office' => '大阪', 'start_date' => now()->startOfDay()->addDays(6)->format('Y-m-d')]);
 
         $start = $this->actingAsPerson($manager)->get('/assign-director')
             ->assertOk()
@@ -123,11 +123,11 @@ class OfficeScopeAssignTest extends TestCase
         $osakaStaff = PersonFactory::new()->staff()->create(['office' => '大阪']);
         $osakaHelper = PersonFactory::new()->staff()->create(['office' => '大阪']);
 
-        $project = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-09-07']);
+        $project = ProjectFactory::new()->create(['office' => '東京', 'start_date' => now()->startOfDay()->addDays(7)->format('Y-m-d')]);
         Assignment::create([
             'project_id' => $project->id,
             'staff_id' => $osakaHelper->id,
-            'date' => '2026-09-07',
+            'date' => now()->startOfDay()->addDays(7)->format('Y-m-d'),
             'role' => 'OP',
             'status' => '確定',
         ]);
@@ -148,7 +148,7 @@ class OfficeScopeAssignTest extends TestCase
     {
         $tokyoEmp = PersonFactory::new()->create(['office' => '東京']);
         $noOffice = PersonFactory::new()->staff()->create(['office' => null]);
-        $project = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-09-08']);
+        $project = ProjectFactory::new()->create(['office' => '東京', 'start_date' => now()->startOfDay()->addDays(8)->format('Y-m-d')]);
 
         $ids = collect(
             $this->actingAsPerson($tokyoEmp)->get('/project-assign?project=' . urlencode($project->id))

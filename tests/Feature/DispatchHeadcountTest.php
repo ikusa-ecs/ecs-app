@@ -68,8 +68,9 @@ class DispatchHeadcountTest extends TestCase
     {
         $date = Carbon::today()->addDays(5)->format('Y-m-d');
         $p = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $date, 'required_count' => 12, 'scale' => '中型']);
+        // 入っている1名はD。⚠ Dが決まっていないと、1番の行が「D未定」の空き枠になる（2026-11-30〜）＝足りていない扱いが正しい。
         $staff = PersonFactory::new()->create(['office' => '東京']);
-        Assignment::create(['project_id' => $p->id, 'staff_id' => $staff->id, 'role' => 'OP', 'status' => '確定', 'date' => $date]);
+        Assignment::create(['project_id' => $p->id, 'staff_id' => $staff->id, 'role' => 'D', 'status' => '確定', 'date' => $date]);
         $this->dispatch($p, 11);
 
         $res = $this->actingAsPerson($this->manager())->get('/assign-sheet?month='.Carbon::parse($date)->format('Y-m'))->assertOk();

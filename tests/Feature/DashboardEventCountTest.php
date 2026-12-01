@@ -34,7 +34,7 @@ class DashboardEventCountTest extends TestCase
     {
         ProjectFactory::new()->create([
             'id' => 'P-2026-9001', 'office' => '東京', 'format' => 'リアル',
-            'start_date' => '2026-09-01', 'status' => '確定',
+            'start_date' => now()->startOfDay()->addDays(1)->format('Y-m-d'), 'status' => '確定',
         ]);
 
         $cases = $this->actingAsPerson($this->manager())->get('/dashboard')->assertOk()->viewData('cases');
@@ -64,7 +64,7 @@ class DashboardEventCountTest extends TestCase
     {
         ProjectFactory::new()->create([
             'id' => 'P-2026-9002', 'office' => '東京', 'format' => null,
-            'start_date' => '2026-09-02', 'status' => '確定',
+            'start_date' => now()->startOfDay()->addDays(2)->format('Y-m-d'), 'status' => '確定',
         ]);
 
         $cases = $this->actingAsPerson($this->manager())->get('/dashboard')->assertOk()->viewData('cases');
