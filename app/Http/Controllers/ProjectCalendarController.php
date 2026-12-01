@@ -124,6 +124,45 @@ class ProjectCalendarController extends Controller
         ]);
     }
 
+    /** 「この月のDをカレンダーに招待」1回に見る案件の数（残りは「続き」）。 */
+    public const INVITE_LIMIT = 60;
+
+    /**
+     * D決めの「📅 この月のDをカレンダーに招待」（POST /assign-director/invite-calendar・AJAX・2026-12-01 小沼さん）。
+     * 中身の正本＝App\Support\DirectorCalendarInvite。offset＝前回までに見た案件の数（招待しても一覧から消えないので、見た数そのまま）。
+     */
+    public function inviteDirectors(Request $request)
+    {
+        $data = $request->validate([
+            'ym' => ['required', 'regex:/^\d{4}-\d{2}$/'],
+            'office' => ['nullable', 'string', 'max:50'],
+            'offset' => ['nullable', 'integer', 'min:0'],
+        ], [], ['ym' => '対象の月']);
+        $me = Auth::user();
+        if (! GoogleCalendarSync::configured()) {
+            return response()->json(['ok' => false, 'message' => 'Googleカレンダーとの連携は、まだ準備中です（管理者の設定待ち）'], 422);
+        }
+        if (! GoogleCalendarLink::whereKey($me->id)->exists()) {
+            return response()->json(['ok' => false, 'needLink' => true, 'message' => '先にGoogleカレンダーと連携してください（マイページの「🔗 Googleカレンダーと連携する」）'], 422);
+        }
+        // ⚠ D決めと同じ拠点で動かす（一般社員は自分の拠点に固定）。
+        $office = OfficeScope::fromValue((string) ($data['office'] ?? ''));
+        $offset = (int) ($data['offset'] ?? 0);
+        $todo = \App\Support\DirectorCalendarInvite::projectsOf($data['ym'], $office)->slice($offset)->values();
+        try {
+            $res = \App\Support\DirectorCalendarInvite::run($me, $todo, self::INVITE_LIMIT);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['ok' => true] + $res + [
+            'rest' => max(0, $todo->count() - $res['checked']),
+            'nextOffset' => $offset + $res['checked'],
+        ]);
+    }
+
     public function unregistered(Request $request)
     {
         $office = OfficeScope::filter($request);

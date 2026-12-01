@@ -557,6 +557,10 @@
              ⚠ スタッフは触らない（まだ声を掛けていない人の画面に案件が出てしまう）。 -->
         <button type="button" id="fixMonthBtn" class="btn-fix-month"
                 title="いま見ている月の「仮」の社員を、まとめて「確定」にします。スタッフは変わりません。">この月の社員を確定</button>
+        <!-- この月のDをカレンダーに招待（2026-12-01 小沼さん）。拠点のイベントカレンダーに登録ずみの予定に、Dをゲストで足す（通知なし）。
+             正本＝App\Support\DirectorCalendarInvite。押し心地は「この月の社員を確定」と同じ（確認→結果の件数）。 -->
+        <button type="button" id="inviteMonthBtn" class="btn-fix-month"
+                title="いま見ている月で、カレンダーに登録ずみの案件の予定に、Dをゲストとして足します（Dに通知メールは届きません）。">この月のDをカレンダーに招待</button>
       </div>
 
       <!-- 凡例（色とマークの意味） -->
@@ -1580,6 +1584,69 @@
         })
         .catch(() => alert('通信に失敗しました。もう一度お試しください。'))
         .then(() => { fixMonthBtn.disabled = false; });
+    });
+  }
+
+  // ===== この月のDをカレンダーに招待（2026-12-01 小沼さん）=====
+  // 拠点のイベントカレンダーに登録ずみの予定に、Dをゲストで足す（通知なし）。正本＝App\Support\DirectorCalendarInvite。
+  // ⚠ 件数が多いときはサーバーが一度に60件まで見る。残りは「続けますか？」で続きを送る。
+  const inviteMonthBtn = document.getElementById('inviteMonthBtn');
+  if (inviteMonthBtn) {
+    inviteMonthBtn.addEventListener('click', function(){
+      try {
+        const NL = String.fromCharCode(10);
+        const ym = (document.getElementById('dirYm') || {}).value || '';
+        if (!ym) { alert('対象の月が分かりません。画面を開き直してからもう一度お試しください。'); return; }
+        const office = (document.getElementById('dirOfficeVal') || {}).value || '';
+        const label = ym.replace('-', '年') + '月';
+        if (!confirm(label + 'の案件で、カレンダーに登録ずみの予定に D をゲストとして足します。' + NL
+          + '（Dに通知メールは届きません。手で足したゲストは消しません）' + NL + NL + 'よろしいですか？')) return;
+
+        const sum = { invited: 0, already: 0, unregistered: 0, noD: 0, noEmail: [], failed: [] };
+        function names(list) { return list.length ? '（' + list.slice(0, 10).join('・') + (list.length > 10 ? ' ほか' : '') + '）' : ''; }
+        function post(offset){
+          const body = new URLSearchParams();
+          body.append('ym', ym);
+          if (office) body.append('office', office);
+          body.append('offset', String(offset || 0));
+          return fetch('/assign-director/invite-calendar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF || '' },
+            body: body.toString()
+          }).then(r => r.json().then(j => ({ ok: r.ok, j })));
+        }
+        function step(offset){
+          return post(offset).then(({ ok, j }) => {
+            if (!ok || !j || !j.ok) {
+              alert((j && j.message) || '招待できませんでした。');
+              if (j && j.needLink && confirm('いまGoogleカレンダーと連携しますか？')) location.href = '/google-calendar/connect';
+              return;
+            }
+            sum.invited += (j.invited || []).length;
+            sum.already += (j.already || []).length;
+            sum.unregistered += (j.unregistered || []).length;
+            sum.noD += (j.noD || []).length;
+            (j.noEmail || []).forEach(n => { if (sum.noEmail.indexOf(n) < 0) sum.noEmail.push(n); });
+            sum.failed = sum.failed.concat(j.failed || []);
+            if (j.rest > 0 && confirm('まだ ' + j.rest + '件 残っています。続けますか？')) return step(j.nextOffset);
+            alert('✓ ' + label + '：招待した ' + sum.invited + '件／もう招待ずみ ' + sum.already + '件'
+              + '／カレンダー未登録 ' + sum.unregistered + '件／Dのメールが無い ' + sum.noEmail.length + '件' + names(sum.noEmail)
+              + '／失敗 ' + sum.failed.length + '件' + names(sum.failed)
+              + (sum.noD ? NL + '（D未定・枠だけの案件 ' + sum.noD + '件は飛ばしました）' : '')
+              + (j.rest > 0 ? NL + '（残り ' + j.rest + '件は見ていません）' : ''));
+            if (sum.unregistered > 0 && confirm('カレンダーに未登録の案件が ' + sum.unregistered + '件あります（先にカレンダーに登録が要ります）。' + NL + '「カレンダー未登録の案件」のページを開きますか？')) {
+              location.href = '/calendar-unregistered' + (office ? '?office=' + encodeURIComponent(office) : '');
+            }
+          });
+        }
+        inviteMonthBtn.disabled = true;
+        step(0)
+          .catch(() => alert('通信に失敗しました。もう一度お試しください。'))
+          .then(() => { inviteMonthBtn.disabled = false; });
+      } catch (e) {
+        inviteMonthBtn.disabled = false;
+        alert('招待できませんでした（画面を開き直してください）。');
+      }
     });
   }
 

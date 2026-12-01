@@ -17,6 +17,7 @@ class ProjectCalendarEvent extends Model
         return [
             'linked' => 'boolean',
             'registered_at' => 'datetime',
+            'invited_emails' => 'array',   // ECSが招待したゲスト（2026-12-01・DirectorCalendarInvite）
         ];
     }
 }

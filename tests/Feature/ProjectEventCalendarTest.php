@@ -45,8 +45,18 @@ class ProjectEventCalendarTest extends TestCase
                 return Http::response([], 500);
             }
             $cal = rawurldecode($m[1]);
+            $eventId = isset($m[2]) && $m[2] !== '' ? rawurldecode(ltrim($m[2], '/')) : '';
+            if ($r->method() === 'GET' && $eventId !== '') {
+                // 予定1件（Dの招待で、今のゲストを読む）
+                return Http::response(['id' => $eventId, 'attendees' => $this->google['attendees'][$eventId] ?? []]);
+            }
             if ($r->method() === 'GET') {
                 return Http::response(['items' => $this->google['list'][$cal] ?? []]);
+            }
+            if ($r->method() === 'PATCH' && isset($r['attendees'])) {
+                $this->google['attendees'][$eventId] = $r['attendees'];
+
+                return Http::response(['id' => $eventId]);
             }
             if ($r->method() === 'POST') {
                 return Http::response(['id' => 'new'.(++$this->google['n'])]);
@@ -340,6 +350,67 @@ class ProjectEventCalendarTest extends TestCase
         $this->actingAsPerson($me)->postJson('/calendar-unregistered/link-all', ['offset' => $limit])->assertOk()
             ->assertJson(['checked' => 1, 'rest' => 0]);
         $this->assertSame(0, ProjectCalendarEvent::count());
+    }
+
+    // ===== D決めの「この月のDをカレンダーに招待」（2026-12-01 小沼さん）=====
+
+    public function test_Dをカレンダーに招待する(): void
+    {
+        $me = $this->me();
+        $p = $this->project();   // 10日後・東京
+        $ym = $p->start_date->format('Y-m');
+        $d1 = PersonFactory::new()->create(['name' => 'D一郎', 'office' => '東京', 'email' => 'd1@ikusa.co.jp']);
+        $d2 = PersonFactory::new()->create(['name' => 'D二郎', 'office' => '東京', 'email' => 'd2@ikusa.co.jp']);
+        $noMail = PersonFactory::new()->create(['name' => 'メール無し', 'office' => '東京', 'email' => '']);
+        $day = $p->start_date->format('Y-m-d');
+        $assign = \App\Models\Assignment::create(['project_id' => $p->id, 'staff_id' => $d1->id, 'date' => $day, 'role' => 'D', 'status' => '確定']);
+        ProjectCalendarEvent::create(['project_id' => $p->id, 'kind' => 'main', 'calendar_id' => self::TOKYO, 'google_event_id' => 'ev1']);
+        $this->google['attendees']['ev1'] = [['email' => 'hand@ikusa.co.jp']];   // 手で足したゲスト
+
+        // カレンダー未登録・メール無し・D未定の案件も同じ月に
+        $unreg = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $day]);
+        \App\Models\Assignment::create(['project_id' => $unreg->id, 'staff_id' => $d2->id, 'date' => $day, 'role' => 'D', 'status' => '仮']);
+        $nm = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $day]);
+        \App\Models\Assignment::create(['project_id' => $nm->id, 'staff_id' => $noMail->id, 'date' => $day, 'role' => 'D', 'status' => '仮']);
+        ProjectCalendarEvent::create(['project_id' => $nm->id, 'kind' => 'main', 'calendar_id' => self::TOKYO, 'google_event_id' => 'ev-nm']);
+        ProjectFactory::new()->create(['office' => '東京', 'start_date' => $day]);   // D未定
+        $this->fakeGoogle();
+
+        $post = fn () => $this->actingAsPerson($me)->postJson('/assign-director/invite-calendar', ['ym' => $ym])->assertOk();
+        $res = $post();
+        $this->assertCount(1, $res->json('invited'));
+        $this->assertCount(1, $res->json('unregistered'));
+        $this->assertSame(['メール無し'], $res->json('noEmail'));
+        $this->assertCount(1, $res->json('noD'));
+        $this->assertSame([], $res->json('failed'));
+        $this->assertSame(['hand@ikusa.co.jp', 'd1@ikusa.co.jp'], array_column($this->google['attendees']['ev1'], 'email'), '手で足したゲストは残す');
+        Http::assertSent(fn ($r) => $r->method() === 'PATCH' && str_contains($r->url(), 'sendUpdates=none'));
+        Http::assertNotSent(fn ($r) => $r->method() === 'PATCH' && ! str_contains($r->url(), 'sendUpdates=none'));
+        $this->assertSame(['d1@ikusa.co.jp'], ProjectCalendarEvent::where('google_event_id', 'ev1')->sole()->invited_emails);
+
+        // 2回目＝重ねない（PATCHしない）
+        $patches = fn () => collect(Http::recorded())->filter(fn ($x) => $x[0]->method() === 'PATCH')->count();
+        $before = $patches();
+        $res = $post();
+        $this->assertCount(1, $res->json('already'));
+        $this->assertSame($before, $patches());
+
+        // Dが替わった＝ECSが前に招待した d1 だけ外して d2 を足す（手で足したゲストはそのまま）
+        $assign->update(['staff_id' => $d2->id]);
+        $res = $post();
+        $this->assertCount(1, $res->json('invited'));
+        $this->assertSame(['hand@ikusa.co.jp', 'd2@ikusa.co.jp'], array_column($this->google['attendees']['ev1'], 'email'));
+
+        // 上限と続き：offset で残りを見る
+        $res = $this->actingAsPerson($me)->postJson('/assign-director/invite-calendar', ['ym' => $ym, 'offset' => 3])->assertOk()
+            ->assertJson(['checked' => 1, 'rest' => 0, 'nextOffset' => 4]);
+    }
+
+    public function test_Dの招待_未連携(): void
+    {
+        $me = $this->me(false);
+        $this->actingAsPerson($me)->postJson('/assign-director/invite-calendar', ['ym' => Carbon::today()->format('Y-m')])
+            ->assertStatus(422)->assertJson(['needLink' => true]);
     }
 
     public function test_スタッフは使えない(): void
