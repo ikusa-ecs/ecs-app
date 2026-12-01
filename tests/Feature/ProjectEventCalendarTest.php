@@ -413,6 +413,64 @@ class ProjectEventCalendarTest extends TestCase
             ->assertStatus(422)->assertJson(['needLink' => true]);
     }
 
+    // ===== 手で「登録済み」の印（2026-12-01 小沼さん）=====
+
+    public function test_手で登録済みにする・戻す(): void
+    {
+        $me = $this->me(false);   // 未連携でも押せる
+        $p = $this->project();
+        $this->fakeGoogle();
+
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/'.$p->id.'/mark')->assertOk()->assertJson(['ok' => true]);
+        Http::assertNothingSent();
+        $row = ProjectCalendarEvent::sole();
+        $this->assertSame(['manual', '', $me->id], [$row->kind, $row->google_event_id, $row->registered_by]);
+
+        // 未登録から消え、登録済みに「手で登録済み」で出る
+        $this->assertSame([], $this->actingAsPerson($me)->get('/calendar-unregistered')->original->getData()['rows']->pluck('id')->all());
+        $reg = $this->actingAsPerson($me)->get('/calendar-registered')->assertOk()->assertSee('未登録に戻す', false)->original->getData()['rows'];
+        $this->assertSame([$p->id], $reg->pluck('id')->all());
+        $this->assertSame(['手で登録済み', '八重'], [$reg[0]['how'], $reg[0]['who']]);
+
+        // マイページ：登録済み（手動）・直すボタンなし（state=done）。案件が変わっても stale にしない
+        $p->update(['guest_count' => 999]);
+        $st = $this->actingAsPerson($me)->get('/mypage')->original->getData()['calStates'][$p->id];
+        $this->assertSame(['done', true], [$st['state'], $st['manual']]);
+
+        // 1件ずつの登録はしない（作り直すなら先に戻す）
+        GoogleCalendarLink::create(['person_id' => $me->id, 'refresh_token' => 'RT']);
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertStatus(422);
+        $this->assertSame([], $this->posted());
+
+        // 戻す＝未登録に戻る。作った・つないだ記録は戻せない
+        $this->actingAsPerson($me)->postJson('/calendar-registered/'.$p->id.'/unmark')->assertOk();
+        $this->assertSame(0, ProjectCalendarEvent::count());
+        $this->assertSame([$p->id], $this->actingAsPerson($me)->get('/calendar-unregistered')->original->getData()['rows']->pluck('id')->all());
+        ProjectCalendarEvent::create(['project_id' => $p->id, 'kind' => 'main', 'calendar_id' => self::TOKYO, 'google_event_id' => 'e1']);
+        $this->actingAsPerson($me)->postJson('/calendar-registered/'.$p->id.'/unmark')->assertStatus(422);
+        $this->assertSame(1, ProjectCalendarEvent::count());
+
+        // 権限：スタッフは押せない
+        $s = PersonFactory::new()->staff()->create();
+        $this->actingAsPerson($s)->postJson('/calendar-unregistered/'.$p->id.'/mark')->assertRedirect();
+        $this->actingAsPerson($s)->get('/calendar-registered')->assertRedirect();
+    }
+
+    public function test_D招待で手で登録済みを数える(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $d = PersonFactory::new()->create(['name' => 'D一郎', 'office' => '東京', 'email' => 'd1@ikusa.co.jp']);
+        \App\Models\Assignment::create(['project_id' => $p->id, 'staff_id' => $d->id, 'date' => $p->start_date->format('Y-m-d'), 'role' => 'D', 'status' => '確定']);
+        \App\Support\ProjectEventCalendar::markManual($me, $p);
+        $this->fakeGoogle();
+
+        $res = $this->actingAsPerson($me)->postJson('/assign-director/invite-calendar', ['ym' => $p->start_date->format('Y-m')])->assertOk();
+        $this->assertCount(1, $res->json('manual'));
+        $this->assertSame([], $res->json('invited'));
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), '/calendars/'));
+    }
+
     public function test_スタッフは使えない(): void
     {
         $p = $this->project();

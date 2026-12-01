@@ -459,6 +459,10 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::get('/calendar-unregistered', [\App\Http\Controllers\ProjectCalendarController::class, 'unregistered']);
     // 「まとめてつなぐ」＝手作りの予定がちょうど1件見つかった案件だけ、まとめてつなぐ（2026-12-01 小沼さん）。
     Route::post('/calendar-unregistered/link-all', [\App\Http\Controllers\ProjectCalendarController::class, 'linkAll']);
+    // 人が「登録済み」の印を付ける／戻す・登録済みの一覧（2026-12-01 小沼さん）。Googleは呼ばない。
+    Route::post('/calendar-unregistered/{id}/mark', [\App\Http\Controllers\ProjectCalendarController::class, 'mark']);
+    Route::post('/calendar-registered/{id}/unmark', [\App\Http\Controllers\ProjectCalendarController::class, 'unmark']);
+    Route::get('/calendar-registered', [\App\Http\Controllers\ProjectCalendarController::class, 'registered']);
     // 収支入力。案件一覧を DB から出す（D または営業担当の案件が対象）。
     Route::get('/mypage-finance', [MyPageFinanceController::class, 'index']);
     // 収支（売上・経費明細・メモ）を project_finances へ本物保存（イベプラ要望）。

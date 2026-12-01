@@ -65,7 +65,7 @@ class ProjectCalendarController extends Controller
      * 一覧に出す案件（受けた拠点のカレンダーが設定ずみの拠点・今日以降・キャンセルと下書きでない・未登録）。
      * ⚠ 一覧と「まとめてつなぐ」は必ずこれを通す（出ている案件と、つなぐ案件がずれないように）。並びも同じにする。
      */
-    private function unregisteredQuery(?string $office)
+    private function unregisteredQuery(?string $office, bool $registered = false)   // $registered＝true で「登録済み」の一覧（2026-12-01）
     {
         $targets = EventCalendars::offices();   // カレンダーIDが入っている拠点（はじめは東京・名古屋）
 
@@ -83,7 +83,9 @@ class ProjectCalendarController extends Controller
                     $q->orWhereNull('office')->orWhere('office', '');
                 }
             })
-            ->whereNotIn('id', ProjectCalendarEvent::query()->select('project_id'))
+            ->when($registered,
+                fn ($q) => $q->whereIn('id', ProjectCalendarEvent::query()->select('project_id')),
+                fn ($q) => $q->whereNotIn('id', ProjectCalendarEvent::query()->select('project_id')))
             ->orderBy('start_date')
             ->orderBy('id');
     }
@@ -203,6 +205,97 @@ class ProjectCalendarController extends Controller
                 'configured' => GoogleCalendarSync::configured(),
                 'linked' => $me ? GoogleCalendarLink::whereKey($me->id)->exists() : false,
             ],
+        ]);
+    }
+
+    /** その案件に印を付けてよいか（登録と同じ＝直せる人か営業担当）。 */
+    private function mayTouch(Project $project): bool
+    {
+        $me = Auth::user();
+        $isSales = in_array(trim((string) $me->name), array_map('trim', (array) ($project->sales_owners ?? [])), true);
+
+        return $isSales || ProjectAccess::canEdit($project, $me);
+    }
+
+    /**
+     * 「✔ 登録済みにする」（POST /calendar-unregistered/{id}/mark・2026-12-01 小沼さん）。
+     * 手で作った連日の予定など、ECSが探せない予定を人が見て「登録されている」と印を付ける。
+     * ⚠ Googleには何もしない＝未連携の人でも押せる。
+     */
+    public function mark(string $id)
+    {
+        $project = Project::find($id);
+        if (! $project) {
+            return response()->json(['ok' => false, 'message' => '案件が見つかりません'], 404);
+        }
+        if (! $this->mayTouch($project)) {
+            return response()->json(['ok' => false, 'message' => 'この案件は変えられません（ほかの拠点の案件です）'], 403);
+        }
+        ProjectEventCalendar::markManual(Auth::user(), $project);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** 「未登録に戻す」（POST /calendar-registered/{id}/unmark）。手で付けた印だけ消す。 */
+    public function unmark(string $id)
+    {
+        $project = Project::find($id);
+        if (! $project) {
+            return response()->json(['ok' => false, 'message' => '案件が見つかりません'], 404);
+        }
+        if (! $this->mayTouch($project)) {
+            return response()->json(['ok' => false, 'message' => 'この案件は変えられません（ほかの拠点の案件です）'], 403);
+        }
+        if (! ProjectEventCalendar::unmarkManual($project)) {
+            return response()->json(['ok' => false, 'message' => '手で付けた「登録済み」の印がありません（作った・つないだ予定は戻せません）'], 422);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * カレンダー登録済みの案件（GET /calendar-registered・2026-12-01 小沼さん）。未登録の一覧と同じ条件の「登録済み」側。
+     * どうやって登録済みになったか（作った／つないだ／手で登録済み）と、だれがいつ、を出す。
+     */
+    public function registered(Request $request)
+    {
+        $office = OfficeScope::filter($request);
+        $projects = $this->unregisteredQuery($office, true)->limit(500)->get();
+        $records = ProjectCalendarEvent::whereIn('project_id', $projects->pluck('id')->all())->get()->groupBy('project_id');
+        $names = \App\Models\Person::whereIn('id', $records->flatten()->pluck('registered_by')->filter()->unique()->values()->all())
+            ->pluck('name', 'id');
+
+        $rows = $projects->map(function (Project $p) use ($records, $names) {
+            try {
+                $rs = $records->get($p->id, collect());
+                $manual = $rs->contains('kind', ProjectEventCalendar::KIND_MANUAL);
+                $how = $manual ? '手で登録済み' : ($rs->contains('linked', true) ? ($rs->contains('linked', false) ? '作った・つないだ' : 'つないだ') : '作った');
+                $first = $rs->sortBy('registered_at')->first();
+
+                return [
+                    'id' => $p->id,
+                    'day' => $p->start_date->format('n/j').'（'.['日', '月', '火', '水', '木', '金', '土'][(int) $p->start_date->dayOfWeek].'）',
+                    'office' => EventCalendarTitle::office($p),
+                    'content' => ProjectContentName::of($p),
+                    'client' => (string) ($p->client ?? ''),
+                    'sales' => (string) ((is_array($p->sales_owners) ? $p->sales_owners : [])[0] ?? ''),
+                    'how' => $how,
+                    'manual' => $manual,
+                    'who' => (string) ($names[(string) ($first->registered_by ?? '')] ?? ''),
+                    'when' => $first && $first->registered_at ? $first->registered_at->format('n/j H:i') : '',
+                ];
+            } catch (\Throwable $e) {
+                report($e);
+
+                return null;
+            }
+        })->filter()->values();
+
+        return view('calendar_registered', [
+            'rows' => $rows,
+            'officeScope' => $office,
+            'targets' => EventCalendars::offices(),
+            'officeParam' => (string) $request->query('office', ''),
         ]);
     }
 }

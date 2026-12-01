@@ -25,14 +25,15 @@
       var st = states()[id];
       if (!st) return '';
       var sid = esc(JSON.stringify(String(id)));
-      var done = st.label ? '<span class="pcal-done">✅ 登録ずみ（' + esc(st.label) + '）</span>' : '';
+      // 手で「登録済み」の印を付けた案件（2026-12-01）は「手動」と出す。直すボタンは出さない（サーバーが state=done にしてくる）。
+      var done = st.label ? '<span class="pcal-done">✅ 登録' + (st.manual ? '済み（手動・' : 'ずみ（') + esc(st.label) + '）</span>' : '';
       if (st.state === 'blocked') {
         return (done ? done + ' ' : '') + '<span class="pcal-note">📅 ' + esc(st.reason) + '</span>';
       }
+      if (st.state === 'done') return done;   // 登録ずみ（手動も）はボタンを出さない
       if (!g.linked) {
         return (done ? done + ' ' : '') + '<button type="button" class="pcal-btn" onclick="ECSCal.needLink()">📅 カレンダーに登録</button>';
       }
-      if (st.state === 'done') return done;
       if (st.state === 'stale') {
         return done + ' <button type="button" class="pcal-btn" onclick="ECSCal.register(' + sid + ')" title="案件の中身が変わっています。カレンダーの予定を今の中身で上書きします">↻ カレンダーも直す</button>';
       }

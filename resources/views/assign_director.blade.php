@@ -1602,7 +1602,7 @@
         if (!confirm(label + 'の案件で、カレンダーに登録ずみの予定に D をゲストとして足します。' + NL
           + '（Dに通知メールは届きません。手で足したゲストは消しません）' + NL + NL + 'よろしいですか？')) return;
 
-        const sum = { invited: 0, already: 0, unregistered: 0, noD: 0, noEmail: [], failed: [] };
+        const sum = { invited: 0, already: 0, unregistered: 0, noD: 0, noEmail: [], failed: [], manual: [] };
         function names(list) { return list.length ? '（' + list.slice(0, 10).join('・') + (list.length > 10 ? ' ほか' : '') + '）' : ''; }
         function post(offset){
           const body = new URLSearchParams();
@@ -1628,9 +1628,11 @@
             sum.noD += (j.noD || []).length;
             (j.noEmail || []).forEach(n => { if (sum.noEmail.indexOf(n) < 0) sum.noEmail.push(n); });
             sum.failed = sum.failed.concat(j.failed || []);
+            sum.manual = sum.manual.concat(j.manual || []);   // 手で登録済み＝予定IDが無く招待できない（2026-12-01）
             if (j.rest > 0 && confirm('まだ ' + j.rest + '件 残っています。続けますか？')) return step(j.nextOffset);
             alert('✓ ' + label + '：招待した ' + sum.invited + '件／もう招待ずみ ' + sum.already + '件'
               + '／カレンダー未登録 ' + sum.unregistered + '件／Dのメールが無い ' + sum.noEmail.length + '件' + names(sum.noEmail)
+              + '／手で登録済み（招待できない） ' + sum.manual.length + '件' + names(sum.manual)
               + '／失敗 ' + sum.failed.length + '件' + names(sum.failed)
               + (sum.noD ? NL + '（D未定・枠だけの案件 ' + sum.noD + '件は飛ばしました）' : '')
               + (j.rest > 0 ? NL + '（残り ' + j.rest + '件は見ていません）' : ''));

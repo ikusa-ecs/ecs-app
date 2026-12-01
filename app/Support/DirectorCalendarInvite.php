@@ -34,7 +34,7 @@ final class DirectorCalendarInvite
     public static function run(Person $me, iterable $projects, int $limit): array
     {
         $token = GoogleCalendarSync::tokenFor($me);
-        $out = ['invited' => [], 'already' => [], 'unregistered' => [], 'noEmail' => [], 'noD' => [], 'failed' => [], 'checked' => 0];
+        $out = ['invited' => [], 'already' => [], 'unregistered' => [], 'manual' => [], 'noEmail' => [], 'noD' => [], 'failed' => [], 'checked' => 0];
 
         foreach ($projects as $p) {
             if ($out['checked'] >= $limit) {
@@ -81,6 +81,10 @@ final class DirectorCalendarInvite
         $records = ProjectCalendarEvent::where('project_id', $p->id)->get();
         if ($records->isEmpty()) {
             return ['unregistered', ''];
+        }
+        // 人が「登録済み」の印を付けただけの案件＝予定IDが無いので招待できない（2026-12-01 小沼さん）。
+        if ($records->contains('kind', ProjectEventCalendar::KIND_MANUAL)) {
+            return ['manual', ''];
         }
 
         $changed = false;

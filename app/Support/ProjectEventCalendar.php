@@ -42,6 +42,28 @@ final class ProjectEventCalendar
 
     public const KIND_OFFICE_COPY = 'office_copy';
 
+    /**
+     * 人が「この案件はカレンダーに登録されている」と印を付けたもの（2026-12-01 小沼さん）。
+     * 例：手で作った連日の予定（1本で何日かにまたがる）は2日目以降を探せないので、人が見て印を付ける。
+     * ⚠ Googleには何もしない。calendar_id・google_event_id は空。
+     */
+    public const KIND_MANUAL = 'manual';
+
+    /** 人が印を付ける（Googleは呼ばない）。 */
+    public static function markManual(Person $me, Project $project): void
+    {
+        ProjectCalendarEvent::updateOrCreate(['project_id' => $project->id, 'kind' => self::KIND_MANUAL], [
+            'calendar_id' => '', 'google_event_id' => '', 'linked' => false, 'title' => null, 'fingerprint' => null,
+            'registered_by' => $me->id, 'registered_at' => Carbon::now(),
+        ]);
+    }
+
+    /** 印を取り消す（手で付けたものだけ。作った・つないだ予定の記録は触らない）。 */
+    public static function unmarkManual(Project $project): bool
+    {
+        return ProjectCalendarEvent::where('project_id', $project->id)->where('kind', self::KIND_MANUAL)->delete() > 0;
+    }
+
     /** 画面に出す名前。 */
     public const KIND_LABELS = [
         self::KIND_MAIN => '拠点のイベントカレンダー（終日）',
@@ -122,6 +144,11 @@ final class ProjectEventCalendar
         $who = $names[$by] ?? ($by !== '' ? (string) (Person::whereKey($by)->value('name') ?? '') : '');
         $label = trim(($first->registered_at ? $first->registered_at->format('n/j') : '').' '.$who);
 
+        // 人が「登録済み」と印を付けた案件（2026-12-01 小沼さん）。Googleの予定IDが無いので「直す」は出さない。
+        if ($records->contains('kind', self::KIND_MANUAL)) {
+            return ['state' => 'done', 'reason' => '', 'label' => $label, 'manual' => true];
+        }
+
         if (! $plan['ok']) {
             // 登録したあとで押せなくなった（キャンセル・日付未定など）。直すボタンは出さず、理由だけ出す。
             return ['state' => 'blocked', 'reason' => $plan['reason'], 'label' => $label];
@@ -181,6 +208,9 @@ final class ProjectEventCalendar
         $plan = self::plan($project);
         if (! $plan['ok']) {
             throw new RuntimeException($plan['reason']);
+        }
+        if (ProjectCalendarEvent::where('project_id', $project->id)->where('kind', self::KIND_MANUAL)->exists()) {
+            throw new RuntimeException('この案件は「登録済み」の印が付いています（作り直すときは、カレンダー登録済みの案件のページで「未登録に戻す」を押してください）');
         }
         $token = GoogleCalendarSync::tokenFor($me);
         $records = ProjectCalendarEvent::where('project_id', $project->id)->get()->keyBy('kind');

@@ -18,6 +18,7 @@
 @endpush
 
 @section('content')
+  @include('partials.calendar_tabs', ['cuTab' => 'unregistered'])
   <p class="cu-intro">
     <b>拠点のイベントカレンダーに、まだ入れていない案件</b>を開催日の早い順に並べています（今日から先・キャンセルと下書きは出しません）。<br>
     対象は、<a href="/settings">設定</a>でイベントカレンダーを決めてある拠点（いまは <b>{{ implode('・', $targets) ?: 'なし' }}</b>）の、<b>その拠点で受けた案件</b>です。<br>
@@ -64,7 +65,9 @@
               <td class="nw">{{ $r['yomi'] }}</td>
               <td class="nw">{{ $r['sales'] }}</td>
               <td class="cu-title">{{ $r['title'] }}</td>
-              <td class="nw"><span class="cu-cal" data-id="{{ $r['id'] }}"></span></td>
+              <td class="nw"><span class="cu-cal" data-id="{{ $r['id'] }}"></span>
+                {{-- 手で作った連日の予定など、ECSが探せない予定を人が見て印を付ける（2026-12-01）。Googleは呼ばない＝未連携でも押せる。 --}}
+                <br><button type="button" class="pcal-btn cu-mark" data-id="{{ $r['id'] }}" style="margin-top:4px;" title="カレンダーにもう予定があることを確かめた案件に、印を付けます（Googleには何もしません）">✔ 登録済みにする</button></td>
             </tr>
           @endforeach
         </tbody>
@@ -89,6 +92,31 @@
     } catch (e) {
       el.textContent = '';
     }
+  });
+
+  // ===== ✔ 登録済みにする（2026-12-01 小沼さん）=====
+  // Googleには何もしない。押したら行を消す（登録済みのタブに移る）。⚠ 1件ずつ守る。
+  document.querySelectorAll('.cu-mark').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      try {
+        var id = btn.getAttribute('data-id');
+        if (!confirm('この案件は、カレンダーに予定がもうあることを確かめましたか？' + String.fromCharCode(10) + '「登録済み」の印を付けます（Googleには何もしません・「登録済み」のタブで戻せます）。')) return;
+        btn.disabled = true;
+        fetch('/calendar-unregistered/' + encodeURIComponent(id) + '/mark', {
+          method: 'POST',
+          headers: { 'X-CSRF-TOKEN': window.ECS_CSRF || '', 'Accept': 'application/json' }
+        })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+          .then(function (res) {
+            if (!res.ok || !res.j || !res.j.ok) throw new Error((res.j && res.j.message) || '印を付けられませんでした');
+            var tr = btn.closest('tr');
+            if (tr) tr.parentNode.removeChild(tr);
+          })
+          .catch(function (e) { btn.disabled = false; alert('⚠ ' + (e && e.message ? e.message : '印を付けられませんでした')); });
+      } catch (e) {
+        btn.disabled = false;
+      }
+    });
   });
 
   // ===== 🔗 まとめてつなぐ（2026-12-01 小沼さん）=====
