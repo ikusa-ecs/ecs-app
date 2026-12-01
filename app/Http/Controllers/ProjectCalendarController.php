@@ -58,19 +58,25 @@ class ProjectCalendarController extends Controller
     }
 
     /** カレンダー未登録の案件（受けた拠点のカレンダーが設定ずみの拠点・今日以降・キャンセルでない）。 */
-    public function unregistered(Request $request)
+    /** 「まとめてつなぐ」1回に見る案件の数（Googleへの問い合わせが多いとタイムアウトするため）。残りは「続きをつなぐ」。 */
+    public const LINK_ALL_LIMIT = 60;
+
+    /**
+     * 一覧に出す案件（受けた拠点のカレンダーが設定ずみの拠点・今日以降・キャンセルと下書きでない・未登録）。
+     * ⚠ 一覧と「まとめてつなぐ」は必ずこれを通す（出ている案件と、つなぐ案件がずれないように）。並びも同じにする。
+     */
+    private function unregisteredQuery(?string $office)
     {
-        $office = OfficeScope::filter($request);
-        $today = Carbon::today();
         $targets = EventCalendars::offices();   // カレンダーIDが入っている拠点（はじめは東京・名古屋）
 
         // ⚠ 登録先は「受けた拠点（案件の登録拠点）」なので、共有（巻き取り）ではなく projects.office で絞る。
         //   拠点が空の案件は東京あつかい（OfficeScope と同じ）。
         $offices = $office === null ? $targets : array_values(array_intersect($targets, [$office]));
-        $projects = Project::query()
+
+        return Project::query()
             ->notCancelled()
             ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', '下書き'))   // ⚠ != だけだと状態が空の案件まで落ちる
-            ->whereDate('start_date', '>=', $today->format('Y-m-d'))
+            ->whereDate('start_date', '>=', Carbon::today()->format('Y-m-d'))
             ->where(function ($q) use ($offices) {
                 $q->whereIn('office', $offices ?: ['__none__']);
                 if (in_array(OfficeScope::DEFAULT_OFFICE, $offices, true)) {
@@ -79,8 +85,50 @@ class ProjectCalendarController extends Controller
             })
             ->whereNotIn('id', ProjectCalendarEvent::query()->select('project_id'))
             ->orderBy('start_date')
-            ->limit(500)
-            ->get();
+            ->orderBy('id');
+    }
+
+    /**
+     * 「🔗 まとめてつなぐ」（POST /calendar-unregistered/link-all・AJAX・2026-12-01 小沼さん）。
+     * いま一覧に出ている案件を頭から見て、手作りの予定が「ちょうど1件」見つかった案件だけつなぐ。中身の正本＝ProjectEventCalendar::linkAll。
+     * offset＝前回までに見て「つながらなかった」案件の数（つないだ案件は一覧から消えるので、その分は数えない）。
+     */
+    public function linkAll(Request $request)
+    {
+        $me = Auth::user();
+        if (! GoogleCalendarSync::configured()) {
+            return response()->json(['ok' => false, 'message' => 'Googleカレンダーとの連携は、まだ準備中です（管理者の設定待ち）'], 422);
+        }
+        if (! GoogleCalendarLink::whereKey($me->id)->exists()) {
+            return response()->json(['ok' => false, 'needLink' => true, 'message' => '先にGoogleカレンダーと連携してください（マイページの「🔗 Googleカレンダーと連携する」）'], 422);
+        }
+        // ⚠ POSTなので ?office= ではなく送られた値を見る（一般社員は自分の拠点に固定される）。
+        $office = OfficeScope::fromValue((string) $request->input('office', ''));
+        $offset = max(0, (int) $request->input('offset', 0));
+
+        $all = $this->unregisteredQuery($office)->get();
+        $todo = $all->slice($offset)->values();
+        try {
+            $res = ProjectEventCalendar::linkAll($me, $todo, self::LINK_ALL_LIMIT);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+        $rest = max(0, $todo->count() - $res['checked']);
+
+        return response()->json(['ok' => true] + $res + [
+            'rest' => $rest,
+            // 次に押したときの offset＝今回見て「つながらなかった」分も飛ばす。
+            'nextOffset' => $offset + $res['checked'] - count($res['linked']),
+        ]);
+    }
+
+    public function unregistered(Request $request)
+    {
+        $office = OfficeScope::filter($request);
+        $targets = EventCalendars::offices();
+        $projects = $this->unregisteredQuery($office)->limit(500)->get();
 
         $states = ProjectEventCalendar::states($projects);
         $rows = $projects->map(function (Project $p) use ($states) {
@@ -109,6 +157,9 @@ class ProjectCalendarController extends Controller
             'rows' => $rows,
             'officeScope' => $office,
             'targets' => $targets,
+            // 「まとめてつなぐ」で送る拠点（URLの ?office= そのまま・一般社員はサーバー側で自拠点に固定）。
+            'officeParam' => (string) $request->query('office', ''),
+            'linkAllLimit' => self::LINK_ALL_LIMIT,
             'gcal' => [
                 'configured' => GoogleCalendarSync::configured(),
                 'linked' => $me ? GoogleCalendarLink::whereKey($me->id)->exists() : false,

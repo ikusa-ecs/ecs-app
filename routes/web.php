@@ -455,6 +455,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     // 押した人の鍵（上の連携と同じ）で書く。未登録の一覧はアサイン担当向け（拠点の切替あり）。
     Route::post('/project-calendar/{id}/register', [\App\Http\Controllers\ProjectCalendarController::class, 'register']);
     Route::get('/calendar-unregistered', [\App\Http\Controllers\ProjectCalendarController::class, 'unregistered']);
+    // 「まとめてつなぐ」＝手作りの予定がちょうど1件見つかった案件だけ、まとめてつなぐ（2026-12-01 小沼さん）。
+    Route::post('/calendar-unregistered/link-all', [\App\Http\Controllers\ProjectCalendarController::class, 'linkAll']);
     // 収支入力。案件一覧を DB から出す（D または営業担当の案件が対象）。
     Route::get('/mypage-finance', [MyPageFinanceController::class, 'index']);
     // 収支（売上・経費明細・メモ）を project_finances へ本物保存（イベプラ要望）。

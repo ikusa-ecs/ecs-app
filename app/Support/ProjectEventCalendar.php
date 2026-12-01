@@ -272,59 +272,156 @@ final class ProjectEventCalendar
      * ARENAのカレンダーは、終日の予定→終日の分／時刻つきの予定→時刻つきの分の候補にする。
      *
      * @param  array<string, array{calendar:string, body:array}>  $items
+     * @param  array<string, list<array>|null>|null  $cache  「カレンダーID|日付」=> 読んだ予定（null＝読めなかった）。
+     *                                                       まとめてつなぐとき、同じカレンダー×日付を2回読まないために渡す。
+     * @param  array<string, true>  $used  ほかに外す予定ID（まとめてつなぐ途中で、別の案件につないだもの）
      * @return array<string, list<array{id:string, summary:string, when:string}>>  kind => 候補
      */
-    public static function candidates(string $token, Project $project, array $items): array
+    public static function candidates(string $token, Project $project, array $items, ?array &$cache = null, array $used = []): array
     {
         $key = self::clientKey((string) ($project->client ?? ''));
         if (mb_strlen($key) < 2 || ! $project->start_date) {
             return [];   // 企業名が分からない／短すぎる＝探さない（関係ない予定をつなげない）
         }
-        $day = Carbon::parse($project->start_date->format('Y-m-d').' 00:00:00', self::TZ);
-        $known = ProjectCalendarEvent::pluck('google_event_id')->flip();
+        $cache ??= [];
+        $date = $project->start_date->format('Y-m-d');
+        $known = ProjectCalendarEvent::pluck('google_event_id')->flip()->all() + $used;
 
-        $byCal = [];
         $out = [];
         foreach ($items as $kind => $item) {
-            $cal = $item['calendar'];
-            if (! isset($byCal[$cal])) {
-                $byCal[$cal] = [];
-                $res = Http::withToken($token)->get(self::eventsUrl($cal), [
-                    'timeMin' => $day->toRfc3339String(),
-                    'timeMax' => $day->copy()->addDay()->toRfc3339String(),
-                    'singleEvents' => 'true',
-                    'maxResults' => 250,
-                ]);
-                if ($res->successful()) {
-                    foreach ((array) $res->json('items', []) as $it) {
-                        $id = (string) ($it['id'] ?? '');
-                        $summary = (string) ($it['summary'] ?? '');
-                        if ($id === '' || isset($known[$id]) || ($it['extendedProperties']['private']['ecsProjectId'] ?? '') !== ''
-                            || ($it['status'] ?? '') === 'cancelled') {
-                            continue;   // ECSが入れた予定・どこかの案件にもうつないだ予定は出さない
-                        }
-                        if (mb_stripos(self::squash($summary), $key) === false) {
-                            continue;
-                        }
-                        $timed = isset($it['start']['dateTime']);
-                        $byCal[$cal][] = ['id' => $id, 'summary' => $summary, 'timed' => $timed,
-                            'when' => $timed ? Carbon::parse($it['start']['dateTime'])->setTimezone(self::TZ)->format('H:i').'〜'
-                                .(isset($it['end']['dateTime']) ? Carbon::parse($it['end']['dateTime'])->setTimezone(self::TZ)->format('H:i') : '') : '終日'];
+            $events = self::dayEvents($token, $item['calendar'], $date, $cache) ?? [];
+            $list = [];
+            foreach ($events as $c) {
+                if (isset($known[$c['id']]) || $c['ecs'] || mb_stripos(self::squash($c['summary']), $key) === false) {
+                    continue;   // ECSが入れた予定・どこかの案件にもうつないだ予定・企業名が違う予定は出さない
+                }
+                if (($kind === self::KIND_ARENA_ALLDAY && $c['timed']) || ($kind === self::KIND_ARENA_TIMED && ! $c['timed'])) {
+                    continue;
+                }
+                $list[] = ['id' => $c['id'], 'summary' => $c['summary'], 'when' => $c['when']];
+            }
+            if ($list) {
+                $out[$kind] = $list;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * その日のそのカレンダーの予定（読んだものは $cache に残す＝同じカレンダー×日付は1回だけ問い合わせる）。
+     * 読めなかったときは null。
+     */
+    private static function dayEvents(string $token, string $cal, string $date, array &$cache): ?array
+    {
+        $ck = $cal.'|'.$date;
+        if (array_key_exists($ck, $cache)) {
+            return $cache[$ck];
+        }
+        $day = Carbon::parse($date.' 00:00:00', self::TZ);
+        $res = Http::withToken($token)->get(self::eventsUrl($cal), [
+            'timeMin' => $day->toRfc3339String(),
+            'timeMax' => $day->copy()->addDay()->toRfc3339String(),
+            'singleEvents' => 'true',
+            'maxResults' => 250,
+        ]);
+        if (! $res->successful()) {
+            return $cache[$ck] = null;
+        }
+        $list = [];
+        foreach ((array) $res->json('items', []) as $it) {
+            $id = (string) ($it['id'] ?? '');
+            if ($id === '' || ($it['status'] ?? '') === 'cancelled') {
+                continue;
+            }
+            $timed = isset($it['start']['dateTime']);
+            $list[] = [
+                'id' => $id,
+                'summary' => (string) ($it['summary'] ?? ''),
+                'timed' => $timed,
+                'ecs' => ($it['extendedProperties']['private']['ecsProjectId'] ?? '') !== '',
+                'when' => $timed ? Carbon::parse($it['start']['dateTime'])->setTimezone(self::TZ)->format('H:i').'〜'
+                    .(isset($it['end']['dateTime']) ? Carbon::parse($it['end']['dateTime'])->setTimezone(self::TZ)->format('H:i') : '') : '終日',
+            ];
+        }
+
+        return $cache[$ck] = $list;
+    }
+
+    /**
+     * 「まとめてつなぐ」（2026-12-01 小沼さん。ほとんどの案件はすでに手でカレンダーに予定が作ってあるため）。
+     * 案件ごとに、上の candidates() と同じ探し方で探し、**作る予定の種類ぜんぶが候補ちょうど1件**のときだけつなぐ
+     * （予定IDを覚えるだけ・中身は書き換えない）。0件・2件以上・読めなかった案件は何もしない＝1件ずつ人が見る。
+     * ARENAは種類（ARENA終日・ARENA時刻つき・拠点の終日コピー）ごとに1件ずつ決まるときだけ。
+     *
+     * @param  iterable<Project>  $projects  一覧に出ている順（この順で頭から $limit 件だけ見る）
+     * @return array{linked:list<string>, none:list<string>, multi:list<string>, failed:list<string>, checked:int}
+     */
+    public static function linkAll(Person $me, iterable $projects, int $limit): array
+    {
+        $token = GoogleCalendarSync::tokenFor($me);
+        $cache = [];
+        $used = [];
+        $out = ['linked' => [], 'none' => [], 'multi' => [], 'failed' => [], 'checked' => 0];
+        $now = Carbon::now();
+
+        foreach ($projects as $p) {
+            if ($out['checked'] >= $limit) {
+                break;
+            }
+            $out['checked']++;
+            $name = ($p->start_date ? $p->start_date->format('n/j').' ' : '').ProjectContentName::of($p)
+                .(trim((string) $p->client) !== '' ? '（'.trim((string) $p->client).'）' : '');
+            try {
+                $plan = self::plan($p);
+                if (! $plan['ok'] || ProjectCalendarEvent::where('project_id', $p->id)->exists()) {
+                    $out['failed'][] = $name.($plan['reason'] !== '' ? '：'.$plan['reason'] : '');
+
+                    continue;
+                }
+                $cands = self::candidates($token, $p, $plan['items'], $cache, $used);
+                $date = $p->start_date->format('Y-m-d');
+                $unread = collect($plan['items'])->contains(fn ($it) => ($cache[$it['calendar'].'|'.$date] ?? []) === null);
+                if ($unread) {
+                    $out['failed'][] = $name.'：カレンダーを読めませんでした';
+
+                    continue;
+                }
+                $pick = [];
+                $state = 'ok';
+                foreach (array_keys($plan['items']) as $kind) {
+                    $n = count($cands[$kind] ?? []);
+                    if ($n === 0) {
+                        $state = $state === 'multi' ? 'multi' : 'none';
+                    } elseif ($n > 1) {
+                        $state = 'multi';
+                    } else {
+                        $pick[$kind] = $cands[$kind][0]['id'];
                     }
                 }
-            }
-            $list = array_values(array_filter($byCal[$cal], function ($c) use ($kind) {
-                if ($kind === self::KIND_ARENA_ALLDAY) {
-                    return ! $c['timed'];
+                // 同じ予定を2つの種類につなぐことはしない（念のため）。
+                if ($state === 'ok' && count(array_unique($pick)) !== count($pick)) {
+                    $state = 'multi';
                 }
-                if ($kind === self::KIND_ARENA_TIMED) {
-                    return $c['timed'];
-                }
+                if ($state !== 'ok') {
+                    $out[$state][] = $name;
 
-                return true;
-            }));
-            if ($list) {
-                $out[$kind] = array_map(fn ($c) => ['id' => $c['id'], 'summary' => $c['summary'], 'when' => $c['when']], $list);
+                    continue;
+                }
+                foreach ($pick as $kind => $eventId) {
+                    $item = $plan['items'][$kind];
+                    ProjectCalendarEvent::updateOrCreate(['project_id' => $p->id, 'kind' => $kind], [
+                        'calendar_id' => $item['calendar'], 'google_event_id' => $eventId, 'linked' => true,
+                        'title' => mb_substr((string) $item['body']['summary'], 0, 255), 'fingerprint' => self::fingerprint($item),
+                        'registered_by' => $me->id, 'registered_at' => $now,
+                    ]);
+                    $used[$eventId] = true;
+                }
+                $out['linked'][] = $name;
+            } catch (\Throwable $e) {
+                // 1件で失敗しても、ほかの案件は続ける。
+                report($e);
+                $out['failed'][] = $name.'：'.$e->getMessage();
             }
         }
 

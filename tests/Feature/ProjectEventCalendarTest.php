@@ -268,6 +268,80 @@ class ProjectEventCalendarTest extends TestCase
         $this->assertEqualsCanonicalizing([$p->id, $osaka->id], $ids);
     }
 
+    // ===== まとめてつなぐ（2026-12-01 小沼さん）=====
+
+    public function test_まとめてつなぐ_1件だけ見つかる案件だけつなぐ(): void
+    {
+        $me = $this->me();
+        $day = Carbon::today()->addDays(10)->format('Y-m-d');
+        $one = $this->project(['client' => '株式会社OFS']);
+        $none = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $day, 'client' => '見つからない商事', 'content_names' => ['謎解き']]);
+        $multi = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $day, 'client' => 'ダブル', 'content_names' => ['謎解き']]);
+        $arena = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $day, 'client' => 'BTS', 'content_names' => ['ARENA場所貸し(用途記入)'],
+            'event_start_time' => '12:00', 'event_end_time' => '21:00']);
+        $arenaNg = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $day, 'client' => 'ARE2', 'content_names' => ['ARENA場所貸し(用途記入)'],
+            'event_start_time' => '12:00', 'event_end_time' => '21:00']);
+        $all = fn ($id, $s) => ['id' => $id, 'summary' => $s, 'start' => ['date' => $day]];
+        $this->google['list'][self::TOKYO] = [
+            $all('h-ofs', '【確定東】捜査_OFS様_八重'),
+            $all('h-d1', 'ダブル様 午前'), $all('h-d2', 'ダブル様 午後'),
+            $all('h-bts', '【確定ARENA】場所貸し_BTS様'),
+            $all('h-are2', '【確定ARENA】ARE2様'),
+        ];
+        $this->google['list'][self::ARENA] = [
+            $all('a-bts', '【確定ARENA】場所貸し_BTS様'),
+            ['id' => 'a-bts-t', 'summary' => '【確定ARENA】場所貸し_BTS様', 'start' => ['dateTime' => $day.'T12:00:00+09:00'], 'end' => ['dateTime' => $day.'T21:00:00+09:00']],
+            $all('a-are2', 'ARE2様'),   // ARE2 は時刻つきが無い＝決まらない
+        ];
+        $this->fakeGoogle();
+
+        $res = $this->actingAsPerson($me)->postJson('/calendar-unregistered/link-all')->assertOk()
+            ->assertJson(['ok' => true, 'rest' => 0, 'checked' => 5]);
+        $this->assertCount(2, $res->json('linked'));
+        $this->assertCount(2, $res->json('none'), '0件の案件・ARENAで1種類でも見つからない案件');
+        $this->assertCount(1, $res->json('multi'));
+        $this->assertStringContainsString('ダブル', $res->json('multi.0'));
+
+        $this->assertSame('h-ofs', ProjectCalendarEvent::where('project_id', $one->id)->sole()->google_event_id);
+        $this->assertTrue(ProjectCalendarEvent::where('project_id', $one->id)->sole()->linked);
+        $this->assertSame(['arena_allday' => 'a-bts', 'arena_timed' => 'a-bts-t', 'office_copy' => 'h-bts'],
+            ProjectCalendarEvent::where('project_id', $arena->id)->orderBy('kind')->pluck('google_event_id', 'kind')->all());
+        foreach ([$none, $multi, $arenaNg] as $p) {
+            $this->assertFalse(ProjectCalendarEvent::where('project_id', $p->id)->exists(), '0件・2件以上・決まらないARENAは残す');
+        }
+        $this->assertSame([], $this->posted(), '作らない');
+        Http::assertNotSent(fn ($r) => in_array($r->method(), ['PATCH', 'DELETE'], true));
+        // 問い合わせは「カレンダー×日付」ごとに1回（東京・ARENAの2回だけ）
+        $gets = collect(Http::recorded())->filter(fn ($p) => $p[0]->method() === 'GET')->count();
+        $this->assertSame(2, $gets);
+
+        // 一覧から消える
+        $ids = $this->actingAsPerson($me)->get('/calendar-unregistered')->assertOk()->assertSee('まとめてつなぐ', false)
+            ->original->getData()['rows']->pluck('id')->all();
+        $this->assertEqualsCanonicalizing([$none->id, $multi->id, $arenaNg->id], $ids);
+    }
+
+    public function test_まとめてつなぐ_上限で続き・未連携(): void
+    {
+        $me = $this->me(false);
+        $day = Carbon::today()->addDays(5)->format('Y-m-d');
+        $this->fakeGoogle();
+
+        // 未連携＝既存と同じ案内
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/link-all')->assertStatus(422)->assertJson(['needLink' => true]);
+
+        GoogleCalendarLink::create(['person_id' => $me->id, 'refresh_token' => 'RT']);
+        $limit = \App\Http\Controllers\ProjectCalendarController::LINK_ALL_LIMIT;
+        for ($i = 0; $i <= $limit; $i++) {   // 上限＋1件（どれも見つからない）
+            ProjectFactory::new()->create(['office' => '東京', 'start_date' => $day, 'client' => '会社'.$i]);
+        }
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/link-all')->assertOk()
+            ->assertJson(['checked' => $limit, 'rest' => 1, 'nextOffset' => $limit]);
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/link-all', ['offset' => $limit])->assertOk()
+            ->assertJson(['checked' => 1, 'rest' => 0]);
+        $this->assertSame(0, ProjectCalendarEvent::count());
+    }
+
     public function test_スタッフは使えない(): void
     {
         $p = $this->project();

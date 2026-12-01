@@ -64,9 +64,6 @@
         {{-- 配信・中継案件一覧＝配信／中継のある案件だけを並べ、配信担当を決める画面
              （2026-09-18・FBシート No.21 馬場さん）。 --}}
         <a class="{{ ($active ?? '') === 'broadcast_list' ? 'active' : '' }}" href="/broadcast-list"><span class="nav-icon">{!! \App\Support\NavIcon::svg('radio') !!}</span> 配信・中継案件一覧</a>
-        {{-- カレンダー未登録の案件＝拠点のイベントカレンダーにまだ入れていない案件（2026-12-01 小沼さん・FB No.33）。
-             そこから代わりに登録もできる。⚠ 門はこのメニュー全体と同じ社員以上（ルートが tier:employee）。 --}}
-        <a class="{{ ($active ?? '') === 'calendar_unregistered' ? 'active' : '' }}" href="/calendar-unregistered"><span class="nav-icon">{!! \App\Support\NavIcon::svg('calendar') !!}</span> カレンダー未登録の案件</a>
         {{-- 経験回数＝「このコンテンツをやったことがある人は誰か」を探す画面。名簿の詳細から独立させた（2026-08-28）。 --}}
         <a class="{{ ($active ?? '') === 'experience' ? 'active' : '' }}" href="/experience"><span class="nav-icon">{!! \App\Support\NavIcon::svg('award') !!}</span> 経験回数</a>
         <a href="#" onclick="window.open('/assign-wishlist','ecs_wishlist','width=900,height=720'); return false;"><span class="nav-icon">{!! \App\Support\NavIcon::svg('pie') !!}</span> スタッフ集計</a>
@@ -91,6 +88,9 @@
         <a class="{{ ($active ?? '') === 'employee_assignments' ? 'active' : '' }}" href="/employee-assignments"><span class="nav-icon">{!! \App\Support\NavIcon::svg('users') !!}</span> 社員別アサイン一覧</a>
         {{-- サイズ一覧（靴・服・身長だけ・2026-11-02）。 --}}
         <a class="{{ ($active ?? '') === 'sizes' ? 'active' : '' }}" href="/sizes"><span class="nav-icon">{!! \App\Support\NavIcon::svg('shirt') !!}</span> サイズ一覧</a>
+        {{-- カレンダー未登録の案件＝拠点のイベントカレンダーにまだ入れていない案件（2026-12-01 小沼さん・FB No.33。同日「管理」へ移した）。
+             そこから代わりに登録もできる。⚠ 門は社員以上（管理の中でも @if の外）（ルートが tier:employee）。 --}}
+        <a class="{{ ($active ?? '') === 'calendar_unregistered' ? 'active' : '' }}" href="/calendar-unregistered"><span class="nav-icon">{!! \App\Support\NavIcon::svg('calendar') !!}</span> カレンダー未登録の案件</a>
         @if (in_array(optional(Auth::user())->permission, ['manager', 'admin'], true))
         <a class="{{ ($active ?? '') === 'account_new' ? 'active' : '' }}" href="/account-new"><span class="nav-icon">{!! \App\Support\NavIcon::svg('key') !!}</span> アカウント発行</a>
         {{-- CSV取込は増やさず1項目に集約。ハブ画面から名簿・コンテンツ・案件の各取込へ。 --}}
