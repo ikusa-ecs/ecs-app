@@ -535,6 +535,7 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/sf-products/save', [\App\Http\Controllers\SfProductController::class, 'save'])->middleware('tier:manager');
     Route::post('/sf-products/import', [\App\Http\Controllers\SfProductController::class, 'import'])->middleware('tier:manager');
     Route::get('/sf-inbox', [\App\Http\Controllers\SfInboxController::class, 'index'])->middleware('tier:manager');
+    Route::post('/sf-inbox/check-fields', [\App\Http\Controllers\SfInboxController::class, 'checkFields'])->middleware('tier:manager');
     Route::post('/sf-inbox/{id}/register', [\App\Http\Controllers\SfInboxController::class, 'register'])->whereNumber('id')->middleware('tier:manager');
     Route::post('/sf-inbox/{id}/skip', [\App\Http\Controllers\SfInboxController::class, 'skip'])->whereNumber('id')->middleware('tier:manager');
     Route::post('/sf-inbox/{id}/reopen', [\App\Http\Controllers\SfInboxController::class, 'reopen'])->whereNumber('id')->middleware('tier:manager');

@@ -89,6 +89,18 @@ class SfInboxController extends Controller
         ]);
     }
 
+    /**
+     * 「項目を1つずつ確かめる」ボタン（2026-12-02）。読めない項目をまとめて画面に出す。読むだけ。
+     */
+    public function checkFields()
+    {
+        if (! \App\Support\SfClient::configured()) {
+            return redirect('/sf-inbox')->with('error', 'SFの鍵がまだ設定されていません。');
+        }
+
+        return redirect('/sf-inbox')->with('field_check', \App\Support\SfPull::checkFields());
+    }
+
     /** 案件として登録（このときだけ projects が増える）。 */
     public function register(Request $request, int $id)
     {

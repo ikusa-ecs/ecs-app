@@ -61,6 +61,28 @@
     <div class="si-flash err">最後に読んだ時刻：{{ $lastRun['at']->format('n/j H:i') }}　❌ {{ $lastRun['message'] }}</div>
   @endif
 
+  {{-- 項目を1つずつ確かめる（2026-12-02）。ふだんのエラーは1つ目の項目しか出ないので、読めない項目をまとめて出す。 --}}
+  @if ($lastRun !== null && $lastRun['status'] !== 'ok')
+    <form method="post" action="/sf-inbox/check-fields" style="margin:-6px 0 14px;">
+      @csrf
+      <button type="submit" class="btn sm">読めない項目を全部しらべる</button>
+      <span class="si-sub">　1項目ずつSalesforceに聞いて、読めない項目をまとめて出します（読むだけ・20秒ほど）。</span>
+    </form>
+  @endif
+  @if (is_array(session('field_check')))
+    @php($ng = collect(session('field_check'))->where('ok', false))
+    @if ($ng->isEmpty())
+      <div class="si-flash ok">✅ 項目は全部読めました（{{ count(session('field_check')) }}項目）。次の自動の読み取り（5分以内）で緑になるはずです。</div>
+    @else
+      <div class="si-flash err">
+        読めない項目：{{ $ng->count() }}件（全{{ count(session('field_check')) }}項目中）<br>
+        @foreach ($ng as $r)
+          ・{{ $r['field'] }}　<span style="font-weight:400;">{{ $r['message'] }}</span><br>
+        @endforeach
+      </div>
+    @endif
+  @endif
+
   @if (session('status'))
     <div class="si-flash ok">{{ session('status') }}</div>
   @endif

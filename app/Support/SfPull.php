@@ -140,6 +140,40 @@ final class SfPull
         return $result;
     }
 
+    /**
+     * 項目を1つずつ読んでみて、読めない項目を全部まとめて返す（2026-12-02 小沼さん）。
+     * ⚠ ふだんの検索は「1つ目のエラー」で止まるので、どの項目がまだ読めないかが1つずつしか分からない
+     *   （権限を足してもらうたびに次のエラーが出る）。これなら1回で全部分かり、SFの担当者への頼みごとも1回で済む。
+     * ⚠ 読むだけ（受信箱にも案件にも入れない）。1項目につき1回SFに聞くので、ボタンを押したときだけ動かす。
+     *
+     * @return list<array{field: string, ok: bool, message: string}>
+     */
+    public static function checkFields(): array
+    {
+        $soqls = [];
+        foreach (self::fields() as $f) {
+            if ($f !== SfOpportunityMap::F_ID) {
+                $soqls[$f] = 'SELECT Id, '.$f.' FROM Opportunity LIMIT 1';
+            }
+        }
+        // 商品の明細（商談の下にぶら下がる表）も1項目ずつ
+        foreach ([SfOpportunityMap::F_LINE_PRODUCT_ID, SfOpportunityMap::F_LINE_PRODUCT_ID_ALT, SfOpportunityMap::F_LINE_PRODUCT_NAME] as $f) {
+            $soqls['OpportunityLineItems.'.$f] = 'SELECT Id, (SELECT '.$f.' FROM OpportunityLineItems) FROM Opportunity LIMIT 1';
+        }
+
+        $out = [];
+        foreach ($soqls as $field => $soql) {
+            try {
+                SfClient::query($soql);
+                $out[] = ['field' => $field, 'ok' => true, 'message' => ''];
+            } catch (\Throwable $e) {
+                $out[] = ['field' => $field, 'ok' => false, 'message' => $e->getMessage()];
+            }
+        }
+
+        return $out;
+    }
+
     /** 最後に読んだときの結果を覚える（受信箱の画面に出す＝サーバーに入らなくても、動いているか・どこでつまずいたか分かる）。 */
     private static function rememberRun(array $result): void
     {

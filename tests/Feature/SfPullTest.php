@@ -291,4 +291,32 @@ class SfPullTest extends TestCase
         $this->assertStringContainsString("Didn't understand relationship 'dairiten__r'", $r['message']);
         $this->assertStringNotContainsString('SELECT', $r['message']);
     }
+
+    public function test_読めない項目を全部しらべる_1項目ずつ聞いて読めないものをまとめて出す(): void
+    {
+        $this->configure();
+        Http::fake(function (\Illuminate\Http\Client\Request $req) {
+            if (str_contains($req->url(), '/oauth2/token')) {
+                return Http::response(['access_token' => 'tok', 'instance_url' => 'https://example.my.salesforce.com']);
+            }
+            $q = urldecode($req->url());
+            foreach (['Account.Name' => 'Account', 'dairiten__r.Name' => 'dairiten__r'] as $f => $rel) {
+                if (str_contains($q, 'SELECT Id, '.$f.' FROM')) {
+                    return Http::response([['errorCode' => 'INVALID_FIELD', 'message' => "Didn't understand relationship '{$rel}' in field path."]], 400);
+                }
+            }
+
+            return Http::response(['done' => true, 'totalSize' => 0, 'records' => []]);
+        });
+
+        $r = collect(SfPull::checkFields());
+        $this->assertSame(['Account.Name', 'dairiten__r.Name'], $r->where('ok', false)->pluck('field')->values()->all());
+        $this->assertTrue($r->firstWhere('field', 'kaisaibi__c')['ok']);
+        $this->assertTrue($r->contains('field', 'OpportunityLineItems.Product2Id'));
+        $this->assertSame(0, SfInboxItem::count());   // 読むだけ
+
+        $me = \Database\Factories\PersonFactory::new()->manager()->create(['office' => '東京', 'must_onboard' => false]);
+        $this->actingAsPerson($me)->post('/sf-inbox/check-fields')->assertRedirect('/sf-inbox');
+        $this->actingAsPerson($me)->get('/sf-inbox')->assertSee('読めない項目：2件')->assertSee('dairiten__r.Name');
+    }
 }
