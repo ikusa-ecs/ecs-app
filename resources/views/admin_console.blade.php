@@ -251,6 +251,51 @@ ECS：{{ url('/') }}
         </form>
       </div>
 
+      {{-- 外のシステムに渡すAPIの鍵（2026-12-02 API第一弾＝イベント情報を読むだけ）。
+           正本＝App\Models\ApiClient。鍵は発行したときに1回だけ出す（DBには元に戻せない形でしか持たない）。 --}}
+      <h2 id="api-clients" style="margin:26px 0 4px;">🔑 外のシステムとの連携（APIの鍵）</h2>
+      <p class="muted" style="font-size:12.5px; margin:0 0 12px;">
+        社内のほかのシステムが、ECSのイベント情報（日付・時間・会場・確定スタッフの名前と役割・車両・音響など）を<b>読むだけ</b>できる鍵です。
+        <b>システムごとに1本</b>発行してください。鍵は<b>発行した直後に1回だけ</b>表示されます。いらなくなった鍵・漏れたかもしれない鍵は「止める」を押してください。
+      </p>
+      <div class="panel" style="max-width:720px; padding:14px;">
+        @if (session('api_new_token'))
+          <div class="flash" style="margin:0 0 12px;">
+            「{{ session('api_new_name') }}」の鍵です。<b>この画面を閉じると二度と表示されません。</b>今すぐ控えて、相手のシステムの担当者に安全な方法で渡してください。
+            <div style="margin-top:6px;"><code style="user-select:all; word-break:break-all; font-size:13px;">{{ session('api_new_token') }}</code></div>
+          </div>
+        @endif
+        <form method="POST" action="/admin-console/api-clients" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          @csrf
+          <input type="text" name="name" maxlength="60" required placeholder="システムの名前（例：社内ポータル）" style="flex:1; min-width:200px;">
+          <button type="submit" class="btn primary">鍵を発行</button>
+        </form>
+        @if ($apiClients->isEmpty())
+          <p class="muted" style="margin:0; font-size:13px;">まだ鍵はありません。</p>
+        @else
+          <table style="width:100%; font-size:13px; border-collapse:collapse;">
+            <tr class="muted"><th style="text-align:left;">システム</th><th style="text-align:left;">発行日</th><th style="text-align:left;">最後に使われた</th><th></th></tr>
+            @foreach ($apiClients as $c)
+              <tr style="border-top:1px solid var(--line, #ddd);{{ $c->isRevoked() ? ' opacity:.55;' : '' }}">
+                <td style="padding:6px 0;">{{ $c->name }}</td>
+                <td>{{ $c->created_at?->format('Y/m/d') }}</td>
+                <td>{{ $c->last_used_at?->format('Y/m/d H:i') ?? 'まだ' }}</td>
+                <td style="text-align:right;">
+                  @if ($c->isRevoked())
+                    止めた（{{ $c->revoked_at->format('Y/m/d') }}）
+                  @else
+                    <form method="POST" action="/admin-console/api-clients/{{ $c->id }}/revoke" onsubmit="return confirm('この鍵を止めます。止めると元に戻せません（必要なら新しく発行します）。よいですか？');" style="display:inline;">
+                      @csrf
+                      <button type="submit" class="btn">止める</button>
+                    </form>
+                  @endif
+                </td>
+              </tr>
+            @endforeach
+          </table>
+        @endif
+      </div>
+
       {{-- ③ Administrator専用の作業への集約リンク --}}
       <h2 style="margin:26px 0 4px;">その他のAdministrator向け作業</h2>
       <p class="muted" style="font-size:12.5px; margin:0 0 12px;">

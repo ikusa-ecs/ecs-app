@@ -247,6 +247,9 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     // お知らせメールの一斉送信（2026-10-22・Basic認証の共通パスワードを配るため）。送り先の確認→小分けに送信。
     Route::post('/admin-console/broadcast/preview', [AdminConsoleController::class, 'broadcastPreview'])->middleware('tier:admin');
     Route::post('/admin-console/broadcast/send', [AdminConsoleController::class, 'broadcastSend'])->middleware('tier:admin');
+    // 外のシステムに渡すAPIの鍵（2026-12-02 API第一弾）。発行・停止はAdministratorだけ。
+    Route::post('/admin-console/api-clients', [\App\Http\Controllers\ApiClientController::class, 'store'])->middleware('tier:admin');
+    Route::post('/admin-console/api-clients/{client}/revoke', [\App\Http\Controllers\ApiClientController::class, 'revoke'])->middleware('tier:admin');
     // 人の「退職にする／在籍に戻す」と「削除」。どちらも Administrator のみ（権限4段階の決まり）。
     // ⚠ 辞めた人は「退職にする」（在籍を外す）。削除は間違い登録・テストで作った人の片づけ用で、
     //   アサイン等の記録が残っている人はサーバー側で拒否する（過去の案件が追えなくなるため）。

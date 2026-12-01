@@ -30,6 +30,8 @@ class AdminConsoleController extends Controller
             // 表示用ラベル・色はビューの @php に頼らずコントローラから渡す（Blade の @php 挙動に依存しない）
             'permLabels'     => ['employee' => '社員', 'manager' => '管理者', 'admin' => 'Administrator'],
             'permBadgeColor' => ['employee' => '#6e5b49', 'manager' => '#2c6ca0', 'admin' => '#b5673a'],
+            // 外のシステムに渡すAPIの鍵（2026-12-02）。使える鍵が上・止めた鍵は下。
+            'apiClients'     => \App\Models\ApiClient::orderByRaw('revoked_at is not null')->orderByDesc('id')->get(),
         ]);
     }
 

@@ -8,6 +8,8 @@ use Illuminate\Http\Request;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
+        // 外のシステム向けAPI（/api/v1/…・2026-12-02 第一弾＝イベント情報を読むだけ）。門は 'api.client'。
+        api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
@@ -19,6 +21,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'onboarded' => \App\Http\Middleware\EnsureOnboarded::class,
             // 'twofa' ＝ ログイン後、メールで届く確認コードを入れるまで業務画面へ進ませない。
             'twofa' => \App\Http\Middleware\EnsureTwoFactor::class,
+            // 'api.client' ＝ 外のシステムの鍵（Bearer ecs_…）を確かめる。鍵はAdministratorコンソールで発行。
+            'api.client' => \App\Http\Middleware\ApiClientToken::class,
         ]);
 
         // ⚠ 表を「コピーして貼り付ける」欄だけは、前後の空白を勝手に落とさない（2026-08-31）。
