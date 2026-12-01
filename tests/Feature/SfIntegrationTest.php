@@ -298,4 +298,26 @@ class SfIntegrationTest extends TestCase
         $this->actingAsPerson($employee)->get('/settings')->assertOk()->assertDontSee('Salesforce受信箱');
         $this->actingAsPerson($this->manager())->get('/settings')->assertOk()->assertSee('Salesforce受信箱')->assertSee('Salesforce商品の対応表');
     }
+
+    public function test_会場は商談の会場からたどって_会場名と住所をつなげて入る(): void
+    {
+        $base = SfInboxSample::payloads()[0];
+
+        $p = SfOpportunityMap::preview($base);
+        $this->assertSame('【見本】丸の内ホール　東京都千代田区丸の内1-1-1', $p['location']);
+
+        // 住所が空の会場＝会場名だけ
+        $p = SfOpportunityMap::preview(array_merge($base, ['kaijoanken__r' => ['Name' => 'Aホール', 'kaijojusho__c' => null]]));
+        $this->assertSame('Aホール', $p['location']);
+
+        // 会場が未入力＝空（エラーにしない）
+        $p = SfOpportunityMap::preview(array_merge($base, ['kaijoanken__r' => null]));
+        $this->assertNull($p['location']);
+
+        // SFに投げる検索文は、会場をたどる名前で読む（作らなかった Venue_Address__c は読まない）
+        $soql = \App\Support\SfPull::soql(null);
+        $this->assertStringContainsString('kaijoanken__r.kaijojusho__c', $soql);
+        $this->assertStringContainsString('kaijoanken__r.Name', $soql);
+        $this->assertStringNotContainsString('Venue_Address__c', $soql);
+    }
 }

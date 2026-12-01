@@ -47,11 +47,14 @@ final class SfOpportunityMap
     public const F_AGENCY = 'dairiten__r.Name';        // 代理店名（dairiten__c は参照なので名前は __r.Name で読む）
     public const F_ONLINE_TOOL = 'Videochat__c';       // オンラインツール（既存項目を流用・C-0a）
 
-    // ── ⚠ 未確定（SFにまだ作られていない項目・調査結果 C-1 の予定名）──
-    //    作られたら名前が予定どおりか確かめて、違えばここだけ直す。
+    // ── SFに新しく作った項目（2026-12-01 あつしさんが名前を確認ずみ。下の「未確定」の字は当時の名残）──
+    //    時間の4つは時刻型ではなく文字（例 10:00）。ECS_Note__c はSFの画面では「アサイン備考」。
     public const F_FORMAT = 'Event_Format__c';         // 未確定：実施形態（リアル/リアルロング/オンライン/ARENA場所貸し/体験会）
     public const F_STAFF = 'Staff_Required__c';        // 未確定：運営人数
-    public const F_VENUE = 'Venue_Address__c';         // 未確定：会場（住所）
+    // 会場は商談の kaijoanken__c（会場への参照）からたどって読む（2026-12-01 あつしさん回答）。
+    // 会場が未入力・住所が空の商談もある＝そのときは null で届く。
+    public const F_VENUE_NAME = 'kaijoanken__r.Name';          // 会場名
+    public const F_VENUE = 'kaijoanken__r.kaijojusho__c';      // 会場の住所
     public const F_TEAMS = 'Team_Count__c';            // 未確定：チーム数
     public const F_MEET = 'Meet_Time__c';              // 未確定：集合時間（テキスト）
     public const F_LEAVE = 'Leave_Time__c';            // 未確定：解散時間（テキスト）
@@ -321,7 +324,8 @@ final class SfOpportunityMap
             'online_tool_raw' => $toolRaw,     // SFの値そのまま（画面の参考表示用）
             // 案件に実際に入れるオンラインツール（実施形態がオンラインのときだけ）。下見と登録で同じ値を使う。
             'online_tool_entered' => ($format !== null && str_contains($format, 'オンライン')) ? $tool : null,
-            'location' => self::text($payload, self::F_VENUE),
+            // 会場＝「会場名　住所」（片方しか無ければ、ある方だけ・両方空なら null）
+            'location' => implode('　', array_filter([self::text($payload, self::F_VENUE_NAME), self::text($payload, self::F_VENUE)])) ?: null,
             'team_count' => self::int($payload, self::F_TEAMS),
             'start_time' => self::text($payload, self::F_MEET),
             'end_time' => self::text($payload, self::F_LEAVE),

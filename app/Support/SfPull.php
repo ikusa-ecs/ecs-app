@@ -50,7 +50,7 @@ final class SfPull
             SfOpportunityMap::F_DATE, SfOpportunityMap::F_DAYS, SfOpportunityMap::F_GUEST,
             SfOpportunityMap::F_OFFICE, SfOpportunityMap::F_SCALE, SfOpportunityMap::F_AGENCY,
             SfOpportunityMap::F_ONLINE_TOOL,
-            SfOpportunityMap::F_FORMAT, SfOpportunityMap::F_STAFF, SfOpportunityMap::F_VENUE,
+            SfOpportunityMap::F_FORMAT, SfOpportunityMap::F_STAFF, SfOpportunityMap::F_VENUE_NAME, SfOpportunityMap::F_VENUE,
             SfOpportunityMap::F_TEAMS, SfOpportunityMap::F_MEET, SfOpportunityMap::F_LEAVE,
             SfOpportunityMap::F_EVENT_START, SfOpportunityMap::F_EVENT_END,
             SfOpportunityMap::F_LODGING, SfOpportunityMap::F_NOTE,

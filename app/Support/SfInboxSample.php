@@ -41,7 +41,7 @@ final class SfInboxSample
                 'Videochat__c' => null,
                 'Event_Format__c' => 'リアル',
                 'Staff_Required__c' => 6,
-                'Venue_Address__c' => '東京都千代田区丸の内1-1-1',
+                'kaijoanken__r' => ['Name' => '【見本】丸の内ホール', 'kaijojusho__c' => '東京都千代田区丸の内1-1-1'],
                 'OpportunityLineItems' => ['totalSize' => 2, 'records' => [
                     $line('01tTL00000GeaGTYAZ', 'チャンバラ合戦（合戦・運動）'),
                     $line('01tTL00000GeaGjYAJ', 'エアー遊具（合戦・運動）'),
