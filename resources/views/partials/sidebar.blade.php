@@ -64,6 +64,9 @@
         {{-- 配信・中継案件一覧＝配信／中継のある案件だけを並べ、配信担当を決める画面
              （2026-09-18・FBシート No.21 馬場さん）。 --}}
         <a class="{{ ($active ?? '') === 'broadcast_list' ? 'active' : '' }}" href="/broadcast-list"><span class="nav-icon">{!! \App\Support\NavIcon::svg('radio') !!}</span> 配信・中継案件一覧</a>
+        {{-- カレンダー未登録の案件＝拠点のイベントカレンダーにまだ入れていない案件（2026-12-01 小沼さん・FB No.33）。
+             そこから代わりに登録もできる。⚠ 門はこのメニュー全体と同じ社員以上（ルートが tier:employee）。 --}}
+        <a class="{{ ($active ?? '') === 'calendar_unregistered' ? 'active' : '' }}" href="/calendar-unregistered"><span class="nav-icon">{!! \App\Support\NavIcon::svg('calendar') !!}</span> カレンダー未登録の案件</a>
         {{-- 経験回数＝「このコンテンツをやったことがある人は誰か」を探す画面。名簿の詳細から独立させた（2026-08-28）。 --}}
         <a class="{{ ($active ?? '') === 'experience' ? 'active' : '' }}" href="/experience"><span class="nav-icon">{!! \App\Support\NavIcon::svg('award') !!}</span> 経験回数</a>
         <a href="#" onclick="window.open('/assign-wishlist','ecs_wishlist','width=900,height=720'); return false;"><span class="nav-icon">{!! \App\Support\NavIcon::svg('pie') !!}</span> スタッフ集計</a>

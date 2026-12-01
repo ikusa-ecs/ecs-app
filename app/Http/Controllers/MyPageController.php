@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\GoogleCalendarLink;
+use App\Models\Project;
+use App\Support\ProjectEventCalendar;
 use App\Support\GoogleCalendarSync;
 use App\Support\MyGoodsCases;
 use App\Support\OfficeScope;
@@ -67,6 +69,9 @@ class MyPageController extends Controller
             ])->all() : [],
             // 自分が物品担当の案件（2026-11-30 小沼さん）。今日から2週間＋それより先。Dでない・アサインなしは要注意。
             'myGoods' => MyGoodsCases::for($me, $today),
+            // 「営業担当の案件」の「📅 カレンダーに登録」の状態（2026-12-01 小沼さん・FB No.33）。案件ID => {state, reason, label}。
+            // ⚠ 状態の作り方の正本＝App\Support\ProjectEventCalendar。ここでは今日から先の自分の営業案件だけを渡す。
+            'calStates' => $this->calStates($me, $today),
             'sfOffices' => $sfOffices,
             // 登録フォームの拠点のはじめの値＝押す本人の拠点（2026-11-20 小沼さん）。SFの担当拠点は表に参考として出すだけ。
             // 本人の拠点が選択肢に無い／空なら null＝「選んでください」＋必須（推測で東京などに入れない）。
@@ -94,6 +99,31 @@ class MyPageController extends Controller
 
             return ['item' => $item, 'p' => $p];
         })->all();
+    }
+
+    /**
+     * 自分が営業担当（1人目）の、今日から先の案件のカレンダー登録の状態。
+     * ⚠ 失敗してもマイページ全体は止めない（ボタンが出ないだけ）。
+     */
+    private function calStates($me, Carbon $today): array
+    {
+        if (! $me || trim((string) $me->name) === '') {
+            return [];
+        }
+        try {
+            $name = trim((string) $me->name);
+            $projects = Project::whereDate('start_date', '>=', $today->format('Y-m-d'))
+                ->whereNotNull('sales_owners')
+                // ⚠ 名前はJSONの中にあるので、SQLの LIKE では探さない（日本語の書き方・エスケープがDBで違うため）。PHPで見る。
+                ->get()
+                ->filter(fn (Project $p) => trim((string) ((is_array($p->sales_owners) ? $p->sales_owners : [])[0] ?? '')) === $name);
+
+            return ProjectEventCalendar::states($projects);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return [];
+        }
     }
 
     /**

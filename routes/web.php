@@ -451,6 +451,10 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/google-calendar/disconnect', [\App\Http\Controllers\GoogleCalendarController::class, 'disconnect']);
     // 予定のファイル（.ics）＝Googleとつながない人の予備の道（中身はGoogleへの登録と同じ＝MyCalendarEvents）。
     Route::get('/mypage/calendar.ics', [\App\Http\Controllers\GoogleCalendarController::class, 'ics']);
+    // 案件を拠点のイベントカレンダーに登録（2026-12-01 小沼さん・FB No.33）。正本＝App\Support\ProjectEventCalendar。
+    // 押した人の鍵（上の連携と同じ）で書く。未登録の一覧はアサイン担当向け（拠点の切替あり）。
+    Route::post('/project-calendar/{id}/register', [\App\Http\Controllers\ProjectCalendarController::class, 'register']);
+    Route::get('/calendar-unregistered', [\App\Http\Controllers\ProjectCalendarController::class, 'unregistered']);
     // 収支入力。案件一覧を DB から出す（D または営業担当の案件が対象）。
     Route::get('/mypage-finance', [MyPageFinanceController::class, 'index']);
     // 収支（売上・経費明細・メモ）を project_finances へ本物保存（イベプラ要望）。
@@ -481,6 +485,9 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/settings/line-notice', [SettingsController::class, 'saveLineNotice']);
     // 日別ボードの「🗑 まとめて削除」を出す／隠す（2026-10-05）。正本＝App\Support\BoardBulkDelete。
     Route::post('/settings/board-bulk-delete', [SettingsController::class, 'saveBoardBulkDelete'])->middleware('tier:admin');
+    // 案件の登録先＝拠点のイベントカレンダーのID（2026-12-01 小沼さん）。正本＝App\Support\EventCalendars。
+    // ⚠ 違うカレンダーに書き込まれる事故を防ぐため、直せるのは管理者以上（見るのは社員も）。
+    Route::post('/settings/event-calendars', [SettingsController::class, 'saveEventCalendars'])->middleware('tier:manager');
 
     // マスタ管理（コンテンツ・拠点＝追加/編集/削除、ポジション＝表示のみ）。
     Route::get('/masters', [MasterController::class, 'index']);

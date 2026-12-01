@@ -1,0 +1,278 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Content;
+use App\Models\GoogleCalendarLink;
+use App\Models\Person;
+use App\Models\Project;
+use App\Models\ProjectCalendarEvent;
+use App\Support\EventCalendars;
+use App\Support\EventCalendarTitle;
+use Database\Factories\PersonFactory;
+use Database\Factories\ProjectFactory;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/**
+ * 案件を拠点のイベントカレンダーに登録する（2026-12-01 小沼さん・FB No.33）。
+ *   ・題名＝【{確度}{拠点字}】{略称}_{企業名}様{人数}名_{時間}_{営業担当}（正本 EventCalendarTitle）
+ *   ・ふつう＝拠点カレンダーに終日1本／ARENA＝ARENAに終日＋時刻つき・拠点に終日コピー
+ *   ・2回目は上書き（PATCH）・Google側で消えていたら作り直す・手作りの予定とつなげる
+ */
+class ProjectEventCalendarTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const TOKYO = 'ikusa@ikusa.co.jp';
+
+    private const ARENA = 'c_c9c2622be9a10a4bd8088b8e8a78e3928a48961b2f7776db8a97b74235ad1aae@group.calendar.google.com';
+
+    /** にせのGoogle。list＝カレンダーID => 予定の一覧。patch＝PATCHの返事の番号。 */
+    private array $google = ['list' => [], 'patch' => 200, 'n' => 0];
+
+    private function fakeGoogle(): void
+    {
+        Http::fake(function (HttpRequest $r) {
+            $url = $r->url();
+            if (str_contains($url, 'oauth2.googleapis.com/token')) {
+                return Http::response(['access_token' => 'AT']);
+            }
+            if (! preg_match('#/calendars/([^/?]+)/events(/[^?]+)?#', $url, $m)) {
+                return Http::response([], 500);
+            }
+            $cal = rawurldecode($m[1]);
+            if ($r->method() === 'GET') {
+                return Http::response(['items' => $this->google['list'][$cal] ?? []]);
+            }
+            if ($r->method() === 'POST') {
+                return Http::response(['id' => 'new'.(++$this->google['n'])]);
+            }
+            if ($r->method() === 'PATCH') {
+                return Http::response(['id' => 'x'], $this->google['patch']);
+            }
+
+            return Http::response(null, 204);
+        });
+    }
+
+    private function me(bool $linked = true): Person
+    {
+        config(['services.google_calendar.client_id' => 'cid', 'services.google_calendar.client_secret' => 'sec']);
+        $me = PersonFactory::new()->create(['name' => '八重', 'office' => '東京', 'permission' => 'employee', 'must_onboard' => false]);
+        if ($linked) {
+            GoogleCalendarLink::create(['person_id' => $me->id, 'refresh_token' => 'RT', 'google_email' => 'yae@ikusa.co.jp']);
+        }
+
+        return $me;
+    }
+
+    private function project(array $over = []): Project
+    {
+        Content::create(['id' => 'CT-9001', 'content_name' => '捜査型謎解き', 'short_name' => '捜査', 'is_physical' => false, 'active' => true]);
+
+        return ProjectFactory::new()->create($over + [
+            'office' => '東京', 'yomi' => '確定', 'start_date' => Carbon::today()->addDays(10)->format('Y-m-d'),
+            'content_names' => ['捜査型謎解き'], 'client' => 'OFS', 'guest_count' => 100,
+            'event_start_time' => '13:00', 'event_end_time' => '17:00', 'sales_owners' => ['八重'], 'location' => '東京都千代田区1-1',
+        ]);
+    }
+
+    /** POSTで送った予定（作る分）。 */
+    private function posted(): array
+    {
+        return collect(Http::recorded())->map(fn ($p) => $p[0])
+            ->filter(fn ($r) => $r->method() === 'POST' && str_ends_with($r->url(), '/events'))->values()->all();
+    }
+
+    // ===== 題名 =====
+
+    public function test_題名の実例(): void
+    {
+        $p = $this->project();
+        $this->assertSame('【確定東】捜査_OFS様100名_13-17_八重', EventCalendarTitle::for($p));
+
+        $p->update(['yomi' => 'Aヨミ', 'event_start_time' => '12:30']);
+        Content::create(['id' => 'CT-9002', 'content_name' => 'NEW運動会', 'short_name' => 'NEW運', 'is_physical' => false, 'active' => true]);
+        $p->update(['content_names' => ['NEW運動会']]);
+        $this->assertSame('【A東】NEW運_OFS様100名_1230-17_八重', EventCalendarTitle::for($p->fresh()));
+
+        Content::create(['id' => 'CT-9003', 'content_name' => 'ARENA場所貸し(用途記入)', 'short_name' => '場所貸し', 'is_physical' => false, 'active' => true]);
+        $p->update(['yomi' => '確定', 'content_names' => ['ARENA場所貸し(用途記入)'], 'client' => 'BTS様', 'guest_count' => null,
+            'event_start_time' => '12:00', 'event_end_time' => '21:00']);
+        $this->assertSame('【確定ARENA】場所貸し_BTS様_12-21_八重', EventCalendarTitle::for($p->fresh()), 'ARENAは拠点字の代わり・様は重ねない・人数なしは省く');
+
+        // 複数コンテンツは「＋」・略称が無ければ名前・時間が無ければ「未定」・Bヨミ／Cヨミ
+        $p->update(['content_names' => ['捜査型謎解き', '単発の何か'], 'yomi' => 'Bヨミ', 'event_start_time' => null, 'event_end_time' => null,
+            'client' => 'OFS', 'guest_count' => 30]);
+        $this->assertSame('【B東】捜査＋単発の何か_OFS様30名_未定_八重', EventCalendarTitle::for($p->fresh()));
+        $p->update(['yomi' => 'Cヨミ', 'event_start_time' => '09:00', 'event_end_time' => '09:45']);
+        $this->assertSame('【C東】捜査＋単発の何か_OFS様30名_9-945_八重', EventCalendarTitle::for($p->fresh()));
+    }
+
+    public function test_拠点字は5拠点とも正本どおり(): void
+    {
+        $p = $this->project();
+        foreach (['東京' => '東', '名古屋' => '名', '大阪' => '阪', '福岡' => '福', '札幌' => '札', '東北' => '東北'] as $office => $char) {
+            $p->update(['office' => $office]);
+            $this->assertStringStartsWith('【確定'.$char.'】', EventCalendarTitle::for($p->fresh()), $office);
+        }
+    }
+
+    // ===== 登録 =====
+
+    public function test_ふつうの案件は終日1本・2回目は上書き・消されていたら作り直す(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $this->fakeGoogle();
+
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk()
+            ->assertJson(['ok' => true, 'ask' => false, 'created' => 1, 'updated' => 0, 'state' => ['state' => 'done']]);
+        $sent = $this->posted();
+        $this->assertCount(1, $sent);
+        $this->assertStringContainsString('/calendars/'.rawurlencode(self::TOKYO).'/events', $sent[0]->url());
+        $this->assertSame('【確定東】捜査_OFS様100名_13-17_八重', $sent[0]['summary']);
+        $this->assertSame($p->start_date->format('Y-m-d'), $sent[0]['start']['date']);
+        $this->assertSame('東京都千代田区1-1', $sent[0]['location']);
+        $this->assertStringContainsString('/project-form?project='.$p->id, $sent[0]['description']);
+        $row = ProjectCalendarEvent::where('project_id', $p->id)->sole();
+        $this->assertSame(['main', 'new1', $me->id], [$row->kind, $row->google_event_id, $row->registered_by]);
+
+        // マイページ：登録ずみ → 中身が変わると「直す」
+        $states = $this->actingAsPerson($me)->get('/mypage')->assertOk()->original->getData()['calStates'];
+        $this->assertSame('done', $states[$p->id]['state']);
+        $this->assertStringContainsString('八重', $states[$p->id]['label']);
+        $p->update(['guest_count' => 120]);
+        $states = $this->actingAsPerson($me)->get('/mypage')->original->getData()['calStates'];
+        $this->assertSame('stale', $states[$p->id]['state']);
+
+        // 2回目＝PATCHで上書き（作り直さない）
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk()->assertJson(['created' => 0, 'updated' => 1]);
+        $this->assertCount(1, $this->posted());
+        Http::assertSent(fn ($r) => $r->method() === 'PATCH' && str_ends_with($r->url(), '/events/new1') && $r['summary'] === '【確定東】捜査_OFS様120名_13-17_八重');
+        $this->assertSame(1, ProjectCalendarEvent::count());
+
+        // Google側で消されていた（404）→ 作り直す
+        $this->google['patch'] = 404;
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk()->assertJson(['created' => 1, 'updated' => 0]);
+        $this->assertSame('new2', ProjectCalendarEvent::where('project_id', $p->id)->sole()->google_event_id);
+    }
+
+    public function test_ARENAは3本・時刻が無ければ2本(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['content_names' => ['ARENA場所貸し(用途記入)'], 'event_start_time' => '12:00', 'event_end_time' => '21:00']);
+        $this->fakeGoogle();
+
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk()->assertJson(['created' => 3]);
+        $rows = ProjectCalendarEvent::where('project_id', $p->id)->get()->keyBy('kind');
+        $this->assertSame(self::ARENA, $rows['arena_allday']->calendar_id);
+        $this->assertSame(self::ARENA, $rows['arena_timed']->calendar_id);
+        $this->assertSame(self::TOKYO, $rows['office_copy']->calendar_id, '自拠点のカレンダーに終日のコピー');
+        $timed = collect($this->posted())->first(fn ($r) => isset($r['start']['dateTime']));
+        $this->assertSame($p->start_date->format('Y-m-d').'T12:00:00+09:00', $timed['start']['dateTime']);
+        $this->assertSame($p->start_date->format('Y-m-d').'T21:00:00+09:00', $timed['end']['dateTime']);
+        $this->assertTrue(collect($this->posted())->every(fn ($r) => str_starts_with($r['summary'], '【確定ARENA】')));
+
+        // 時刻が消えた＝時刻つきの予定は片づける（残り2本は上書き）
+        $p->update(['event_start_time' => null, 'event_end_time' => null]);
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk()->assertJson(['updated' => 2, 'removed' => 1]);
+        $this->assertSame(['arena_allday', 'office_copy'], ProjectCalendarEvent::orderBy('kind')->pluck('kind')->all());
+    }
+
+    public function test_手作りの予定があればつなぐかを聞く・つないだら作らない(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['client' => '株式会社OFS']);
+        $this->google['list'][self::TOKYO] = [
+            ['id' => 'hand1', 'summary' => '【確定東】捜査_OFS様_13-17_八重', 'start' => ['date' => $p->start_date->format('Y-m-d')]],
+            ['id' => 'other', 'summary' => '【確定東】縁日_別会社様', 'start' => ['date' => $p->start_date->format('Y-m-d')]],
+            ['id' => 'ecs', 'summary' => 'OFS', 'start' => ['date' => $p->start_date->format('Y-m-d')], 'extendedProperties' => ['private' => ['ecsProjectId' => 'P-x']]],
+        ];
+        $this->fakeGoogle();
+
+        $res = $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk()->assertJson(['ask' => true]);
+        $this->assertSame(['hand1'], array_column($res->json('candidates.main'), 'id'), '「株式会社」を外して企業名で探す・ECSの印つきは出さない');
+        $this->assertSame(0, ProjectCalendarEvent::count(), '聞き返すときは何も書かない');
+        Http::assertSent(fn ($r) => $r->method() === 'GET' && str_contains(urldecode($r->url()), 'timeMin='.$p->start_date->format('Y-m-d').'T00:00:00+09:00'));
+
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register', ['decided' => true, 'links' => ['main' => 'hand1']])
+            ->assertOk()->assertJson(['linked' => 1, 'created' => 0, 'state' => ['state' => 'done']]);
+        $this->assertSame([], $this->posted(), 'つないだら作らない');
+        Http::assertNotSent(fn ($r) => $r->method() === 'PATCH');
+        $row = ProjectCalendarEvent::sole();
+        $this->assertTrue($row->linked);
+        $this->assertSame('hand1', $row->google_event_id);
+    }
+
+    public function test_未設定の拠点と未連携は押せない(): void
+    {
+        $me = $this->me(false);
+        $p = $this->project();
+        $this->fakeGoogle();
+
+        // 未連携
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertStatus(422)->assertJson(['needLink' => true]);
+
+        // 未設定の拠点（大阪）
+        GoogleCalendarLink::create(['person_id' => $me->id, 'refresh_token' => 'RT']);
+        $osaka = ProjectFactory::new()->create(['office' => '大阪', 'start_date' => Carbon::today()->addDays(3)->format('Y-m-d'), 'sales_owners' => ['八重']]);
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$osaka->id.'/register')->assertStatus(422)
+            ->assertJsonFragment(['message' => 'この拠点（大阪）のカレンダーが未設定です']);
+        $states = $this->actingAsPerson($me)->get('/mypage')->original->getData()['calStates'];
+        $this->assertSame('blocked', $states[$osaka->id]['state']);
+        $this->assertSame('none', $states[$p->id]['state']);
+        $this->assertSame(0, ProjectCalendarEvent::count());
+        $this->assertSame([], $this->posted());
+    }
+
+    public function test_カレンダー未登録の一覧と設定画面(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $done = ProjectFactory::new()->create(['office' => '東京', 'start_date' => Carbon::today()->addDays(2)->format('Y-m-d')]);
+        ProjectCalendarEvent::create(['project_id' => $done->id, 'kind' => 'main', 'calendar_id' => self::TOKYO, 'google_event_id' => 'e']);
+        $nagoya = ProjectFactory::new()->create(['office' => '名古屋', 'start_date' => Carbon::today()->addDays(4)->format('Y-m-d')]);
+        $osaka = ProjectFactory::new()->create(['office' => '大阪', 'start_date' => Carbon::today()->addDays(4)->format('Y-m-d')]);
+        $cancel = ProjectFactory::new()->create(['office' => '東京', 'is_cancelled' => true, 'start_date' => Carbon::today()->addDays(4)->format('Y-m-d')]);
+        $past = ProjectFactory::new()->create(['office' => '東京', 'start_date' => Carbon::today()->subDay()->format('Y-m-d')]);
+
+        // 一般社員＝自分の拠点（東京）だけ
+        $ids = $this->actingAsPerson($me)->get('/calendar-unregistered')->assertOk()->assertSee('📅 カレンダーに登録', false)
+            ->original->getData()['rows']->pluck('id')->all();
+        $this->assertSame([$p->id], $ids);
+
+        // 管理者が全拠点で見る＝カレンダーが設定ずみの拠点（東京・名古屋）だけ
+        $admin = PersonFactory::new()->create(['permission' => 'admin', 'office' => '東京', 'must_onboard' => false]);
+        $ids = $this->actingAsPerson($admin)->get('/calendar-unregistered?office=all')->assertOk()->original->getData()['rows']->pluck('id')->all();
+        $this->assertEqualsCanonicalizing([$p->id, $nagoya->id], $ids);
+        $this->assertNotContains($osaka->id, $ids);
+        $this->assertNotContains($cancel->id, $ids);
+        $this->assertNotContains($past->id, $ids);
+
+        // 設定画面：一般社員は直せない／管理者は直せる（大阪を足すと一覧に出る）
+        $this->actingAsPerson($me)->get('/settings')->assertOk()->assertSee(self::TOKYO, false);
+        $this->actingAsPerson($me)->post('/settings/event-calendars', ['calendars' => ['大阪' => 'osaka@group.calendar.google.com']]);
+        $this->assertSame('', EventCalendars::forOffice('大阪'));
+        $this->actingAsPerson($admin)->post('/settings/event-calendars', [
+            'calendars' => ['東京' => self::TOKYO, '名古屋' => '', '大阪' => 'https://calendar.google.com/calendar/embed?src=osaka%40group.calendar.google.com&ctz=Asia%2FTokyo'],
+            'arena' => self::ARENA,
+        ])->assertRedirect();
+        $this->assertSame('osaka@group.calendar.google.com', EventCalendars::forOffice('大阪'), 'URLごと貼っても中身だけ取り出す');
+        $this->assertSame('', EventCalendars::forOffice('名古屋'));
+        $ids = $this->actingAsPerson($admin)->get('/calendar-unregistered?office=all')->original->getData()['rows']->pluck('id')->all();
+        $this->assertEqualsCanonicalizing([$p->id, $osaka->id], $ids);
+    }
+
+    public function test_スタッフは使えない(): void
+    {
+        $p = $this->project();
+        $s = PersonFactory::new()->staff()->create();
+        $this->actingAsPerson($s)->postJson('/project-calendar/'.$p->id.'/register')->assertRedirect();
+        $this->actingAsPerson($s)->get('/calendar-unregistered')->assertRedirect();
+    }
+}

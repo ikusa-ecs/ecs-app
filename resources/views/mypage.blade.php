@@ -862,7 +862,10 @@
   window.ECS_POST_STAY_WORDS = @json(\App\Support\Lodging::POST_STAY_WORDS);
   // 案件は必ずDBの内容にする。0件なら0件のまま（見本 cases.js の架空案件に戻さない）。
   window.ECS_CASES = window.ECS_CASES_DB || [];
+  // 「営業担当の案件」の「📅 カレンダーに登録」の状態（2026-12-01 小沼さん・FB No.33）。案件ID => {state, reason, label}
+  window.ECS_CAL_STATES = @json((object) ($calStates ?? []));
 </script>
+@include('partials.project_calendar_js')
 @verbatim
 <script>
   // ===== ログイン中の本人（MyPageController が Auth から渡す）=====
@@ -1000,8 +1003,17 @@
       '<td>' + (c.meet || '—') + '〜' + (c.leave || '—') + '</td>' +
       '<td>' + (c.placeShort || '—') + '</td>' +
       '<td>' + statusBadge(c.status) + '</td>' +
-      '<td><button class="fin-btn" onclick="goFinance(\'' + c.id + '\')">💰 収支入力</button></td>' +
+      '<td><button class="fin-btn" onclick="goFinance(\'' + c.id + '\')">💰 収支入力</button>' + salCalCell(c) + '</td>' +
     '</tr>';
+  }
+  // 「📅 カレンダーに登録」（拠点のイベントカレンダー・2026-12-01 小沼さん）。これからの案件だけ。
+  // ⚠ 1件で失敗しても表全体を止めない（ボタンが出ないだけ）。
+  function salCalCell(c) {
+    try {
+      return (!c.archived && window.ECSCal) ? '<br>' + window.ECSCal.cell(c.id) : '';
+    } catch (e) {
+      return '';
+    }
   }
 
   // ===== E-1（A）：自分のアサイン案件 → Googleカレンダー（予定追加リンク方式・OAuth不要） =====

@@ -281,6 +281,20 @@ final class GoogleCalendarSync
         return $one($ev['start']).'|'.$one($ev['end']);
     }
 
+    /**
+     * 本人の鍵で、その場で使う通行証（access_token）をもらう入口（2026-12-01・拠点のイベントカレンダーへの登録用）。
+     * ⚠ 同じ鍵（scope calendar.events）を使う＝新しい「許可」は要らない。中身は下の accessToken() そのまま。
+     */
+    public static function tokenFor(Person $me): string
+    {
+        $link = GoogleCalendarLink::find($me->id);
+        if (! $link) {
+            throw new RuntimeException('先にGoogleカレンダーと連携してください');
+        }
+
+        return self::accessToken($link);
+    }
+
     /** 鍵（refresh_token）から、その場で使う通行証（access_token）をもらう。 */
     private static function accessToken(GoogleCalendarLink $link): string
     {

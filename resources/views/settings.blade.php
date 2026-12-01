@@ -503,6 +503,62 @@
         </p>
       </div>
 
+      {{-- 案件の登録先＝拠点のイベントカレンダー（2026-12-01 小沼さん・FB No.33）。正本＝App\Support\EventCalendars。
+           ⚠ ふつうのフォームで送る（押した瞬間に保存され、結果が画面に出る）。直せるのは管理者以上。
+           ⚠ この欄は「そのまま出す区間」の外に置くこと。
+           ⚠ このコメントにBladeの命令名（＠から始まる語）を書かないこと。 --}}
+      <div class="panel settings-wrap" style="margin-top:20px;">
+        <div class="panel-head"><h2>案件を登録するイベントカレンダー</h2></div>
+        <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
+          マイページの「営業担当の案件」などにある<b>「📅 カレンダーに登録」</b>で、案件を入れる先のGoogleカレンダーです。
+          入れる先は<b>案件を受けた拠点（案件の登録拠点）</b>のカレンダーです。<b>空の拠点は、ボタンが押せません</b>（「この拠点のカレンダーが未設定です」と出ます）。<br>
+          ARENAの案件（コンテンツ名が「ARENA」で始まるもの）は、下の<b>ARENA用</b>にも入ります。
+        </p>
+
+        @if (session('event_calendars_status'))
+          <div class="flash" style="margin:8px 0;">{{ session('event_calendars_status') }}</div>
+        @endif
+
+        <form method="POST" action="/settings/event-calendars">
+          @csrf
+          <table style="width:100%; border-collapse:collapse; font-size:13px;">
+            @foreach ($eventCalendars as $ecOffice => $ecId)
+              <tr>
+                <td style="padding:6px 8px 6px 0; white-space:nowrap; width:110px;"><b>{{ $ecOffice }}</b></td>
+                <td style="padding:6px 0;">
+                  <input type="text" name="calendars[{{ $ecOffice }}]" value="{{ $ecId }}" maxlength="255"
+                         placeholder="（未設定）" {{ $canEditEventCalendars ? '' : 'readonly' }}
+                         style="width:100%; box-sizing:border-box; padding:7px 10px; border:1px solid var(--line);
+                                border-radius:8px; font-size:12.5px; font-family:inherit; background:var(--panel); color:var(--ink);">
+                </td>
+              </tr>
+            @endforeach
+            <tr>
+              <td style="padding:6px 8px 6px 0; white-space:nowrap;"><b>ARENA用</b></td>
+              <td style="padding:6px 0;">
+                <input type="text" name="arena" value="{{ $eventCalendarArena }}" maxlength="255"
+                       placeholder="（未設定）" {{ $canEditEventCalendars ? '' : 'readonly' }}
+                       style="width:100%; box-sizing:border-box; padding:7px 10px; border:1px solid var(--line);
+                              border-radius:8px; font-size:12.5px; font-family:inherit; background:var(--panel); color:var(--ink);">
+              </td>
+            </tr>
+          </table>
+          @if ($canEditEventCalendars)
+            <div style="padding:10px 0 2px;">
+              <button type="submit" class="btn primary">このカレンダーにする</button>
+            </div>
+          @endif
+        </form>
+
+        <p class="muted" style="font-size:11.5px; margin:8px 0 0; line-height:1.7;">
+          ※ 入れるのは<b>カレンダーID</b>です（Googleカレンダーの「設定と共有」→「カレンダーの統合」にある「カレンダーID」。例：c_xxxx@group.calendar.google.com）。<br>
+          ※ 予定は<b>ボタンを押した人の名義</b>で入ります。その人がGoogle側でこのカレンダーの「予定の変更」権限を持っている必要があります。<br>
+          @if (! $canEditEventCalendars)
+            ※ 直せるのは管理者・Administratorだけです（違うカレンダーに入る事故を防ぐため）。
+          @endif
+        </p>
+      </div>
+
       {{-- アクティブスタッフ増加計画。
            ⚠ 2026-09-18 に設定の欄そのものを「アクティブスタッフ増加計画」画面へ移した（baba要望
              「1つの画面に設定画面も集約して、常時表示にする」）。ここは行き先の案内だけ。

@@ -42,6 +42,7 @@ class OfficeSwitchCoverageTest extends TestCase
         '/sf-inbox',            // Salesforce受信箱（2026-11-20 に追加）
         '/assign-detail',       // 案件別アサイン（案件を選ぶ）（2026-11-25 に追加・FB No.32）
         '/project-history',     // 案件の編集履歴（2026-11-25 に追加・小沼さん「拠点ごとに編集履歴もわかるように」）
+        '/calendar-unregistered', // カレンダー未登録の案件（2026-12-01 に追加・FB No.33）
     ];
 
     private function admin(): Person

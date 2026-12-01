@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\GoogleCalendarLink;
+use App\Models\Project;
+use App\Models\ProjectCalendarEvent;
+use App\Support\EventCalendars;
+use App\Support\EventCalendarTitle;
+use App\Support\GoogleCalendarSync;
+use App\Support\OfficeScope;
+use App\Support\ProjectAccess;
+use App\Support\ProjectContentName;
+use App\Support\ProjectEventCalendar;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * 案件を拠点のイベントカレンダーに登録する（2026-12-01 小沼さん・FB No.33）。中身の正本＝App\Support\ProjectEventCalendar。
+ *
+ *  ・POST /project-calendar/{id}/register … 「📅 カレンダーに登録」「↻ カレンダーも直す」（AJAX）。押した人の名義で書く。
+ *  ・GET  /calendar-unregistered       … アサイン担当向け「カレンダー未登録の案件」一覧。そこから代わりに登録できる。
+ * 【使う人】社員以上（ルートのグループが tier:employee）。
+ */
+class ProjectCalendarController extends Controller
+{
+    public function register(Request $request, string $id)
+    {
+        $project = Project::find($id);
+        if (! $project) {
+            return response()->json(['ok' => false, 'message' => '案件が見つかりません'], 404);
+        }
+        // 書いてよいのは：その案件を直せる人（自拠点・共有された拠点・管理者）か、その案件の営業担当。
+        $me = Auth::user();
+        $isSales = in_array(trim((string) $me->name), array_map('trim', (array) ($project->sales_owners ?? [])), true);
+        if (! $isSales && ! ProjectAccess::canEdit($project, $me)) {
+            return response()->json(['ok' => false, 'message' => 'この案件は登録できません（ほかの拠点の案件です）'], 403);
+        }
+        if (! GoogleCalendarSync::configured()) {
+            return response()->json(['ok' => false, 'message' => 'Googleカレンダーとの連携は、まだ準備中です（管理者の設定待ち）'], 422);
+        }
+        if (! GoogleCalendarLink::whereKey($me->id)->exists()) {
+            return response()->json(['ok' => false, 'needLink' => true, 'message' => '先にGoogleカレンダーと連携してください（マイページの「🔗 Googleカレンダーと連携する」）'], 422);
+        }
+
+        $links = $request->input('links', []);
+        $links = is_array($links) ? array_map(fn ($v) => is_string($v) ? $v : '', $links) : [];
+        try {
+            $res = ProjectEventCalendar::register($me, $project, $request->boolean('decided'), $links);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json($res);
+    }
+
+    /** カレンダー未登録の案件（受けた拠点のカレンダーが設定ずみの拠点・今日以降・キャンセルでない）。 */
+    public function unregistered(Request $request)
+    {
+        $office = OfficeScope::filter($request);
+        $today = Carbon::today();
+        $targets = EventCalendars::offices();   // カレンダーIDが入っている拠点（はじめは東京・名古屋）
+
+        // ⚠ 登録先は「受けた拠点（案件の登録拠点）」なので、共有（巻き取り）ではなく projects.office で絞る。
+        //   拠点が空の案件は東京あつかい（OfficeScope と同じ）。
+        $offices = $office === null ? $targets : array_values(array_intersect($targets, [$office]));
+        $projects = Project::query()
+            ->notCancelled()
+            ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', '下書き'))   // ⚠ != だけだと状態が空の案件まで落ちる
+            ->whereDate('start_date', '>=', $today->format('Y-m-d'))
+            ->where(function ($q) use ($offices) {
+                $q->whereIn('office', $offices ?: ['__none__']);
+                if (in_array(OfficeScope::DEFAULT_OFFICE, $offices, true)) {
+                    $q->orWhereNull('office')->orWhere('office', '');
+                }
+            })
+            ->whereNotIn('id', ProjectCalendarEvent::query()->select('project_id'))
+            ->orderBy('start_date')
+            ->limit(500)
+            ->get();
+
+        $states = ProjectEventCalendar::states($projects);
+        $rows = $projects->map(function (Project $p) use ($states) {
+            try {
+                return [
+                    'id' => $p->id,
+                    'day' => $p->start_date->format('n/j').'（'.['日', '月', '火', '水', '木', '金', '土'][(int) $p->start_date->dayOfWeek].'）',
+                    'office' => EventCalendarTitle::office($p),
+                    'content' => ProjectContentName::of($p),
+                    'client' => (string) ($p->client ?? ''),
+                    'yomi' => (string) ($p->yomi ?? ''),
+                    'sales' => (string) ((is_array($p->sales_owners) ? $p->sales_owners : [])[0] ?? ''),
+                    'title' => EventCalendarTitle::for($p),
+                    'state' => $states[$p->id] ?? ['state' => 'none', 'reason' => '', 'label' => ''],
+                ];
+            } catch (\Throwable $e) {
+                report($e);
+
+                return null;
+            }
+        })->filter()->values();
+
+        $me = Auth::user();
+
+        return view('calendar_unregistered', [
+            'rows' => $rows,
+            'officeScope' => $office,
+            'targets' => $targets,
+            'gcal' => [
+                'configured' => GoogleCalendarSync::configured(),
+                'linked' => $me ? GoogleCalendarLink::whereKey($me->id)->exists() : false,
+            ],
+        ]);
+    }
+}

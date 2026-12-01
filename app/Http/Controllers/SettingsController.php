@@ -12,6 +12,7 @@ use App\Support\ChatworkMentions;
 use App\Support\ChatworkRooms;
 use App\Support\DangerCalendar;
 use App\Support\DangerDays;
+use App\Support\EventCalendars;
 use App\Support\LineGroupText;
 use App\Support\OfficeScope;
 use App\Support\StaffLinks;
@@ -98,7 +99,30 @@ class SettingsController extends Controller
             'dangerCalStart' => DangerCalendar::START_TIME,
             'dangerCalEnd' => DangerCalendar::END_TIME,
             'dangerCalMonths' => DangerCalendar::MONTHS_AHEAD,
+            // 案件の登録先＝拠点のイベントカレンダーのID（2026-12-01 小沼さん・FB No.33）。正本＝App\Support\EventCalendars。
+            // 拠点名 => カレンダーID（空＝未設定）。直せるのは管理者以上。
+            'eventCalendars' => collect(OfficeScope::options())->mapWithKeys(fn ($o) => [$o => EventCalendars::forOffice($o)])->all(),
+            'eventCalendarArena' => EventCalendars::arena(),
+            'canEditEventCalendars' => in_array(auth()->user()->permission ?? '', ['manager', 'admin'], true),
         ]);
+    }
+
+    /**
+     * 拠点のイベントカレンダーのIDを保存する（POST /settings/event-calendars・管理者以上）。
+     * ⚠ 画面に出ている拠点はすべて保存し直す（空で送られた拠点＝未設定に戻す）。
+     */
+    public function saveEventCalendars(Request $request)
+    {
+        $ids = $request->input('calendars', []);
+        $ids = is_array($ids) ? $ids : [];
+        foreach (OfficeScope::options() as $office) {
+            if (array_key_exists($office, $ids)) {
+                EventCalendars::saveOffice($office, (string) $ids[$office]);
+            }
+        }
+        EventCalendars::saveArena((string) $request->input('arena', ''));
+
+        return back()->with('event_calendars_status', 'イベントカレンダーの登録先を保存しました。');
     }
 
     /**

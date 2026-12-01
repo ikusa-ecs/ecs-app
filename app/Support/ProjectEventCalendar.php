@@ -1,0 +1,424 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Person;
+use App\Models\Project;
+use App\Models\ProjectCalendarEvent;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+/**
+ * 案件を「拠点のイベントカレンダー」に登録する正本（2026-12-01 小沼さん・FB No.33）。
+ *
+ * 【流れ】マイページ「営業担当の案件」／「カレンダー未登録の案件」の「📅 カレンダーに登録」
+ *   → 押した人の鍵（GoogleCalendarSync・マイページで連携したもの）で、拠点の共有カレンダーに書く。
+ *   ⚠ 新しい「許可」は要らない（scope calendar.events は primary 以外のカレンダーにも書ける）。
+ *   ⚠ 書けるかどうかは、その人がGoogle側でそのカレンダーの編集権を持っているか次第（無ければ 403 を案内する）。
+ *
+ * 【何を作るか】
+ *   ・ふつうの案件 … 受けた拠点（案件の登録拠点）のイベントカレンダーに終日1本（main）。
+ *     ⚠ 巻き取りで運営が別拠点でも、登録先は受けた拠点（2026-12-01 小沼さん）。
+ *   ・ARENAの案件 … 【新】ARENAイベントに終日1本（arena_allday）＋時刻つき1本（arena_timed）、
+ *                   受けた拠点のイベントカレンダーに終日のコピー1本（office_copy）。時刻が無ければ時刻つきは作らない。
+ *   題名の正本＝EventCalendarTitle。登録先の正本＝EventCalendars（設定画面）。
+ *
+ * 【2回目以降】同じ案件は作り直さない＝覚えている予定IDを PATCH で上書き（「↻ カレンダーも直す」）。
+ *   Google側で消されていたら（404/410）作り直す。
+ *
+ * 【手作りの予定とのつなぎ】はじめて登録するとき、その日の登録先カレンダーに
+ *   題名に同じ企業名が入った予定があれば、作る前に「この予定とつなぐ」かを本人に聞く。
+ *   つないだら予定IDを覚えるだけ（中身は上書きしない）。
+ */
+final class ProjectEventCalendar
+{
+    public const KIND_MAIN = 'main';
+
+    public const KIND_ARENA_ALLDAY = 'arena_allday';
+
+    public const KIND_ARENA_TIMED = 'arena_timed';
+
+    public const KIND_OFFICE_COPY = 'office_copy';
+
+    /** 画面に出す名前。 */
+    public const KIND_LABELS = [
+        self::KIND_MAIN => '拠点のイベントカレンダー（終日）',
+        self::KIND_ARENA_ALLDAY => 'ARENAイベント（終日）',
+        self::KIND_ARENA_TIMED => 'ARENAイベント（時刻つき）',
+        self::KIND_OFFICE_COPY => '拠点のイベントカレンダー（終日のコピー）',
+    ];
+
+    private const TZ = 'Asia/Tokyo';
+
+    /** 会社名の飾り（つなぐ予定を探すとき、題名と比べる前に外す）。 */
+    private const CORP_WORDS = ['株式会社', '（株）', '(株)', '㈱', '有限会社', '（有）', '(有)', '合同会社',
+        '一般社団法人', '公益社団法人', '一般財団法人', '公益財団法人', '学校法人', '医療法人', '様', '御中'];
+
+    /**
+     * その案件で作る予定の一覧（作れないときは理由）。
+     *
+     * @return array{ok:bool, reason:string, office:string, items:array<string, array{calendar:string, body:array}>}
+     */
+    public static function plan(Project $project): array
+    {
+        $office = EventCalendarTitle::office($project);
+        $out = ['ok' => false, 'reason' => '', 'office' => $office, 'items' => []];
+
+        if (! $project->start_date) {
+            return ['reason' => '開催日が未定です'] + $out;
+        }
+        if ($project->is_cancelled) {
+            return ['reason' => 'キャンセルの案件です'] + $out;
+        }
+        $officeCal = EventCalendars::forOffice($office);
+        if ($officeCal === '') {
+            return ['reason' => 'この拠点（'.$office.'）のカレンダーが未設定です'] + $out;
+        }
+        $arena = EventCalendarTitle::isArena($project);
+        $arenaCal = EventCalendars::arena();
+        if ($arena && $arenaCal === '') {
+            return ['reason' => 'ARENAのカレンダーが未設定です'] + $out;
+        }
+
+        $title = EventCalendarTitle::for($project);
+        $allDay = self::body($project, $title, null);
+        if (! $arena) {
+            $items = [self::KIND_MAIN => ['calendar' => $officeCal, 'body' => $allDay]];
+        } else {
+            $items = [self::KIND_ARENA_ALLDAY => ['calendar' => $arenaCal, 'body' => $allDay]];
+            $timed = self::timedSpan($project);
+            if ($timed) {
+                $items[self::KIND_ARENA_TIMED] = ['calendar' => $arenaCal, 'body' => self::body($project, $title, $timed)];
+            }
+            $items[self::KIND_OFFICE_COPY] = ['calendar' => $officeCal, 'body' => $allDay];
+        }
+
+        return ['ok' => true, 'reason' => '', 'office' => $office, 'items' => $items];
+    }
+
+    /**
+     * 画面に出す状態。
+     *  none＝まだ／done＝登録ずみ（中身も同じ）／stale＝登録ずみだが案件が変わった（↻ 直す）／blocked＝押せない（reason）。
+     *
+     * @param  Collection<int, ProjectCalendarEvent>|null  $records
+     * @param  array<string, string>  $names  people.id => 名前（一覧でまとめて引いたもの）
+     * @return array{state:string, reason:string, label:string}
+     */
+    public static function state(Project $project, ?Collection $records = null, array $names = []): array
+    {
+        $records ??= ProjectCalendarEvent::where('project_id', $project->id)->get();
+        $plan = self::plan($project);
+
+        if ($records->isEmpty()) {
+            return $plan['ok']
+                ? ['state' => 'none', 'reason' => '', 'label' => '']
+                : ['state' => 'blocked', 'reason' => $plan['reason'], 'label' => ''];
+        }
+
+        $first = $records->sortBy('registered_at')->first();
+        $by = (string) ($first->registered_by ?? '');
+        $who = $names[$by] ?? ($by !== '' ? (string) (Person::whereKey($by)->value('name') ?? '') : '');
+        $label = trim(($first->registered_at ? $first->registered_at->format('n/j') : '').' '.$who);
+
+        if (! $plan['ok']) {
+            // 登録したあとで押せなくなった（キャンセル・日付未定など）。直すボタンは出さず、理由だけ出す。
+            return ['state' => 'blocked', 'reason' => $plan['reason'], 'label' => $label];
+        }
+
+        $byKind = $records->keyBy('kind');
+        $same = count($plan['items']) === $records->count();
+        foreach ($plan['items'] as $kind => $item) {
+            $r = $byKind->get($kind);
+            if (! $r || $r->calendar_id !== $item['calendar'] || $r->fingerprint !== self::fingerprint($item)) {
+                $same = false;
+            }
+        }
+
+        return ['state' => $same ? 'done' : 'stale', 'reason' => '', 'label' => $label];
+    }
+
+    /**
+     * たくさんの案件の状態をまとめて作る（一覧・マイページ用。控えと名前は1回で引く）。
+     *
+     * @param  iterable<Project>  $projects
+     * @return array<string, array{state:string, reason:string, label:string}>
+     */
+    public static function states(iterable $projects): array
+    {
+        $projects = collect($projects);
+        if ($projects->isEmpty()) {
+            return [];
+        }
+        $records = ProjectCalendarEvent::whereIn('project_id', $projects->pluck('id')->all())->get()->groupBy('project_id');
+        $names = Person::whereIn('id', $records->flatten()->pluck('registered_by')->filter()->unique()->values()->all())
+            ->pluck('name', 'id')->all();
+
+        $out = [];
+        foreach ($projects as $p) {
+            try {
+                $out[$p->id] = self::state($p, $records->get($p->id, collect()), $names);
+            } catch (\Throwable $e) {
+                // 1件の中身が壊れていても、画面全体は止めない。
+                report($e);
+                $out[$p->id] = ['state' => 'blocked', 'reason' => '案件の中身を読めませんでした', 'label' => ''];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * 登録する（はじめて＝作る／2回目以降＝上書き）。
+     *
+     * @param  bool  $decided  はじめての登録で、つなぐ予定を本人が選び終えたか（false＝見つかったら聞き返す）
+     * @param  array<string, string>  $links  kind => つなぐ予定のID（空＝新しく作る）
+     * @return array<string, mixed>
+     */
+    public static function register(Person $me, Project $project, bool $decided = false, array $links = []): array
+    {
+        $plan = self::plan($project);
+        if (! $plan['ok']) {
+            throw new RuntimeException($plan['reason']);
+        }
+        $token = GoogleCalendarSync::tokenFor($me);
+        $records = ProjectCalendarEvent::where('project_id', $project->id)->get()->keyBy('kind');
+
+        // はじめての分（控えが無い・登録先が変わった）だけ、手作りの予定とのつなぎを聞く。
+        $fresh = array_filter($plan['items'], fn ($item, $kind) => ! $records->has($kind) || $records[$kind]->calendar_id !== $item['calendar'],
+            ARRAY_FILTER_USE_BOTH);
+        if (! $decided && $fresh) {
+            $cands = self::candidates($token, $project, $fresh);
+            if ($cands) {
+                return ['ok' => true, 'ask' => true, 'candidates' => $cands];
+            }
+        }
+
+        $count = ['created' => 0, 'updated' => 0, 'linked' => 0, 'removed' => 0, 'failed' => 0];
+        $errors = [];
+        $now = Carbon::now();
+
+        foreach ($plan['items'] as $kind => $item) {
+            $row = $records->get($kind);
+            $fp = self::fingerprint($item);
+            $save = fn (string $eventId, bool $linked) => ProjectCalendarEvent::updateOrCreate(
+                ['project_id' => $project->id, 'kind' => $kind],
+                ['calendar_id' => $item['calendar'], 'google_event_id' => $eventId, 'linked' => $linked,
+                    'title' => mb_substr((string) $item['body']['summary'], 0, 255), 'fingerprint' => $fp,
+                    'registered_by' => $me->id, 'registered_at' => $now]
+            );
+
+            // 登録先のカレンダーが変わっていた（設定画面で直した）＝前の予定は片づけて、新しい先に作る。
+            if ($row && $row->calendar_id !== $item['calendar']) {
+                self::forget($token, $row);
+                $row = null;
+            }
+
+            if ($row) {
+                $res = Http::withToken($token)->patch(self::eventsUrl($item['calendar']).'/'.rawurlencode($row->google_event_id), $item['body']);
+                if ($res->successful()) {
+                    $save($row->google_event_id, (bool) $row->linked);
+                    $count['updated']++;
+
+                    continue;
+                }
+                if (! in_array($res->status(), [404, 410], true)) {
+                    $count['failed']++;
+                    $errors[] = self::errorText($res->status(), $kind);
+
+                    continue;
+                }
+                // Google側で消されていた → 作り直す
+            }
+
+            $linkId = trim((string) ($links[$kind] ?? ''));
+            if (! $row && $linkId !== '') {
+                // 手作りの予定につなぐ＝IDを覚えるだけ（中身は上書きしない）。
+                $save($linkId, true);
+                $count['linked']++;
+
+                continue;
+            }
+
+            $res = Http::withToken($token)->post(self::eventsUrl($item['calendar']), $item['body']);
+            if ($res->successful() && $res->json('id')) {
+                $save((string) $res->json('id'), false);
+                $count['created']++;
+            } else {
+                $count['failed']++;
+                $errors[] = self::errorText($res->status(), $kind);
+            }
+        }
+
+        // もう要らなくなった分（例：時刻が消えた＝時刻つきの予定）を片づける。
+        foreach ($records as $kind => $row) {
+            if (! isset($plan['items'][$kind])) {
+                self::forget($token, $row);
+                $count['removed']++;
+            }
+        }
+
+        $state = self::state($project->fresh() ?? $project);
+
+        return ['ok' => true, 'ask' => false] + $count + [
+            'errors' => array_values(array_unique($errors)),
+            'state' => $state,
+        ];
+    }
+
+    /**
+     * その日の登録先カレンダーから、題名に同じ企業名が入った予定（＝手で作ってあった予定）を探す。
+     * ARENAのカレンダーは、終日の予定→終日の分／時刻つきの予定→時刻つきの分の候補にする。
+     *
+     * @param  array<string, array{calendar:string, body:array}>  $items
+     * @return array<string, list<array{id:string, summary:string, when:string}>>  kind => 候補
+     */
+    public static function candidates(string $token, Project $project, array $items): array
+    {
+        $key = self::clientKey((string) ($project->client ?? ''));
+        if (mb_strlen($key) < 2 || ! $project->start_date) {
+            return [];   // 企業名が分からない／短すぎる＝探さない（関係ない予定をつなげない）
+        }
+        $day = Carbon::parse($project->start_date->format('Y-m-d').' 00:00:00', self::TZ);
+        $known = ProjectCalendarEvent::pluck('google_event_id')->flip();
+
+        $byCal = [];
+        $out = [];
+        foreach ($items as $kind => $item) {
+            $cal = $item['calendar'];
+            if (! isset($byCal[$cal])) {
+                $byCal[$cal] = [];
+                $res = Http::withToken($token)->get(self::eventsUrl($cal), [
+                    'timeMin' => $day->toRfc3339String(),
+                    'timeMax' => $day->copy()->addDay()->toRfc3339String(),
+                    'singleEvents' => 'true',
+                    'maxResults' => 250,
+                ]);
+                if ($res->successful()) {
+                    foreach ((array) $res->json('items', []) as $it) {
+                        $id = (string) ($it['id'] ?? '');
+                        $summary = (string) ($it['summary'] ?? '');
+                        if ($id === '' || isset($known[$id]) || ($it['extendedProperties']['private']['ecsProjectId'] ?? '') !== ''
+                            || ($it['status'] ?? '') === 'cancelled') {
+                            continue;   // ECSが入れた予定・どこかの案件にもうつないだ予定は出さない
+                        }
+                        if (mb_stripos(self::squash($summary), $key) === false) {
+                            continue;
+                        }
+                        $timed = isset($it['start']['dateTime']);
+                        $byCal[$cal][] = ['id' => $id, 'summary' => $summary, 'timed' => $timed,
+                            'when' => $timed ? Carbon::parse($it['start']['dateTime'])->setTimezone(self::TZ)->format('H:i').'〜'
+                                .(isset($it['end']['dateTime']) ? Carbon::parse($it['end']['dateTime'])->setTimezone(self::TZ)->format('H:i') : '') : '終日'];
+                    }
+                }
+            }
+            $list = array_values(array_filter($byCal[$cal], function ($c) use ($kind) {
+                if ($kind === self::KIND_ARENA_ALLDAY) {
+                    return ! $c['timed'];
+                }
+                if ($kind === self::KIND_ARENA_TIMED) {
+                    return $c['timed'];
+                }
+
+                return true;
+            }));
+            if ($list) {
+                $out[$kind] = array_map(fn ($c) => ['id' => $c['id'], 'summary' => $c['summary'], 'when' => $c['when']], $list);
+            }
+        }
+
+        return $out;
+    }
+
+    /** 企業名 → 比べる形（「様」「株式会社」などと空白を外す）。 */
+    public static function clientKey(string $client): string
+    {
+        return self::squash(str_replace(self::CORP_WORDS, '', (string) ClientName::normalize($client)));
+    }
+
+    /** カレンダーの予定一覧のURL（primary ではなく拠点の共有カレンダー）。 */
+    public static function eventsUrl(string $calendarId): string
+    {
+        return 'https://www.googleapis.com/calendar/v3/calendars/'.rawurlencode($calendarId).'/events';
+    }
+
+    /** 中身の指紋（変わったかどうかを見分ける）。 */
+    public static function fingerprint(array $item): string
+    {
+        return sha1($item['calendar'].'|'.json_encode($item['body'], JSON_UNESCAPED_UNICODE));
+    }
+
+    /** 予定の中身。$span＝null なら終日、[開始, 終了] なら時刻つき。 */
+    private static function body(Project $project, string $title, ?array $span): array
+    {
+        $day = $project->start_date->format('Y-m-d');
+        $when = $span === null
+            ? ['start' => ['date' => $day], 'end' => ['date' => $project->start_date->copy()->addDay()->format('Y-m-d')]]
+            : ['start' => ['dateTime' => $span[0]->format('Y-m-d\TH:i:sP'), 'timeZone' => self::TZ],
+                'end' => ['dateTime' => $span[1]->format('Y-m-d\TH:i:sP'), 'timeZone' => self::TZ]];
+
+        return $when + [
+            'summary' => $title,
+            'location' => trim((string) ($project->location ?? '')),
+            'description' => 'ECSの案件ページ：'.url('/project-form?project='.rawurlencode((string) $project->id))."\nECSから登録",
+            // ECSが入れた予定の印（手作りの予定と見分ける）。
+            'extendedProperties' => ['private' => ['ecsProjectId' => (string) $project->id]],
+        ];
+    }
+
+    /** ARENAの時刻つきの予定の時間（イベント開始〜終了）。どちらかが無ければ null＝作らない。 */
+    private static function timedSpan(Project $project): ?array
+    {
+        if ($project->event_time_tbd) {
+            return null;
+        }
+        $hm = function (?string $t) {
+            $t = str_replace('：', ':', mb_convert_kana((string) $t, 'n'));
+
+            return preg_match('/(\d{1,2})\s*:\s*(\d{2})/', $t, $m) ? sprintf('%02d:%02d', (int) $m[1], (int) $m[2]) : null;
+        };
+        $a = $hm($project->event_start_time);
+        $b = $hm($project->event_end_time);
+        if (! $a || ! $b) {
+            return null;
+        }
+        $day = $project->start_date->format('Y-m-d');
+        $s = Carbon::parse($day.' '.$a, self::TZ);
+        $e = Carbon::parse($day.' '.$b, self::TZ);
+        if ($e->lte($s)) {
+            $e->addDay();   // 夜をまたぐ
+        }
+
+        return [$s, $e];
+    }
+
+    /** 控えを消す。ECSが作った予定はGoogleからも消す（つないだ手作りの予定は消さない）。 */
+    private static function forget(string $token, ProjectCalendarEvent $row): void
+    {
+        if (! $row->linked) {
+            try {
+                Http::withToken($token)->delete(self::eventsUrl($row->calendar_id).'/'.rawurlencode($row->google_event_id));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+        $row->delete();
+    }
+
+    private static function squash(string $s): string
+    {
+        return (string) preg_replace('/[\s\x{3000}]+/u', '', $s);
+    }
+
+    private static function errorText(int $status, string $kind): string
+    {
+        $where = self::KIND_LABELS[$kind] ?? $kind;
+
+        return match (true) {
+            $status === 403 => $where.'に書き込む権限がありません（Googleカレンダー側で、このカレンダーの「予定の変更」権限をもらってください）',
+            $status === 404 => $where.'が見つかりません（設定画面のカレンダーIDを確かめてください）',
+            default => $where.'に登録できませんでした（'.$status.'）',
+        };
+    }
+}
