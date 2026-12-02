@@ -27,7 +27,7 @@
     }
     .month-nav { display: flex; align-items: center; gap: 10px; }
     .month-nav button {
-      border: 1px solid var(--line); background: #fff; color: var(--ink);
+      border: 1px solid var(--line); background: var(--surface-3); color: var(--ink);
       border-radius: 8px; width: 32px; height: 32px; font-size: 16px; cursor: pointer; font-family: inherit;
     }
     .month-nav .mon { font-size: 16px; font-weight: 700; min-width: 110px; text-align: center; }
@@ -74,7 +74,7 @@
     .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 
     .cal-cell {
-      background: #fff; border: 1px solid var(--line); border-radius: 10px;
+      background: var(--surface-3); border: 1px solid var(--line); border-radius: 10px;
       min-height: 76px; padding: 4px; display: flex; flex-direction: column; gap: 4px;
     }
     .cal-cell.other { background: #f6f1e8; }                 /* 当月外の日は薄く */
@@ -92,14 +92,14 @@
     /* 1日の中の案件カード（小） */
     .dcase {
       border: 1px solid var(--line); border-radius: 8px; padding: 4px 5px;
-      background: #fff; display: flex; flex-direction: column; gap: 3px; position: relative;
+      background: var(--surface-3); display: flex; flex-direction: column; gap: 3px; position: relative;
     }
     .dcase.undecided { border-left: 4px solid var(--warn); background: #fff8ee; }  /* D未定＝決めるべき */
-    .dcase.decided   { border-left: 4px solid #16a34a; }                           /* D決定済み */
+    .dcase.decided   { border-left: 4px solid var(--ok); }                           /* D決定済み */
     /* 大型案件＝金の太枠＋うすい背景で目立たせる */
     .dcase.big { border: 2px solid #e0a800; background: #fffdf2; box-shadow: 0 1px 4px rgba(224,168,0,.18); }
     .dcase.big.undecided { border-left: 5px solid var(--warn); }
-    .dcase.big.decided   { border-left: 5px solid #16a34a; }
+    .dcase.big.decided   { border-left: 5px solid var(--ok); }
 
     .dc-name { font-size: 12px; font-weight: 700; line-height: 1.3; }
     .dcase.big .dc-name { font-size: 13px; }
@@ -108,10 +108,10 @@
     .dc-badges { display: flex; gap: 3px; flex-wrap: wrap; }
     .mini-badge { font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 5px; white-space: nowrap; }
     .mini-badge.big   { background: #fde68a; color: #92600a; }              /* 大型 */
-    .mini-badge.real  { background: #e3edf7; color: #2c6ca0; }
+    .mini-badge.real  { background: var(--info-soft); color: var(--info-ink); }
     .mini-badge.long  { background: #fdecd9; color: #b4530a; }
-    .mini-badge.online{ background: #efe6f6; color: #6d28d9; }
-    .mini-badge.daytype { background: #ece3d4; color: #7a6a58; }            /* 予備日/リハ/前日設営 */
+    .mini-badge.online{ background: var(--accent2-soft); color: var(--accent2-ink); }
+    .mini-badge.daytype { background: var(--chip-bg); color: #7a6a58; }            /* 予備日/リハ/前日設営 */
     .mini-badge.repeat { background: var(--ok-soft); color: #15803d; }      /* リピート案件 */
 
     /* 案件の数値情報（参加者・チーム・時間など） */
@@ -123,7 +123,7 @@
     .plamp { font-size: 9.5px; font-weight: 700; padding: 0 5px; border-radius: 5px; line-height: 1.7; }
     .plamp.ok    { background: var(--ok-soft);     color: #15803d; }
     .plamp.short { background: var(--danger-soft); color: #b91c1c; }
-    .plamp.none  { background: #ece3d4;            color: #7a6a58; }
+    .plamp.none  { background: var(--chip-bg);            color: #7a6a58; }
 
     /* D・SD のプルダウン（Dは大きく・色つき／SDは控えめ） */
     .dc-pick { display: flex; flex-direction: column; gap: 3px; margin-top: 1px; }
@@ -131,10 +131,10 @@
     .dc-pick .pk .lbl { font-weight: 700; text-align: center; border-radius: 5px; }
     /* D行＝主役（大きめ・ブランド色） */
     .dc-pick .pk.d-row .lbl { font-size: 11px; width: 26px; color: #fff; background: var(--brand-fill); padding: 2px 0; }
-    .dc-pick .pk.d-row select { flex: 1; padding: 4px 6px; border: 1.5px solid var(--brand); border-radius: 6px; font-size: 12px; font-weight: 700; color: var(--brand-dark); font-family: inherit; background: #fff; min-width: 0; }
-    .dc-pick .pk.d-row select.undef { border-color: var(--warn); background: #fffbf3; color: #b45309; }
+    .dc-pick .pk.d-row select { flex: 1; padding: 4px 6px; border: 1.5px solid var(--brand); border-radius: 6px; font-size: 12px; font-weight: 700; color: var(--brand-dark); font-family: inherit; background: var(--surface-3); min-width: 0; }
+    .dc-pick .pk.d-row select.undef { border-color: var(--warn); background: #fffbf3; color: var(--warn-ink); }
     /* SD行＝控えめ（小さめ・グレー） */
-    .dc-pick .pk.sd-row .lbl { font-size: 9.5px; width: 26px; color: var(--muted); background: #ece3d4; padding: 1px 0; }
+    .dc-pick .pk.sd-row .lbl { font-size: 9.5px; width: 26px; color: var(--muted); background: var(--chip-bg); padding: 1px 0; }
     .dc-pick .pk.sd-row select { flex: 1; padding: 2px 5px; border: 1px solid var(--line); border-radius: 6px; font-size: 10.5px; color: var(--muted); font-family: inherit; background: #fbf8f2; min-width: 0; }
 
     /* 人ごと・その日ごとのメモ（2026-09-02 baba要望／2026-09-03「その日だけ」に変更）。
@@ -148,10 +148,10 @@
     .dp-note .pn-empty { color: var(--muted); }
     .dp-note .pn-by { color: var(--muted); font-size: 10.5px; margin-left: 4px; }
     .dp-note .pn-edit {
-      border: 1px solid var(--line); background: #fff; border-radius: 6px;
+      border: 1px solid var(--line); background: var(--surface-3); border-radius: 6px;
       padding: 1px 7px; font-size: 12px; cursor: pointer; font-family: inherit; flex-shrink: 0;
     }
-    .dp-note .pn-edit:hover { background: #f3ece0; }
+    .dp-note .pn-edit:hover { background: var(--surface-hover); }
     /* メモがある人の印（カレンダーのチップ）。押さないと気づけないので小さく出す。 */
     .emp-chip .e-memo { font-size: 9px; flex-shrink: 0; }
 
@@ -170,7 +170,7 @@
     /* クリックで開く詳細ふきだし */
     .dc-tip {
       display: none; position: absolute; top: 100%; left: 0; z-index: 60;
-      width: 230px; margin-top: 4px; background: #fff; border: 1px solid var(--line);
+      width: 230px; margin-top: 4px; background: var(--surface-3); border: 1px solid var(--line);
       border-radius: 10px; box-shadow: 0 8px 24px rgba(60,40,20,.18); padding: 10px 12px;
       font-size: 11.5px; line-height: 1.6; color: var(--ink); cursor: default; text-align: left;
     }
@@ -202,7 +202,7 @@
     table.agg-tbl td.dcnt { font-weight: 700; }
     table.agg-tbl tr.most td.dcnt { color: #b91c1c; }   /* 一番多い人＝偏りに注意 */
     .agg-panel .agg-note { font-size: 11px; color: var(--muted); line-height: 1.6; margin-top: 8px; }
-    .agg-bar { height: 5px; background: #ece3d4; border-radius: 999px; overflow: hidden; margin-top: 2px; }
+    .agg-bar { height: 5px; background: var(--chip-bg); border-radius: 999px; overflow: hidden; margin-top: 2px; }
     .agg-bar > i { display: block; height: 100%; background: var(--brand-fill); }
 
     /* ===== 社員主役レイアウト（件数バッジ＋社員チップ＋担当ピッカー）===== */
@@ -216,6 +216,8 @@
       background: var(--warn-soft); color: #b45309; cursor: default; }
     .dt-wait { font-size: 10px; font-weight: 700; margin-left: 5px; padding: 0 5px; border-radius: 4px;
       background: var(--warn-soft); color: #b45309; }
+    /* ふきだしの「D未定」（元は JS の style 直書き。黒で色を差し替えられるように札にした・2026-12-02） */
+    .day-tip .dt-undef { color: #b45309; }
     /* 巻き取り・ヨミの札（アサイン表の .htag と同じ色・2026-11-17）。D未定でも「巻き取ってもらう案件」「Bヨミ」と分かるように。 */
     .ctag { display: inline-block; font-size: 10px; font-weight: 700; margin-left: 5px; padding: 0 5px; border-radius: 4px; white-space: nowrap; }
     .ctag.takeover { background: #6d28d9; color: #fff; }
@@ -225,7 +227,7 @@
       /* 件数バッジとの間に余白を入れない＝ふきだしの中の案件名リンクまでカーソルを動かせるようにする
          （4pxでも空くと途中で hover が切れて、ふきだしが消えてしまう・2026-08-21）。 */
       display: none; position: absolute; top: 100%; right: 0; z-index: 70; width: 244px; margin-top: 0;
-      background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(60,40,20,.18);
+      background: var(--surface-3); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(60,40,20,.18);
       padding: 8px 10px; font-size: 11px; line-height: 1.5; color: var(--ink); text-align: left;
     }
     .c-count:hover + .day-tip, .day-tip:hover { display: block; }
@@ -239,18 +241,18 @@
     .emp-list { display: flex; flex-direction: column; gap: 3px; }
     .emp-chip {
       display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700;
-      padding: 2px 7px; border-radius: 7px; border: 1px solid var(--line); background: #fff; cursor: pointer;
+      padding: 2px 7px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface-3); cursor: pointer;
     }
     .emp-chip:hover { background: var(--brand-soft); }
     .emp-chip.assigned { color: #15803d; border-color: #cdeccf; background: var(--ok-soft); }  /* D/SD担当＝緑 */
     .emp-chip.busy { color: #2c6ca0; border-color: #cfe0f0; background: #eef4fb; }             /* 他ロール(FC等)でアサイン済＝青 */
-    .emp-chip.free { color: #9c8f80; }                                                         /* 未アサイン＝グレー */
+    .emp-chip.free { color: var(--muted); }                                                         /* 未アサイン＝グレー */
     .emp-chip .e-dot { width: 7px; height: 7px; border-radius: 999px; background: currentColor; flex-shrink: 0; }
     .emp-chip .e-nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .emp-chip .e-star { font-size: 10px; flex-shrink: 0; }                                      /* 大型のD/SD/FC＝⭐だけ */
     .emp-chip .e-role { font-size: 9px; font-weight: 700; padding: 0 4px; border-radius: 5px; background: #e3edf7; color: #2c6ca0; flex-shrink: 0; }
-    .emp-chip .e-multi { font-size: 9px; font-weight: 700; padding: 0 4px; border-radius: 5px; background: #ece3d4; color: #7a6a58; flex-shrink: 0; }
-    .emp-chip .e-newbie { font-size: 9px; font-weight: 700; padding: 0 4px; border-radius: 5px; background: #efe6f6; color: #6d28d9; flex-shrink: 0; }
+    .emp-chip .e-multi { font-size: 9px; font-weight: 700; padding: 0 4px; border-radius: 5px; background: var(--chip-bg); color: #7a6a58; flex-shrink: 0; }
+    .emp-chip .e-newbie { font-size: 9px; font-weight: 700; padding: 0 4px; border-radius: 5px; background: #efe6f6; color: var(--accent2-ink); flex-shrink: 0; }
     /* 名前の文字色＝部署（背景＝担当状況、文字色＝部署、で役割を分ける）
        ⚠ カレンダーの社員チップ・「📊 担当バランス」の表・凡例の3か所で同じ色を使う
          （2026-09-16・FBシート No.20）。別々に書くと「同じ人なのに場所で色が違う」になるので、
@@ -273,16 +275,16 @@
     .dir-legend .lg-dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; }
     .dir-legend .lg-dot.green { background: #15803d; }
     .dir-legend .lg-dot.blue  { background: #2c6ca0; }
-    .dir-legend .lg-dot.gray  { background: #9c8f80; }
+    .dir-legend .lg-dot.gray  { background: var(--muted); }
     .dir-legend .lg-tag { font-size: 9px; font-weight: 700; padding: 0 4px; border-radius: 5px; }
-    .dir-legend .lg-tag.newb  { background: #efe6f6; color: #6d28d9; }
-    .dir-legend .lg-tag.multi { background: #ece3d4; color: #7a6a58; }
+    .dir-legend .lg-tag.newb  { background: #efe6f6; color: var(--accent2-ink); }
+    .dir-legend .lg-tag.multi { background: var(--chip-bg); color: #7a6a58; }
     .dir-legend .lg-tag.role  { background: #e3edf7; color: #2c6ca0; }
     .dir-legend .lg-cnt { font-size: 10px; font-weight: 700; color: #fff; background: var(--brand-fill); border-radius: 999px; padding: 0 6px; }
 
     /* 担当ピッカー（社員名クリックで開く小窓） */
     .dpick-pop {
-      position: fixed; z-index: 200; width: 300px; max-width: calc(100vw - 16px); background: #fff; border: 1px solid var(--line);
+      position: fixed; z-index: 200; width: 300px; max-width: calc(100vw - 16px); background: var(--surface-3); border: 1px solid var(--line);
       border-radius: 12px; box-shadow: 0 12px 34px rgba(60,40,20,.24); padding: 11px 12px; font-size: 12px;
       /* 案件が多い日に、小窓が画面の下にはみ出して下の案件が押せなかった（2026-10-02 FB）。
          画面の高さに収めて、中でスクロールさせる。 */
@@ -316,13 +318,13 @@
        ⚠ 凡例の文字色は HTML の style="" に直書きされていて CSS から上書きできないので、
           下の --dirlg-○○ という入れ物を使って、白地と黒地で中身だけ差し替えている。 */
     :root {
-      --dirlg-green: #15803d; --dirlg-blue: #2c6ca0; --dirlg-gray: #9c8f80;
-      --dirlg-gold: #92600a; --dirlg-brown: #7a6a58; --dirlg-purple: #6d28d9;
+      --dirlg-green: #15803d; --dirlg-blue: #2c6ca0; --dirlg-gray: var(--muted);
+      --dirlg-gold: #92600a; --dirlg-brown: #7a6a58; --dirlg-purple: var(--accent2-ink);
       --dirlg-orange: #c2410c; --dirlg-indigo: #4338ca; --dirlg-cre: #16a34a;
       --dirlg-brown2: #6e5b49; --dirlg-red: #b91c1c; --dirlg-none: #a3968a;
     }
     html[data-theme="dark"] {
-      --dirlg-green: var(--ok-ink); --dirlg-blue: var(--info-ink); --dirlg-gray: #9aa2ad;
+      --dirlg-green: var(--ok-ink); --dirlg-blue: var(--info-ink); --dirlg-gray: var(--muted);
       --dirlg-gold: var(--warn-ink); --dirlg-brown: var(--chip-ink); --dirlg-purple: #b8a6f5;
       --dirlg-orange: #f0913c; --dirlg-indigo: #9db0f5; --dirlg-cre: var(--ok-ink);
       --dirlg-brown2: #c3b3a0; --dirlg-red: var(--danger-ink); --dirlg-none: var(--muted);
@@ -364,7 +366,7 @@
     html[data-theme="dark"] .dc-pick .pk.sd-row select { background: var(--surface-2); }
     /* その日のメモ */
     html[data-theme="dark"] .dp-note { background: var(--warn-soft); border-color: var(--warn-line); color: var(--warn-ink); }
-    html[data-theme="dark"] .dp-note .pn-edit { background: var(--surface-3); border-color: var(--field-line); }
+    html[data-theme="dark"] .dp-note .pn-edit { background: var(--surface-3); border-color: var(--field-line); color: var(--ink); }   /* ✎が黒のままだった（2026-12-02） */
     html[data-theme="dark"] .dp-note .pn-edit:hover { background: var(--surface-hover); }
     html[data-theme="dark"] .dc-offwarn { color: var(--danger-ink); }
     /* 確定案件のチップとふきだし */
@@ -404,6 +406,11 @@
     html[data-theme="dark"] .c-count { color: #ffffff; }
     html[data-theme="dark"] .c-count.has-undecided { color: #1b1e24; }   /* 黄土色の地に白は読めない（2026-12-02） */
     html[data-theme="dark"] .day-tip { background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .55); }
+    /* イベプラ待ち・D未定・ヨミの札（2026-12-02 黒地で濃い橙の文字が沈む／ヨミの黄色い面が浮く分） */
+    html[data-theme="dark"] .c-wait,
+    html[data-theme="dark"] .dt-wait,
+    html[data-theme="dark"] .day-tip .dt-undef { color: var(--warn-ink); }
+    html[data-theme="dark"] .ctag.yomi { background: var(--warn-soft); color: var(--warn-ink); }
     /* 社員チップ */
     html[data-theme="dark"] .emp-chip { background: var(--surface-3); }
     html[data-theme="dark"] .emp-chip.assigned { color: var(--ok-ink); border-color: var(--ok-line); }
@@ -417,7 +424,7 @@
     /* 凡例バー */
     html[data-theme="dark"] .dir-legend .lg-dot.green { background: var(--ok-ink); }
     html[data-theme="dark"] .dir-legend .lg-dot.blue  { background: var(--info-ink); }
-    html[data-theme="dark"] .dir-legend .lg-dot.gray  { background: #9aa2ad; }
+    html[data-theme="dark"] .dir-legend .lg-dot.gray  { background: var(--muted); }
     html[data-theme="dark"] .dir-legend .lg-tag.newb  { background: var(--accent2-soft); color: #b8a6f5; }
     html[data-theme="dark"] .dir-legend .lg-tag.multi { background: var(--chip-bg); color: var(--chip-ink); }
     html[data-theme="dark"] .dir-legend .lg-tag.role  { background: var(--info-soft); color: var(--info-ink); }
@@ -436,64 +443,64 @@
     /* 凡例の入れ物（HTML の style="" に直書きされている色）。
        ⚠ 茶色系だけ灰に寄せる。緑・青・赤・紫はそのまま＝意味を消さない。 */
     html[data-theme="orange"] {
-      --dirlg-gray: #6b7280;    /* グレー＝未アサイン（茶色みを抜く） */
-      --dirlg-gold: #1f2328;    /* ⭐＝大型。金色をやめて、大型の黒枠と同じ濃さにそろえる */
-      --dirlg-brown: #4b5563;   /* 掛N＝同日の掛け持ち */
+      --dirlg-gray: var(--muted);    /* グレー＝未アサイン（茶色みを抜く） */
+      --dirlg-gold: var(--ink);    /* ⭐＝大型。金色をやめて、大型の黒枠と同じ濃さにそろえる */
+      --dirlg-brown: var(--chip-ink);   /* 掛N＝同日の掛け持ち */
       --dirlg-brown2: #4b5563;  /* その他の部署 */
     }
 
     /* 件数バッジ＝ふだんは灰、D未定がある日だけ赤。
        ⚠ 前はどちらも橙で、警告になっていなかった。 */
     html[data-theme="orange"] .c-count { background: #6b7280; color: #fff; }
-    html[data-theme="orange"] .c-count.has-undecided { background: #dc2626; color: #fff; }
+    html[data-theme="orange"] .c-count.has-undecided { background: var(--danger); color: #fff; }
     html[data-theme="orange"] .dir-legend .lg-cnt { background: #6b7280; }
 
     /* 使い方バナー＝ただの説明なので橙をやめる（橙は「仮」だけに使う） */
-    html[data-theme="orange"] .help-note { background: #f9fafb; border-color: #e5e7eb; color: #4b5563; }
+    html[data-theme="orange"] .help-note { background: var(--surface-2); border-color: var(--line); color: #4b5563; }
 
     /* カレンダーの面 */
-    html[data-theme="orange"] .cal-cell.other { background: #f9fafb; }
-    html[data-theme="orange"] .cell-empty { color: #6b7280; }
-    html[data-theme="orange"] .agg-bar { background: #e5e7eb; }
-    html[data-theme="orange"] .agg-tbl tr.agg-total td { background: #f9fafb; }
-    html[data-theme="orange"] .cal-dow > div.sat { color: #1d4ed8; }
-    html[data-theme="orange"] .cal-cell .c-date .sat { color: #1d4ed8; }
+    html[data-theme="orange"] .cal-cell.other { background: var(--surface-2); }
+    html[data-theme="orange"] .cell-empty { color: var(--muted); }
+    html[data-theme="orange"] .agg-bar { background: var(--line); }
+    html[data-theme="orange"] .agg-tbl tr.agg-total td { background: var(--surface-2); }
+    html[data-theme="orange"] .cal-dow > div.sat { color: var(--info-ink); }
+    html[data-theme="orange"] .cal-cell .c-date .sat { color: var(--info-ink); }
 
     /* 大型案件＝金色をやめて黒い太枠で目立たせる（⭐はそのまま残す） */
-    html[data-theme="orange"] .dcase.big { border: 2px solid #1f2328; background: #ffffff; box-shadow: none; }
-    html[data-theme="orange"] .dc-star { color: #1f2328; }
+    html[data-theme="orange"] .dcase.big { border: 2px solid #1f2328; background: var(--surface-3); box-shadow: none; }
+    html[data-theme="orange"] .dc-star { color: var(--ink); }
     html[data-theme="orange"] .mini-badge.big { background: #1f2328; color: #fff; }
     /* 確定＋大型のチップ＝面は緑（確定）のまま、枠だけ黒くして大型を示す */
-    html[data-theme="orange"] .dcase.locked-chip.big { background: var(--ok-soft); color: #166534; border: 1px solid #1f2328; }
+    html[data-theme="orange"] .dcase.locked-chip.big { background: var(--ok-soft); color: var(--ok-ink); border: 1px solid #1f2328; }
 
     /* 案件の小バッジ＝面はグレーにそろえ、意味は文字色で出す */
-    html[data-theme="orange"] .mini-badge.real    { background: #f3f4f6; color: #1d4ed8; }
-    html[data-theme="orange"] .mini-badge.long    { background: #f3f4f6; color: #92400e; }
-    html[data-theme="orange"] .mini-badge.online  { background: #f3f4f6; color: #6d28d9; }
-    html[data-theme="orange"] .mini-badge.daytype { background: #f3f4f6; color: #4b5563; }
-    html[data-theme="orange"] .plamp.none         { background: #f3f4f6; color: #4b5563; }
+    html[data-theme="orange"] .mini-badge.real    { background: var(--chip-bg); color: var(--info-ink); }
+    html[data-theme="orange"] .mini-badge.long    { background: var(--chip-bg); color: var(--warn-ink); }
+    html[data-theme="orange"] .mini-badge.online  { background: var(--chip-bg); color: var(--accent2-ink); }
+    html[data-theme="orange"] .mini-badge.daytype { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="orange"] .plamp.none         { background: var(--chip-bg); color: var(--chip-ink); }
 
     /* D未定＝まだ決めていない（仮）なので橙のまま。白地で読める濃さにそろえる。 */
     html[data-theme="orange"] .dcase.undecided { background: #fff3e6; }
     html[data-theme="orange"] .dc-pick .pk.d-row select.undef { background: #fff3e6; color: #b45309; border-color: #f0c98a; }
 
     /* SD行・ピッカー＝べた塗りの茶をやめて灰 */
-    html[data-theme="orange"] .dc-pick .pk.sd-row .lbl { background: #f3f4f6; }
-    html[data-theme="orange"] .dc-pick .pk.sd-row select { background: #f9fafb; }
-    html[data-theme="orange"] .dpick-pop .dp-btn { background: #f9fafb; }
+    html[data-theme="orange"] .dc-pick .pk.sd-row .lbl { background: var(--chip-bg); }
+    html[data-theme="orange"] .dc-pick .pk.sd-row select { background: var(--surface-2); }
+    html[data-theme="orange"] .dpick-pop .dp-btn { background: var(--surface-2); }
     html[data-theme="orange"] .dpick-pop .dp-btn.sd.on { background: #6b7280; color: #fff; border-color: #6b7280; }
 
     /* 社員チップ（未アサイン・掛け持ち・所属未設定の茶色を抜く） */
-    html[data-theme="orange"] .emp-chip:hover { background: #f3f4f6; }
-    html[data-theme="orange"] .emp-chip.free { color: #6b7280; }
-    html[data-theme="orange"] .emp-chip .e-multi { background: #f3f4f6; color: #4b5563; }
+    html[data-theme="orange"] .emp-chip:hover { background: var(--surface-hover); }
+    html[data-theme="orange"] .emp-chip.free { color: var(--muted); }
+    html[data-theme="orange"] .emp-chip .e-multi { background: var(--chip-bg); color: var(--chip-ink); }
     html[data-theme="orange"] .emp-chip.dep-other .e-nm { color: #4b5563; }
-    html[data-theme="orange"] .emp-chip.dep-none  .e-nm { color: #6b7280; }
-    html[data-theme="orange"] .dir-legend .lg-dot.gray { background: #6b7280; }
-    html[data-theme="orange"] .dir-legend .lg-tag.multi { background: #f3f4f6; color: #4b5563; }
+    html[data-theme="orange"] .emp-chip.dep-none  .e-nm { color: var(--muted); }
+    html[data-theme="orange"] .dir-legend .lg-dot.gray { background: var(--muted); }
+    html[data-theme="orange"] .dir-legend .lg-tag.multi { background: var(--chip-bg); color: var(--chip-ink); }
 
     /* メモ欄のホバー・影（茶色みを抜く） */
-    html[data-theme="orange"] .dp-note .pn-edit:hover { background: #f3f4f6; }
+    html[data-theme="orange"] .dp-note .pn-edit:hover { background: var(--surface-hover); }
     html[data-theme="orange"] .day-tip { box-shadow: 0 8px 24px rgba(31, 35, 40, .15); }
     html[data-theme="orange"] .dc-tip { box-shadow: 0 8px 24px rgba(31, 35, 40, .15); }
     html[data-theme="orange"] .dpick-pop { box-shadow: 0 12px 34px rgba(31, 35, 40, .18); }
@@ -926,7 +933,7 @@
       const t = timeOf(c);
       // ⚠ 「イベプラ待ち」＝アサイン表でD枠だけ立ててある案件。ここで先に決めてしまう（2026-09-28 baba要望）。
       const wait = (!c.dirId && c.plannerWait) ? '<span class="dt-wait">🎬 イベプラ待ち</span>' : '';
-      const dTxt = c.dirId ? ('D: ' + empName(c.dirId)) : ('<span style="color:#b45309">D未定</span>' + wait);
+      const dTxt = c.dirId ? ('D: ' + empName(c.dirId)) : ('<span class="dt-undef">D未定</span>' + wait);
       const sTxt = (c.sdIds || []).length ? ('｜SD: ' + c.sdIds.map(empName).join('・')) : '';
       const meta = [caseSub(c), t].filter(Boolean).join(' / ');
       // 案件名を押したら案件の詳細（編集画面）へ。見本データのときは飛べる先が無いのでそのまま（2026-08-21 baba）。

@@ -16,7 +16,7 @@
     }
     .month-nav { display: flex; align-items: center; gap: 10px; }
     .month-nav button {
-      border: 1px solid var(--line); background: #fff; color: var(--ink);
+      border: 1px solid var(--line); background: var(--surface-3); color: var(--ink);
       border-radius: 8px; width: 32px; height: 32px; font-size: 16px; cursor: pointer; font-family: inherit;
     }
     .month-nav .mon { font-size: 16px; font-weight: 700; min-width: 110px; text-align: center; }
@@ -31,7 +31,7 @@
       background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
       padding: 8px 12px; margin-bottom: 10px; }
     .lh-bar .lh-lbl { font-weight: 700; font-size: 12.5px; color: var(--ink); margin-right: 4px; }
-    .lh-btn { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 8px;
+    .lh-btn { border: 1px solid var(--line); background: var(--surface-3); color: var(--ink); border-radius: 8px;
       padding: 7px 11px; font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit; }
     .lh-btn:hover { background: var(--brand-soft); }
     .lh-btn.active { background: var(--brand-fill); color: #fff; border-color: var(--brand); }
@@ -69,12 +69,12 @@
           確定（白）と公開（緑）で色を分けて、押し間違いを防ぐ。 */
     .day-head .day-bulk {
       font-size: 12px; font-weight: 700; cursor: pointer;
-      border: 1px solid var(--line); background: #fff; color: #6b5544;
+      border: 1px solid var(--line); background: var(--surface-3); color: #6b5544;
       padding: 3px 11px; border-radius: 999px; white-space: nowrap;
     }
     .day-head .day-bulk + .day-bulk { margin-left: 6px; }
     .day-head .day-bulk:hover { background: #f7f1e8; }
-    .day-head .day-bulk.pub { background: #16a34a; border-color: #15803d; color: #fff; }
+    .day-head .day-bulk.pub { background: var(--ok); border-color: #15803d; color: #fff; }
     .day-head .day-bulk.pub:hover { background: #15803d; }
     /* まとめて自動アサイン（2026-09-07）。確定・公開と取り違えないよう別の色にする。 */
     .day-head .day-bulk.auto { background: #fff7e6; border-color: #d8b070; color: #92400e; }
@@ -87,9 +87,9 @@
     .fbadge.fmt-real   { background: #e7f0e9; color: #3f7d52; }  /* リアル */
     .fbadge.fmt-long   { background: #fdecd9; color: #b4530a; }  /* リアルロング */
     .fbadge.fmt-online { background: #e3edf7; color: #2c6ca0; }  /* オンライン */
-    .fbadge.fmt-arena  { background: #efe6f6; color: #6d28d9; }  /* ARENA場所貸し */
+    .fbadge.fmt-arena  { background: #efe6f6; color: var(--accent2-ink); }  /* ARENA場所貸し */
     .fbadge.fmt-other  { background: #e1f1ee; color: #0f766e; }  /* 他拠点 */
-    .fbadge.fmt-etc    { background: #ece3d4; color: #7a6a58; }  /* その他 */
+    .fbadge.fmt-etc    { background: var(--chip-bg); color: #7a6a58; }  /* その他 */
 
     /* その日の案件カードを横に並べる */
     .case-row { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -122,12 +122,12 @@
     .xcase.cont { background: var(--ok-soft);     color: #15803d; }
     /* 連勤まとめバッジ（この期間に何日ぶん出ているか）。2〜3日=控えめ／4日以上=赤（働きすぎ注意）。 */
     .renkin-badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; white-space: nowrap;
-      background: #ece3d4; color: #7a6a58; }
+      background: var(--chip-bg); color: #7a6a58; }
     .renkin-badge.hi { background: var(--danger-soft); color: #b91c1c; }
-    .case-card.todo { border-left: 4px solid #d97706; }
+    .case-card.todo { border-left: 4px solid var(--warn); }
     .case-card.adj  { border-left: 4px solid #2c6ca0; }
-    .case-card.fix  { border-left: 4px solid #16a34a; }
-    .case-card.pub  { border-left: 4px solid #16a34a; }
+    .case-card.fix  { border-left: 4px solid var(--ok); }
+    .case-card.pub  { border-left: 4px solid var(--ok); }
     /* カードを作れなかった案件の札（2026-09-28）。⚠ 黙って消さないための最後の受け皿。
        面と文字はテーマの変数で書く（黒ベースでも読めるように）。 */
     .case-card.broken { border-left: 4px solid #b91c1c; background: var(--panel); color: var(--ink); }
@@ -142,10 +142,10 @@
        ⚠ 備考の帯は他の画面と共通の部品（partials/project_note）なので、日別ボードの中だけに効かせる。 */
     #boardBody .pnote .pn-body { max-height: 68px; overflow-y: auto; }
     /* 🗑 まとめて削除（2026-10-05・一時的）。共通設定で出しているときだけ描かれる。 */
-    .bulk-del-chk { flex: 0 0 auto; font-size: 12px; font-weight: 700; color: var(--danger, #b91c1c); cursor: pointer;
-      padding: 2px 6px; border: 1px solid var(--danger-line, #fca5a5); border-radius: 6px; background: var(--danger-soft, #fef2f2); }
-    .bulk-del-bar { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--danger-line, #fca5a5); border-radius: 8px;
-      background: var(--danger-soft, #fef2f2); color: var(--ink); font-size: 12.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .bulk-del-chk { flex: 0 0 auto; font-size: 12px; font-weight: 700; color: var(--danger); cursor: pointer;
+      padding: 2px 6px; border: 1px solid var(--danger-line); border-radius: 6px; background: var(--danger-soft); }
+    .bulk-del-bar { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--danger-line); border-radius: 8px;
+      background: var(--danger-soft); color: var(--ink); font-size: 12.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .bulk-del-btn { font-weight: 700; padding: 5px 12px; border-radius: 6px; border: 1px solid #b91c1c;
       background: #b91c1c; color: #fff; cursor: pointer; font-family: inherit; }
     .bulk-del-btn[disabled] { opacity: .45; cursor: default; }
@@ -177,14 +177,14 @@
     .sb.todo { background: var(--warn-soft);  color: #b45309; }
     .sb.adj  { background: #e3edf7;            color: #2c6ca0; }
     .sb.fix  { background: var(--ok-soft);     color: #15803d; }
-    .sb.pub  { background: #16a34a;            color: #fff; }
+    .sb.pub  { background: var(--ok);            color: #fff; }
     /* 締切＝人数が埋まってスタッフ画面では「締切・満員」になっている（2026-08-28 baba指摘）。
        ⚠ 募集中（緑）と見間違えないよう灰色にする。 */
     .sb.full { background: #8a7a66;            color: #fff; }
 
     /* 充足バー */
     .cc-fill { display: flex; align-items: center; gap: 9px; }
-    .cc-fill .fbar { flex: 1; height: 9px; background: #ece3d4; border-radius: 999px; overflow: hidden; }
+    .cc-fill .fbar { flex: 1; height: 9px; background: var(--chip-bg); border-radius: 999px; overflow: hidden; }
     .cc-fill .fbar > i { display: block; height: 100%; }
     .cc-fill .fbar > i.full { background: var(--ok); }
     .cc-fill .fbar > i.mid  { background: var(--brand-fill); }
@@ -208,12 +208,12 @@
     .plamp { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 6px; }
     .plamp.ok    { background: var(--ok-soft);     color: #15803d; }
     .plamp.short { background: var(--danger-soft); color: #b91c1c; }
-    .plamp.none  { background: #ece3d4;            color: #7a6a58; }
+    .plamp.none  { background: var(--chip-bg);            color: #7a6a58; }
 
     /* 案件カードのタグ（前日設営・連勤・前泊・◯日目）。
        ⚠ 2026-09-18 から、置く場所は**コンテンツ名の横**（.cc-name の中）。専用の行は無くした。 */
     .ctag { font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 6px; }
-    .ctag.setup  { background: #ece3d4;            color: #7a6a58; }
+    .ctag.setup  { background: var(--chip-bg);            color: #7a6a58; }
     .ctag.renkin { background: var(--danger-soft); color: #b91c1c; }
     .ctag.stay   { background: #fdecd9;            color: #b4530a; }
     .ctag.day    { background: var(--brand-soft);  color: var(--brand-dark); }
@@ -239,14 +239,14 @@
     /* メンバーの「仮／確定」。押すと入れ替わる。仮＝橙で目立たせる（スタッフに見えないので気づきたい）。 */
     .m-st { flex: 0 0 auto; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
       white-space: nowrap; cursor: pointer; border: 1px solid transparent; }
-    .m-st.kari { background: #fdecd9; color: #b45309; border-color: #f0d5b0; }
+    .m-st.kari { background: #fdecd9; color: var(--warn-ink); border-color: #f0d5b0; }
     .m-st.fix  { background: var(--ok-soft); color: #15803d; border-color: #cdeccf; }
     .m-st:hover { filter: brightness(.96); text-decoration: underline; }
     /* メンバー欄の見出しに出す「仮 ◯名」（仮の人はスタッフに見えない＝公開前に気づくため） */
-    .kari-warn { margin-left: 6px; font-size: 10px; font-weight: 700; color: #b45309;
+    .kari-warn { margin-left: 6px; font-size: 10px; font-weight: 700; color: var(--warn-ink);
       background: #fdecd9; border-radius: 999px; padding: 1px 7px; cursor: help; }
     /* メンバー行の担当メモ・巡回（小さく控えめに） */
-    .m-note  { font-size: 10.5px; font-weight: 700; color: #6d28d9; white-space: nowrap; }
+    .m-note  { font-size: 10.5px; font-weight: 700; color: var(--accent2-ink); white-space: nowrap; }
     .m-patrol{ font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
       background: #e3edf7; color: #2c6ca0; white-space: nowrap; }
     /* 手動編集中の担当メモ入力・巡回数入力 */
@@ -256,7 +256,7 @@
       border: 1px solid var(--brand); border-radius: 6px; width: 42px; }
     /* メンバー行の兼任（サブ役割）バッジ */
     .m-kenin { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
-      background: #efe7fb; color: #6d28d9; white-space: nowrap; }
+      background: #efe7fb; color: var(--accent2-ink); white-space: nowrap; }
     /* メンバー行の備考（一言）。控えめなグレーで表示・編集中は入力 */
     .m-remark { font-size: 10.5px; color: #6b7280; white-space: nowrap; overflow: hidden;
       text-overflow: ellipsis; max-width: 150px; }
@@ -284,16 +284,16 @@
       padding: 1px 4px; border: 1px solid var(--brand); border-radius: 6px; background: #fff; color: var(--brand-dark); max-width: 110px; }
     .mem-row .m-lv { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
     .mem-row .m-lv.new { background: var(--brand-soft); color: var(--brand-dark); }
-    .mem-row .m-lv.mid { background: #ece3d4; color: #7a6a58; }
+    .mem-row .m-lv.mid { background: var(--chip-bg); color: #7a6a58; }
     .mem-row .m-lv.vet { background: var(--ok-soft); color: #15803d; }
     .mem-none { font-size: 12px; color: var(--muted); margin-top: 2px; }
     /* 必要ポジションの空き枠（2026-11-12・アサイン表と同じもの）。点線で「まだ人がいない枠」と分かるようにする。 */
-    .mem-row.auto-slot { border: 1px dashed var(--line, #c9d3e0); border-radius: 6px; padding: 1px 4px; margin-top: 2px; color: var(--muted); }
+    .mem-row.auto-slot { border: 1px dashed var(--line); border-radius: 6px; padding: 1px 4px; margin-top: 2px; color: var(--muted); }
     .mem-row.auto-slot .as-name { font-weight: 700; }
     .mem-row.auto-slot .mini { font-size: 10.5px; padding: 0 6px; }
     .mem-row.auto-slot { cursor: pointer; user-select: none; }
     /* Dが決まっていない案件の「空き D」＝赤で目立たせる（2026-11-12 小沼さん） */
-    .mem-row.auto-slot.need-d { border: 1.5px solid #dc2626; background: #fef2f2; color: #b91c1c; }
+    .mem-row.auto-slot.need-d { border: 1.5px solid var(--danger); background: #fef2f2; color: #b91c1c; }
     .mem-row.auto-slot.need-d .m-no, .mem-row.auto-slot.need-d .as-name { color: #b91c1c; font-weight: 800; }
     html[data-theme="dark"] .mem-row.auto-slot.need-d { background: rgba(220,38,38,.18); color: #fca5a5; }
     html[data-theme="dark"] .mem-row.auto-slot.need-d .m-no, html[data-theme="dark"] .mem-row.auto-slot.need-d .as-name { color: #fca5a5; }
@@ -301,7 +301,7 @@
 
     /* 自動アサインボタン */
     .auto-btn {
-      border: 1px solid var(--brand); background: #fff; color: var(--brand-dark);
+      border: 1px solid var(--brand); background: var(--surface-3); color: var(--brand-dark);
       border-radius: 8px; padding: 7px 13px; font-size: 12.5px; font-weight: 700;
       cursor: pointer; font-family: inherit;
     }
@@ -311,7 +311,7 @@
     /* メンバーの種別バッジ（社員・派遣） */
     .m-type { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
     .m-type.emp   { background: #e3edf7; color: #2c6ca0; }   /* 社員 */
-    .m-type.haken { background: #efe6f6; color: #6d28d9; }   /* 派遣 */
+    .m-type.haken { background: #efe6f6; color: var(--accent2-ink); }   /* 派遣 */
     /* 確度（Aヨミ/Bヨミ/Cヨミ）の印。⚠ 案件一覧と同じ見た目にそろえる（画面ごとに変えない）。 */
     /* 連日イベント・リハ日つきの札（2026-10-16） */
     .grp-badge { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 0 7px; border-radius: 999px; margin-left: 6px;
@@ -323,13 +323,13 @@
     .dchg { font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 999px; margin-left: 6px; background: var(--warn-soft); color: var(--warn-ink); white-space: nowrap; }
     .ymk { font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 999px; margin-left: 6px; }
     .ymk.a { background: var(--brand-soft); color: var(--brand-dark); }
-    .ymk.b { background: var(--warn-soft);  color: #b45309; }
-    .ymk.c { background: #ece3d4;           color: #7a6a58; }
+    .ymk.b { background: var(--warn-soft);  color: var(--warn-ink); }
+    .ymk.c { background: var(--chip-bg);           color: #7a6a58; }
 
     /* 社員は名前も色を変える（2026-08-28 baba要望）＝ぱっと見でスタッフと見分けられるように。
        色は横に出るバッジと同じにそろえる（社員＝青／派遣＝紫）。 */
     .m-name.emp   { color: #2c6ca0; font-weight: 700; }
-    .m-name.haken { color: #6d28d9; font-weight: 700; }
+    .m-name.haken { color: var(--accent2-ink); font-weight: 700; }
     /* 社員だけまとめて確定にするボタン（2026-09-03 baba要望）。 */
     .fix-emp { margin-left: 6px; border: 1px solid #2c6ca0; background: #eef4fb; color: #2c6ca0;
       border-radius: 999px; padding: 1px 9px; font-size: 10.5px; font-weight: 700;
@@ -342,7 +342,7 @@
     .hk-st { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
     .hk-st.asked { background: var(--warn-soft); color: #8a5a10; }
     .hk-st.fixed { background: var(--ok-soft); color: #15803d; }
-    .hk-st.cancelled { background: #ece3d4; color: #7a6a58; }
+    .hk-st.cancelled { background: var(--chip-bg); color: #7a6a58; }
     /* メンバーを外す × ／ 希望者を入れる ＋追加 */
     /* 同じ日に複数案件でかぶっている人＝赤文字。
        ⚠ 社員の青より後ろに書く＝かぶりの赤を優先する（気づかないと事故になるため）。 */
@@ -360,9 +360,9 @@
     .cand-row .cand-note { flex-basis: 100%; font-size: 11px; color: #6b5544; margin-top: 2px; line-height: 1.5; overflow-wrap: anywhere; }
     .cstat { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
     .cstat.apply2 { background: var(--danger-soft); color: #b91c1c; }
-    .cstat.cal2   { background: #efe6f6; color: #6d28d9; }
+    .cstat.cal2   { background: #efe6f6; color: var(--accent2-ink); }
     .cstat.cal1   { background: #e3edf7; color: #2c6ca0; }
-    .cstat.only   { background: #ece3d4; color: #7a6a58; }
+    .cstat.only   { background: var(--chip-bg); color: #7a6a58; }
     .cstat.done   { background: var(--ok-soft); color: #15803d; }
     /* 月間アサイン上限（過重労働防止・一律20件）バッジ */
     .capb { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
@@ -380,20 +380,20 @@
     .cstat.busy { background: var(--danger-soft); color: #b91c1c; padding: 1px 5px; }
     /* 社員はふだんイベントに出ないので、希望者カラムではたたんでおく（2026-09-03 baba要望）。 */
     .cand-emp { margin-top: 6px; border-top: 1px dashed var(--line); padding-top: 4px; }
-    .cand-emp > summary { cursor: pointer; font-size: 11px; color: var(--muted, #8a7a6b); list-style: none; padding: 2px 0; }
+    .cand-emp > summary { cursor: pointer; font-size: 11px; color: var(--muted); list-style: none; padding: 2px 0; }
     .cand-emp > summary::-webkit-details-marker { display: none; }
     .cand-emp > summary::before { content: 'b8 '; }
     .cand-emp[open] > summary::before { content: 'be '; }
-    .cand-emp > summary:hover { color: var(--brand-dark, #8a5a33); }
+    .cand-emp > summary:hover { color: var(--brand-dark); }
     /* 拠点がちがうので出していない人数（2026-09-03）。黙って消えると原因が分からないため。 */
-    .cand-hidden { margin-top: 6px; font-size: 11px; color: var(--muted, #8a7a6b); cursor: help; }
+    .cand-hidden { margin-top: 6px; font-size: 11px; color: var(--muted); cursor: help; }
 
     /* 手動編集の操作 */
-    .edit-btn { border: 1px solid var(--line); background: #fff; color: var(--ink);
+    .edit-btn { border: 1px solid var(--line); background: var(--surface-3); color: var(--ink);
       border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit; }
     .edit-btn.on { background: var(--brand-fill); color: #fff; border-color: var(--brand); }
     .add-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-    .add-row .mini { border: 1px dashed var(--brand); background: #fff; color: var(--brand-dark);
+    .add-row .mini { border: 1px dashed var(--brand); background: var(--surface-3); color: var(--brand-dark);
       border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
     .add-row .mini:hover { background: var(--brand-soft); }
     /* メンバーの追加パネル（2026-08-26 baba要望）。
@@ -407,18 +407,18 @@
     .pick-box .pk-item:nth-child(even) { background: #fbf9f6; }
     .pick-box .pk-item:hover { background: var(--brand-soft); }
     .pick-box .pk-item input { width: auto; margin: 0; }
-    .pick-box .pk-item .lv { color: var(--muted, #8a7a6b); font-size: 11px; }
+    .pick-box .pk-item .lv { color: var(--muted); font-size: 11px; }
     /* ⚠ その日、別の案件にもう入っている人（2026-09-03 baba要望）。一覧の下へ回して赤く出す。 */
     .pick-box .pk-item.busy { background: #fdecec; }
     .pick-box .pk-item.busy:hover { background: #fbdcdc; }
     .pick-box .pk-item .busy-tag { color: #b91c1c; font-size: 11px; font-weight: 700; white-space: nowrap; }
     .pick-box .pk-sep { padding: 4px 8px; font-size: 11px; font-weight: 700; color: #b91c1c; background: #fdecec; border-top: 1px solid #f3b7b7; }
     /* 希望者と、希望を出していない人の境目（赤ではなく落ち着いた色） */
-    .pick-box .pk-sep.plain { color: var(--muted, #8a7a6b); background: var(--panel, #f5f1ea); border-top: 1px solid var(--line); }
+    .pick-box .pk-sep.plain { color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); }
     .pick-box .pk-item .wish-tag { font-size: 10.5px; font-weight: 700; white-space: nowrap; border-radius: 999px; padding: 0 7px; }
     .pick-box .pk-item .wish-tag.apply { background: #fde7c8; color: #9a4a00; }
     /* 空き枠のすぐ下に開いたとき（プルダウンの形） */
-    .pick-box.pk-drop { margin: 2px 0 6px; border: 1.5px solid var(--brand, #c2410c); border-radius: 8px; box-shadow: 0 6px 16px rgba(0,0,0,.14); }
+    .pick-box.pk-drop { margin: 2px 0 6px; border: 1.5px solid var(--brand); border-radius: 8px; box-shadow: 0 6px 16px rgba(0,0,0,.14); }
     .col-list.pk-open { max-height: none !important; height: auto !important; overflow: visible !important; }
     .pick-box .pk-close { white-space: nowrap; flex: 0 0 auto; }
     .pick-box.pk-drop .pk-head { font-weight: 700; font-size: 12px; }
@@ -430,15 +430,15 @@
     .mem-row.auto-slot .mini { white-space: nowrap; padding: 0 5px; }
     /* ワンクリックで入る人（希望者） */
     .pick-box .pk-item.one { font-weight: 700; }
-    .pick-box .pk-item .one-mark { color: var(--brand, #c2410c); font-size: 10px; width: 13px; text-align: center; }
+    .pick-box .pk-item .one-mark { color: var(--brand); font-size: 10px; width: 13px; text-align: center; }
     .pick-box .pk-item .wish-tag.cal { background: #dcf3e2; color: #1c6b38; }
-    .pick-box .pk-none { padding: 10px 8px; font-size: 12px; color: var(--muted, #8a7a6b); }
+    .pick-box .pk-none { padding: 10px 8px; font-size: 12px; color: var(--muted); }
     /* ⚠ 枠が細いと「1人を選んでいます」が1文字幅に押しつぶされて縦書きに見えた（2026-11-04 小沼さん）。
        文字は折り返さない＋入りきらなければボタンを次の行へ回す。 */
     .pick-box .pk-foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .pick-box .pk-foot .sp { flex: 1 0 auto; white-space: nowrap; font-size: 12px; }
     .pick-box .pk-foot .mini { white-space: nowrap; }
-    .pick-box .pk-already { padding: 4px 8px; font-size: 11.5px; color: var(--muted, #8a7a6b); }
+    .pick-box .pk-already { padding: 4px 8px; font-size: 11.5px; color: var(--muted); }
     .pick-box .pk-spot { margin-top: 6px; padding: 8px; background: #fbf6ef; border: 1px dashed var(--brand); border-radius: 8px; font-size: 12px; }
 
     /* 希望者の色の凡例 */
@@ -446,7 +446,7 @@
       background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; margin-bottom: 10px; }
     .legend .lg { display: inline-flex; align-items: center; gap: 6px; }
     .legend .sw { width: 14px; height: 14px; border-radius: 4px; display: inline-block; border: 1px solid var(--line); }
-    .legend .sw.a { background: #fdecd9; } .legend .sw.c1 { background: #e3edf7; } .legend .sw.c2 { background: #efe6f6; } .legend .sw.only { background: #ece3d4; }
+    .legend .sw.a { background: #fdecd9; } .legend .sw.c1 { background: #e3edf7; } .legend .sw.c2 { background: #efe6f6; } .legend .sw.only { background: var(--chip-bg); }
 
     /* ===== 黒ベース（2026-09-09）=====
        白い面と茶色の文字を、黒地でも読める色に置き換える。
@@ -556,12 +556,19 @@
     html[data-theme="dark"] .legend .sw.c1 { background: var(--info-soft); }
     html[data-theme="dark"] .legend .sw.c2 { background: var(--accent2-soft); }
     html[data-theme="dark"] .legend .sw.only { background: var(--chip-bg); }
+    /* 黒地で白く浮いていた札・読めなかった赤（2026-12-02 直書きの色を変数へ寄せたときの点検） */
+    html[data-theme="dark"] .cc-broken-msg { color: var(--danger-ink); }
+    html[data-theme="dark"] .ctag.repeat, html[data-theme="dark"] .prev-mark { background: var(--ok-soft); color: var(--ok-ink); }
+    html[data-theme="dark"] .prev-mark.past { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="dark"] .pick-box .pk-item .wish-tag.apply { background: var(--warn-soft); color: var(--warn-ink); }
+    html[data-theme="dark"] .pick-box .pk-item .wish-tag.cal { background: var(--ok-soft); color: var(--ok-ink); }
+    html[data-theme="dark"] .pick-box .pk-close { background: var(--surface-3); color: var(--ink); border: 1px solid var(--field-line); }
     /* 「見本です」の帯（背景はHTMLに直書きなので、文字色だけ黒地向けに戻す） */
     html[data-theme="dark"] .mock-note { color: var(--ink); border-color: var(--line); }
 
       /* 日付の帯＝この画面でいちばん面積の大きい橙。会社カラーでは「仮」と同じ面色になるので灰にする
      （橙は「仮」だけに使う、の決まりに合わせる。日のリズムは太字と罫線で出す）。 */
-  html[data-theme="orange"] .day-head { background: #f3f4f6; color: #1f2328; }
+  html[data-theme="orange"] .day-head { background: #f3f4f6; color: var(--ink); }
   html[data-theme="orange"] .day-head .d-date .sat { color: #1d4ed8; }   /* 土曜＝他画面と同じ青にそろえる */
 
   /* ===== 会社カラー（2026-09-09 デザイナー・アサイン担当の点検）=====
@@ -570,51 +577,51 @@
        ⚠ 緑＝確定／赤＝注意 の意味は変えない。⚠ 既定（ベージュ）の見た目は変えない。 */
     /* 日付の帯のボタン */
     html[data-theme="orange"] .day-head .day-bulk { color: #4b5563; }
-    html[data-theme="orange"] .day-head .day-bulk:hover { background: #f3f4f6; }
+    html[data-theme="orange"] .day-head .day-bulk:hover { background: var(--surface-hover); }
     /* まとめて自動アサインは「仮」を置く操作なので、仮と同じ橙にそろえる */
     html[data-theme="orange"] .day-head .day-bulk.auto { background: #fff3e6; border-color: #f0c98a; color: #b45309; }
     html[data-theme="orange"] .day-head .day-bulk.auto:hover { background: #ffe8cc; }
     /* 実施形態のバッジ（茶色の「その他」だけ灰へ） */
-    html[data-theme="orange"] .fbadge.fmt-etc { background: #f3f4f6; color: #4b5563; }
+    html[data-theme="orange"] .fbadge.fmt-etc { background: var(--chip-bg); color: var(--chip-ink); }
     /* 連勤まとめバッジ */
-    html[data-theme="orange"] .renkin-badge { background: #f3f4f6; color: #4b5563; }
+    html[data-theme="orange"] .renkin-badge { background: var(--chip-bg); color: var(--chip-ink); }
     /* 締切・満員＝べた塗りの茶をやめて、灰のべた塗りに */
     html[data-theme="orange"] .sb.full { background: #6b7280; color: #fff; }
     /* 人数バー。途中＝灰／足りない＝赤（いまは両方とも橙で見分けられない） */
     html[data-theme="orange"] .cc-fill .fbar { background: #e5e7eb; }
     html[data-theme="orange"] .cc-fill .fbar > i.mid { background: #9ca3af; }
-    html[data-theme="orange"] .cc-fill .fbar > i.low { background: #dc2626; }
+    html[data-theme="orange"] .cc-fill .fbar > i.low { background: var(--danger); }
     /* ポジションランプ・案件タグ（宿泊は藍、日帰りは灰＝意味のない橙をやめる） */
-    html[data-theme="orange"] .plamp.none { background: #f3f4f6; color: #4b5563; }
-    html[data-theme="orange"] .ctag.setup { background: #f3f4f6; color: #4b5563; }
+    html[data-theme="orange"] .plamp.none { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="orange"] .ctag.setup { background: var(--chip-bg); color: var(--chip-ink); }
     html[data-theme="orange"] .ctag.stay  { background: #eef2ff; color: #4338ca; }
-    html[data-theme="orange"] .ctag.day   { background: #f3f4f6; color: #4b5563; }
+    html[data-theme="orange"] .ctag.day   { background: var(--chip-bg); color: var(--chip-ink); }
     /* 仮＝橙。この画面で橙を使うのはここだけ */
     html[data-theme="orange"] .m-st.kari { background: #fff3e6; color: #b45309; border-color: #f0c98a; }
     html[data-theme="orange"] .kari-warn { background: #fff3e6; color: #b45309; }
     /* メンバー行のポジション・レベル */
-    html[data-theme="orange"] .mem-row .m-pos { background: #f3f4f6; color: #4b5563; }
-    html[data-theme="orange"] .mem-row .m-lv.new { background: #f3f4f6; color: #4b5563; }
-    html[data-theme="orange"] .mem-row .m-lv.mid { background: #f3f4f6; color: #4b5563; }
+    html[data-theme="orange"] .mem-row .m-pos { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="orange"] .mem-row .m-lv.new { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="orange"] .mem-row .m-lv.mid { background: var(--chip-bg); color: var(--chip-ink); }
     /* 確度（ヨミ）は「分類」なので3つとも灰。A・B・C の文字で見分ける */
-    html[data-theme="orange"] .ymk.a { background: #f3f4f6; color: #4b5563; }
-    html[data-theme="orange"] .ymk.b { background: #f3f4f6; color: #4b5563; }
-    html[data-theme="orange"] .ymk.c { background: #f3f4f6; color: #4b5563; }
+    html[data-theme="orange"] .ymk.a { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="orange"] .ymk.b { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="orange"] .ymk.c { background: var(--chip-bg); color: var(--chip-ink); }
     /* 派遣依頼の取り消し */
-    html[data-theme="orange"] .hk-st.cancelled { background: #f3f4f6; color: #4b5563; }
+    html[data-theme="orange"] .hk-st.cancelled { background: var(--chip-bg); color: var(--chip-ink); }
     /* 希望者の色分け。取り合い（同じ日に複数の案件へ希望）は印が赤なので、面も薄い赤にそろえる */
-    html[data-theme="orange"] .cand-row.multi-apply { background: #fef2f2; }
+    html[data-theme="orange"] .cand-row.multi-apply { background: var(--danger-soft); }
     html[data-theme="orange"] .cand-row .cand-note { color: #4b5563; }
-    html[data-theme="orange"] .cstat.only { background: #f3f4f6; color: #4b5563; }
+    html[data-theme="orange"] .cstat.only { background: var(--chip-bg); color: var(--chip-ink); }
     /* もう手を付けた行 */
     html[data-theme="orange"] .cand-row.picked { background: #f3f4f6; }
     /* メンバーの追加パネル（一覧の行は灰。橙にすると「仮」と見間違える） */
-    html[data-theme="orange"] .pick-box .pk-item:nth-child(even) { background: #f9fafb; }
-    html[data-theme="orange"] .pick-box .pk-item:hover { background: #f3f4f6; }
-    html[data-theme="orange"] .pick-box .pk-spot { background: #f9fafb; }
+    html[data-theme="orange"] .pick-box .pk-item:nth-child(even) { background: var(--surface-2); }
+    html[data-theme="orange"] .pick-box .pk-item:hover { background: var(--surface-hover); }
+    html[data-theme="orange"] .pick-box .pk-spot { background: var(--surface-2); }
     /* 凡例の色見本（上の色分けと同じ色にそろえる） */
-    html[data-theme="orange"] .legend .sw.a { background: #fef2f2; }
-    html[data-theme="orange"] .legend .sw.only { background: #f3f4f6; }
+    html[data-theme="orange"] .legend .sw.a { background: var(--danger-soft); }
+    html[data-theme="orange"] .legend .sw.only { background: var(--chip-bg); }
 
     /* ===== LINEグループを作るときのコピー（2026-09-16 baba要望）=====
        ⚠ 色は必ず変数で書く（面=--panel／文字=--ink）。
@@ -651,7 +658,7 @@
     /* パネルの「閉じる」。⚠ 上と下の両方に置く（長い概要文の下まで読んだあと、
        上のLINEボタンまで戻るのが手間だったため・2026-09-18 baba）。 */
     .line-close { margin-left: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px;
-      background: var(--panel, #fff); color: var(--ink); font-size: 11.5px; font-weight: 700;
+      background: var(--panel); color: var(--ink); font-size: 11.5px; font-weight: 700;
       font-family: inherit; cursor: pointer; white-space: nowrap; }
     .line-close:hover { background: var(--brand-soft); }
     .line-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px;
