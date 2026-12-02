@@ -243,6 +243,7 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/account-new', [AccountController::class, 'store'])->middleware('tier:manager');
     // Administrator専用コンソール（権限変更などを集約）。全権のみ＝tier:admin。
     Route::get('/admin-console', [AdminConsoleController::class, 'index'])->middleware('tier:admin');
+    Route::get('/admin-console/people.csv', [AdminConsoleController::class, 'exportPeopleCsv'])->middleware('tier:admin');   // 名簿のCSV（2026-12-02）
     Route::post('/admin-console/permission', [AdminConsoleController::class, 'updatePermission'])->middleware('tier:admin');
     // イベプラの「社員」をまとめて管理者に（2026-12-02 小沼さん）。上げるだけ・下げない。
     Route::post('/admin-console/permission/promote-evepla', [AdminConsoleController::class, 'promoteEvepla'])->middleware('tier:admin');

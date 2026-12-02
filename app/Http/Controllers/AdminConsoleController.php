@@ -172,4 +172,56 @@ class AdminConsoleController extends Controller
 
         return back()->with('admin_status', 'イベプラの '.$targets->count().'名 を「社員」→「管理者」に変更しました：'.$targets->pluck('name')->implode('、'));
     }
+
+    /**
+     * 名簿のCSV書き出し（GET /admin-console/people.csv・Administratorだけ）（2026-12-02 小沼さん）。
+     * ECSの社員IDと名前・メールを、ほかのシステム（駐車場アプリの「社員リスト」など）に渡すため。
+     * 先頭6列は駐車場アプリの「社員リスト」と同じ並び（名前・名字・メール・LINEユーザーID・ECSの社員ID・車両管理担当）＝そのまま貼れる。
+     * who＝employee（社員だけ・はじめ）／staff（スタッフだけ）／all（全員）。退職した人は retired=1 のときだけ入れる。
+     * Excel でそのまま開けるよう UTF-8 BOM 付き。
+     */
+    public function exportPeopleCsv(Request $request)
+    {
+        $who = (string) $request->query('who', 'employee');
+        $query = Person::query()->byKana();
+        if ($who === 'employee') {
+            $query->employees();
+        } elseif ($who === 'staff') {
+            $query->staff();
+        }
+        if (! $request->boolean('retired')) {
+            $query->inService();
+        }
+        $roles = ['employee' => '社員', 'staff' => 'スタッフ'];
+        $perms = ['staff' => 'スタッフ', 'employee' => '社員', 'manager' => '管理者', 'admin' => 'Administrator'];
+
+        $handle = fopen('php://temp', 'r+');
+        fwrite($handle, "\xEF\xBB\xBF"); // UTF-8 BOM（Excelで文字化けしない）
+        fputcsv($handle, ['名前', '名字', 'メール', 'LINEユーザーID', 'ECSの社員ID', '車両管理担当', '区分', '権限', '拠点', '在籍']);
+        foreach ($query->get() as $p) {
+            $name = trim((string) $p->name);
+            fputcsv($handle, [
+                $name,
+                preg_split('/[\s　]+/u', $name)[0] ?? $name,   // 名字＝名前の空白より前（空白が無ければ名前のまま）
+                (string) $p->email,
+                '',
+                (string) $p->id,
+                '',
+                $roles[$p->role] ?? (string) $p->role,
+                $perms[$p->permission] ?? (string) $p->permission,
+                (string) $p->office,
+                $p->active === false || $p->active === 0 ? '退職' : '在籍',
+            ]);
+        }
+        rewind($handle);
+        $csv = stream_get_contents($handle);
+        fclose($handle);
+
+        $label = ['employee' => '社員', 'staff' => 'スタッフ', 'all' => '全員'][$who] ?? '社員';
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"people.csv\"; filename*=UTF-8''".rawurlencode('ECS名簿_'.$label.'_'.now('Asia/Tokyo')->format('Ymd').'.csv'),
+        ]);
+    }
 }

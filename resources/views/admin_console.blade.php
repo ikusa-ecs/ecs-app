@@ -288,6 +288,19 @@ ECS：{{ url('/') }}
         </form>
       </div>
 
+      {{-- 名簿のCSV書き出し（2026-12-02 小沼さん）。正本＝AdminConsoleController::exportPeopleCsv。
+           先頭6列は駐車場アプリの「社員リスト」と同じ並び＝そのまま貼れる。 --}}
+      <h2 id="people-csv" style="margin:26px 0 4px;">📋 名簿の書き出し（CSV）</h2>
+      <p class="muted" style="font-size:12.5px; margin:0 0 12px;">
+        ECSの社員ID・名前・メールなどを、Excelやスプレッドシートで開ける形で書き出します（Administratorだけ）。
+        <b>先頭の6列は駐車場アプリの「社員リスト」と同じ並び</b>なので、2行目から貼り付けられます。退職した人は入りません。
+      </p>
+      <div class="panel" style="max-width:720px; padding:14px; display:flex; gap:8px; flex-wrap:wrap;">
+        <a class="btn primary" href="/admin-console/people.csv?who=employee">社員を書き出す</a>
+        <a class="btn" href="/admin-console/people.csv?who=staff">スタッフを書き出す</a>
+        <a class="btn" href="/admin-console/people.csv?who=all">全員を書き出す</a>
+      </div>
+
       {{-- 外のシステムに渡すAPIの鍵（2026-12-02 API第一弾＝イベント情報を読むだけ）。
            正本＝App\Models\ApiClient。鍵は発行したときに1回だけ出す（DBには元に戻せない形でしか持たない）。 --}}
       <h2 id="api-clients" style="margin:26px 0 4px;">🔑 外のシステムとの連携（APIの鍵）</h2>
