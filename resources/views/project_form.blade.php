@@ -1071,6 +1071,8 @@
             <!-- 選択肢は拠点ごと（マスタ管理で編集）。中身はJSで入れる。 -->
             <div class="multi-pick" id="transportPick"></div>
             <input type="hidden" id="transportSel" name="transport">
+            <!-- 押さえている車（カレンダーより）（2026-12-02 小沼さん）。音響の #gearBox と同じJSを種類つき（vehicle）で使う。 -->
+            <div id="gearBoxVehicle" class="gear-box" style="display:none;"></div>
           </div>
 
           <!-- ロゴ ｜ カメラ ｜ 事例記事 ｜ 動画（横4列） -->
@@ -2479,25 +2481,32 @@
   .gear-box button { padding: 2px 10px; font-size: 12px; }
 </style>
 <script>
-  (function () {
+  // 種類ごとに同じ形の箱を出す（2026-12-02 車両を足した）。T＝画面の言葉（音響／車両）。
+  const ECS_GEAR_KINDS = [
+    { boxId: 'gearBox', kind: 'audio', T: { head: '押さえている機材（カレンダーより）', list: '機材の空き一覧 ↗', none: 'まだ押さえている機材はありません。', field: '音響機材', thing: 'この機材' } },
+    { boxId: 'gearBoxVehicle', kind: 'vehicle', T: { head: '押さえている車（カレンダーより）', list: '車の空き一覧 ↗', none: 'まだ押さえている車はありません。', field: '移動・車両', thing: 'この車' } }
+  ];
+  ECS_GEAR_KINDS.forEach(function (cfg) {
+   try {
     const E = window.ECS_EDIT;
-    const box = document.getElementById('gearBox');
+    const box = document.getElementById(cfg.boxId);
     if (!box || !E || !E.id || window.ECS_FROM_CSV) return;   // 新規・複製・CSVから のときは出さない
     const pid = String(E.id);
+    const T = cfg.T;
     const esc = function (s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
 
     function load() {
       box.style.display = '';
-      box.innerHTML = '<div class="gb-head">押さえている機材（カレンダーより）</div><div class="gb-sub">カレンダーを読んでいます…</div>';
-      fetch('/gear/project/' + encodeURIComponent(pid), { headers: { 'Accept': 'application/json' } })
+      box.innerHTML = '<div class="gb-head">' + esc(T.head) + '</div><div class="gb-sub">カレンダーを読んでいます…</div>';
+      fetch('/gear/project/' + encodeURIComponent(pid) + '?kind=' + encodeURIComponent(cfg.kind), { headers: { 'Accept': 'application/json' } })
         .then(function (r) { return r.json().catch(function () { return { ok: false, message: '読み込めませんでした（' + r.status + '）' }; }); })
         .then(render)
         .catch(function () { render({ ok: false, message: '読み込めませんでした（通信エラー）' }); });
     }
 
     function render(j) {
-      let h = '<div class="gb-head"><span>押さえている機材（カレンダーより）</span>'
-        + '<a href="' + esc((j && j.gearUrl) || '/gear') + '" target="_blank" rel="noopener">機材の空き一覧 ↗</a></div>';
+      let h = '<div class="gb-head"><span>' + esc(T.head) + '</span>'
+        + '<a href="' + esc((j && j.gearUrl) || '/gear') + '" target="_blank" rel="noopener">' + esc(T.list) + '</a></div>';
       if (!j || !j.ok) {
         h += '<div class="gb-msg">' + esc((j && j.message) || '読み込めませんでした') + '</div>';
         if (j && j.needLink) h += '<div class="gb-row"><a href="/mypage">→ マイページでGoogle連携する</a></div>';
@@ -2514,7 +2523,7 @@
         return;
       }
       const held = Array.isArray(j.held) ? j.held : [];
-      if (!held.length) h += '<div class="gb-sub">まだ押さえている機材はありません。</div>';
+      if (!held.length) h += '<div class="gb-sub">' + esc(T.none) + '</div>';
       held.forEach(function (g) {
         try {
           const cls = g.status === 'declined' ? 'gb-declined' : '';
@@ -2523,10 +2532,14 @@
         } catch (e) { /* 1件の失敗で全体を止めない */ }
       });
       const cands = Array.isArray(j.candidates) ? j.candidates : [];
-      if (cands.length) h += '<div class="gb-sub" style="margin-top:6px;">押さえる候補（いま保存されている音響機材から。号機は選んでください）</div>';
+      if (cands.length) h += '<div class="gb-sub" style="margin-top:6px;">押さえる候補（いま保存されている' + esc(T.field) + 'から。号機は選んでください）</div>';
       cands.forEach(function (c) {
         try {
-          h += '<div class="gb-opt">' + esc(c.option) + '</div>';
+          // 2台以上いるとき（IKUSAカー2台など）は、必要な台数と押さえた台数を並べて出す
+          const need = Number(c.need || 1);
+          const got = Number(c.heldCount || 0);
+          h += '<div class="gb-opt">' + esc(c.option)
+            + (need > 1 ? ' <span class="' + (got >= need ? 'gb-free' : 'gb-busy') + '">（' + need + '台必要・押さえ' + got + '台）</span>' : '') + '</div>';
           (c.gears || []).forEach(function (g) {
             try {
               let st;
@@ -2541,19 +2554,19 @@
         } catch (e) { /* 同上 */ }
       });
       if (!cands.length && Array.isArray(j.picks) && j.picks.length) {
-        h += '<div class="gb-sub" style="margin-top:6px;">選んでいる音響機材（' + esc(j.picks.join('・')) + '）には、この拠点の台帳で押さえる機材がありません。</div>';
+        h += '<div class="gb-sub" style="margin-top:6px;">選んでいる' + esc(T.field) + '（' + esc(j.picks.join('・')) + '）には、この拠点の台帳で押さえるものがありません。</div>';
       }
       if (!j.canTouch) h += '<div class="gb-sub" style="margin-top:6px;">※ 押さえる・外すは、この案件を直せる人だけです。</div>';
       box.innerHTML = h;
     }
 
     function post(kind, gearId, btn) {
-      if (kind === 'release' && !confirm('この機材をカレンダーの予定から外します。よろしいですか？')) return;
+      if (kind === 'release' && !confirm(T.thing + 'をカレンダーの予定から外します。よろしいですか？')) return;
       if (btn) btn.disabled = true;
       fetch('/gear/project/' + encodeURIComponent(pid) + '/' + kind, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF },
-        body: JSON.stringify({ gear_id: gearId })
+        body: JSON.stringify({ gear_id: gearId, kind: cfg.kind })
       })
         .then(function (r) { return r.json().catch(function () { return { ok: false, message: '失敗しました（' + r.status + '）' }; }); })
         .then(function (j) {
@@ -2572,7 +2585,8 @@
     });
 
     load();
-  })();
+   } catch (e) { /* 片方の箱の失敗で、もう片方や画面を止めない */ }
+  });
 </script>
 @endverbatim
 @endpush

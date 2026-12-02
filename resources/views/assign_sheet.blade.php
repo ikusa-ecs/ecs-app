@@ -698,7 +698,7 @@
             // 2026-11-30 小沼さん：プルダウンをやめ、メンバーの入れ替えと同じ「名前を少し打つと候補が出る欄」にした（'t' => 'emp'）。
             'inputs' => [['f' => 'goods_owner_id', 'v' => (string) $c['goods'], 't' => 'emp', 'ph' => '物品担当'],
                          ['f' => 'catering', 'v' => $c['catering'], 'ph' => 'ケータリング', 'w' => 'wide']]],
-          ['edit' => true, 'lbl' => '移動', 'strong' => true,
+          ['edit' => true, 'lbl' => '移動', 'strong' => true, 'cls' => 'transport-row',   // transport-row＝車の押さえの印を付ける目印（2026-12-02）
             'read' => $c['transport'], 'empty' => ($c['transport'] === ''),
             'inputs' => [['f' => 'transport', 'v' => $c['transport'], 't' => 'pick', 'ph' => '移動', 'opts' => $pickAtoms('transport', $c['transport'])]]],
           // 音響は移動のすぐ下に並べる（小沼さん 11/27「音響は移動の横に」。それまでは運営方式の下）。
@@ -1402,7 +1402,7 @@
   });
 </script>
 @endverbatim
-{{-- 音響のマスの印（2026-12-02 小沼さん「アサイン表は印だけで」）。✅＝カレンダーで押さえ済み／⚠＝押さえていない・断られた。
+{{-- 音響・移動（車）のマスの印（2026-12-02 小沼さん「アサイン表は印だけで」）。✅＝カレンダーで押さえ済み／⚠＝押さえていない・断られた。
      表を出したあとに月ぶんまとめて読む（開いた人の鍵）。未連携・読めないときは印を出さないだけ。正本＝App\Support\GearCalendars。 --}}
 <script>window.ECS_GEAR_MARKS = { month: @json($selectedMonth), office: @json((string) request()->query('office', '')) };</script>
 @verbatim
@@ -1417,19 +1417,28 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
         if (!j || !j.ok || !j.marks) return;
-        Object.keys(j.marks).forEach(function (pid) {
+        // 音響＝audio-row／車（移動）＝transport-row の見出しに付ける（2026-12-02 車両を足した）
+        var sets = [{ marks: (j.kinds && j.kinds.audio) || j.marks, row: '.audio-row' }];
+        if (j.kinds && j.kinds.vehicle) sets.push({ marks: j.kinds.vehicle, row: '.transport-row' });
+        sets.forEach(function (set) {
+         try {
+        Object.keys(set.marks).forEach(function (pid) {
           try {
-            var list = j.marks[pid] || [];
+            var list = set.marks[pid] || [];
             if (!list.length) return;
-            var lbl = document.querySelector('.acard[data-project="' + CSS.escape(pid) + '"] .audio-row .lbl');
+            var lbl = document.querySelector('.acard[data-project="' + CSS.escape(pid) + '"] ' + set.row + ' .lbl');
             if (!lbl) return;
             var ok = list.every(function (m) { return m.ok; });
+            // 🔗＝案件がカレンダーの予定とつながっていない（押さえたか分からない）。押さえ忘れの⚠️とは分ける
+            var unlinked = list.some(function (m) { return m.unlinked; });
             var s = document.createElement('span');
             s.className = 'gear-mark';
-            s.textContent = ok ? '✅' : '⚠️';   // ⚠️＝色つきの絵文字で出す（⚠だけだと見出しの灰色になって目立たない）
+            s.textContent = ok ? '✅' : (unlinked ? '🔗' : '⚠️');   // ⚠️＝色つきの絵文字で出す（⚠だけだと見出しの灰色になって目立たない）
             s.title = list.map(function (m) { return m.title; }).join('\n');
             lbl.appendChild(s);
           } catch (e) { /* 1件の失敗で表を壊さない */ }
+        });
+         } catch (e) { /* 片方の種類の失敗で、もう片方を止めない */ }
         });
       })
       .catch(function () { /* 読めないときは印を出さないだけ */ });

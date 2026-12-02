@@ -49,9 +49,18 @@ class GearController extends Controller
         return $isSales || ProjectAccess::canEdit($project, $me);
     }
 
+    /** 種類（?kind=vehicle なら車両・それ以外は音響）。2026-12-02 車両を足した。 */
+    private function kind(Request $request): string
+    {
+        $k = (string) $request->input('kind', '');
+
+        return array_key_exists($k, GearCalendars::KINDS) ? $k : GearCalendars::KIND_AUDIO;
+    }
+
     public function index(Request $request)
     {
         $office = OfficeScope::filter($request);
+        $kind = $this->kind($request);
         $ym = (string) $request->query('ym', '');
         if (! preg_match('/^\d{4}-\d{2}$/', $ym)) {
             $ym = Carbon::now('Asia/Tokyo')->format('Y-m');
@@ -65,15 +74,15 @@ class GearController extends Controller
         $projectNames = [];
         if ($configured && $linked) {
             try {
-                $month = GearCalendars::month(GoogleCalendarSync::tokenFor($me), $ym, $office);
+                $month = GearCalendars::month(GoogleCalendarSync::tokenFor($me), $ym, $office, $kind);
                 $projects = DirectorCalendarInvite::projectsOf($ym, $office);
-                $issues = GearCalendars::mismatches($month, $projects);
+                $issues = GearCalendars::mismatches($month, $projects, $kind);
             } catch (\Throwable $e) {
                 report($e);
                 $error = $e->getMessage();
             }
         }
-        $gears = $month['gears'] ?? GearCalendars::all($office);
+        $gears = $month['gears'] ?? GearCalendars::all($office, $kind);
         $days = $month['days'] ?? [];
         // 表のマス：機材ID => 日 => [{summary, status, project}]
         // ⚠ 画面（Blade）では計算しない（このリポジトリのBladeの罠）。マスの色・短い題名もここで作る。
@@ -110,7 +119,18 @@ class GearController extends Controller
         return view('gear', [
             'officeScope' => $office,
             'officeParam' => $officeParam,
-            'officeQs' => $officeParam !== '' ? '&office='.urlencode($officeParam) : '',
+            // 月送りのリンクに付ける続き（拠点・種類を保つ）
+            'officeQs' => ($officeParam !== '' ? '&office='.urlencode($officeParam) : '').($kind !== GearCalendars::KIND_AUDIO ? '&kind='.$kind : ''),
+            // 音響／車両の切り替え（拠点・月は保つ）。画面で計算しないよう、ここでリンクを作る。
+            'kind' => $kind,
+            'kindText' => GearCalendars::KINDS[$kind],
+            'isVehicle' => $kind === GearCalendars::KIND_VEHICLE,
+            'gearHead' => $kind === GearCalendars::KIND_VEHICLE ? '車' : '機材',
+            'kindTabs' => array_map(fn ($k) => [
+                'text' => GearCalendars::KINDS[$k],
+                'href' => '/gear?ym='.$ym.($officeParam !== '' ? '&office='.urlencode($officeParam) : '').($k !== GearCalendars::KIND_AUDIO ? '&kind='.$k : ''),
+                'active' => $k === $kind,
+            ], array_keys(GearCalendars::KINDS)),
             'monthText' => (int) substr($ym, 0, 4).'年'.(int) substr($ym, 5, 2).'月',
             'dayHeads' => $dayHeads,
             'ym' => $ym,
@@ -126,8 +146,9 @@ class GearController extends Controller
         ]);
     }
 
-    public function box(string $id)
+    public function box(Request $request, string $id)
     {
+        $kind = $this->kind($request);
         $project = Project::find($id);
         if (! $project) {
             return response()->json(['ok' => false, 'message' => '案件が見つかりません'], 404);
@@ -136,7 +157,7 @@ class GearController extends Controller
             return $bad;
         }
         try {
-            $res = GearCalendars::box(Auth::user(), $project);
+            $res = GearCalendars::box(Auth::user(), $project, $kind);
         } catch (\Throwable $e) {
             report($e);
 
@@ -145,7 +166,7 @@ class GearController extends Controller
 
         return response()->json($res + [
             'canTouch' => $this->mayTouch($project),
-            'gearUrl' => '/gear?ym='.$project->start_date?->format('Y-m'),
+            'gearUrl' => '/gear?ym='.$project->start_date?->format('Y-m').($kind !== GearCalendars::KIND_AUDIO ? '&kind='.$kind : ''),
         ]);
     }
 
@@ -174,6 +195,10 @@ class GearController extends Controller
         $gear = GearCalendar::find((int) $request->input('gear_id'));
         if (! $gear) {
             return response()->json(['ok' => false, 'message' => '機材が見つかりません（ページを読み直してください）'], 404);
+        }
+        // kind が送られてきたら、機材の種類と同じか確かめる（音響の欄から車を押さえるような取り違えを止める）
+        if ($request->filled('kind') && $gear->kind !== $this->kind($request)) {
+            return response()->json(['ok' => false, 'message' => '機材の種類が合いません（ページを読み直してください）'], 422);
         }
         try {
             $res = $hold ? GearCalendars::hold(Auth::user(), $project, $gear) : GearCalendars::release(Auth::user(), $project, $gear);
@@ -208,15 +233,25 @@ class GearController extends Controller
                 ->where(fn ($q) => $q->whereNull('status')->orWhereNotIn('status', ['完了', '下書き']))
                 ->whereBetween('start_date', [$from->format('Y-m-d'), $from->copy()->endOfMonth()->format('Y-m-d').' 23:59:59'])
                 ->get();
-            $month = GearCalendars::month(GoogleCalendarSync::tokenFor(Auth::user()), $ym, null);
-            $marks = GearCalendars::marks($month, $projects);
+            $token = GoogleCalendarSync::tokenFor(Auth::user());
         } catch (\Throwable $e) {
             report($e);
 
             return response()->json(['ok' => false, 'marks' => []]);
         }
+        // 種類ごとに別々に読む＝片方が読めなくても、もう片方の印は出す。
+        $kinds = [];
+        foreach (array_keys(GearCalendars::KINDS) as $kind) {
+            try {
+                $kinds[$kind] = (object) GearCalendars::marks(GearCalendars::month($token, $ym, null, $kind), $projects, $kind);
+            } catch (\Throwable $e) {
+                report($e);
+                $kinds[$kind] = (object) [];
+            }
+        }
 
-        return response()->json(['ok' => true, 'marks' => (object) $marks]);
+        // marks＝音響（今までどおり）／kinds＝{audio, vehicle}（2026-12-02 車両を足した）
+        return response()->json(['ok' => true, 'marks' => $kinds[GearCalendars::KIND_AUDIO], 'kinds' => $kinds]);
     }
 
     /**

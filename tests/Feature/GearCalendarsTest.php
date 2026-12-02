@@ -271,11 +271,115 @@ class GearCalendarsTest extends TestCase
         $this->assertSame('名古屋', $this->gear('c_ngy@resource.calendar.google.com')->office);
     }
 
+    // ===== 車両（IKUSAカー・2026-12-02） =====
+
+    private const CAR1 = 'c_188c0ojkjdssogcnkbgc56t5dbpv0@resource.calendar.google.com';
+
+    private const CAR2 = 'c_188aigssu25sagajktssp2d2vveoq@resource.calendar.google.com';
+
+    public function test_車の台帳は東京のIKUSAカー4台・2回流しても増えない(): void
+    {
+        $cars = GearCalendar::where('office', '東京')->where('kind', 'vehicle')->orderBy('sort')->get();
+        $this->assertCount(4, $cars);
+        $this->assertSame(['IKUSAカー'], $cars->pluck('option_label')->unique()->values()->all());
+        $this->assertSame('【1号】東京IKUSAカー', $cars->first()->label);
+        $this->assertGreaterThan(GearCalendar::where('kind', 'audio')->max('sort'), $cars->min('sort'), '音響の後ろに並ぶ');
+
+        (require database_path('migrations/2026_12_02_000004_add_tokyo_vehicles_to_gear_calendars.php'))->up();
+        $this->assertSame(4, GearCalendar::where('kind', 'vehicle')->count());
+    }
+
+    public function test_IKUSAカー2台は2台押さえるまで⚠・電車は対象外(): void
+    {
+        $me = $this->me();
+        $two = $this->project(['transport' => 'IKUSAカー2台', 'audio_equipment' => '会場音響'], 'EV2');
+        $one = $this->project(['transport' => '電車+IKUSAカー', 'audio_equipment' => '会場音響'], 'EV1');
+        $train = $this->project(['transport' => '電車', 'audio_equipment' => '会場音響'], 'ET');
+        $this->g['list'][self::CAR1] = [$this->ev('EV2', '2台の案件', self::CAR1)];
+        $this->g['list'][self::CAR2] = [$this->ev('EV1', '1台の案件', self::CAR2)];
+
+        // 1台だけ押さえ → ⚠・食い違いa（台数）
+        $view = $this->actingAsPerson($me)->get('/gear?ym=2027-01&kind=vehicle')->assertOk()
+            ->assertSee('【1号】東京IKUSAカー')->assertDontSee('東京サンワ')->assertSee('kind=vehicle', false);
+        $a = collect($view->original->getData()['issues'])->where('type', 'a');
+        $this->assertSame([$two->id], $a->pluck('project_id')->values()->all(), '電車+IKUSAカー（1台・押さえ済み）と電車だけは出ない');
+        $this->assertStringContainsString('2台必要', $a->first()['text']);
+
+        $j = $this->actingAsPerson($me)->getJson('/gear/marks?month=2027-01')->assertOk()->json();
+        $v = $j['kinds']['vehicle'];
+        $this->assertFalse($v[$two->id][0]['ok']);
+        $this->assertStringContainsString('2台必要・押さえ1台', $v[$two->id][0]['title']);
+        $this->assertTrue($v[$one->id][0]['ok']);
+        $this->assertArrayNotHasKey($train->id, $v);
+        $this->assertArrayNotHasKey($two->id, $j['marks'], '音響の印には車を混ぜない（会場音響は対象外）');
+
+        // 2台目も押さえる → ✅・食い違いなし
+        $this->g['list'][self::CAR2][] = $this->ev('EV2', '2台の案件', self::CAR2);
+        \Illuminate\Support\Facades\Cache::flush();
+        $v = $this->actingAsPerson($me)->getJson('/gear/marks?month=2027-01')->json('kinds.vehicle');
+        $this->assertTrue($v[$two->id][0]['ok']);
+        $view = $this->actingAsPerson($me)->get('/gear?ym=2027-01&kind=vehicle')->assertOk();
+        $this->assertSame([], collect($view->original->getData()['issues'])->where('type', 'a')->values()->all());
+
+        // アサイン表に移動の行の目印がある
+        $this->actingAsPerson($me)->get('/assign-sheet?month=2027-01')->assertOk()->assertSee('transport-row', false);
+    }
+
+    public function test_車を押さえる・外す(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['transport' => 'IKUSAカー2台', 'audio_equipment' => '会場音響']);
+
+        $box = $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->assertOk()->json();
+        $this->assertSame('vehicle', $box['kind']);
+        $this->assertSame(['IKUSAカー'], array_column($box['candidates'], 'option'));
+        $this->assertSame(2, $box['candidates'][0]['need']);
+        $this->assertCount(4, $box['candidates'][0]['gears']);
+        // 音響の箱には車を出さない
+        $this->assertSame([], $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id)->json('candidates'));
+
+        foreach ([self::CAR1, self::CAR2] as $car) {
+            $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $this->gear($car)->id, 'kind' => 'vehicle'])->assertOk();
+        }
+        $this->assertSame([self::CAR1, self::CAR2], array_column($this->g['att']['E1'], 'email'));
+        $box = $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->json();
+        $this->assertSame(2, $box['candidates'][0]['heldCount']);
+        $this->assertCount(2, $box['held']);
+
+        // 種類の取り違え（車の欄から音響を押さえる）は止める
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $this->gear(self::SANWA1)->id, 'kind' => 'vehicle'])->assertStatus(422);
+
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/release', ['gear_id' => $this->gear(self::CAR1)->id, 'kind' => 'vehicle'])
+            ->assertOk()->assertJson(['removed' => 1]);
+        $this->assertSame([self::CAR2], array_column($this->g['att']['E1'], 'email'));
+    }
+
     public function test_スタッフは使えない(): void
     {
         $p = $this->project();
         $s = PersonFactory::new()->staff()->create();
         $this->actingAsPerson($s)->get('/gear')->assertRedirect();
         $this->actingAsPerson($s)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => 1])->assertRedirect();
+    }
+
+    public function test_カレンダーとつながっていない案件は押さえ忘れにせず未登録として分ける(): void
+    {
+        $me = $this->me();
+        $none = $this->project(['audio_equipment' => 'SANWA'], null);                 // 予定の控えが無い
+        $manual = $this->project(['audio_equipment' => 'CUBE'], null);                // 「手で登録済み」の印だけ
+        ProjectCalendarEvent::create(['project_id' => $manual->id, 'kind' => \App\Support\ProjectEventCalendar::KIND_MANUAL, 'calendar_id' => '', 'google_event_id' => '']);
+        $linked = $this->project(['audio_equipment' => 'SANWA'], 'EL');               // つながっている・押さえていない
+
+        $issues = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->assertSee('カレンダー未登録')->original->getData()['issues']);
+        $this->assertSame('e', $issues->firstWhere('project_id', $none->id)['type']);
+        $this->assertSame('e', $issues->firstWhere('project_id', $manual->id)['type']);
+        $this->assertSame('a', $issues->firstWhere('project_id', $linked->id)['type']);
+        $this->assertCount(0, $issues->where('type', 'a')->whereIn('project_id', [$none->id, $manual->id]));
+
+        $marks = $this->actingAsPerson($me)->getJson('/gear/marks?month=2027-01')->assertOk()->json('marks');
+        $this->assertTrue($marks[$none->id][0]['unlinked']);
+        $this->assertTrue($marks[$manual->id][0]['unlinked']);
+        $this->assertArrayNotHasKey('unlinked', $marks[$linked->id][0]);
+        $this->assertFalse($marks[$linked->id][0]['ok']);
     }
 }

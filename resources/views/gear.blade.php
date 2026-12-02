@@ -28,6 +28,7 @@
   table.gi th { background: var(--surface-2); color: var(--muted); font-size: 11.5px; }
   .gi-type { display: inline-block; font-size: 11px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn-ink); white-space: nowrap; }
   .gi-type.t-b, .gi-type.t-d { background: var(--danger-soft); color: var(--danger-ink); }
+  .gi-type.t-e { background: var(--info-soft); color: var(--info-ink); }   /* カレンダー未登録＝押さえたか分からない（注意の色にしない） */
   .gr-empty { background: var(--panel); border: 1px dashed var(--line); border-radius: 10px; padding: 16px; font-size: 13px; color: var(--muted); }
 </style>
 @endpush
@@ -35,10 +36,23 @@
 {{-- 車・音響機材の空き一覧＋食い違い一覧（2026-12-02 小沼さん）。正本＝App\Support\GearCalendars。
      予約の正はGoogleカレンダー（機材のリソースカレンダー）。ここは開いた人の鍵で読んで並べるだけ（数分とっておく）。 --}}
 @section('content')
+  {{-- 音響／車両の切り替え（2026-12-02）。リンクはコントローラで作る（拠点・月を保つ）。 --}}
+  <div class="gr-nav">
+    @foreach ($kindTabs as $kt)
+      <a class="btn {{ $kt['active'] ? 'primary' : '' }}" href="{{ $kt['href'] }}">{{ $kt['text'] }}</a>
+    @endforeach
+  </div>
+
   <p class="gr-intro">
-    機材ごとのGoogleカレンダー（リソースカレンダー）の予定を、月の表にしています。<b>予約の正はGoogleカレンダー</b>です（ECSは読むだけ）。
-    押さえる・外すは<b>案件編集の「押さえている機材（カレンダーより）」</b>から。<br>
-    下の<b>食い違い</b>は、週1回のアサイン表とカレンダーの見比べの代わりです（押さえ忘れ・同じ日の重なり・中止なのに入ったまま・断られたまま）。
+    @if ($isVehicle)
+      車（IKUSAカーなど）ごとのGoogleカレンダー（リソースカレンダー）の予定を、月の表にしています。<b>予約の正はGoogleカレンダー</b>です（ECSは読むだけ）。
+      押さえる・外すは<b>案件編集の「移動・車両」の下の「押さえている車（カレンダーより）」</b>から。「IKUSAカー2台」なら2台押さえます。<br>
+      下の<b>食い違い</b>は、週1回のアサイン表とカレンダーの見比べの代わりです（押さえ忘れ・台数不足・同じ日の重なり・中止なのに入ったまま・断られたまま・カレンダー未登録）。
+    @else
+      機材ごとのGoogleカレンダー（リソースカレンダー）の予定を、月の表にしています。<b>予約の正はGoogleカレンダー</b>です（ECSは読むだけ）。
+      押さえる・外すは<b>案件編集の「押さえている機材（カレンダーより）」</b>から。<br>
+      下の<b>食い違い</b>は、週1回のアサイン表とカレンダーの見比べの代わりです（押さえ忘れ・同じ日の重なり・中止なのに入ったまま・断られたまま・カレンダー未登録）。
+    @endif
     @if ($officeScope)
       <br>※ いまは <b>{{ $officeScope }}</b> の機材・案件だけを出しています。
     @endif
@@ -61,13 +75,13 @@
   @endif
 
   @if ($gears->isEmpty())
-    <div class="gr-empty">この拠点の機材は、まだ台帳にありません（設定画面の「車・音響機材のカレンダー（台帳）」で足せます）。</div>
+    <div class="gr-empty">この拠点の{{ $kindText }}は、まだ台帳にありません（設定画面の「車・音響機材のカレンダー（台帳）」で足せます）。</div>
   @elseif ($days)
     <div class="gr-wrap">
       <table class="gr">
         <thead>
           <tr>
-            <th class="gr-name">機材</th>
+            <th class="gr-name">{{ $gearHead }}</th>
             @foreach ($dayHeads as $dh)
               <th class="{{ $dh['cls'] }}">{{ $dh['num'] }}<br>{{ $dh['wd'] }}</th>
             @endforeach
@@ -100,7 +114,7 @@
 
   @if ($gcal['configured'] && $gcal['linked'] && $error === '')
     <div class="gr-issues">
-      <h2 style="font-size:16px; margin:0 0 8px;">食い違い（{{ $monthText }}）</h2>
+      <h2 style="font-size:16px; margin:0 0 8px;">食い違い（{{ $kindText }}・{{ $monthText }}）</h2>
       @if (! $issues)
         <div class="gr-empty">食い違いはありません。</div>
       @else

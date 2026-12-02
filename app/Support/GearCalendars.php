@@ -18,7 +18,7 @@ use RuntimeException;
  * 【決まり（再提案しない）】
  *  ・予約の「正」はGoogleカレンダー。ECSは予約の表を持たない。押さえる＝案件の予定にリソース（機材のカレンダー）を
  *    ゲスト（attendees）として足すだけ（会議室と同じ仕組み）。外す＝そのリソースだけ外す。
- *  ・台帳（どの機材がどのカレンダーか）は gear_calendars。kind＝audio（音響）／vehicle（車両・あとで足す）。
+ *  ・台帳（どの機材がどのカレンダーか）は gear_calendars。kind＝audio（音響）／vehicle（車両・東京のIKUSAカー4台・2026-12-02）。
  *  ・Googleへは events.patch・sendUpdates=none。今のゲストを読んでから足す／外す＝人や他の機材は消さない（DirectorCalendarInvite と同じ流儀）。
  *  ・鍵＝押した人・開いた人の鍵（GoogleCalendarSync::tokenFor）。
  *
@@ -39,7 +39,7 @@ final class GearCalendars
     /** 種類 => 画面の名前。 */
     public const KINDS = [self::KIND_AUDIO => '音響機材', self::KIND_VEHICLE => '車両'];
 
-    /** 種類 => 案件の列（「+」でつないだ選択肢）。車両はあとで使う。 */
+    /** 種類 => 案件の列（「+」でつないだ選択肢）。車両＝移動（transport。「IKUSAカー2台」は need() で2台）。 */
     public const FIELDS = [self::KIND_AUDIO => 'audio_equipment', self::KIND_VEHICLE => 'transport'];
 
     /** 機材を押さえる対象にならない選択肢（会場の音響を使う・音響なし）。 */
@@ -145,11 +145,39 @@ final class GearCalendars
      */
     public static function wanted(Project $project, string $kind = self::KIND_AUDIO, ?Collection $gears = null): array
     {
+        return array_keys(self::need($project, $kind, $gears));
+    }
+
+    /**
+     * 押さえるべき種類 => 必要な台数（2026-12-02 車両を足したとき）。
+     *  ・選択肢がそのまま台帳の名前と同じ＝1台（音響はすべてこれ＝今までと同じ動き）
+     *  ・「IKUSAカー2台」のように「名前＋数字＋台」で、名前が台帳にある＝その台数（全角数字も可）
+     *  ・同じ名前が2回出たら多いほう（「IKUSAカー+IKUSAカー2台」＝2台。足し算はしない）
+     *  ・台帳に無いもの（電車・レンタカー・飛行機・会場音響・不要）は対象外
+     *
+     * @return array<string,int>
+     */
+    public static function need(Project $project, string $kind = self::KIND_AUDIO, ?Collection $gears = null): array
+    {
         $gears ??= self::all(self::officeOf($project), $kind);
         $labels = $gears->where('office', self::officeOf($project))->pluck('option_label')->filter()->map(fn ($v) => trim((string) $v))->unique()->all();
+        $out = [];
+        foreach (self::picks($project, $kind) as $o) {
+            if (in_array($o, self::NOT_GEAR, true)) {
+                continue;
+            }
+            $name = $o;
+            $n = 1;
+            if (! in_array($o, $labels, true) && preg_match('/^(.+?)\s*([0-9０-９]+)\s*台$/u', $o, $m)) {
+                $name = trim($m[1]);
+                $n = max(1, (int) mb_convert_kana($m[2], 'n'));
+            }
+            if (in_array($name, $labels, true)) {
+                $out[$name] = max($out[$name] ?? 0, $n);
+            }
+        }
 
-        return array_values(array_filter(self::picks($project, $kind),
-            fn ($o) => ! in_array($o, self::NOT_GEAR, true) && in_array($o, $labels, true)));
+        return $out;
     }
 
     /** 案件の予定の控えのうち、機材を入れる先の1つ（TARGET_ORDER の順）。予定IDが無ければ null。 */
@@ -163,6 +191,32 @@ final class GearCalendars
         }
 
         return null;
+    }
+
+    /**
+     * カレンダーの予定とつながっている案件のID（機材を入れる先の予定がある＝target が見つかる）。
+     * つながっていない案件は、手でカレンダーに押さえてあってもECSからは見分けられない
+     * → 「押さえ忘れ」ではなく「カレンダー未登録」として別に出す（2026-12-02 小沼さん）。
+     *
+     * @param  iterable<Project>  $projects
+     * @return array<string, true>
+     */
+    public static function linkedIds(iterable $projects): array
+    {
+        $ids = [];
+        foreach ($projects as $p) {
+            $ids[] = (string) $p->id;
+        }
+        $out = [];
+        if ($ids) {
+            foreach (ProjectCalendarEvent::whereIn('project_id', $ids)->get()->groupBy('project_id') as $pid => $records) {
+                if (self::target($records)) {
+                    $out[(string) $pid] = true;
+                }
+            }
+        }
+
+        return $out;
     }
 
     /** 案件の予定のID（自分の予定は「埋まり」に数えない）。 */
@@ -187,7 +241,7 @@ final class GearCalendars
     {
         $office = self::officeOf($project);
         $gears = self::all($office, $kind);
-        $out = ['ok' => true, 'state' => 'ok', 'message' => '', 'office' => $office, 'held' => [], 'candidates' => [], 'picks' => self::picks($project, $kind)];
+        $out = ['ok' => true, 'kind' => $kind, 'state' => 'ok', 'message' => '', 'office' => $office, 'held' => [], 'candidates' => [], 'picks' => self::picks($project, $kind)];
         if (! $project->start_date) {
             return ['state' => 'nodate', 'message' => '開催日が未定のため、機材を押さえられません'] + $out;
         }
@@ -206,7 +260,7 @@ final class GearCalendars
         $ours = self::eventIds($records);
         [$from, $to] = self::dayRange($project);
 
-        foreach (self::wanted($project, $kind, $gears) as $opt) {
+        foreach (self::need($project, $kind, $gears) as $opt => $n) {
             $rows = [];
             foreach ($gears->where('option_label', $opt) as $g) {
                 $row = ['gear_id' => $g->id, 'label' => $g->label, 'held' => in_array($g->id, $heldIds, true), 'free' => false, 'busy' => [], 'error' => ''];
@@ -219,7 +273,8 @@ final class GearCalendars
                 }
                 $rows[] = $row;
             }
-            $out['candidates'][] = ['option' => $opt, 'gears' => $rows];
+            // need＝必要な台数（IKUSAカー2台なら2）／heldCount＝その種類で押さえている台数（断られたものも数える＝画面で❌が見える）
+            $out['candidates'][] = ['option' => $opt, 'need' => $n, 'heldCount' => count(array_filter($rows, fn ($r) => $r['held'])), 'gears' => $rows];
         }
 
         return $out;
@@ -420,7 +475,7 @@ final class GearCalendars
 
     /**
      * 食い違い（週1の見比べの代わり）。
-     *  a＝案件で選んだ機材の種類を、1つも押さえていない（断られたものも無い）
+     *  a＝案件で選んだ機材の種類を、必要な台数ぶん押さえていない（音響は1台・IKUSAカー2台なら2台。断られたものも数える＝d で出る）
      *  b＝同じ機材が同じ日に2件以上
      *  c＝中止（キャンセル）の案件の予定に機材が入ったまま
      *  d＝押さえが断られた（declined）まま
@@ -432,6 +487,7 @@ final class GearCalendars
     {
         $gears = $month['gears']->keyBy('id');
         $out = [];
+        $linked = self::linkedIds($projects);
 
         // a：選んだのに押さえていない
         foreach ($projects as $p) {
@@ -439,12 +495,25 @@ final class GearCalendars
                 if (! $gears->contains('office', self::officeOf($p))) {
                     continue;   // その拠点の機材を読んでいない（拠点で絞った月の一覧）
                 }
+                // e：カレンダーの予定とつながっていない＝押さえたか分からない（押さえ忘れとは言わない）
+                if (! isset($linked[(string) $p->id])) {
+                    $opts = array_keys(self::need($p, $kind, $month['gears']));
+                    if ($opts && $p->start_date) {
+                        $out[] = self::issue('e', $p->start_date->format('Y-m-d'), self::name($p).'：「'.implode('・', $opts).'」を選んでいますが、案件がカレンダーの予定とつながっていないため、押さえたか分かりません', (string) $p->id);
+                    }
+
+                    continue;
+                }
                 $held = collect($month['byProject'][(string) $p->id] ?? []);
-                foreach (self::wanted($p, $kind, $month['gears']) as $opt) {
-                    $has = $held->contains(fn ($h) => (string) optional($gears->get($h['gear_id']))->option_label === $opt);
+                foreach (self::need($p, $kind, $month['gears']) as $opt => $n) {
+                    // 押さえている台数＝その種類の機材の数（同じ機材が2つの予定に入っていても1台。断られたものは d で出すのでここでは数える）
+                    $has = $held->filter(fn ($h) => (string) optional($gears->get($h['gear_id']))->option_label === $opt)->pluck('gear_id')->unique()->count();
                     $err = $gears->where('option_label', $opt)->contains(fn ($g) => isset($month['errors'][$g->id]));
-                    if (! $has && ! $err) {
-                        $out[] = self::issue('a', $p->start_date->format('Y-m-d'), self::name($p).'：「'.$opt.'」を選んでいるのに、カレンダーで押さえていません', (string) $p->id);
+                    if ($has < $n && ! $err) {
+                        $text = $has === 0 && $n === 1
+                            ? '：「'.$opt.'」を選んでいるのに、カレンダーで押さえていません'
+                            : '：「'.$opt.'」が'.$n.'台必要なのに、カレンダーで押さえているのは'.$has.'台です';
+                        $out[] = self::issue('a', $p->start_date->format('Y-m-d'), self::name($p).$text, (string) $p->id);
                     }
                 }
             } catch (\Throwable $e) {
@@ -503,6 +572,7 @@ final class GearCalendars
         'b' => '同じ日に重なり',
         'c' => '中止なのに入ったまま',
         'd' => '断られたまま',
+        'e' => 'カレンダー未登録',
     ];
 
     /**
@@ -515,22 +585,32 @@ final class GearCalendars
     {
         $gears = $month['gears']->keyBy('id');
         $out = [];
+        $linked = self::linkedIds($projects);
         foreach ($projects as $p) {
             try {
                 if (! $gears->contains('office', self::officeOf($p))) {
                     continue;
                 }
                 $held = collect($month['byProject'][(string) $p->id] ?? []);
-                foreach (self::wanted($p, $kind, $month['gears']) as $opt) {
+                foreach (self::need($p, $kind, $month['gears']) as $opt => $n) {
+                    // つながっていない案件＝押さえたか分からない（⚠️ではなく🔗）
+                    if (! isset($linked[(string) $p->id])) {
+                        $out[(string) $p->id][] = ['option' => $opt, 'ok' => false, 'unlinked' => true, 'need' => $n, 'held' => 0,
+                            'title' => $opt.'：案件がカレンダーの予定とつながっていないため、押さえたか分かりません（カレンダー未登録の案件の画面でつなげます）'];
+
+                        continue;
+                    }
                     $mine = $held->filter(fn ($h) => (string) optional($gears->get($h['gear_id']))->option_label === $opt);
                     if ($gears->where('option_label', $opt)->contains(fn ($g) => isset($month['errors'][$g->id]))) {
                         continue;   // 読めなかった機材がある種類は、印を出さない
                     }
-                    $ok = $mine->contains(fn ($h) => $h['status'] === 'accepted');
-                    $names = $mine->map(fn ($h) => $gears->get($h['gear_id'])->label.'（'.(self::STATUS_TEXT[$h['status']] ?? $h['status']).'）')->values()->all();
+                    // ok＝押さえ済み（accepted）の台数が必要な台数に届いている。音響は必要1台なので今までと同じ。
+                    $okCount = $mine->filter(fn ($h) => $h['status'] === 'accepted')->pluck('gear_id')->unique()->count();
+                    $ok = $okCount >= $n;
+                    $names = $mine->unique('gear_id')->map(fn ($h) => $gears->get($h['gear_id'])->label.'（'.(self::STATUS_TEXT[$h['status']] ?? $h['status']).'）')->values()->all();
                     $out[(string) $p->id][] = [
-                        'option' => $opt, 'ok' => $ok,
-                        'title' => $opt.'：'.($names ? implode('・', $names) : 'カレンダーで押さえていません'),
+                        'option' => $opt, 'ok' => $ok, 'need' => $n, 'held' => $okCount,
+                        'title' => $opt.($n > 1 ? '（'.$n.'台必要・押さえ'.$okCount.'台）' : '').'：'.($names ? implode('・', $names) : 'カレンダーで押さえていません'),
                     ];
                 }
             } catch (\Throwable $e) {
