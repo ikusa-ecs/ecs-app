@@ -1039,8 +1039,16 @@ final class MonthlySheetReader
             return $v;
         }
 
-        // すでに年が入っていれば、そのまま（ProjectImportColumns が読める形）。
+        // すでに年が入っていれば、その年を使って Y-m-d にそろえる。
+        // ⚠ 以前は「2026年8月14日(金)」をそのまま返していた → SheetIdCheck::fits の日付比較（Y-m-d）で外れ、
+        //   受け取り時にシート100行目のIDが黙って空にされていた（2026-11-18 発見・8/14・8/15 ARENA貸し出し）。
+        //   「2026年8月14日」「2026/8/14」「2026-08-14」「2026.8.14」を読む。読めない形はそのまま返す。
         if (preg_match('/20\d{2}/u', $v)) {
+            if (preg_match('/(20\d{2})\s*[年\/\-\.]\s*(\d{1,2})\s*[月\/\-\.]\s*(\d{1,2})/u', $v, $m)
+                && checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                return sprintf('%04d-%02d-%02d', (int) $m[1], (int) $m[2], (int) $m[3]);
+            }
+
             return $v;
         }
 
