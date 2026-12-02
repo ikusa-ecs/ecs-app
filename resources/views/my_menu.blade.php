@@ -77,10 +77,7 @@
     @csrf
     <input type="hidden" name="keys" id="mmKeys" value="[]">
     <button type="submit" class="mm-btn">保存する</button>
-    <button type="button" class="mm-btn sub" id="mmClear">空にする（いままでのメニューに戻す）</button>
-    {{-- この並びを文字でコピー（2026-12-02）。本番で組んだ並びを、開発側が「はじめのセット」に写すときに使う。 --}}
-    <button type="button" class="mm-btn sub" id="mmCopy">この並びをコピー</button>
-  </form>
+    <button type="button" class="mm-btn sub" id="mmClear">空にする（いままでのメニューに戻す）</button>  </form>
 </div>
 @endsection
 
@@ -193,21 +190,6 @@
   // ③ 保存（並びをJSONにして送る）。
   document.getElementById('mmForm').addEventListener('submit', function(){
     document.getElementById('mmKeys').value = JSON.stringify(mine);
-  });
-  // この並びをコピー：いま左に並んでいる順（保存前でもOK）を文字にしてコピーする。
-  // コピーできない環境では、文字を出して手でコピーしてもらう。
-  document.getElementById('mmCopy').addEventListener('click', function(){
-    var text = JSON.stringify(mine);
-    var b = this;
-    var done = function(){ b.textContent = '✓ コピーしました'; setTimeout(function(){ b.textContent = 'この並びをコピー'; }, 2000); };
-    var manual = function(){ window.prompt('この文字をコピーしてください（Ctrl+C）', text); };
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done, manual);
-      } else {
-        manual();
-      }
-    } catch (e) { manual(); }
   });
 
   document.getElementById('mmClear').addEventListener('click', function(){
