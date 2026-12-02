@@ -79,6 +79,8 @@
   /* 追加案件＝白地に濃いピンクの字（小沼さん 11/27「もっとわかりやすい色に」）。頭の色が何色でも浮く。
      ⚠ 橙＝仮・不足／黄＝ヨミ／緑＝充足／紫＝巻き取り と重ならない色にしてある。 */
   .htag.extra { background: var(--surface-3); color: #be185d; box-shadow: 0 0 0 1.5px #be185d inset; }
+  /* 黒テーマでは暗い地に濃いピンクの字が読みにくい（小沼さん 12/2「追加案件が見ずらい」）＝黒のときだけピンクの地に白い字。 */
+  html[data-theme="dark"] .htag.extra { background: #be185d; color: #fff; box-shadow: none; }
   .htag.takeover { background: #6d28d9; color: #fff; }
   .htag.yomi { background: #fde68a; color: #7a4a00; }
   .htag.dtype { background: rgba(0,0,0,.30); }

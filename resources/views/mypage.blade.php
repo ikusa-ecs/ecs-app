@@ -346,6 +346,15 @@
     html[data-theme="dark"] .line-btn:hover { background: var(--surface-hover); }
     html[data-theme="dark"] .line-btn.danger { border-color: var(--danger-line); }
     html[data-theme="dark"] .switch .track { background: var(--field-line); }
+    /* 黒テーマでオン・オフの見分けがつかない（小沼さん 12/2）＝黒のときだけ、オフはつまみを暗い灰色に・オンは緑の地に白いつまみ＋文字「ON」「OFF」。 */
+    html[data-theme="dark"] .switch .track::before { background: var(--muted-dim); }
+    html[data-theme="dark"] .switch input:checked + .track { background: #2e9e6b; }
+    html[data-theme="dark"] .switch input:checked + .track::before { background: #fff; }
+    html[data-theme="dark"] .switch .track::after {
+      content: 'OFF'; position: absolute; right: 5px; top: 0; line-height: 26px;
+      font-size: 9px; font-weight: 700; color: var(--muted);
+    }
+    html[data-theme="dark"] .switch input:checked + .track::after { content: 'ON'; right: auto; left: 6px; color: #fff; }
     html[data-theme="dark"] .saved-msg { color: var(--ok-ink); }
 
     /* 「今後をまとめて登録」の小窓 */

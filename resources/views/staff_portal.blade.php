@@ -641,14 +641,14 @@
     /* 稼働希望の月切り替え */
     html[data-theme="dark"] .pref-month-nav .pm-btn { background: var(--surface-3); color: var(--ink); border-color: var(--field-line); }
     html[data-theme="dark"] .pref-month-nav .pm-btn:hover { background: var(--surface-hover); }
-    html[data-theme="dark"] .pref-month-nav .pm-btn.off { color: var(--muted-dim); background: #20242b; border-color: #2f343d; }
+    html[data-theme="dark"] .pref-month-nav .pm-btn.off { color: var(--muted); background: #20242b; border-color: #2f343d; }
     html[data-theme="dark"] .pref-month-nav .pm-sel { background: var(--surface-2); color: var(--ink); border-color: var(--field-line); }
     /* お知らせ */
     html[data-theme="dark"] .notice { color: var(--warn-ink); border-color: var(--warn-line); }
-    html[data-theme="dark"] .notice b { color: #f7d79a; }
+    html[data-theme="dark"] .notice b { color: var(--warn-ink); }
     html[data-theme="dark"] .extra-notice { color: var(--danger-ink); border-color: var(--danger-line); }
-    html[data-theme="dark"] .extra-notice b { color: #f7b5b5; }
-    html[data-theme="dark"] .news-mine { color: var(--ok-ink); }
+    html[data-theme="dark"] .extra-notice b { color: var(--danger-ink); }
+    html[data-theme="dark"] .news-mine { color: var(--ink); }
     /* 絞り込み */
     html[data-theme="dark"] .job-filter input,
     html[data-theme="dark"] .job-filter select { background: var(--surface-2); color: var(--ink); }
@@ -657,7 +657,7 @@
     html[data-theme="dark"] .job-toggles .jf-tg.on { color: #ffffff; }
     /* 「🔥 追加案件のみ」は黒地だと赤が強すぎて主張が激しい（2026-09-09 baba指摘）。
        意味（赤＝追加案件）は変えず、押していないときは落ち着いた赤、押したときだけ濃い赤にする。 */
-    html[data-theme="dark"] .job-toggles .jf-tg.extra { border-color: #7a3b3b; color: #e2a2a2; }
+    html[data-theme="dark"] .job-toggles .jf-tg.extra { border-color: #7a3b3b; color: var(--danger-ink); }
     html[data-theme="dark"] .job-toggles .jf-tg.extra.on { background: #8f3a3a; border-color: #8f3a3a; color: #fff; }
     /* 募集案件の行 */
     html[data-theme="dark"] .job-row { background: var(--panel); }
@@ -665,41 +665,43 @@
     html[data-theme="dark"] .job-row.extra { border-color: var(--danger-line); }
     /* 募集の状態の色（リストのバッジとカレンダーのチップで共通。上の :root と同じ役割） */
     html[data-theme="dark"] {
-      --job-applied-fg: var(--ok-ink); --job-applied-bd: var(--ok-line);
-      --job-closed-bg: var(--chip-bg); --job-closed-fg: var(--chip-ink);
+      --job-applied-fg: var(--ink); --job-applied-bd: var(--ok-line);
+      --job-closed-bg: var(--chip-bg); --job-closed-fg: var(--muted);
     }
     /* 実施形態のバッジ */
-    html[data-theme="dark"] .fbadge.fmt-real   { background: var(--ok-soft); color: var(--ok-ink); }
-    html[data-theme="dark"] .fbadge.fmt-long   { background: var(--warn-soft); color: var(--warn-ink); }
-    html[data-theme="dark"] .fbadge.fmt-online { background: var(--info-soft); color: var(--info-ink); }
-    html[data-theme="dark"] .fbadge.fmt-arena  { background: var(--accent2-soft); color: #b8a6f5; }
-    html[data-theme="dark"] .fbadge.fmt-other  { background: #12302c; color: #7ed8c6; }
-    html[data-theme="dark"] .fbadge.fmt-etc    { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="dark"] .fbadge.fmt-real   { background: var(--ok-soft); color: var(--ink); }
+    html[data-theme="dark"] .fbadge.fmt-long   { background: var(--warn-soft); color: var(--ink); }
+    html[data-theme="dark"] .fbadge.fmt-online { background: var(--info-soft); color: var(--ink); }
+    html[data-theme="dark"] .fbadge.fmt-arena  { background: var(--accent2-soft); color: var(--ink); }
+    html[data-theme="dark"] .fbadge.fmt-other  { background: #12302c; color: var(--ink); }
+    html[data-theme="dark"] .fbadge.fmt-etc    { background: var(--chip-bg); color: var(--muted); }
     /* 小さなタグ（追加・宿泊は元から濃い色なのでそのまま） */
     html[data-theme="dark"] .tag-mini.yobi { color: var(--warn-ink); }
-    html[data-theme="dark"] .tag-mini.reha { background: var(--chip-bg); color: var(--chip-ink); }
-    html[data-theme="dark"] .tag-mini.setup { background: var(--ok-soft); color: var(--ok-ink); }
-    html[data-theme="dark"] .tag-mini.series { background: var(--info-soft); color: var(--info-ink); }
-    html[data-theme="dark"] .tag-mini.size { background: var(--chip-bg); color: var(--chip-ink); }
-    html[data-theme="dark"] .tag-mini.rep  { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="dark"] .tag-mini.reha { background: var(--chip-bg); color: var(--muted); }
+    html[data-theme="dark"] .tag-mini.setup { background: var(--ok-soft); color: var(--ink); }
+    html[data-theme="dark"] .tag-mini.series { background: var(--info-soft); color: var(--ink); }
+    html[data-theme="dark"] .tag-mini.size { background: var(--chip-bg); color: var(--muted); }
+    html[data-theme="dark"] .tag-mini.rep  { background: var(--chip-bg); color: var(--muted); }
+    html[data-theme="dark"] .tag-mini.repeat { background: var(--ok-soft); color: var(--ink); }
+    html[data-theme="dark"] .tag-mini.office { background: var(--accent2-soft); color: var(--ink); }
     /* 担当からの伝達・エラー表示 */
     html[data-theme="dark"] .jr-note { color: var(--warn-ink); border-color: var(--warn-line); }
     html[data-theme="dark"] .jr-error { background: var(--danger-soft); border-color: var(--danger-line); color: var(--danger-ink); }
     /* 締切・残り人数のチップ */
     html[data-theme="dark"] .chip.deadline { color: var(--warn-ink); }
-    html[data-theme="dark"] .chip.slots    { color: var(--ok-ink); }
+    html[data-theme="dark"] .chip.slots    { color: var(--ink); }
     html[data-theme="dark"] .chip.slots.few{ color: var(--danger-ink); }
-    html[data-theme="dark"] .chip.full     { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="dark"] .chip.full     { background: var(--chip-bg); color: var(--muted); }
     /* コメント欄・エントリーボタン */
     html[data-theme="dark"] .cmt-toggle { background: var(--surface-3); border-color: var(--field-line); }
     html[data-theme="dark"] .cmt-toggle:hover { background: var(--surface-hover); }
-    html[data-theme="dark"] .cmt-toggle.on { border-color: var(--warn-line); }
-    html[data-theme="dark"] .jr-cmt-ok { color: var(--ok-ink); }
+    html[data-theme="dark"] .cmt-toggle.on { border-color: var(--warn-line); color: var(--ink); }
+    html[data-theme="dark"] .jr-cmt-ok { color: var(--ink); }
     html[data-theme="dark"] .jr-cmt-hint { color: var(--muted); }
     html[data-theme="dark"] .jr-comment { background: var(--surface-2); color: var(--ink); }
     html[data-theme="dark"] .apply-btn-sm { color: #ffffff; }
-    html[data-theme="dark"] .apply-btn-sm.cancel { background: var(--surface-3); color: var(--brand-dark); border-color: var(--field-line); }
-    html[data-theme="dark"] .apply-btn-sm.disabled { background: var(--chip-bg); color: var(--muted-dim); }
+    html[data-theme="dark"] .apply-btn-sm.cancel { background: var(--surface-3); color: var(--ink); border-color: var(--field-line); }
+    html[data-theme="dark"] .apply-btn-sm.disabled { background: var(--chip-bg); color: var(--muted); }
     html[data-theme="dark"] .apply-btn-sm.confirm { color: #fff; }
     /* 稼働希望・募集カレンダー */
     html[data-theme="dark"] .m-card { background: var(--panel); }
@@ -710,7 +712,7 @@
     html[data-theme="dark"] .jc-cell { background: var(--panel); }
     html[data-theme="dark"] .jc-cell.empty { background: none; }
     html[data-theme="dark"] .jc-job { background: var(--surface-3); }
-    html[data-theme="dark"] .jc-job.confirmed { background: var(--info-soft); color: var(--info-ink); border-color: #2c5070; }
+    html[data-theme="dark"] .jc-job.confirmed { background: var(--info-soft); color: var(--ink); border-color: #2c5070; }
     html[data-theme="dark"] .jc-detail-close { background: var(--surface-3); color: var(--ink); border-color: var(--field-line); }
     html[data-theme="dark"] .jc-detail-close:hover { background: var(--surface-hover); }
     /* 稼働希望のマス */
@@ -726,8 +728,8 @@
     html[data-theme="dark"] .dot.ng { background: #a04f4f; border-color: var(--danger-ink); }
     html[data-theme="dark"] .cell.s-ok { box-shadow: inset 3px 0 0 var(--ok-ink); }
     html[data-theme="dark"] .cell.s-ng { box-shadow: inset 3px 0 0 var(--danger-ink); }
-    html[data-theme="dark"] .cell.s-ok { border-color: var(--ok-line); color: var(--ok-ink); }
-    html[data-theme="dark"] .cell.s-ng { border-color: var(--danger-line); color: var(--danger-ink); }
+    html[data-theme="dark"] .cell.s-ok { border-color: var(--ok-line); color: var(--ink); }
+    html[data-theme="dark"] .cell.s-ng { border-color: var(--danger-line); color: var(--ink); }
     html[data-theme="dark"] .cell.s-event { color: #ffffff; }
     html[data-theme="dark"] .dot.ok { border-color: var(--ok-line); }
     html[data-theme="dark"] .dot.ng { border-color: var(--danger-line); }
@@ -736,14 +738,14 @@
     html[data-theme="dark"] .field textarea,
     html[data-theme="dark"] .field select { background: var(--surface-2); color: var(--ink); }
     html[data-theme="dark"] .submit-btn { color: #ffffff; }
-    html[data-theme="dark"] .saved-msg { color: var(--ok-ink); }
+    html[data-theme="dark"] .saved-msg { color: var(--ink); }
     /* 確定アサイン */
     html[data-theme="dark"] .assign-item:hover { background: var(--surface-3); }
     html[data-theme="dark"] .assign-date { color: #ffffff; }
     html[data-theme="dark"] .ad-box { background: var(--surface-2); }
     html[data-theme="dark"] .pastToggle { background: var(--surface-3); }
     html[data-theme="dark"] .pastToggle:hover { background: var(--surface-hover); }
-    html[data-theme="dark"] .assign-item.past .assign-info .t { color: #8b93a0; }
+    html[data-theme="dark"] .assign-item.past .assign-info .t { color: var(--muted); }
     /* 設定タブ */
     html[data-theme="dark"] .lk-item { background: var(--panel); }
     html[data-theme="dark"] .line-btn { background: var(--surface-3); border-color: var(--field-line); }
@@ -752,12 +754,32 @@
     html[data-theme="dark"] .switch .track { background: var(--field-line); }
     /* 黒地で沈んでいた色文字・白く浮いていた選択欄（2026-12-02 直書きの色を変数へ寄せたときの点検） */
     html[data-theme="dark"] .pos-item .pos-sel { background: var(--surface-2); color: var(--ink); }
-    html[data-theme="dark"] .assign-info .ai-pub { color: var(--ok-ink); }
-    html[data-theme="dark"] .assign-info .ai-role { color: var(--warn-ink); }
-    html[data-theme="dark"] .assign-info .ai-tap { color: var(--info-ink); }
+    html[data-theme="dark"] .assign-info .ai-pub { color: var(--ink); }
+    html[data-theme="dark"] .assign-info .ai-role { color: var(--ink); }
+    html[data-theme="dark"] .assign-info .ai-tap { color: var(--muted); }
     html[data-theme="dark"] .assign-info .ai-role-past { color: var(--muted); }
-    html[data-theme="dark"] .sr-sum.all, html[data-theme="dark"] .sr-item .sr-st.done { color: var(--ok-ink); }
+    html[data-theme="dark"] .sr-sum.all, html[data-theme="dark"] .sr-item .sr-st.done { color: var(--ink); }
     html[data-theme="dark"] .sr-sum.part { color: var(--warn-ink); }
+
+    /* ===== 黒テーマの文字色は「赤＝大事」「黄＝注意」の2色だけ（2026-12-02 小沼さん・案A）=====
+       それ以外の色つき文字（緑・青・紫・橙）は ふつうの文字色(--ink)か控えめ(--muted)にそろえる。
+       札・バッジの淡い背景は残して種類の見分けに使い、文字だけ --ink にする。
+       ⚠ 黒（dark）のときだけ。いつもの色・会社カラー（orange）は変えない。 */
+    html[data-theme="dark"] .bonus-got { color: var(--ink); }
+    html[data-theme="dark"] .bonus-next b { color: var(--ink); }
+    html[data-theme="dark"] .news-what { color: var(--ink); }
+    html[data-theme="dark"] .sr-item .sr-st.go { color: var(--muted); }
+    html[data-theme="dark"] .cell.s-entry { color: var(--ink); }
+    html[data-theme="dark"] .jc-nav,
+    html[data-theme="dark"] .line-btn { color: var(--ink); }
+    html[data-theme="dark"] .line-btn.danger { color: var(--danger-ink); }
+    html[data-theme="dark"] .jr-date .sat,
+    html[data-theme="dark"] .jc-cell.sat .dnum,
+    html[data-theme="dark"] .cal-grid .dow.sat { color: var(--ink); }
+    html[data-theme="dark"] .jc-job.closed { color: var(--muted); }
+    html[data-theme="dark"] .jr-date .sun,
+    html[data-theme="dark"] .jc-cell.sun .dnum,
+    html[data-theme="dark"] .cal-grid .dow.sun { color: var(--danger-ink); }
 
     /* ===== 会社カラー（2026-09-09 デザイナー・アサイン担当の点検）=====
        白地×グレー×オレンジに合わせて、ベージュ・茶色をニュートラルグレーに置き換える。
