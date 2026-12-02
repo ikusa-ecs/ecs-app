@@ -89,6 +89,22 @@ class ApiEventsTest extends TestCase
         $this->withToken($this->token())->getJson('/api/v1/events/'.$gone->id)->assertStatus(404);
     }
 
+    public function test_営業担当とつながっているカレンダーの予定が出る_手の印だけは出さない(): void
+    {
+        $p = ProjectFactory::new()->create(['start_date' => '2026-12-10', 'office' => '東京', 'sales_owners' => ['南 圭', '', '北 太郎']]);
+        $hand = ProjectFactory::new()->create(['start_date' => '2026-12-11', 'office' => '東京', 'sales_owners' => null]);
+        \App\Models\ProjectCalendarEvent::create(['project_id' => $p->id, 'kind' => 'main', 'calendar_id' => 'ikusa@ikusa.co.jp', 'google_event_id' => 'EV1']);
+        \App\Models\ProjectCalendarEvent::create(['project_id' => $hand->id, 'kind' => \App\Support\ProjectEventCalendar::KIND_MANUAL, 'calendar_id' => '', 'google_event_id' => '']);
+
+        $this->withToken($this->token())
+            ->getJson('/api/v1/events?from=2026-12-01&to=2026-12-31')
+            ->assertOk()
+            ->assertJsonPath('events.0.sales', ['南 圭', '北 太郎'])
+            ->assertJsonPath('events.0.calendar_events', [['kind' => 'main', 'calendar_id' => 'ikusa@ikusa.co.jp', 'event_id' => 'EV1']])
+            ->assertJsonPath('events.1.sales', [])
+            ->assertJsonPath('events.1.calendar_events', []);
+    }
+
     public function test_拠点と期間で絞れる(): void
     {
         ProjectFactory::new()->create(['start_date' => '2026-12-10', 'office' => '東京']);

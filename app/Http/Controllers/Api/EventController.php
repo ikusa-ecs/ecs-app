@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Assignment;
 use App\Models\Content;
 use App\Models\Project;
+use App\Models\ProjectCalendarEvent;
 use App\Support\DispatchRows;
+use App\Support\ProjectEventCalendar;
 use App\Support\OfficeScope;
 use App\Support\ProjectContentName;
 use Carbon\Carbon;
@@ -103,16 +105,26 @@ class EventController extends Controller
         $dispatch = DispatchRows::liveCountsFor($ids);
         $master = Content::pluck('content_name', 'id');
 
+        // Googleカレンダーの予定とのつながり（2026-12-02 駐車場アプリ連携）。
+        // 車・機材のカレンダーの予定IDから案件を引けるようにする（「手で登録済み」の印だけ・IDが空のものは出さない）。
+        $calendarByProject = ProjectCalendarEvent::query()
+            ->whereIn('project_id', $ids)
+            ->where('kind', '!=', ProjectEventCalendar::KIND_MANUAL)
+            ->where('google_event_id', '!=', '')
+            ->get(['project_id', 'kind', 'calendar_id', 'google_event_id'])
+            ->groupBy('project_id');
+
         return $projects->map(fn (Project $p) => $this->toArray(
             $p,
             $staffByProject->get($p->id, collect()),
             (int) ($dispatch[$p->id] ?? 0),
             ProjectContentName::of($p, $master),
+            $calendarByProject->get($p->id, collect()),
         ))->values()->all();
     }
 
     /** 1件ぶん。⚠ ここに書いた項目だけが外に出る。 */
-    private function toArray(Project $p, Collection $assignments, int $dispatchCount, string $contentName): array
+    private function toArray(Project $p, Collection $assignments, int $dispatchCount, string $contentName, Collection $calendarEvents): array
     {
         $staff = $assignments
             ->filter(fn ($a) => $a->staff)
@@ -150,6 +162,14 @@ class EventController extends Controller
             'dispatch_count' => $dispatchCount,
             'transport' => $p->transport,
             'audio_equipment' => $p->audio_equipment,
+            // 営業担当（氏名・複数あり）。駐車場アプリの「帰着予定」の営業担当に使う（2026-12-02）
+            'sales' => array_values(array_filter(array_map(fn ($s) => trim((string) $s), is_array($p->sales_owners) ? $p->sales_owners : []), fn ($s) => $s !== '')),
+            // つながっているGoogleカレンダーの予定。event_id＝APIの予定ID／GASの CalendarEvent.getId() は「event_id@google.com」
+            'calendar_events' => $calendarEvents->map(fn ($r) => [
+                'kind' => $r->kind,
+                'calendar_id' => $r->calendar_id,
+                'event_id' => $r->google_event_id,
+            ])->values()->all(),
         ];
     }
 }
