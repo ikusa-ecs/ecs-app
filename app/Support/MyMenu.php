@@ -28,7 +28,7 @@ class MyMenu
         'eventplus' => [
             'label' => 'イベプラ向け',
             'keys' => ['/dashboard', '/mypage', '/employee-availability', '/assign-sheet', '/sizes', '/gear', '/assign', '/assign-director',
-                '/entries', '/staff', '/employees', '/guide'],
+                '/entries', '/staff', '/employees', '/dispatch-list', '/broadcast-list', '/experience', '/paper-stock', '/finance-reminder', '/guide'],
         ],
         'assign' => [
             'label' => 'アサイン担当向け',
