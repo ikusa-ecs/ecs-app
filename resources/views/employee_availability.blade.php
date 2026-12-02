@@ -12,14 +12,14 @@
     .ea-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
     .ea-tab {
       padding: 9px 18px; border: 1px solid var(--line); border-radius: 999px;
-      background: #fff; cursor: pointer; font-size: 14px; color: #6b5544; font-weight: 600;
+      background: var(--surface-3); cursor: pointer; font-size: 14px; color: #6b5544; font-weight: 600;
     }
     .ea-tab.active { background: var(--brand-fill); border-color: var(--brand-dark); color: #fff; }
 
     /* 月切替バー */
     .ea-monthbar { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 4px 0 16px; }
     .ea-monthbar button {
-      border: 1px solid var(--line); background: #fff; border-radius: 8px;
+      border: 1px solid var(--line); background: var(--surface-3); border-radius: 8px;
       width: 36px; height: 36px; font-size: 16px; cursor: pointer; color: #6b5544;
     }
     .ea-monthbar button:hover { background: #f3ece2; }
@@ -29,7 +29,7 @@
     .ea-pane.show { display: block; }
 
     /* カレンダー */
-    .ea-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+    .ea-card { background: var(--surface-3); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
     .ea-card h3 { margin: 0 0 4px; font-size: 15px; }
     .ea-card .sub { font-size: 12px; color: var(--muted); margin: 0 0 14px; line-height: 1.6; }
     /* ⚠ 列は minmax(0, 1fr) にする。ただの 1fr だと、中身（長い会社名など）に押されて
@@ -45,7 +45,7 @@
       height: 110px; box-sizing: border-box; overflow: hidden;
       border-radius: 10px; border: 1px solid var(--line);
       display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-      padding: 5px 2px 4px; font-size: 13px; background: #fff; position: relative;
+      padding: 5px 2px 4px; font-size: 13px; background: var(--surface-3); position: relative;
     }
     .cell.empty { border: none; background: none; }
     .cell .dnum { font-size: 12px; color: #8a7a66; align-self: flex-start; margin-left: 6px; }
@@ -87,7 +87,7 @@
     /* その日のメモを書く小窓 */
     .dn-back { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 60; display: none; }
     .dn-back.show { display: flex; align-items: center; justify-content: center; }
-    .dn-box { background: #fff; border-radius: 14px; padding: 18px; width: min(420px, 92vw); box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+    .dn-box { background: var(--surface-3); border-radius: 14px; padding: 18px; width: min(420px, 92vw); box-shadow: 0 10px 30px rgba(0,0,0,.25); }
     .dn-box h4 { margin: 0 0 4px; font-size: 15px; }
     .dn-box .dn-sub { font-size: 12px; color: var(--muted); margin: 0 0 10px; line-height: 1.6; }
     .dn-box .dn-auto { font-size: 12px; color: #1d4e89; background: #eef5fd; border: 1px solid #bcd6f2;
@@ -97,7 +97,7 @@
     .dn-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
     .dn-btns button { border-radius: 8px; padding: 8px 16px; font-size: 13px; font-weight: 700; cursor: pointer; }
     .dn-btns .ok { background: var(--brand-fill); color: #fff; border: none; }
-    .dn-btns .cancel { background: #fff; color: #6b5544; border: 1px solid var(--line); }
+    .dn-btns .cancel { background: var(--surface-3); color: #6b5544; border: 1px solid var(--line); }
 
     /* イベント候補日（土日祝・長期休暇）＝クリックで 〇×△ */
     .cell.event { cursor: pointer; }
@@ -170,7 +170,7 @@
     table.ov-tbl th, table.ov-tbl td { border: 1px solid var(--line); padding: 6px 8px; text-align: center; white-space: nowrap; }
     table.ov-tbl thead th { background: #f3ece2; color: #5a4a38; font-weight: 700; }
     table.ov-tbl th.namecol { text-align: left; position: sticky; left: 0; background: #f3ece2; z-index: 1; }
-    table.ov-tbl td.namecol { text-align: left; position: sticky; left: 0; background: #fff; font-weight: 600; }
+    table.ov-tbl td.namecol { text-align: left; position: sticky; left: 0; background: var(--surface-3); font-weight: 600; }
     /* 所属ごとの背景色（2026-09-01 baba要望）。並びが イベプラ → セールス → その他 なので、
        色が変わるところが組の切れ目になる。
        ⚠ 色はここに書かない。App\Support\Departments が持っている名簿のバッジと同じ色を流し込む
@@ -303,11 +303,11 @@
     html[data-theme="dark"] .cell .badge { background: var(--warn-soft); color: var(--warn-ink); }
     html[data-theme="dark"] .cell .badge.big,
     html[data-theme="dark"] .cell .chip.big { background: var(--warn-soft); color: var(--warn-ink); border-color: var(--warn-line); }
-    html[data-theme="dark"] .cell .chip.auto { background: var(--info-soft); color: var(--info-ink); border-color: #2b4b66; }
+    html[data-theme="dark"] .cell .chip.auto { background: var(--info-soft); color: var(--info-ink); border-color: var(--info-line); }
     html[data-theme="dark"] .cell .chip.note { background: var(--surface-2); color: var(--muted); border-color: #4a5260; }
     html[data-theme="dark"] .cell .chip.more { background: var(--surface-3); color: var(--chip-ink); border-color: var(--field-line); }
     html[data-theme="dark"] .cell .memobtn { color: var(--muted); }
-    html[data-theme="dark"] .cell.has-auto { border-color: #2b4b66; }
+    html[data-theme="dark"] .cell.has-auto { border-color: var(--info-line); }
 
     /* 〇×△・希望休・要入力の色（意味は変えず、暗い面＋明るい文字にする） */
     html[data-theme="dark"] .cell.v-ok { border-color: var(--ok-line); }
@@ -332,7 +332,7 @@
 
     /* その日のメモの小窓 */
     html[data-theme="dark"] .dn-box { background: var(--panel); }
-    html[data-theme="dark"] .dn-box .dn-auto { background: var(--info-soft); color: var(--info-ink); border-color: #2b4b66; }
+    html[data-theme="dark"] .dn-box .dn-auto { background: var(--info-soft); color: var(--info-ink); border-color: var(--info-line); }
     html[data-theme="dark"] .dn-box textarea { background: var(--surface-2); color: var(--ink); border-color: var(--field-line); }
     html[data-theme="dark"] .dn-btns .cancel { background: var(--surface-3); color: var(--ink); border-color: var(--field-line); }
 
@@ -351,7 +351,7 @@
     html[data-theme="orange"] table.ov-tbl thead th { background: var(--surface-2); color: var(--muted); }
     html[data-theme="orange"] table.ov-tbl th.namecol { background: var(--surface-2); }
     html[data-theme="orange"] table.ov-tbl td.namecol { background: var(--panel); border-right: 1px solid var(--line); }
-    html[data-theme="orange"] table.ov-tbl tr.me td.namecol { background: #fff3e6; }
+    html[data-theme="orange"] table.ov-tbl tr.me td.namecol { background: var(--brand-soft); }
     html[data-theme="orange"] .ea-tab { color: var(--muted); }
     html[data-theme="orange"] .dn-btns .cancel { color: var(--ink); }
     html[data-theme="dark"] table.ov-tbl th.namecol { background: var(--surface-2); }

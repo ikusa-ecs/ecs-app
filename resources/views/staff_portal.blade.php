@@ -47,7 +47,7 @@
     }
     .s-tabs button {
       /* タブ5つを狭い画面では3＋2の2段に折り返す（1段に5つは入らないため）。 */
-      flex: 1 1 calc(33.333% - 4px); min-width: 0; border: 1px solid var(--line); background: #fff;
+      flex: 1 1 calc(33.333% - 4px); min-width: 0; border: 1px solid var(--line); background: var(--surface-3);
       color: var(--muted); border-radius: 999px; padding: 9px 5px;
       font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit;
       display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap;
@@ -73,14 +73,14 @@
     .pref-month-nav { display:flex; align-items:center; justify-content:center; gap:10px; margin:10px 0 6px; }
     .pref-month-nav .pm-btn {
       display:inline-block; padding:6px 14px; border-radius:999px; text-decoration:none;
-      font-size:13px; font-weight:700; color:#7a4a00; background:#fff; border:1px solid #e6d8c8;
+      font-size:13px; font-weight:700; color:#7a4a00; background:var(--surface-3); border:1px solid #e6d8c8;
     }
     .pref-month-nav .pm-btn:hover { background:#fdf3e2; }
     .pref-month-nav .pm-btn.off { color:#bbb; background:#f6f4f1; border-color:#eee; }
     .pref-month-nav .pm-now { font-size:15px; font-weight:800; }
     .pref-month-nav .pm-sel {
       font-size:15px; font-weight:800; padding:5px 10px; border-radius:8px;
-      border:1px solid #e6d8c8; background:#fff; font-family:inherit; color:#2c2018;
+      border:1px solid #e6d8c8; background:var(--surface-3); font-family:inherit; color:#2c2018;
     }
 
     .notice {
@@ -155,13 +155,13 @@
     .job-filter { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
     .job-filter input, .job-filter select {
       padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px;
-      font-size: 14px; font-family: inherit; background: #fff;
+      font-size: 14px; font-family: inherit; background: var(--surface-3);
     }
     .job-filter input { flex: 1; min-width: 150px; }
     .job-filter input[type="date"] { flex: 0 0 auto; min-width: 0; }
     .job-filter .jf-today {
       padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px;
-      font-size: 14px; font-family: inherit; background: #fff; color: var(--ink);
+      font-size: 14px; font-family: inherit; background: var(--surface-3); color: var(--ink);
       cursor: pointer; white-space: nowrap;
     }
     .job-filter .jf-today:active { background: var(--brand-soft); }
@@ -169,7 +169,7 @@
        押すと色が変わるので「いま何で絞っているか」が一目で分かる。 */
     .job-toggles { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
     .job-toggles .jf-tg {
-      flex: 1 1 auto; border: 1px solid var(--line); background: #fff;
+      flex: 1 1 auto; border: 1px solid var(--line); background: var(--surface-3);
       color: var(--muted); border-radius: 999px; padding: 9px 14px;
       font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit;
       white-space: nowrap;
@@ -190,7 +190,7 @@
 
     /* 1件＝コンパクトな行 */
     .job-row {
-      background: #fff; border: 1px solid var(--line); border-radius: 10px;
+      background: var(--surface-3); border: 1px solid var(--line); border-radius: 10px;
       padding: 9px 12px 10px; display: flex; flex-direction: column; gap: 5px;
     }
     .job-row.applied { border-color: #bbe3c6; background: #f6fbf7; }
@@ -213,8 +213,8 @@
          同じ薄い緑になっていて、同じ画面で色の意味が食い違っていた（baba指摘）。 */
     :root {
       --job-open-bg: #16a34a;  --job-open-fg: #ffffff;   /* 募集中＝濃い緑に白文字 */
-      --job-applied-bg: var(--ok-soft); --job-applied-fg: #15803d; --job-applied-bd: #bbe3c6;  /* エントリー中＝薄い緑 */
-      --job-closed-bg: #ece3d4; --job-closed-fg: #7a6a58; /* 締切・満員＝薄い茶 */
+      --job-applied-bg: var(--ok-soft); --job-applied-fg: var(--ok-ink); --job-applied-bd: #bbe3c6;  /* エントリー中＝薄い緑 */
+      --job-closed-bg: var(--chip-bg); --job-closed-fg: #7a6a58; /* 締切・満員＝薄い茶 */
     }
 
     /* 募集状態バッジ */
@@ -244,14 +244,14 @@
     .tag-mini.office { background: #ede9fe;          color: #5b21b6; }
     /* 中間：予備日・リハ */
     .tag-mini.yobi { background: var(--warn-soft);   color: #b45309; }
-    .tag-mini.reha { background: #ece3d4;            color: #7a6a58; }
+    .tag-mini.reha { background: var(--chip-bg);            color: #7a6a58; }
     .tag-mini.setup { background: #dcfce7;           color: #166534; } /* 前日設営（2026-09-15） */
     /* 連日イベントの「◯日目／全◯日」（2026-09-15）。
        ⚠ 目立たせる＝「今日だけの仕事」と思って応募されるのを防ぐため。 */
     .tag-mini.series { background: #1d4e89;          color: #fff; }
     /* 控えめ（参考情報）：大型・リピート */
-    .tag-mini.size { background: #ece3d4;            color: #7a6a58; }
-    .tag-mini.rep  { background: #f1ece2;            color: #8a7a66; }
+    .tag-mini.size { background: var(--chip-bg);            color: #7a6a58; }
+    .tag-mini.rep  { background: #f1ece2;            color: var(--chip-ink); }
 
     /* 3段目：会場（住所）／集合／時間 */
     .jr-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12px; color: var(--ink); line-height: 1.5; overflow-wrap: anywhere; }
@@ -260,7 +260,7 @@
 
     /* 担当からの伝達（募集カードの備考）。応募の判断に要る情報なので目に留まる色にする。 */
     .jr-note { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; padding: 7px 10px;
-               background: var(--warn-soft, #fdf3e2); border: 1px solid #ecd9b6; border-radius: 8px;
+               background: var(--warn-soft); border: 1px solid #ecd9b6; border-radius: 8px;
                font-size: 12px; line-height: 1.6; color: #6b4e17; overflow-wrap: anywhere; }
     .jr-note .ic { flex: none; }
 
@@ -276,16 +276,16 @@
     .chip.deadline { background: var(--warn-soft); color: #b45309; }
     .chip.slots    { background: var(--ok-soft);   color: #15803d; }
     .chip.slots.few{ background: var(--danger-soft); color: #b91c1c; } /* 残りわずか */
-    .chip.full     { background: #ece3d4;          color: #7a6a58; }
+    .chip.full     { background: var(--chip-bg);          color: #7a6a58; }
 
     /* 4段目：コメント（ふだん隠す）＋エントリーボタン */
     .jr-foot { display: flex; gap: 8px; align-items: center; margin-top: 1px; }
     .cmt-toggle {
-      border: 1px solid var(--line); background: #fff; color: var(--muted);
+      border: 1px solid var(--line); background: var(--surface-3); color: var(--muted);
       border-radius: 8px; padding: 6px 11px; font-size: 12.5px; cursor: pointer;
       font-family: inherit; white-space: nowrap;
     }
-    .cmt-toggle:hover { background: #f3ece0; }
+    .cmt-toggle:hover { background: var(--surface-hover); }
     .cmt-toggle.on { color: var(--brand-dark); border-color: #e6cdb8; background: var(--brand-soft); }
     .jr-foot .apply-btn-sm { margin-left: auto; }
     .jr-comment-wrap { margin-top: 1px; }
@@ -300,22 +300,22 @@
     .jr-cmt-hint { font-size: 11px; color: #8a7a6b; margin-top: 4px; }
     .jr-comment {
       width: 100%; padding: 7px 10px; border: 1px solid var(--line);
-      border-radius: 8px; font-size: 12.5px; font-family: inherit; background: #fff;
+      border-radius: 8px; font-size: 12.5px; font-family: inherit; background: var(--surface-3);
     }
     .apply-btn-sm {
       border: none; border-radius: 8px; padding: 7px 16px; font-size: 13px; font-weight: 700;
       cursor: pointer; font-family: inherit; background: var(--brand-fill); color: #fff; white-space: nowrap;
     }
     .apply-btn-sm:active { background: var(--brand-fill-hover); }
-    .apply-btn-sm.cancel { background: #fff; color: var(--brand-dark); border: 1px solid #bbe3c6; }
-    .apply-btn-sm.disabled { background: #ece3d4; color: #8a7a66; cursor: default; }
+    .apply-btn-sm.cancel { background: var(--surface-3); color: var(--brand-dark); border: 1px solid #bbe3c6; }
+    .apply-btn-sm.disabled { background: var(--chip-bg); color: var(--chip-ink); cursor: default; }
     /* 誤タップ防止の「もう一度押すと…」（2026-09-07）。
        赤くして点滅させる＝ふだんのボタンと明らかに違う見た目にする。 */
     .apply-btn-sm.confirm { background: var(--danger); color: #fff; border: none; animation: applyPulse 1s ease-in-out infinite; }
     @keyframes applyPulse { 0%, 100% { opacity: 1; } 50% { opacity: .6; } }
     /* エントリー済みの案件を、一覧に残したまま見分けられるようにする（2026-09-07）。
        ⚠ 消さずに残す＝どれに応募したか見返しながら選べるようにするため。 */
-    .job-row.applied { box-shadow: inset 4px 0 0 #15803d; }
+    .job-row.applied { box-shadow: inset 4px 0 0 var(--ok-ink); }
     .applied-mark { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px;
                     background: #15803d; color: #fff; font-size: 11px; font-weight: 700; }
 
@@ -323,16 +323,16 @@
        ・カードの上に青い帯＝1日だけの仕事と見分けがつくように。
        ・日ごとのエントリー状況（✅/―/満員/募集前）を並べる＝全日なのか1日だけなのか分かるように。
        ・まとめてエントリーは、全日程の詳細を出してから聞き直す（下の .sr-modal）。 */
-    .job-row.series { border-top: 4px solid var(--info-ink, #1d4e89); }
+    .job-row.series { border-top: 4px solid var(--info-ink); }
     .sr-ribbon { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: -2px 0 6px;
-                 font-size: 12px; font-weight: 700; color: var(--info-ink, #1d4e89); }
-    .sr-box { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--info-line, #bcd0ea); border-radius: 8px;
-              background: var(--info-soft, #eef4fb); color: var(--ink); font-size: 12px; line-height: 1.6; }
+                 font-size: 12px; font-weight: 700; color: var(--info-ink); }
+    .sr-box { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--info-line); border-radius: 8px;
+              background: var(--info-soft); color: var(--ink); font-size: 12px; line-height: 1.6; }
     .sr-days { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
     .sr-day { padding: 1px 8px; border-radius: 999px; font-size: 11.5px; border: 1px solid var(--line);
               background: var(--panel); color: var(--muted); white-space: nowrap; }
     .sr-day.on { background: #15803d; border-color: #15803d; color: #fff; font-weight: 700; }
-    .sr-day.me { outline: 2px solid var(--info-ink, #1d4e89); outline-offset: 1px; }
+    .sr-day.me { outline: 2px solid var(--info-ink); outline-offset: 1px; }
     .sr-sum { font-weight: 700; }
     .sr-sum.all { color: #15803d; }
     .sr-sum.part { color: #b45309; }
@@ -344,19 +344,19 @@
     .sr-modal .sr-lead { font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
     .sr-item { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; font-size: 12.5px; line-height: 1.6; }
     .sr-item.can { cursor: pointer; }
-    .sr-item.can:has(.sr-pick:checked) { border-color: #15803d; background: var(--ok-soft, #e7f6ec); }
+    .sr-item.can:has(.sr-pick:checked) { border-color: #15803d; background: var(--ok-soft); }
     .sr-item .sr-pick { width: 18px; height: 18px; vertical-align: -3px; margin: 0 4px 0 0; }
     .sr-item .sr-h { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 13.5px; }
     .sr-item .sr-st { font-size: 11.5px; font-weight: 700; white-space: nowrap; }
-    .sr-item .sr-st.go { color: var(--info-ink, #1d4e89); }
+    .sr-item .sr-st.go { color: var(--info-ink); }
     .sr-item .sr-st.done { color: #15803d; }
-    .sr-item .sr-st.ng { color: var(--danger-ink, #b91c1c); }
+    .sr-item .sr-st.ng { color: var(--danger-ink); }
     .sr-item.ng { opacity: .65; }
     .sr-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
 
     /* ===== 稼働希望カレンダー（既存スマホ画面から移植） ===== */
     .pref-wrap { max-width: 460px; margin: 0 auto; }
-    .m-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+    .m-card { background: var(--surface-3); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
     .m-card h3 { margin: 0 0 4px; font-size: 15px; }
     .m-card .sub { font-size: 12px; color: var(--muted); margin: 0 0 12px; }
     /* 募集中の案件：リスト／カレンダーの切替（2026-09-01 baba要望）。
@@ -365,19 +365,19 @@
     .job-views { display: flex; gap: 8px; margin: 4px 0 10px; }
     .jv-tab {
       padding: 7px 16px; border: 1px solid var(--line); border-radius: 999px;
-      background: #fff; cursor: pointer; font-size: 13px; font-weight: 700; color: #6b5544;
+      background: var(--surface-3); cursor: pointer; font-size: 13px; font-weight: 700; color: #6b5544;
       font-family: inherit;
     }
     .jv-tab.active { background: var(--brand-fill); border-color: var(--brand-dark); color: #fff; }
     .jc-nav {
-      border: 1px solid var(--line); background: #fff; border-radius: 8px;
+      border: 1px solid var(--line); background: var(--surface-3); border-radius: 8px;
       width: 34px; height: 34px; font-size: 18px; cursor: pointer; font-family: inherit; color: var(--brand-dark);
     }
-    .jc-nav:hover { background: #f3ece0; }
+    .jc-nav:hover { background: var(--surface-hover); }
     /* ⚠ マスは正方形にしない（.cell と違う）。案件のチップが入るので高さが要る。
        ⚠ 集合〜解散と場所も出すので、さらに高さが要る（2026-09-02 baba要望）。 */
     .jc-cell {
-      min-height: 92px; border-radius: 9px; border: 1px solid var(--line); background: #fff;
+      min-height: 92px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-3);
       padding: 3px; display: flex; flex-direction: column; gap: 2px; overflow: hidden;
     }
     .jc-cell.empty { border: none; background: none; }
@@ -386,7 +386,7 @@
     .jc-cell.sat .dnum { color: var(--brand-ink); }
     .jc-cell.today { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
     .jc-job {
-      border: 1px solid var(--line); border-radius: 6px; background: #fff;
+      border: 1px solid var(--line); border-radius: 6px; background: var(--surface-3);
       padding: 2px 4px; font-size: 10px; line-height: 1.3; cursor: pointer;
       text-align: left; font-family: inherit; color: var(--ink); width: 100%;
       overflow: hidden;
@@ -455,10 +455,10 @@
       font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px;
     }
     .jc-detail-close {
-      border: 1px solid var(--line); background: #fff; border-radius: 999px;
+      border: 1px solid var(--line); background: var(--surface-3); border-radius: 999px;
       padding: 3px 12px; font-size: 12px; cursor: pointer; font-family: inherit; color: #6b5544;
     }
-    .jc-detail-close:hover { background: #f3ece0; }
+    .jc-detail-close:hover { background: var(--surface-hover); }
     /* いま開いている案件が、カレンダーのどれか分かるようにする。
        ⚠ 押しても見た目が変わらないと「反応しない」と思われる（2026-09-01 baba報告）。
          枠だけだと細いので、影も付けてはっきり分かるようにする。 */
@@ -479,7 +479,7 @@
     .cell {
       aspect-ratio: 1/1; border-radius: 9px; border: 1px solid var(--line);
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      font-size: 13px; cursor: pointer; user-select: none; background: #fff;
+      font-size: 13px; cursor: pointer; user-select: none; background: var(--surface-3);
     }
     .cell.empty { border: none; background: none; cursor: default; }
     /* その日のイベント件数（2026-10-07 スタッフ要望）。右上の小さな札。
@@ -507,7 +507,7 @@
     .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
     .field input, .field textarea {
       width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
-      font-size: 15px; font-family: inherit; background: #fff;
+      font-size: 15px; font-family: inherit; background: var(--surface-3);
     }
     .submit-btn {
       width: 100%; background: var(--brand-fill); color: #fff; border: none; border-radius: 12px;
@@ -527,6 +527,12 @@
     .assign-info { flex: 1; min-width: 0; }
     .assign-info .t { font-weight: 700; font-size: 14px; }
     .assign-info .meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    /* 確定アサインの行の中の小さな色文字（JSで作る。2026-12-02 直書きからクラスへ＝黒で色を変えられるように） */
+    .assign-info .ai-pub { font-size: 11px; color: #15803d; font-weight: 700; }
+    .assign-info .ai-role { color: #b45309; font-weight: 700; }
+    .assign-info .ai-tap { color: #2563eb; font-weight: 700; }
+    .assign-info .ai-role-past { color: #6b7280; font-weight: 700; }
+    .pos-item .pos-sel { background: var(--surface-3); }
     .assign-arrow { color: var(--muted); font-size: 20px; flex-shrink: 0; }
     /* 確定アサインの詳細（タップで開く）。当日必要な情報＝持ち物・服装・注意事項・集合場所の詳細 */
     .assign-detail { padding: 0 4px 12px; }
@@ -558,7 +564,7 @@
     .lk-items { display: flex; flex-direction: column; gap: 8px; }
     .lk-item {
       display: flex; align-items: center; gap: 12px; text-decoration: none;
-      border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; background: #fff;
+      border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; background: var(--surface-3);
     }
     .lk-item:active { background: var(--brand-soft); }
     .lk-item .lk-txt { flex: 1; min-width: 0; }
@@ -571,7 +577,7 @@
     .field-row2 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
     .field select {
       width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
-      font-size: 15px; font-family: inherit; background: #fff;
+      font-size: 15px; font-family: inherit; background: var(--surface-3);
     }
     /* ポジションのスイッチ一覧 */
     .pos-list { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
@@ -604,11 +610,11 @@
     .acct-label { font-size: 13px; color: var(--muted); font-weight: 600; }
     .acct-value { font-size: 14px; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
     .line-btn {
-      width: 100%; background: #fff; color: var(--brand-dark); border: 1px solid var(--line);
+      width: 100%; background: var(--surface-3); color: var(--brand-dark); border: 1px solid var(--line);
       border-radius: 12px; padding: 13px; font-size: 14px; font-weight: 700; cursor: pointer;
       font-family: inherit; margin-bottom: 10px;
     }
-    .line-btn:active { background: #f3ece0; }
+    .line-btn:active { background: var(--surface-hover); }
     .line-btn.danger { color: var(--danger); border-color: #f0b9b9; }
     .line-btn.danger:active { background: var(--danger-soft); }
 
@@ -744,6 +750,14 @@
     html[data-theme="dark"] .line-btn:active { background: var(--surface-hover); }
     html[data-theme="dark"] .line-btn.danger { border-color: var(--danger-line); }
     html[data-theme="dark"] .switch .track { background: var(--field-line); }
+    /* 黒地で沈んでいた色文字・白く浮いていた選択欄（2026-12-02 直書きの色を変数へ寄せたときの点検） */
+    html[data-theme="dark"] .pos-item .pos-sel { background: var(--surface-2); color: var(--ink); }
+    html[data-theme="dark"] .assign-info .ai-pub { color: var(--ok-ink); }
+    html[data-theme="dark"] .assign-info .ai-role { color: var(--warn-ink); }
+    html[data-theme="dark"] .assign-info .ai-tap { color: var(--info-ink); }
+    html[data-theme="dark"] .assign-info .ai-role-past { color: var(--muted); }
+    html[data-theme="dark"] .sr-sum.all, html[data-theme="dark"] .sr-item .sr-st.done { color: var(--ok-ink); }
+    html[data-theme="dark"] .sr-sum.part { color: var(--warn-ink); }
 
     /* ===== 会社カラー（2026-09-09 デザイナー・アサイン担当の点検）=====
        白地×グレー×オレンジに合わせて、ベージュ・茶色をニュートラルグレーに置き換える。
@@ -756,47 +770,47 @@
     html[data-theme="orange"] {
       --job-open-bg: #15803d;    --job-open-fg: #ffffff;
       --job-applied-bg: #eef2ff; --job-applied-fg: #4338ca; --job-applied-bd: #c7d2fe;
-      --job-closed-bg: #f3f4f6;  --job-closed-fg: #4b5563;
+      --job-closed-bg: var(--chip-bg);  --job-closed-fg: var(--chip-ink);
     }
     /* エントリー済みのカード・印も藍にそろえる（緑＝確定と取り違えないようにする）。 */
     html[data-theme="orange"] .job-row.applied { border-color: #c7d2fe; background: #f7f8ff; box-shadow: inset 4px 0 0 #4338ca; }
     html[data-theme="orange"] .applied-mark { background: #4338ca; }
     html[data-theme="orange"] .apply-btn-sm.cancel { color: #4338ca; border-color: #c7d2fe; }
-    html[data-theme="orange"] .apply-btn-sm.disabled { background: #f3f4f6; color: #6b7280; }
+    html[data-theme="orange"] .apply-btn-sm.disabled { background: var(--chip-bg); color: var(--muted); }
     /* 確定アサインは「面をべた塗りの青」にする＝薄い藍（エントリー中）と見間違えないようにする。 */
     html[data-theme="orange"] .jc-job.confirmed { background: #1d4ed8; color: #ffffff; border-color: #1d4ed8; }
 
     /* 実施形態バッジ＝面はグレーにそろえ、意味は文字色で出す
        （淡い面＋中間色の文字は白地で 3.7〜4.3:1 しかなく読みにくい）。 */
-    html[data-theme="orange"] .fbadge.fmt-real   { background: #f3f4f6; color: #166534; }
-    html[data-theme="orange"] .fbadge.fmt-long   { background: #f3f4f6; color: #92400e; }
-    html[data-theme="orange"] .fbadge.fmt-online { background: #f3f4f6; color: #1d4ed8; }
-    html[data-theme="orange"] .fbadge.fmt-arena  { background: #f3f4f6; color: #6d28d9; }
-    html[data-theme="orange"] .fbadge.fmt-other  { background: #f3f4f6; color: #0f766e; }
-    html[data-theme="orange"] .fbadge.fmt-etc    { background: #f3f4f6; color: #4b5563; }
+    html[data-theme="orange"] .fbadge.fmt-real   { background: var(--chip-bg); color: var(--ok-ink); }
+    html[data-theme="orange"] .fbadge.fmt-long   { background: var(--chip-bg); color: var(--warn-ink); }
+    html[data-theme="orange"] .fbadge.fmt-online { background: var(--chip-bg); color: var(--info-ink); }
+    html[data-theme="orange"] .fbadge.fmt-arena  { background: var(--chip-bg); color: var(--accent2-ink); }
+    html[data-theme="orange"] .fbadge.fmt-other  { background: var(--chip-bg); color: #0f766e; }
+    html[data-theme="orange"] .fbadge.fmt-etc    { background: var(--chip-bg); color: var(--chip-ink); }
 
     /* 参考情報の小タグ・チップ＝薄茶をやめて灰 */
-    html[data-theme="orange"] .tag-mini.reha { background: #f3f4f6; color: #4b5563; }
-    html[data-theme="orange"] .tag-mini.size { background: #f3f4f6; color: #4b5563; }
-    html[data-theme="orange"] .tag-mini.rep  { background: #f3f4f6; color: #4b5563; }
-    html[data-theme="orange"] .chip.full     { background: #f3f4f6; color: #4b5563; }
+    html[data-theme="orange"] .tag-mini.reha { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="orange"] .tag-mini.size { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="orange"] .tag-mini.rep  { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="orange"] .chip.full     { background: var(--chip-bg); color: var(--chip-ink); }
 
     /* 押せる面・ホバー */
-    html[data-theme="orange"] .cmt-toggle:hover { background: #f3f4f6; }
-    html[data-theme="orange"] .jc-nav:hover { background: #f3f4f6; }
+    html[data-theme="orange"] .cmt-toggle:hover { background: var(--surface-hover); }
+    html[data-theme="orange"] .jc-nav:hover { background: var(--surface-hover); }
     html[data-theme="orange"] .jc-detail-close { color: #4b5563; }
-    html[data-theme="orange"] .jc-detail-close:hover { background: #f3f4f6; }
+    html[data-theme="orange"] .jc-detail-close:hover { background: var(--surface-hover); }
     html[data-theme="orange"] .jv-tab { color: #4b5563; }
-    html[data-theme="orange"] .line-btn:active { background: #f3f4f6; }
-    html[data-theme="orange"] .pastToggle { background: #f9fafb; }
-    html[data-theme="orange"] .pastToggle:hover { background: #f3f4f6; }
+    html[data-theme="orange"] .line-btn:active { background: var(--surface-hover); }
+    html[data-theme="orange"] .pastToggle { background: var(--surface-2); }
+    html[data-theme="orange"] .pastToggle:hover { background: var(--surface-hover); }
     html[data-theme="orange"] .jc-job.picked { box-shadow: 0 0 0 3px rgba(31, 35, 40, .14); }
 
     /* 稼働希望の月切り替え（茶の枠・茶の文字をやめる） */
-    html[data-theme="orange"] .pref-month-nav .pm-btn { color: #4b5563; border-color: #e5e7eb; }
-    html[data-theme="orange"] .pref-month-nav .pm-btn:hover { background: #f3f4f6; }
-    html[data-theme="orange"] .pref-month-nav .pm-btn.off { color: #6b7280; background: #f9fafb; border-color: #e5e7eb; }
-    html[data-theme="orange"] .pref-month-nav .pm-sel { color: #1f2328; border-color: #e5e7eb; }
+    html[data-theme="orange"] .pref-month-nav .pm-btn { color: #4b5563; border-color: var(--field-line); }
+    html[data-theme="orange"] .pref-month-nav .pm-btn:hover { background: var(--surface-hover); }
+    html[data-theme="orange"] .pref-month-nav .pm-btn.off { color: var(--muted-dim); background: var(--surface-2); border-color: var(--field-line); }
+    html[data-theme="orange"] .pref-month-nav .pm-sel { color: var(--ink); border-color: var(--field-line); }
 
     /* 稼働希望カレンダー。⚠ ○（緑）×（赤）はそのまま＝白地で読めている。
        確定アサインの日は橙のべた塗りをやめて青（確定＝青。橙は「仮」だけに使う）。
@@ -807,8 +821,8 @@
     html[data-theme="orange"] .dot.entry { background: #eef2ff; border-color: #c7d2fe; }
 
     /* 確定アサインの一覧・詳細 */
-    html[data-theme="orange"] .assign-item:hover { background: #f9fafb; }
-    html[data-theme="orange"] .ad-box { background: #f9fafb; }
+    html[data-theme="orange"] .assign-item:hover { background: var(--surface-2); }
+    html[data-theme="orange"] .ad-box { background: var(--surface-2); }
 
     /* 土曜＝青（橙にする意味がないため。日曜の赤はそのまま） */
     html[data-theme="orange"] .jr-date .sat { color: #1d4ed8; }
@@ -2439,9 +2453,9 @@
         return `<div class="assign-item" onclick="toggleAssignDetail('${key}')">
           <div class="assign-date"><div class="d">${(d.getMonth()+1)}/${d.getDate()}</div><div class="dow">${DOW_CIRCLE[d.getDay()]}</div></div>
           <div class="assign-info">
-            <div class="t">${escAttr(j.content)} ${escAttr(j.client)} <span style="font-size:11px;color:#15803d;font-weight:700;">★公開されました</span>${roleText ? ' ／ <span style="color:#b45309;font-weight:700;">あなたの担当：'+roleText+'</span>' : ''}</div>
+            <div class="t">${escAttr(j.content)} ${escAttr(j.client)} <span class="ai-pub">★公開されました</span>${roleText ? ' ／ <span class="ai-role">あなたの担当：'+roleText+'</span>' : ''}</div>
             <div class="meta">集合 ${escAttr(j.meet)}〜${escAttr(j.leave)}　／　${escAttr(j.meetPlace)}　／　${escAttr(j.place)}</div>
-            <div class="meta" style="color:#2563eb;font-weight:700;">タップすると持ち物・注意事項が見られます</div>
+            <div class="meta ai-tap">タップすると持ち物・注意事項が見られます</div>
           </div>
           <div class="assign-arrow">›</div>
         </div>
@@ -2522,7 +2536,7 @@
         return head + `<div class="assign-item past" onclick="toggleAssignDetail('${key}')">
           <div class="assign-date"><div class="d">${(d.getMonth()+1)}/${d.getDate()}</div><div class="dow">${DOW_CIRCLE[d.getDay()]}</div></div>
           <div class="assign-info">
-            <div class="t">${escAttr(j.content)} ${escAttr(j.client)}${roleText ? ' ／ <span style="color:#6b7280;font-weight:700;">担当：'+roleText+'</span>' : ''}</div>
+            <div class="t">${escAttr(j.content)} ${escAttr(j.client)}${roleText ? ' ／ <span class="ai-role-past">担当：'+roleText+'</span>' : ''}</div>
             <div class="meta">集合 ${escAttr(j.meet)}〜${escAttr(j.leave)}　／　${escAttr(j.place)}</div>
           </div>
           <div class="assign-arrow">›</div>
@@ -2897,7 +2911,7 @@
         const opts = s.options.map(o => `<option ${o === cur ? 'selected' : ''}>${o}</option>`).join('');
         item.innerHTML = `
           <span class="pos-name">${s.label}<span class="note">${s.note}</span></span>
-          <select data-key="${s.key}" style="padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px;background:#fff;flex-shrink:0;max-width:62%;">${opts}</select>`;
+          <select class="pos-sel" data-key="${s.key}" style="padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px;flex-shrink:0;max-width:62%;">${opts}</select>`;
         list.appendChild(item);
       });
     }
