@@ -18,7 +18,7 @@
   }
   .sheet-controls select, .sheet-controls input[type="search"] {
     padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px;
-    font-size: 13px; font-family: inherit; background: #fff; color: var(--ink);
+    font-size: 13px; font-family: inherit; background: var(--surface-3); color: var(--ink);
   }
   .sheet-controls .month-sel { font-size: 15px; font-weight: 700; min-width: 130px; }
   .sheet-controls label.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink); cursor: pointer; }
@@ -55,13 +55,13 @@
     /* ⚠ 2026-09-28、メンバーを「NO／名前／P／巡回／備考」の5列ブロックにしたので幅を広げた
        （202px では5列が入らない）。横に並ぶ案件の数は減るが、現場のアサイン表と同じ形を優先。 */
     flex: 0 0 auto; width: 288px;
-    border: 1px solid var(--line); border-radius: 10px; background: #fff;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--surface-3);
     box-shadow: 0 1px 2px rgba(60,45,30,.06);
   }
 
   /* 頭（日付）＋案件名を1つにまとめ、スクロール枠の上端に貼り付ける（sticky）。 */
   .acard-sticky {
-    position: sticky; top: 0; z-index: 3; background: #fff;
+    position: sticky; top: 0; z-index: 3; background: var(--surface-3);
     border-radius: 10px 10px 0 0;
     box-shadow: 0 3px 4px -2px rgba(60,45,30,.12);
   }
@@ -78,7 +78,7 @@
   .htag.fill-short { background: #e0692b; }
   /* 追加案件＝白地に濃いピンクの字（小沼さん 11/27「もっとわかりやすい色に」）。頭の色が何色でも浮く。
      ⚠ 橙＝仮・不足／黄＝ヨミ／緑＝充足／紫＝巻き取り と重ならない色にしてある。 */
-  .htag.extra { background: #fff; color: #be185d; box-shadow: 0 0 0 1.5px #be185d inset; }
+  .htag.extra { background: var(--surface-3); color: #be185d; box-shadow: 0 0 0 1.5px #be185d inset; }
   .htag.takeover { background: #6d28d9; color: #fff; }
   .htag.yomi { background: #fde68a; color: #7a4a00; }
   .htag.dtype { background: rgba(0,0,0,.30); }
@@ -120,7 +120,7 @@
   .pick-pop { display: block; width: 100%; }
   .pick-pop > summary { list-style: none; cursor: pointer; font-size: 12px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pick-pop > summary::-webkit-details-marker { display: none; }
-  .pick-pop[open] > summary { border-color: var(--brand, #8a5a2b); }
+  .pick-pop[open] > summary { border-color: var(--brand); }
   .pick-pop .pick-list { display: block; margin-top: 4px; max-height: 200px; overflow: auto; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
   .pick-pop .pick-list label { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 0; cursor: pointer; white-space: nowrap; }
   .pick-pop .pick-list input { margin: 0; }
@@ -161,16 +161,16 @@
     background: var(--warn-soft); color: #b45309; }
   /* 編集モードでないときは入力欄を出さない（他の行と同じ）。 */
   .mrow.mblk .m-addname { display: none; width: 100%; font-size: 10px; padding: 1px 2px;
-    border: 1px solid var(--line); border-radius: 5px; background: #fff; font-family: inherit; }
+    border: 1px solid var(--line); border-radius: 5px; background: var(--surface-3); font-family: inherit; }
   .acard.editing .mrow.mblk .m-addname { display: block; }
-  .mrow.mblk .m-slotdel { display: none; font-size: 9.5px; padding: 0 4px; margin-bottom: 2px; border: 1px solid #f0b9b9; border-radius: 5px; background: #fff; color: var(--danger); cursor: pointer; }
+  .mrow.mblk .m-slotdel { display: none; font-size: 9.5px; padding: 0 4px; margin-bottom: 2px; border: 1px solid #f0b9b9; border-radius: 5px; background: var(--surface-3); color: var(--danger); cursor: pointer; }
   .acard.editing .mrow.mblk .m-slotdel { display: inline-block; }
   /* 名前の入れ替え・外す（2026-10-05）。編集モードだけ、名前の表示を選ぶ欄に差し替える。 */
   .mrow.mblk .m-swapname { display: none; width: 100%; }   /* 2026-11-11：中は候補つきの入力欄（.m-swapin）＋✕ */
   .acard.editing .mrow.mblk .m-swapname { display: flex; gap: 2px; align-items: center; }
   /* 入れ替えの名前の入力（候補つき）と「✕ 外す」（2026-11-11） */
-  .mrow.mblk .m-swapin { flex: 1; min-width: 0; font-size: 10px; padding: 1px 2px; border: 1px solid var(--line); border-radius: 5px; background: #fff; font-family: inherit; }
-  .mrow.mblk .m-out { font-size: 10px; padding: 0 4px; border: 1px solid #f0b9b9; border-radius: 5px; background: #fff; color: var(--danger); cursor: pointer; line-height: 1.4; }
+  .mrow.mblk .m-swapin { flex: 1; min-width: 0; font-size: 10px; padding: 1px 2px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-3); font-family: inherit; }
+  .mrow.mblk .m-out { font-size: 10px; padding: 0 4px; border: 1px solid #f0b9b9; border-radius: 5px; background: var(--surface-3); color: var(--danger); cursor: pointer; line-height: 1.4; }
   html[data-theme="dark"] .mrow.mblk .m-swapin { background: var(--surface-2); color: var(--ink); border-color: var(--field-line); }
   .acard.editing .mrow.mblk .m-swappable .m-nm-read { display: none; }
   .mblk-foot { display: none; padding: 3px 6px; border-bottom: 1px solid var(--line); }
@@ -235,7 +235,7 @@
   .acard.editing .mrow .pos-badge,
   .acard.editing .mrow .m-tag { display: none; }
   .mrow .m-role { font-size: 10px; padding: 1px 2px; border: 1px solid var(--line); border-radius: 5px;
-    background: #fff; max-width: 46px; font-family: inherit; }
+    background: var(--surface-3); max-width: 46px; font-family: inherit; }
   .mrow .m-note { width: 70px; font-size: 10px; padding: 1px 4px; border: 1px solid var(--line);
     border-radius: 5px; font-family: inherit; margin-left: 4px; }
   .mrow .m-patrol { width: 34px; font-size: 10px; padding: 1px 3px; border: 1px solid var(--line);
@@ -244,11 +244,11 @@
      名前の下に1行使う（役割・担当・巡回の横に入れるとカードからはみ出すため）。 */
   /* ⚠ 字は濃く・少し大きく（小沼さん 11/27「備考に書いた『確認中』が色が薄くてわかりづらい」）。
      色で目立たせない（橙＝仮・黄＝人数不足・赤＝注意 の意味を変えないため）。左の線と太字で区別する。 */
-  .mrow .m-remark-tag { display: block; font-size: 11px; font-weight: 700; color: var(--ink, #1f2937); line-height: 1.45;
+  .mrow .m-remark-tag { display: block; font-size: 11px; font-weight: 700; color: var(--ink); line-height: 1.45;
     margin-top: 2px; padding-left: 5px; border-left: 3px solid #9ca3af; overflow-wrap: anywhere; }
   .acard.editing .mrow .m-remark-tag { display: none; }
   /* 1行に2つの値を並べる行の、値の前の小さな見出し（規模／営業・物品／ケータ）。 */
-  .arow .sub-lbl { display: inline-block; font-size: 9px; font-weight: 700; color: var(--muted, #6b7280);
+  .arow .sub-lbl { display: inline-block; font-size: 9px; font-weight: 700; color: var(--muted);
     border: 1px solid currentColor; border-radius: 3px; padding: 0 3px; margin-right: 3px; line-height: 1.4; vertical-align: 1px; }
   .mrow .m-remark { width: 100%; margin-top: 3px; font-size: 10px; padding: 1px 4px;
     border: 1px solid var(--line); border-radius: 5px; font-family: inherit; }
@@ -285,7 +285,7 @@
   /* 編集モードでは進行チェックのチップをクリックで切り替えられる（見た目のヒント）。 */
   .acard.editing .chips .chip-ck { cursor: pointer; }
   .pe-in { font-size: 10.5px; padding: 1px 4px; border: 1px solid var(--line); border-radius: 5px;
-    background: #fff; font-family: inherit; width: 52px; color: var(--ink); }
+    background: var(--surface-3); font-family: inherit; width: 52px; color: var(--ink); }
   .pe-in.num { width: 42px; }
   .pe-in.wide { width: 100%; }
   .pe-sep { color: #a89680; font-size: 10px; }
@@ -417,6 +417,17 @@
 
   html[data-theme="dark"] .sheet-empty { color: var(--muted); }
 
+  /* 未入力の札まわり（黒のときだけ）。濃い赤・赤・黄の文字が、黒地では暗くて読めなかった。
+     いつもの色・会社カラーは変えない。 */
+  html[data-theme="dark"] .unfilled.strong { background: #dc2626; color: #fff; }
+  html[data-theme="dark"] .unfilled.req { background: var(--danger-soft); }
+  html[data-theme="dark"] .unfilled.later { background: var(--warn-soft); }
+  html[data-theme="dark"] .arow.miss-req .lbl,
+  html[data-theme="dark"] .arow.miss-strong .lbl { color: var(--danger-ink); }
+  html[data-theme="dark"] .arow.miss-later .lbl { color: var(--warn-ink); }
+  html[data-theme="dark"] .arow.note-row .note-more { color: var(--info-ink); }
+  html[data-theme="dark"] .slot-mark { color: var(--warn-ink); }
+
   /* ===== 会社カラー（2026-09-09 デザイナー・アサイン担当の点検）=====
      白地×グレー×オレンジに合わせて、ベージュ・茶色をニュートラルグレーに置き換える。
      ⚠ 橙は「仮」だけに使う。⚠ 緑＝確定／赤＝注意 の意味は変えない。
@@ -473,13 +484,13 @@
   /* 拠点まわり（全拠点運用・設計書19.2）のバッジ・コピー操作 */
   .acard .os-row .val { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .of-badge {
-    font-size: 11px; font-weight: 800; color: #fff; background: var(--brand, #8a5a33);
+    font-size: 11px; font-weight: 800; color: #fff; background: var(--brand);
     border-radius: 6px; padding: 2px 8px;
   }
   .of-badge small { font-weight: 600; opacity: .85; }
   .of-share {
-    font-size: 11px; font-weight: 700; color: var(--brand-dark, #6d4526);
-    background: var(--brand-soft, #f6e9dd); border: 1px solid var(--line, #e6d8c8);
+    font-size: 11px; font-weight: 700; color: var(--brand-dark);
+    background: var(--brand-soft); border: 1px solid var(--line);
     border-radius: 6px; padding: 2px 8px;
   }
   .of-mine {
@@ -540,7 +551,7 @@
   {{-- 欄の中の案内は短く、何で探せるかは欄の下に常に出す（小沼さん 11/27「途中で切れていてわかりづらい」）。 --}}
   <span style="display:inline-flex; flex-direction:column; gap:2px; min-width:190px;">
   <input type="search" id="sheetSearch" placeholder="🔍 絞り込み" title="種別＝新人ページの難易度表の「種類」と「分類」。「新人」で、新人が経験したほうがいい（必修・推奨の）コンテンツの案件だけ残ります（「新人必修」「新人推奨」で片方だけ）" oninput="ecsSheetFilter()" style="min-width:190px;">
-  <span style="font-size:10.5px; line-height:1.4; color:var(--muted, #6b7280);">コンテンツ・種別・顧客・人の名前・「新人」で探せます</span>
+  <span style="font-size:10.5px; line-height:1.4; color:var(--muted);">コンテンツ・種別・顧客・人の名前・「新人」で探せます</span>
   </span>
 
   <label class="chk"><input type="checkbox" id="sheetShort" onchange="ecsSheetFilter()"> 人数が足りない案件だけ（{{ $shortCount }}）</label>

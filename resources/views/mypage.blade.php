@@ -30,7 +30,7 @@
     .mp-filter label { font-size: 13px; font-weight: 700; color: var(--ink); }
     .mp-filter select {
       padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px;
-      font-size: 13.5px; font-family: inherit; background: #fff;
+      font-size: 13.5px; font-family: inherit; background: var(--surface-3);
     }
     .mp-filter .note { font-size: 12px; color: var(--muted); }
 
@@ -61,17 +61,17 @@
 
     /* 収支入力ボタン（アーカイブ・営業担当の操作列） */
     .fin-btn {
-      background: #fff; color: #b4530a; border: 1px solid #f0c9a0;
+      background: var(--surface-3); color: #b4530a; border: 1px solid #f0c9a0;
       border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
       font-family: inherit; white-space: nowrap;
     }
     .fin-btn:hover { background: #fdf0e2; }
     .cal-btn {
-      background: #fff; color: var(--brand-dark); border: 1px solid var(--line);
+      background: var(--surface-3); color: var(--brand-dark); border: 1px solid var(--line);
       border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
       font-family: inherit; white-space: nowrap;
     }
-    .cal-btn:hover { background: #f3ece0; }
+    .cal-btn:hover { background: var(--surface-hover); }
 
     .sec-count { font-size: 12.5px; color: var(--muted); margin: 0 0 10px; }
     .empty-note { color: var(--muted); font-size: 12.5px; margin: 8px 2px; }
@@ -80,7 +80,7 @@
     .view-tabs { display: flex; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
     .view-tab {
       padding: 7px 16px; border: 1px solid var(--line); border-radius: 999px;
-      background: #fff; cursor: pointer; font-size: 13px; color: #6b5544; font-weight: 700;
+      background: var(--surface-3); cursor: pointer; font-size: 13px; color: #6b5544; font-weight: 700;
       font-family: inherit;
     }
     .view-tab.active { background: var(--brand-fill); border-color: var(--brand-dark); color: #fff; }
@@ -94,7 +94,7 @@
     .mp-cal-grid .dow.sun { color: var(--danger); }
     .mp-cell {
       min-height: 74px; border-radius: 10px; border: 1px solid var(--line);
-      padding: 4px 4px 5px; font-size: 13px; background: #fff; display: flex; flex-direction: column; gap: 3px;
+      padding: 4px 4px 5px; font-size: 13px; background: var(--surface-3); display: flex; flex-direction: column; gap: 3px;
     }
     .mp-cell.empty { border: none; background: none; }
     .mp-cell.has { background: var(--brand-soft); border-color: #e3d3b6; }
@@ -102,7 +102,7 @@
     .mp-cell.sat .dnum { color: var(--brand-ink); }
     .mp-cell.sun .dnum { color: var(--danger); }
     .mp-ev {
-      background: #fff; border: 1px solid var(--line); border-radius: 6px;
+      background: var(--surface-3); border: 1px solid var(--line); border-radius: 6px;
       padding: 3px 4px 3px 5px; font-size: 10.5px; line-height: 1.25; cursor: pointer; text-align: left;
     }
     /* 案件の種別でカードを色分け（大型＝赤／オンライン＝青／リアル＝緑）。一覧バッジと同じ考え方で、カレンダーでもひと目で分かるように。 */
@@ -147,11 +147,11 @@
     .set-row .set-note { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 3px; }
     .acct-value { font-size: 14px; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
     .line-btn {
-      background: #fff; color: var(--brand-dark); border: 1px solid var(--line);
+      background: var(--surface-3); color: var(--brand-dark); border: 1px solid var(--line);
       border-radius: 10px; padding: 11px 16px; font-size: 14px; font-weight: 700; cursor: pointer;
       font-family: inherit;
     }
-    .line-btn:hover { background: #f3ece0; }
+    .line-btn:hover { background: var(--surface-hover); }
     .line-btn.danger { color: var(--danger); border-color: #f0b9b9; }
     .line-btn.danger:hover { background: var(--danger-soft); }
 
@@ -179,7 +179,7 @@
     }
     .cal-modal-bg.show { display: flex; }
     .cal-modal {
-      background: #fff; border-radius: 12px; max-width: 560px; width: 100%;
+      background: var(--surface-3); border-radius: 12px; max-width: 560px; width: 100%;
       max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,.2);
     }
     .cal-modal-head {
@@ -334,7 +334,7 @@
     html[data-theme="dark"] .mp-ev { background: var(--surface-2); }
     /* 左の色帯（種別の目印）は明るいままにする＝ここで種別を見分けているため。 */
     html[data-theme="dark"] .mp-ev.ev-big { background: var(--danger-soft); border-color: var(--danger-line); border-left-color: #e8a0a0; }
-    html[data-theme="dark"] .mp-ev.ev-online { background: var(--info-soft); border-color: #2b4b66; border-left-color: #9bb9e0; }
+    html[data-theme="dark"] .mp-ev.ev-online { background: var(--info-soft); border-color: var(--info-line); border-left-color: #9bb9e0; }
     html[data-theme="dark"] .mp-ev.ev-real { background: var(--ok-soft); border-color: var(--ok-line); border-left-color: #9ccbaa; }
     /* 黒地では「暗くする」ホバーだと変化が見えないので、明るくする向きにそろえる。 */
     html[data-theme="dark"] .mp-ev:hover { filter: brightness(1.3); }
@@ -364,34 +364,34 @@
 
     /* 名前の丸・所属バッジ＝意味のない橙・茶はグレーへ（イベプラ＝青／セールス＝緑／
        クリエイティブ＝紫は意味があるので残す） */
-    html[data-theme="orange"] .prof-avatar { background: #f3f4f6; color: #4b5563; }
-    html[data-theme="orange"] .dept.other { background: #f3f4f6; color: #4b5563; }
-    html[data-theme="orange"] .dept.none { background: #f9fafb; color: #6b7280; }
+    html[data-theme="orange"] .prof-avatar { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="orange"] .dept.other { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="orange"] .dept.none { background: var(--surface-2); color: var(--muted-dim); }
 
     /* 役割タグ・特徴バッジ。⚠ 種別（大型＝赤／オンライン＝青／リアル＝緑）と
        予備日・リハの色は意味があるので変えない。 */
-    html[data-theme="orange"] .role-tag.mc { background: #f3f4f6; color: #4b5563; }
-    html[data-theme="orange"] .mtag.stay { background: #f3f4f6; color: #4b5563; }
+    html[data-theme="orange"] .role-tag.mc { background: var(--chip-bg); color: var(--chip-ink); }
+    html[data-theme="orange"] .mtag.stay { background: var(--chip-bg); color: var(--chip-ink); }
 
     /* 収支入力は「警告」ではなくふつうの操作なので、ふつうのボタンに戻す */
-    html[data-theme="orange"] .fin-btn { color: #1f2328; border-color: #e5e7eb; }
-    html[data-theme="orange"] .fin-btn:hover { background: #f3f4f6; }
-    html[data-theme="orange"] .cal-btn:hover { background: #f3f4f6; }
+    html[data-theme="orange"] .fin-btn { color: var(--ink); border-color: var(--field-line); }
+    html[data-theme="orange"] .fin-btn:hover { background: var(--surface-hover); }
+    html[data-theme="orange"] .cal-btn:hover { background: var(--surface-hover); }
     /* ⚠ :not(.danger) を付ける＝解除など赤いボタンのホバー（薄赤）を消さないため */
-    html[data-theme="orange"] .line-btn:not(.danger):hover { background: #f3f4f6; }
+    html[data-theme="orange"] .line-btn:not(.danger):hover { background: var(--surface-hover); }
 
     /* リスト／カレンダーの切替。
        ⚠ :not(.active) を付ける＝選んでいる側（オレンジの面＋白文字）の字を消さないため */
-    html[data-theme="orange"] .view-tab:not(.active) { color: #4b5563; }
+    html[data-theme="orange"] .view-tab:not(.active) { color: var(--chip-ink); }
 
     /* カレンダー。土曜は青（橙の文字だと「仮」と読み違える。日曜の赤と対にする）。
        予定が入っているマスは、中の案件カードが種別の色を持っているので、
        マスの地はうっすらグレーで足りる（橙を広い面に敷かない）。 */
     html[data-theme="orange"] .mp-cal-grid .dow.sat,
     html[data-theme="orange"] .mp-cell.sat .dnum { color: #2f6fb3; }
-    html[data-theme="orange"] .mp-cell.has { background: #f9fafb; border-color: #e5e7eb; }
+    html[data-theme="orange"] .mp-cell.has { background: var(--surface-2); border-color: var(--field-line); }
     /* ⚠ 土曜・日曜のマスは除く（青・赤の日付が灰色になってしまうため） */
-    html[data-theme="orange"] .mp-cell:not(.sat):not(.sun) .dnum { color: #6b7280; }
+    html[data-theme="orange"] .mp-cell:not(.sat):not(.sun) .dnum { color: var(--muted-dim); }
 
     /* 通知のオン・オフ（切ってあるときの下地） */
     html[data-theme="orange"] .switch .track { background: #d1d5db; }
