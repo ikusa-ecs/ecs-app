@@ -9,6 +9,7 @@
   .cu-wrap { overflow-x: auto; }
   table.cu { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--panel, #fff); }
   table.cu th, table.cu td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  html[data-theme="dark"] table.cu th { background: var(--surface-2); }
   table.cu th { background: var(--th-bg, #faf7f1); font-weight: 600; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
   table.cu td.nw { white-space: nowrap; }
   .cu-title { font-size: 11.5px; color: var(--muted); }

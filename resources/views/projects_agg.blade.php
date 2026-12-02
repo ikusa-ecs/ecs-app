@@ -66,6 +66,7 @@
     html[data-theme="dark"] .dept-switch .ds-chip.active { background: var(--brand-fill); color: #ffffff; border-color: var(--brand); }
     html[data-theme="dark"] table.tbl td.nm.dep-plan     { color: #f59a5a; }
     html[data-theme="dark"] table.tbl td.nm.dep-sales    { color: #a5b4fc; }
+    html[data-theme="dark"] span[style*="color:#4338ca"] { color: #a5b4fc !important; }   /* 上の説明文の「セールス」（2026-12-02） */
     html[data-theme="dark"] table.tbl td.nm.dep-creative { color: var(--ok-ink); }
     html[data-theme="dark"] table.tbl td.nm.dep-other    { color: var(--muted); }
     html[data-theme="dark"] table.tbl td.nm.dep-none     { color: var(--muted-dim); }

@@ -323,6 +323,18 @@ html[data-theme="dark"] [style*="color:#6b7280"]:not([style*="background-color:#
 html[data-theme="dark"] [style*="color: #6b7280"],
 html[data-theme="dark"] [style*="color:#374151"]:not([style*="background-color:#374151"]),
 html[data-theme="dark"] [style*="color:#333"]:not([style*="background-color:#333"]) { color: var(--muted-dim) !important; }
+/* 背景色の救済（2026-12-02 全画面チェック）。名簿の「ログインできる／仮パスワード発行済み…」の札など、
+   JSが background:#… を直接書いている薄い色の地を、黒ベースの面の色に読み替える。文字色は上の救済で明るくなる。 */
+html[data-theme="dark"] [style*="background:#e0f2fe"] { background: var(--info-soft) !important; }
+html[data-theme="dark"] [style*="background:#e7f6ec"] { background: var(--ok-soft) !important; }
+html[data-theme="dark"] [style*="background:#fdf3e2"] { background: var(--warn-soft) !important; }
+html[data-theme="dark"] [style*="background:#f1ece4"] { background: var(--chip-bg) !important; }
+html[data-theme="dark"] [style*="background:#fdecec"] { background: var(--danger-soft) !important; border-color: var(--danger-line) !important; }
+/* フォームの中の入力欄（.form-row input は白地の指定が強く、上の入力欄の読み替えに勝っていた）。
+   アカウント発行・マイページ・パスワード変更・プロフィール・案件登録の5画面で白いままだった。 */
+html[data-theme="dark"] .form-row input, html[data-theme="dark"] .form-row select, html[data-theme="dark"] .form-row textarea {
+  background: var(--surface-2); color: var(--ink); border-color: var(--field-line);
+}
 /* 「これは見本です」の帯 */
 .theme-preview-bar {
   background: var(--brand-fill); color: #fff; font-size: 12.5px; font-weight: 700;

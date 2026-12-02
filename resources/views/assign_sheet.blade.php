@@ -183,6 +183,23 @@
   .mrow.mblk.slot.d-slot .d-pick .m-addname { display: block; flex: 1; min-width: 0; }
   .mrow.mblk.slot.d-slot .d-pick .dslot-btn { flex: none; padding: 1px 6px; }
   html[data-theme="dark"] .mrow.mblk.slot.d-slot .d-pick .m-addname { background: var(--surface-2); color: var(--ink); border-color: var(--field-line); }
+  /* 黒ベース：メンバーの行（.mblk・9月末〜11月に足した形）。白地の直書きが残っていた（2026-12-02 全画面チェックで発覚） */
+  html[data-theme="dark"] .mblk > span { border-right-color: var(--line); }
+  html[data-theme="dark"] .mblk .c-no { color: var(--muted); }
+  html[data-theme="dark"] .mblk-head { background: var(--surface-2); color: var(--muted); }
+  html[data-theme="dark"] .mrow.mblk { border-top-color: var(--line); }
+  html[data-theme="dark"] .mrow.mblk.vacant { background: var(--panel); }
+  html[data-theme="dark"] .mrow.mblk.vacant .c-no { color: var(--muted-dim); }
+  html[data-theme="dark"] .mrow.mblk.slot:not(.vacant) { background: var(--surface-2); }
+  html[data-theme="dark"] .mrow.mblk.slot .pos-badge.slot-pos,
+  html[data-theme="dark"] .auto-mark { background: var(--info-soft); color: var(--info-ink); }
+  html[data-theme="dark"] .mrow.mblk .m-slotdel,
+  html[data-theme="dark"] .mrow.mblk .m-out { background: var(--surface-2); border-color: var(--danger-line); }
+  html[data-theme="dark"] .dslot-btn { color: var(--warn-ink); }
+  html[data-theme="dark"] .d-undecided { background: var(--danger-soft); color: var(--danger-ink); }
+  html[data-theme="dark"] .unfilled { background: var(--chip-bg); color: var(--muted); }
+  html[data-theme="dark"] .unfilled.req { color: var(--danger-ink); }
+  html[data-theme="dark"] .unfilled.later { color: var(--warn-ink); }
   .d-undecided { font-size: 9.5px; font-weight: 800; padding: 0 5px; border-radius: 4px; background: #fde2e2; color: var(--danger); }
   .acard-members { margin-top: 4px; }
   .acard-members .mhead { display: flex; font-size: 10px; font-weight: 800; color: #a89680;

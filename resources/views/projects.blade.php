@@ -73,8 +73,8 @@
     /* 確度（ヨミ）の小マーク（日程の横）。確定は表示しない */
     .ymk { font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 999px; margin-left: 6px; }
     .ymk.a { background: var(--brand-soft); color: var(--brand-dark); }
-    .ymk.b { background: var(--warn-soft);  color: #b45309; }
-    .ymk.c { background: #ece3d4;           color: #7a6a58; }
+    .ymk.b { background: var(--warn-soft);  color: var(--warn-ink); }
+    .ymk.c { background: var(--chip-bg);    color: #7a6a58; }
     /* 大型マーク（日程のヨミの横） */
     .big-mark { font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 999px; margin-left: 6px; background: var(--brand-fill); color: #fff; }
 
@@ -85,10 +85,10 @@
 
     /* 案件名の横の小タグ */
     .tag-mini { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; font-weight: 700; margin-left: 5px; }
-    .tag-mini.add   { background: var(--danger-soft); color: #b91c1c; }
+    .tag-mini.add   { background: var(--danger-soft); color: var(--danger-ink); }
     .tag-mini.multi { background: var(--brand-soft);  color: var(--brand-dark); }
-    .tag-mini.yobi  { background: var(--warn-soft);   color: #b45309; }
-    .tag-mini.reha  { background: #ece3d4;            color: #7a6a58; }
+    .tag-mini.yobi  { background: var(--warn-soft);   color: var(--warn-ink); }
+    .tag-mini.reha  { background: var(--chip-bg);     color: #7a6a58; }
     /* 区分の札（2026-09-28 baba要望）。本番は数が多いので、いちばん目立たない灰色にする。 */
     .tag-mini.setup { background: #e6eef7;            color: #40587a; }
     .tag-mini.honban{ background: #f1ece4;            color: #a8998a; }
@@ -109,10 +109,10 @@
     .fbadge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 6px; }
     .fbadge.fmt-real   { background: #e7f0e9; color: #3f7d52; }  /* リアル */
     .fbadge.fmt-long   { background: #fdecd9; color: #b4530a; }  /* リアルロング */
-    .fbadge.fmt-online { background: #e3edf7; color: #2c6ca0; }  /* オンライン */
-    .fbadge.fmt-arena  { background: #efe6f6; color: #6d28d9; }  /* ARENA場所貸し */
+    .fbadge.fmt-online { background: var(--info-soft); color: var(--info-ink); }  /* オンライン */
+    .fbadge.fmt-arena  { background: var(--accent2-soft); color: var(--accent2-ink); }  /* ARENA場所貸し */
     .fbadge.fmt-other  { background: #e1f1ee; color: #0f766e; }  /* 他拠点 */
-    .fbadge.fmt-etc    { background: #ece3d4; color: #7a6a58; }  /* その他 */
+    .fbadge.fmt-etc    { background: var(--chip-bg); color: #7a6a58; }  /* その他 */
     /* キャンセル（2026-08-26）。実施形態のかわりにこれを出す。 */
     .fbadge.fmt-cancel { background: #fbe4e4; color: #b42318; }
     .fmt-was { font-size: 10.5px; color: #a89684; margin-left: 6px; }
@@ -145,8 +145,8 @@
     td.recruit-cell { white-space: nowrap; }
     .recruit-badge { font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; }
     .recruit-badge.open   { background: #16a34a; color: #fff; }            /* 募集中＝目立つ緑 */
-    .recruit-badge.closed { background: #ece3d4; color: #7a6a58; }         /* 締切 */
-    .recruit-badge.pre    { background: var(--warn-soft); color: #b45309; }/* 募集前 */
+    .recruit-badge.closed { background: var(--chip-bg); color: #7a6a58; }  /* 締切 */
+    .recruit-badge.pre    { background: var(--warn-soft); color: var(--warn-ink); }/* 募集前 */
     .recruit-badge.draft  { background: #6b5544; color: #fff; }            /* 下書き＝準備中 */
     .recruit-badge.unpub  { background: #f3ece4; color: #8a5a10; border: 1px solid #e6d8c8; } /* 未公開＝スタッフにまだ見えていない */
 
@@ -187,9 +187,9 @@
     .sheet-link {
       display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px;
       padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
-      background: #fff; white-space: nowrap; color: var(--ink);
+      background: var(--surface-3); white-space: nowrap; color: var(--ink);
     }
-    .sheet-link:hover { background: #f3ece0; text-decoration: none; }
+    .sheet-link:hover { background: var(--surface-hover); text-decoration: none; }
     .sheet-link.create { color: var(--brand-dark); }
 
     /* セル内インライン編集プルダウン（コンパクト） */
@@ -210,12 +210,12 @@
     .pick-pop { flex: 1; min-width: 0; }
     .pick-pop > summary {
       list-style: none; cursor: pointer; font-size: 12px; padding: 3px 8px;
-      border: 1px solid var(--line); border-radius: 6px; background: #fff;
+      border: 1px solid var(--line); border-radius: 6px; background: var(--surface-3);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .pick-pop > summary::-webkit-details-marker { display: none; }
     .pick-pop > summary:hover { background: #f6f1ea; }
-    .pick-pop[open] > summary { border-color: var(--brand, #8a5a2b); }
+    .pick-pop[open] > summary { border-color: var(--brand); }
     /* ⚠ その場で下に開く（浮かせない）。表が横スクロールする枠の中にあるので、
        浮かせると枠に切られて見えなくなることがあるため。 */
     .pick-pop .pick-list {
@@ -245,9 +245,9 @@
     .list-tabs { display: flex; gap: 6px; margin: 0 0 14px; }
     .list-tab {
       padding: 9px 18px; border: 1px solid var(--line); border-radius: 8px 8px 0 0;
-      background: #fff; color: var(--muted); font-size: 13.5px; font-weight: 600; cursor: pointer;
+      background: var(--surface-3); color: var(--muted); font-size: 13.5px; font-weight: 600; cursor: pointer;
     }
-    .list-tab:hover { background: #f3ece0; text-decoration: none; }
+    .list-tab:hover { background: var(--surface-hover); text-decoration: none; }
     .list-tab.active { background: var(--brand-fill); border-color: var(--brand); color: #fff; }
     .tab-badge {
       display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 4px;
@@ -266,10 +266,10 @@
     .agg-head { display: flex; align-items: center; gap: 12px; padding: 16px 22px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
     .agg-head h2 { margin: 0; font-size: 17px; }
     .agg-head .month-nav { display: flex; align-items: center; gap: 8px; }
-    .agg-head .month-nav button { border: 1px solid var(--line); background: #fff; border-radius: 8px; width: 30px; height: 30px; font-size: 15px; cursor: pointer; font-family: inherit; }
+    .agg-head .month-nav button { border: 1px solid var(--line); background: var(--surface-3); border-radius: 8px; width: 30px; height: 30px; font-size: 15px; cursor: pointer; font-family: inherit; }
     .agg-head .month-nav .mon { font-size: 14px; font-weight: 700; min-width: 96px; text-align: center; }
     .agg-head .spacer { flex: 1; }
-    .agg-close { border: 1px solid var(--line); background: #fff; border-radius: 8px; width: 34px; height: 34px; font-size: 18px; cursor: pointer; font-family: inherit; }
+    .agg-close { border: 1px solid var(--line); background: var(--surface-3); border-radius: 8px; width: 34px; height: 34px; font-size: 18px; cursor: pointer; font-family: inherit; }
     .agg-body { padding: 16px 22px 24px; }
     .agg-body .note { font-size: 12.5px; color: var(--muted); margin: 0 0 12px; line-height: 1.6; }
     .agg-body table.tbl th.num, .agg-body table.tbl td.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -286,7 +286,7 @@
     }
     .ym-year-btn  { padding: 6px 10px; font-size: 12.5px; font-weight: 700; }
     .ym-month-btn { padding: 5px 10px 5px 26px; font-size: 12.5px; }
-    .ym-year-btn:hover, .ym-month-btn:hover { background: #dccbb1; color: #4f4338; }
+    .ym-year-btn:hover, .ym-month-btn:hover { background: #dccbb1; color: var(--ink); }
     .ym-month-btn.active { background: var(--brand-fill); color: #fff; font-weight: 700; }
     .ym-caret { width: 12px; font-size: 10px; color: #a08a73; flex-shrink: 0; }
     .ym-year-btn .ym-ycount, .ym-month-btn .ym-mcount {
@@ -326,23 +326,23 @@
     }
     .exp-steps { font-size: 12.5px; color: var(--ink); line-height: 1.8; background: #f3ece0; border-radius: 8px; padding: 11px 14px; margin-top: 12px; }
     .exp-steps b { color: var(--brand-dark); }
-    .copied-msg { color: #16a34a; font-weight: 700; font-size: 13px; margin-left: 8px; display: none; }
+    .copied-msg { color: var(--ok); font-weight: 700; font-size: 13px; margin-left: 8px; display: none; }
     .copied-msg.show { display: inline; }
 
     /* ===== 表示の切替（📋 一覧 / 📅 カレンダー） ===== */
     .view-tabs { display: flex; gap: 6px; margin: 0 0 10px; }
     .view-tab {
       padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px;
-      background: #fff; color: var(--muted); font-size: 13.5px; font-weight: 700;
+      background: var(--surface-3); color: var(--muted); font-size: 13.5px; font-weight: 700;
       cursor: pointer; font-family: inherit;
     }
-    .view-tab:hover { background: #f3ece0; }
+    .view-tab:hover { background: var(--surface-hover); }
     .view-tab.active { background: var(--brand-fill); border-color: var(--brand); color: #fff; }
 
     /* ===== カレンダー表示（ダッシュボードの危険日カレンダーと同じ見た目にそろえる） ===== */
     .cal-head { display: flex; align-items: center; gap: 10px; }
     .cal-head .mlabel { font-size: 15px; font-weight: 700; min-width: 120px; text-align: center; }
-    .cal-nav { border: 1px solid var(--line); background: #fff; border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-size: 16px; line-height: 1; font-family: inherit; }
+    .cal-nav { border: 1px solid var(--line); background: var(--surface-3); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-size: 16px; line-height: 1; font-family: inherit; }
     .cal-nav:hover { background: var(--brand-soft); }
     .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; }
     .cal-dow { text-align: center; font-size: 11.5px; font-weight: 700; color: var(--muted); padding: 2px 0; }
@@ -596,7 +596,7 @@
 <style>
   /* 拠点まわり（全拠点運用・設計書19.2）：一覧の拠点バッジ・コピー操作 */
   .proj-cell .os-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; }
-  .of-badge { font-size: 10.5px; font-weight: 800; color: #fff; background: var(--brand, #8a5a33); border-radius: 6px; padding: 2px 8px; }
+  .of-badge { font-size: 10.5px; font-weight: 800; color: #fff; background: var(--brand); border-radius: 6px; padding: 2px 8px; }
   .of-badge small { font-weight: 600; opacity: .85; }
   /* 拠点ごとの色（ひと目でどこの案件か分かるように）。東北はアサイン表の日付ヘッダーと同じオリーブ。 */
   .of-badge.of-tokyo    { background: #8a5a33; }
@@ -606,12 +606,12 @@
   .of-badge.of-tohoku   { background: #5f8079; }
   .of-badge.of-sapporo { background: #3f6fa3; }
   .of-badge.of-etc      { background: #6b7280; }
-  .of-share { font-size: 10.5px; font-weight: 700; color: var(--brand-dark, #6d4526); background: var(--brand-soft, #f6e9dd); border: 1px solid var(--line, #e6d8c8); border-radius: 6px; padding: 2px 8px; }
+  .of-share { font-size: 10.5px; font-weight: 700; color: var(--brand-dark); background: var(--brand-soft); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
   /* 巻き取り＝相手の拠点が運営する。うちは手を出さない案件なので、ヘルプより目立たせる。 */
   .of-share.takeover { color: #9a3412; background: #ffedd5; border-color: #fdba74; font-weight: 800; }
   /* 「自拠点からも人を出す」（2026-09-30） */
   .of-help { font-size: 10.5px; font-weight: 700; color: var(--ink); display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; cursor: pointer; }
-  .of-mine { font-size: 10.5px; font-weight: 800; color: #166534; background: #e6f5ec; border: 1px solid #b7e0c2; border-radius: 6px; padding: 2px 8px; }
+  .of-mine { font-size: 10.5px; font-weight: 800; color: #166534; background: #e6f5ec; border: 1px solid var(--ok-line); border-radius: 6px; padding: 2px 8px; }
   .ops .copy-ctl { display: inline-flex; align-items: center; gap: 4px; }
   .ops .copy-ctl select { font-size: 11px; padding: 1px 4px; }
 
@@ -711,7 +711,7 @@
             <label>開催日（この日から〜この日まで）</label>
             <div class="f-dates" style="display:flex; gap:5px; align-items:center;">
               <input type="date" id="dFrom" onchange="applyFilter()" style="width:140px;">
-              <span style="color:var(--muted,#8a7a6b);">〜</span>
+              <span style="color:var(--muted);">〜</span>
               <input type="date" id="dTo" onchange="applyFilter()" style="width:140px;">
               <button class="btn" type="button" onclick="clearDateFilter()" title="日付の絞り込みを外す" style="padding:5px 9px;">×</button>
             </div>
@@ -742,17 +742,17 @@
           <a class="view-tab" href="{{ url('/projects') }}">今月へ</a>
         @endunless
         <form method="GET" action="{{ url('/projects') }}" style="margin:0;">
-          <input type="month" name="ym" value="{{ $monthNav['ym'] }}" onchange="this.form.submit()" style="padding:5px 8px;border:1px solid var(--line, #ccc);border-radius:6px;">
+          <input type="month" name="ym" value="{{ $monthNav['ym'] }}" onchange="this.form.submit()" style="padding:5px 8px;border:1px solid var(--line);border-radius:6px;">
         </form>
         <form method="GET" action="{{ url('/projects') }}" style="margin:0;display:flex;gap:6px;align-items:center;">
-          <input type="search" name="q" value="{{ $searchQ }}" placeholder="全期間から探す（案件名・会社名）" style="padding:5px 8px;border:1px solid var(--line, #ccc);border-radius:6px;min-width:220px;">
+          <input type="search" name="q" value="{{ $searchQ }}" placeholder="全期間から探す（案件名・会社名）" style="padding:5px 8px;border:1px solid var(--line);border-radius:6px;min-width:220px;">
           <button type="submit" class="view-tab">🔍 探す</button>
         </form>
       </div>
       @if($searchQ !== '')
         <div style="margin:0 0 10px;font-size:14px;">
           「{{ $searchQ }}」の検索結果（全期間）：{{ $cases->count() }}件
-          @if($searchTruncated)<span style="color:#b45309;">（新しい順に{{ $searchLimit }}件まで。もっと絞ってください）</span>@endif
+          @if($searchTruncated)<span style="color:var(--warn-ink);">（新しい順に{{ $searchLimit }}件まで。もっと絞ってください）</span>@endif
           <a href="{{ url('/projects?ym='.$monthNav['ym']) }}" style="margin-left:8px;">月の一覧に戻る</a>
         </div>
       @endif

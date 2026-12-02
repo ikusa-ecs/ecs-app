@@ -36,6 +36,10 @@
   html[data-theme="dark"] td,
   html[data-theme="dark"] th{ border-color:#3a414c; }
   html[data-theme="dark"] code{ background:#191c22; color:#e6e8ea; }
+  /* 画面の名前の札（.menu）・赤字の注意・ふつうのリンク（2026-12-02 全画面チェックで白いまま残っていた） */
+  html[data-theme="dark"] .menu{ background:#2d333d; color:#e6e8ea; }
+  html[data-theme="dark"] b[style*="color:#b91c1c"]{ color:#f08a8a !important; }
+  html[data-theme="dark"] a:not([class]){ color:#8fb8f0; }
 
   *{ box-sizing:border-box; }
   html{ scroll-behavior:smooth; }
@@ -529,6 +533,7 @@
     <table>
 
       <tr><th style="width:110px;">日付</th><th>変わったこと</th></tr>
+      <tr><td>2026-12-02</td><td><b>色を「黒ベース」にしている人向け：</b>全画面を見直し、白いまま残っていた所・読みにくかった文字を直しました（アサイン表のメンバーの行、このガイドの画面名の札、名簿の「ログインできる」などの札、入力欄、所属の札など）。いつもの色・会社カラーの見た目は変わりません。</td></tr>
       <tr><td>2026-12-02</td><td><b>Salesforce受信箱：</b>自動の読み取りが失敗しているとき、<b>「読めない項目を全部しらべる」</b>ボタンが出ます。押すと1項目ずつSalesforceに聞いて、読めない項目をまとめて出します（読むだけ）。Salesforceの担当者に権限を頼むとき、1回で全部伝えられます。</td></tr>
       <tr><td>2026-12-02</td><td><b><span class="menu">Administrator（管理）</span>の「権限の変更」を、東京・名古屋など拠点ごとに分けて並べました。</b>あわせて<b>「イベプラをまとめて管理者にする」</b>ボタンを付けました。上がるのは、在籍中で所属（兼務も）にイベプラがあり、いま「社員」の人だけです。管理者・Administratorの人は変わりません（下がることはありません）。<br>
         上の<b>「表示する拠点」</b>で、全拠点か1つの拠点かを選べます（はじめは自分の拠点）。まとめて管理者にするボタンも、<b>表示している拠点の人だけ</b>が対象です。</td></tr>

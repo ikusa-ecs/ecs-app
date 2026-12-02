@@ -236,6 +236,8 @@
     /* お知らせ文の編集 */
     html[data-theme="dark"] .notice-edit textarea { background: var(--surface-2); border-color: var(--field-line); }
     html[data-theme="dark"] .notice-edit .saved { color: var(--ok-ink); }
+    html[data-theme="dark"] .badge.series-pub-part { background: var(--warn-soft); color: var(--warn-ink); border-color: var(--warn-line); }
+    html[data-theme="dark"] .ymk.b { color: var(--warn-ink); }
 
     /* 上のサマリー・一括操作バー */
     html[data-theme="dark"] .pub-bar .stat-mini .n.on { color: var(--ok-ink); }

@@ -162,6 +162,17 @@ final class Departments
         foreach (self::COLORS as $code => [$bg, $fg]) {
             $out[] = "{$selector}.{$code} { background: {$bg}; color: {$fg}; }";
         }
+        // 黒ベースのとき（2026-12-02 全画面チェック）。薄い地のままだと黒い画面に白い札が浮くので、暗い地＋明るい文字に。
+        $dark = [
+            'plan' => ['var(--info-soft)', 'var(--info-ink)'],
+            'sales' => ['var(--ok-soft)', 'var(--ok-ink)'],
+            'creative' => ['#2e2140', '#c4a5f5'],
+            'other' => ['var(--chip-bg)', 'var(--chip-ink)'],
+            'none' => ['var(--chip-bg)', 'var(--muted)'],
+        ];
+        foreach ($dark as $code => [$bg, $fg]) {
+            $out[] = "html[data-theme=\"dark\"] {$selector}.{$code} { background: {$bg}; color: {$fg}; }";
+        }
 
         return implode("\n    ", $out);
     }

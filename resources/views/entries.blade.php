@@ -62,6 +62,7 @@
     .sum-card .num { font-size:20px; font-weight:700; color:#3a2d20; }
     .sum-card .num.warn { color:#c0392b; }
     .sum-card .lbl { font-size:12px; color:#a08a73; margin-top:2px; }
+    .sum-card .num .num-of { font-size:14px; color:#a08a73; }   /* 「/必要人数」（元は JS の style 直書き） */
 
     /* 案件ごと：案件カード */
     .ecase {
@@ -110,7 +111,7 @@
     .wc-cell.wc-sat { background:#f7f9fd; }
     .wc-head { display:flex; align-items:center; justify-content:space-between; }
     .wc-d { font-size:12px; font-weight:700; color:#6e5b49; }
-    .wc-n { font-size:10px; font-weight:700; color:#15803d; background:#e7f6ec; border-radius:999px; padding:0 6px; }
+    .wc-n { font-size:10px; font-weight:700; color:var(--ok-ink); background:var(--ok-soft); border-radius:999px; padding:0 6px; }
     .wc-cases { margin:2px 0 3px; }
     .wc-cases a { display:block; font-size:10px; color:#8a5a33; background:#f6ede2; border-radius:4px;
       padding:1px 4px; margin-bottom:2px; text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -127,8 +128,8 @@
 
     /* その日の稼働希望（2026-09-03 baba要望）。⚠ NG は食い違いなので赤く目立たせる。 */
     .e-wish { font-size:11px; font-weight:700; padding:1px 7px; border-radius:20px; white-space:nowrap; }
-    .e-wish.ok { background:#e7f6ec; color:#166534; }
-    .e-wish.ng { background:#fdecec; color:#b91c1c; }
+    .e-wish.ok { background:var(--ok-soft); color:#166534; }
+    .e-wish.ng { background:#fdecec; color:var(--danger-ink); }
     .e-lv { font-size:11px; padding:1px 7px; border-radius:20px; }
     .e-lv.new { background:#e3e0ef; color:#5b4d8a; }
     .e-lv.mid { background:#eee3d4; color:#6e5b49; }
@@ -140,12 +141,12 @@
     .e-stat.waiting  { color:#a08a73; }
     /* 出どころの印（2026-09-07）。エントリー＝手を挙げてくれた人／空いてる＝その日〇なだけ。 */
     .e-src { font-size:11px; font-weight:700; padding:1px 7px; border-radius:999px; white-space:nowrap; }
-    .e-src.ent { background:#e7f6ec; color:#15803d; }
+    .e-src.ent { background:var(--ok-soft); color:var(--ok-ink); }
     .e-src.cal { background:#eef2ff; color:#4338ca; }
     /* 連日イベント（2026-10-16）：全日エントリーか、何日だけか */
     .e-series { display:inline-block; margin-top:2px; font-size:11px; font-weight:700; padding:1px 7px; border-radius:999px; white-space:nowrap; }
     .e-series.all  { background:#15803d; color:#fff; }
-    .e-series.part { background:#fff4e0; color:#b45309; border:1px solid #f0d3a6; }
+    .e-series.part { background:#fff4e0; color:var(--warn-ink); border:1px solid #f0d3a6; }
     .e-badge.series-badge { background:#1d4e89; color:#fff; }
     /* 月ごとの表：見出しの「🗓 1/4日目・全日◯名」とマスの「全」「1/4」 */
     table.mtx .colseries { font-size:10px; font-weight:700; color:#1d4e89; white-space:nowrap; }
@@ -158,11 +159,11 @@
     .e-badge.prev-badge.past { background:#f1f3f1; color:#6b7f70; }
     table.mtx .m-prev.past { opacity:.45; }
     table.mtx .m-sr.all  { background:#15803d; color:#fff; }
-    table.mtx .m-sr.part { background:#fff4e0; color:#b45309; border:1px solid #f0d3a6; }
+    table.mtx .m-sr.part { background:#fff4e0; color:var(--warn-ink); border:1px solid #f0d3a6; }
     html[data-theme="dark"] table.mtx .colseries { color:var(--info-ink); }
     /* カレンダーの〇だけの人の行は、少し薄くして「まだ応募はしていない」と分かるようにする。 */
     .ent-table tr.fromcal td { background:#fbfbfd; }
-    .ecase-counts .c.filtered { color:#b45309; font-weight:700; }
+    .ecase-counts .c.filtered { color:var(--warn-ink); font-weight:700; }
     .ent-note { font-size:12px; color:#6b5a48; max-width:180px; }
     .ent-remark { font-family:inherit; font-size:12px; padding:2px 6px; border:1px solid #d8c8b6; border-radius:6px; width:150px; background:#fff; }
     .ent-remark:focus { outline:2px solid var(--brand-soft); border-color:var(--brand); }
@@ -219,7 +220,7 @@
        ⚠ エントリー（〇）と同じ色にしないこと。応募してくれた人と見分けが付かなくなる。 */
     table.mtx .m-cal  { color:#4338ca; font-weight:700; font-size:11px; border:1px solid #c7d2fe; border-radius:4px; padding:0 4px; background:#eef2ff; }
     /* ✕＝エントリーはあるが、その日は本人がNG（希望休）。行き違いなので赤く出す（2026-09-07）。 */
-    table.mtx .m-ng   { color:#b91c1c; font-weight:800; }
+    table.mtx .m-ng   { color:var(--danger-ink); font-weight:800; }
     /* クリックで 未→仮→確定→未 と切り替えできるセル */
     table.mtx td.assignable { cursor:pointer; }
     table.mtx td.assignable:hover { outline:2px solid var(--brand,#b5673a); outline-offset:-2px; background:#fff7ec; }
@@ -275,6 +276,7 @@
     html[data-theme="dark"] .sum-card .num { color:var(--ink); }
     html[data-theme="dark"] .sum-card .num.warn { color:var(--danger-ink); }
     html[data-theme="dark"] .sum-card .lbl { color:var(--muted); }
+    html[data-theme="dark"] .sum-card .num .num-of { color:var(--muted); }
     /* 案件カード */
     html[data-theme="dark"] .ecase { background:var(--panel); border-color:var(--line); }
     html[data-theme="dark"] .ecase-date { color:var(--muted); }
@@ -291,7 +293,7 @@
     html[data-theme="dark"] .st-badge.fix  { background:var(--ok-soft); color:var(--ok-ink); }
     html[data-theme="dark"] .st-badge.pub  { background:#12302c; color:#7ed8c6; }
     html[data-theme="dark"] .rec-badge.open  { background:var(--ok-soft); color:var(--ok-ink); }
-    html[data-theme="dark"] .rec-badge.close { background:var(--chip-bg); color:#9aa2ad; }
+    html[data-theme="dark"] .rec-badge.close { background:var(--chip-bg); color:var(--muted); }
     /* エントリー者テーブル */
     html[data-theme="dark"] .ent-table th,
     html[data-theme="dark"] .ent-table td { border-bottom-color:var(--line); }
@@ -325,6 +327,14 @@
     html[data-theme="dark"] .e-stat.waiting { color:var(--muted); }
     html[data-theme="dark"] .e-src.ent { background:var(--ok-soft); color:var(--ok-ink); }
     html[data-theme="dark"] .e-src.cal { background:var(--info-soft); color:var(--info-ink); }
+    /* 連日イベントの「何日だけ」・リピートの印（2026-12-02 黒地で白い面が残っていた分） */
+    html[data-theme="dark"] .e-series.part,
+    html[data-theme="dark"] table.mtx .m-sr.part { background:var(--warn-soft); color:var(--warn-ink); border-color:var(--warn-line); }
+    html[data-theme="dark"] .e-badge.prev-badge { background:var(--ok-soft); color:var(--ok-ink); }
+    html[data-theme="dark"] .e-badge.prev-badge.past { background:var(--chip-bg); color:var(--chip-ink); }
+    /* 「空いている人」の「◀ 前の月／次の月 ▶」（絞り込みバーの外にあるので上の .ent-filter が効かない） */
+    html[data-theme="dark"] .wc-bar .f-today { background:var(--surface-3); color:var(--ink); border-color:var(--field-line); }
+    html[data-theme="dark"] .wc-bar .f-today:hover { background:var(--surface-hover); }
     html[data-theme="dark"] .ent-note { color:var(--muted); }
     html[data-theme="dark"] .ent-remark { background:var(--surface-2); color:var(--ink); border-color:var(--field-line); }
     /* 月ごと */
@@ -381,110 +391,111 @@
        ⚠ 橙は「仮」だけに使う（選択中・ポジション・ヨミ等の橙は灰へ）。
        ⚠ 緑＝確定／赤＝注意 の意味は変えない。⚠ 既定（ベージュ）の見た目は変えない。 */
     /* タブ */
-    html[data-theme="orange"] .ent-tabs { border-bottom-color:#e5e7eb; }
+    html[data-theme="orange"] .ent-tabs { border-bottom-color:var(--line); }
     html[data-theme="orange"] .ent-tab { color:#4b5563; }
-    html[data-theme="orange"] .ent-tab:hover { color:#1f2328; }
+    html[data-theme="orange"] .ent-tab:hover { color:var(--ink); }
     /* 絞り込みバー */
-    html[data-theme="orange"] .ent-filter { border-color:#e5e7eb; }
+    html[data-theme="orange"] .ent-filter { border-color:var(--line); }
     html[data-theme="orange"] .ent-filter input[type=date],
     html[data-theme="orange"] .ent-filter input[type=text],
-    html[data-theme="orange"] .ent-filter select { border-color:#e5e7eb; color:#1f2328; }
-    html[data-theme="orange"] .ent-filter .f-today { background:#f3f4f6; border-color:#e5e7eb; color:#4b5563; }
+    html[data-theme="orange"] .ent-filter select { border-color:var(--field-line); color:var(--ink); }
+    html[data-theme="orange"] .ent-filter .f-today { background:#f3f4f6; border-color:var(--field-line); color:#4b5563; }
     html[data-theme="orange"] .ent-filter .f-today:hover { background:#e5e7eb; }
-    html[data-theme="orange"] .ent-filter .f-label { color:#6b7280; }
+    html[data-theme="orange"] .ent-filter .f-label { color:var(--muted); }
     html[data-theme="orange"] .ent-filter .f-check { color:#4b5563; }
     /* 日付チップ。押している日は「灰のべた塗り」＝橙は「仮」に取っておく */
-    html[data-theme="orange"] .day-chip { border-color:#e5e7eb; color:#1f2328; }
-    html[data-theme="orange"] .day-chip:hover { background:#f3f4f6; }
-    html[data-theme="orange"] .day-chip .cn { background:#f3f4f6; color:#4b5563; }
+    html[data-theme="orange"] .day-chip { border-color:var(--line); color:var(--ink); }
+    html[data-theme="orange"] .day-chip:hover { background:var(--surface-hover); }
+    html[data-theme="orange"] .day-chip .cn { background:var(--chip-bg); color:var(--chip-ink); }
     html[data-theme="orange"] .day-chip.clear { background:#f3f4f6; color:#4b5563; }
     html[data-theme="orange"] .day-chip.on { background:#6b7280; border-color:#6b7280; }
     /* 数値カード */
-    html[data-theme="orange"] .sum-card { border-color:#e5e7eb; }
-    html[data-theme="orange"] .sum-card .num { color:#1f2328; }
+    html[data-theme="orange"] .sum-card { border-color:var(--line); }
+    html[data-theme="orange"] .sum-card .num { color:var(--ink); }
     html[data-theme="orange"] .sum-card .num.warn { color:#b91c1c; }
-    html[data-theme="orange"] .sum-card .lbl { color:#6b7280; }
+    html[data-theme="orange"] .sum-card .lbl { color:var(--muted); }
+    html[data-theme="orange"] .sum-card .num .num-of { color:var(--muted); }
     /* 案件カード */
-    html[data-theme="orange"] .ecase { border-color:#e5e7eb; }
+    html[data-theme="orange"] .ecase { border-color:var(--line); }
     html[data-theme="orange"] .ecase-date { color:#4b5563; }
-    html[data-theme="orange"] .ecase-name { color:#1f2328; }
-    html[data-theme="orange"] .ecase-client { color:#6b7280; }
+    html[data-theme="orange"] .ecase-name { color:var(--ink); }
+    html[data-theme="orange"] .ecase-client { color:var(--muted); }
     html[data-theme="orange"] .ecase-counts .c { color:#4b5563; }
-    html[data-theme="orange"] .ecase-counts .c b { color:#1f2328; }
+    html[data-theme="orange"] .ecase-counts .c b { color:var(--ink); }
     html[data-theme="orange"] .ecase-counts .c.short b { color:#b91c1c; }
     /* バッジ類。緑＝確定・赤＝注意はそのまま。茶色は灰へ／調整中＝まだ決まっていない＝橙 */
     html[data-theme="orange"] .cat-体力 { background:#e5e7eb; color:#4b5563; }
-    html[data-theme="orange"] .dt-badge { background:#f3f4f6; color:#4b5563; border-color:#e5e7eb; }
-    html[data-theme="orange"] .st-badge.todo { background:#f3f4f6; color:#4b5563; }
+    html[data-theme="orange"] .dt-badge { background:var(--chip-bg); color:var(--chip-ink); border-color:var(--line); }
+    html[data-theme="orange"] .st-badge.todo { background:var(--chip-bg); color:var(--chip-ink); }
     html[data-theme="orange"] .st-badge.adj { background:#fff3e6; color:#b45309; }
-    html[data-theme="orange"] .rec-badge.close { background:#f3f4f6; color:#4b5563; }
+    html[data-theme="orange"] .rec-badge.close { background:var(--chip-bg); color:var(--chip-ink); }
     /* エントリー者テーブル */
     html[data-theme="orange"] .ent-table th,
-    html[data-theme="orange"] .ent-table td { border-bottom-color:#e5e7eb; }
-    html[data-theme="orange"] .ent-table th { color:#6b7280; }
-    html[data-theme="orange"] .ent-table tr.assigned { background:#f9fafb; }
-    html[data-theme="orange"] .ent-table tr.fromcal td { background:#f9fafb; }
+    html[data-theme="orange"] .ent-table td { border-bottom-color:var(--line); }
+    html[data-theme="orange"] .ent-table th { color:var(--muted); }
+    html[data-theme="orange"] .ent-table tr.assigned { background:var(--surface-2); }
+    html[data-theme="orange"] .ent-table tr.fromcal td { background:var(--surface-2); }
     /* 空いている人カレンダー */
-    html[data-theme="orange"] .wc-dow { color:#6b7280; }
-    html[data-theme="orange"] .wc-cell { border-color:#e5e7eb; }
+    html[data-theme="orange"] .wc-dow { color:var(--muted); }
+    html[data-theme="orange"] .wc-cell { border-color:var(--line); }
     html[data-theme="orange"] .wc-d { color:#4b5563; }
-    html[data-theme="orange"] .wc-cases a { background:#f3f4f6; color:#4b5563; }
-    html[data-theme="orange"] .wc-p { color:#1f2328; }
+    html[data-theme="orange"] .wc-cases a { background:var(--chip-bg); color:var(--chip-ink); }
+    html[data-theme="orange"] .wc-p { color:var(--ink); }
     /* エントリー済み＝藍（下の表の「空」と同じ藍にそろえる） */
     html[data-theme="orange"] .wc-p.ent { color:#4338ca; }
-    html[data-theme="orange"] .wc-p.asg { color:#6b7280; }
-    html[data-theme="orange"] .wc-none { color:#6b7280; }
+    html[data-theme="orange"] .wc-p.asg { color:var(--muted); }
+    html[data-theme="orange"] .wc-none { color:var(--muted); }
     /* レベル・ポジション・状態（意味のない橙・茶は灰へ） */
-    html[data-theme="orange"] .e-lv.mid { background:#f3f4f6; color:#4b5563; }
+    html[data-theme="orange"] .e-lv.mid { background:var(--chip-bg); color:var(--chip-ink); }
     html[data-theme="orange"] .e-lv.vet { background:#e5e7eb; color:#4b5563; }
-    html[data-theme="orange"] .e-pos { background:#f3f4f6; color:#4b5563; }
-    html[data-theme="orange"] .e-stat.waiting { color:#6b7280; }
+    html[data-theme="orange"] .e-pos { background:var(--chip-bg); color:var(--chip-ink); }
+    html[data-theme="orange"] .e-stat.waiting { color:var(--muted); }
     html[data-theme="orange"] .ent-note { color:#4b5563; }
-    html[data-theme="orange"] .ent-remark { border-color:#e5e7eb; }
+    html[data-theme="orange"] .ent-remark { border-color:var(--field-line); }
     /* 月ごと */
-    html[data-theme="orange"] .month-head { color:#1f2328; }
-    html[data-theme="orange"] .month-head .cnt { color:#6b7280; }
-    html[data-theme="orange"] .month-head.past { border-left-color:#d1d5db; color:#6b7280; }
-    html[data-theme="orange"] .mrow { border-color:#e5e7eb; }
+    html[data-theme="orange"] .month-head { color:var(--ink); }
+    html[data-theme="orange"] .month-head .cnt { color:var(--muted); }
+    html[data-theme="orange"] .month-head.past { border-left-color:#d1d5db; color:var(--muted); }
+    html[data-theme="orange"] .mrow { border-color:var(--line); }
     html[data-theme="orange"] .mrow-date { color:#4b5563; }
-    html[data-theme="orange"] .mrow-name { color:#1f2328; }
+    html[data-theme="orange"] .mrow-name { color:var(--ink); }
     html[data-theme="orange"] .mrow-mini { color:#4b5563; }
-    html[data-theme="orange"] .mrow-mini b { color:#1f2328; }
-    html[data-theme="orange"] .mrow-ent { border-top-color:#e5e7eb; }
-    html[data-theme="orange"] .ent-chip { background:#f3f4f6; color:#4b5563; }
+    html[data-theme="orange"] .mrow-mini b { color:var(--ink); }
+    html[data-theme="orange"] .mrow-ent { border-top-color:var(--line); }
+    html[data-theme="orange"] .ent-chip { background:var(--chip-bg); color:var(--chip-ink); }
     /* 月ごとの一覧表（スタッフ×案件）。見出し・貼り付く列・集計列・合計行 */
     html[data-theme="orange"] .mtx-legend { color:#4b5563; }
-    html[data-theme="orange"] .mtx-wrap { border-color:#e5e7eb; }
+    html[data-theme="orange"] .mtx-wrap { border-color:var(--line); }
     html[data-theme="orange"] table.mtx th,
-    html[data-theme="orange"] table.mtx td { border-bottom-color:#e5e7eb; border-right-color:#e5e7eb; }
+    html[data-theme="orange"] table.mtx td { border-bottom-color:var(--line); border-right-color:var(--line); }
     html[data-theme="orange"] table.mtx thead th { background:#f3f4f6; color:#4b5563; }
     html[data-theme="orange"] table.mtx thead th.staffcol { background:#f3f4f6; }
     html[data-theme="orange"] table.mtx th.entcol,
-    html[data-theme="orange"] table.mtx td.entcol { background:#f9fafb; }
+    html[data-theme="orange"] table.mtx td.entcol { background:var(--surface-2); }
     html[data-theme="orange"] table.mtx td.totcol,
-    html[data-theme="orange"] table.mtx th.totcol { background:#f9fafb; }
+    html[data-theme="orange"] table.mtx th.totcol { background:var(--surface-2); }
     html[data-theme="orange"] table.mtx .coldate { color:#4b5563; }
-    html[data-theme="orange"] table.mtx .colclient { color:#1f2328; }
-    html[data-theme="orange"] table.mtx .colmeta { color:#6b7280; }
+    html[data-theme="orange"] table.mtx .colclient { color:var(--ink); }
+    html[data-theme="orange"] table.mtx .colmeta { color:var(--muted); }
     /* 仮＝橙／エントリー中＝藍。同じ色だと「もう置いた人」か「応募してくれた人」か読み取れない */
     html[data-theme="orange"] table.mtx .m-tmp { background:#fff3e6; color:#b45309; border-color:#f0c98a; }
     html[data-theme="orange"] table.mtx .m-ent { color:#4338ca; }
-    html[data-theme="orange"] table.mtx .m-none { color:#6b7280; }
+    html[data-theme="orange"] table.mtx .m-none { color:var(--muted); }
     html[data-theme="orange"] table.mtx td.is-tmp { background:#fff3e6; }
     /* マウスを乗せただけの印は「面」ではなく「枠」で出す（面だと仮を置いたように見える）。
        枠だけにすると、そのマスがいま何色か（仮・確定・空・NG・公開済み）が消えるので、下で戻す。 */
-    html[data-theme="orange"] table.mtx td.assignable:hover { background:transparent; outline:2px solid #f07800; }
+    html[data-theme="orange"] table.mtx td.assignable:hover { background:transparent; outline:2px solid var(--brand); }
     html[data-theme="orange"] table.mtx td.assignable.is-tmp:hover { background:#fff3e6; }
     html[data-theme="orange"] table.mtx td.assignable.is-fix:hover { background:#eaf3ea; }
     html[data-theme="orange"] table.mtx td.assignable.is-cal:hover { background:#f8f9ff; }
     html[data-theme="orange"] table.mtx td.assignable.is-ng:hover  { background:#fdf3f3; }
     html[data-theme="orange"] table.mtx td.assignable.is-pub:hover { background:#dceee9; }
-    html[data-theme="orange"] table.mtx .m-x { color:#6b7280; }
+    html[data-theme="orange"] table.mtx .m-x { color:var(--muted); }
     html[data-theme="orange"] table.mtx .m-x:hover { color:#b91c1c; }
-    html[data-theme="orange"] table.mtx tbody tr:hover td { background:#f9fafb; }
+    html[data-theme="orange"] table.mtx tbody tr:hover td { background:var(--surface-2); }
     html[data-theme="orange"] table.mtx tbody tr:hover td.staffcol { background:#f3f4f6; }
-    html[data-theme="orange"] table.mtx tfoot td { background:#f9fafb; color:#1f2328; }
-    html[data-theme="orange"] .empty-note { color:#6b7280; }
+    html[data-theme="orange"] table.mtx tfoot td { background:var(--surface-2); color:var(--ink); }
+    html[data-theme="orange"] .empty-note { color:var(--muted); }
   
   /* ⚠ 左に貼り付く氏名列が、会社カラーでは面と同色になって境目が消える。
      面を一段変え、右に境界線を足す（2026-09-09 エンジニア点検）。 */
@@ -1086,7 +1097,7 @@
     document.getElementById('summary').innerHTML = `
       <div class="sum-card"><div class="num">${list.length}</div><div class="lbl">募集中・調整中の案件</div></div>
       <div class="sum-card"><div class="num">${totalEnt}</div><div class="lbl">エントリー総数（のべ）</div></div>
-      <div class="sum-card"><div class="num">${totalAsg}<span style="font-size:14px;color:#a08a73;">/${totalNeed}</span></div><div class="lbl">アサイン済み／必要人数</div></div>
+      <div class="sum-card"><div class="num">${totalAsg}<span class="num-of">/${totalNeed}</span></div><div class="lbl">アサイン済み／必要人数</div></div>
       <div class="sum-card"><div class="num ${shortCases?'warn':''}">${shortCases}</div><div class="lbl">まだ募集中の案件</div></div>`;
   }
 

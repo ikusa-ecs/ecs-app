@@ -402,6 +402,7 @@
     html[data-theme="dark"] .agg-bar { background: var(--chip-bg); }
     /* 件数バッジとふきだし */
     html[data-theme="dark"] .c-count { color: #ffffff; }
+    html[data-theme="dark"] .c-count.has-undecided { color: #1b1e24; }   /* 黄土色の地に白は読めない（2026-12-02） */
     html[data-theme="dark"] .day-tip { background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .55); }
     /* 社員チップ */
     html[data-theme="dark"] .emp-chip { background: var(--surface-3); }
