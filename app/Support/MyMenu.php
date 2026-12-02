@@ -22,8 +22,8 @@ class MyMenu
     public const PRESETS = [
         'sales' => [
             'label' => 'セールス向け',
-            'keys' => ['/dashboard', '/mypage', '/employee-availability', '/assign-sheet', '/projects', '/project-form', '/past-projects', '/mypage-finance',
-                '/finance-list', '/count-reminder', '/calendar-unregistered', '/staff', '/employees', '/sizes', '/gear', '/guide'],
+            'keys' => ['/dashboard', '/mypage', '/employee-availability', '/projects', '/project-form', '/assign-sheet', '/past-projects',
+                '/mypage-finance', '/finance-list', '/count-reminder', '/calendar-unregistered', '/staff', '/employees', '/sizes', '/gear', '/guide'],
         ],
         'eventplus' => [
             'label' => 'イベプラ向け',
