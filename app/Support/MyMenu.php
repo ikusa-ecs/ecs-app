@@ -32,9 +32,11 @@ class MyMenu
         ],
         'assign' => [
             'label' => 'アサイン担当向け',
-            'keys' => ['/dashboard', '/mypage', '/employee-availability', '/assign-sheet', '/assign-dashboard', '/assign', '/assign-detail',
-                '/pickup', '/assign-director', '/entries', '/auto-assign-month', '/assign-publish', '/rookies', '/dispatch-list',
-                '/experience', '/staff', '/employees', '/gear', '/guide'],
+            'keys' => ['/dashboard', '/mypage', '/employee-availability', '/assign-sheet', '/assign-publish', '/assign-dashboard', '/assign',
+                '/assign-detail', '/pickup', '/assign-director', '/entries', '/auto-assign-month', '/rookies', '/dispatch-list', '/experience',
+                '/staff', '/employees', '/gear', '/projects', '/past-projects', '/project-history', '/finance-reminder', '/broadcast-list',
+                'popup:assign-wishlist', '/paper-stock', '/sizes', '/calendar-unregistered', '/account-new', '/imports', '/sf-inbox',
+                '/settings', '/guide'],
         ],
     ];
 

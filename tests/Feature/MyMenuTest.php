@@ -73,7 +73,9 @@ class MyMenuTest extends TestCase
         foreach (MyMenu::PRESETS as $code => $preset) {
             $this->assertSame($preset['keys'], MyMenu::normalize($preset['keys']), "{$code} に保存できない形の値がある");
             foreach ($preset['keys'] as $key) {
-                $this->assertStringContainsString('href="'.$key.'"', $sidebar, "{$code} の {$key} がサイドバーに無い");
+                // 別窓で開く項目（popup:◯◯）は href ではなく data-menu-key で探す。
+                $needle = str_starts_with($key, 'popup:') ? 'data-menu-key="'.$key.'"' : 'href="'.$key.'"';
+                $this->assertStringContainsString($needle, $sidebar, "{$code} の {$key} がサイドバーに無い");
             }
         }
     }
