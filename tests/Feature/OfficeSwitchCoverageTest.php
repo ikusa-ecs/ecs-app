@@ -44,6 +44,7 @@ class OfficeSwitchCoverageTest extends TestCase
         '/project-history',     // 案件の編集履歴（2026-11-25 に追加・小沼さん「拠点ごとに編集履歴もわかるように」）
         '/calendar-unregistered', // カレンダー未登録の案件（2026-12-01 に追加・FB No.33）
         '/calendar-registered',   // カレンダー登録済みの案件（2026-12-01 に追加）
+        '/admin-console',         // Administrator（権限の変更）（2026-12-02 に追加・小沼さん「全拠点と拠点ごとを選べるように」）
     ];
 
     private function admin(): Person

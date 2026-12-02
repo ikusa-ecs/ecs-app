@@ -21,7 +21,7 @@ class AdminConsoleOfficeGroupTest extends TestCase
         PersonFactory::new()->create(['role' => 'employee', 'office' => null, 'name' => '拠点なしの人']);
         PersonFactory::new()->create(['role' => 'employee', 'office' => '幻の拠点', 'name' => 'マスタ外の人']);
 
-        $res = $this->actingAsPerson($me)->get('/admin-console')->assertOk();
+        $res = $this->actingAsPerson($me)->get('/admin-console?office=all')->assertOk();
 
         $groups = $res->viewData('employeeGroups');
         $keys = array_keys($groups);
@@ -42,14 +42,14 @@ class AdminConsoleOfficeGroupTest extends TestCase
         $retired = PersonFactory::new()->create(['role' => 'employee', 'permission' => 'employee', 'department' => 'イベプラ', 'active' => false]);
         $staff = PersonFactory::new()->create(['role' => 'staff', 'permission' => 'staff', 'department' => 'イベプラ']);
 
-        $this->actingAsPerson($me)->get('/admin-console')->assertSee('イベプラをまとめて管理者にする（2名）', false);
+        $this->actingAsPerson($me)->get('/admin-console?office=all')->assertSee('イベプラをまとめて管理者にする（全拠点・2名）', false);
 
         // 管理者は押せない
         $mgr = PersonFactory::new()->create(['role' => 'employee', 'permission' => 'manager']);
         $this->actingAsPerson($mgr)->post('/admin-console/permission/promote-evepla')->assertForbidden();
         $this->assertSame('employee', $up->fresh()->permission);
 
-        $this->actingAsPerson($me)->post('/admin-console/permission/promote-evepla')->assertSessionHas('admin_status');
+        $this->actingAsPerson($me)->post('/admin-console/permission/promote-evepla', ['office' => 'all'])->assertSessionHas('admin_status');
 
         $this->assertSame('manager', $up->fresh()->permission);
         $this->assertSame('manager', $kenmu->fresh()->permission, '兼務のイベプラも上げる');
@@ -57,5 +57,24 @@ class AdminConsoleOfficeGroupTest extends TestCase
         $this->assertSame('employee', $retired->fresh()->permission, '退職した人は触らない');
         $this->assertSame('staff', $staff->fresh()->permission, 'スタッフは触らない');
         $this->assertSame('admin', $me->fresh()->permission, 'Administratorは下げない');
+    }
+
+    /** 表示する拠点で絞れる。はじめは自分の拠点。まとめて管理者も、見ている拠点の人だけ。 */
+    public function test_表示する拠点で絞れて_まとめて管理者も見ている拠点だけ(): void
+    {
+        $me = PersonFactory::new()->create(['role' => 'employee', 'permission' => 'admin', 'office' => '東京', 'must_onboard' => false]);
+        $tokyo = PersonFactory::new()->create(['role' => 'employee', 'permission' => 'employee', 'office' => '東京', 'department' => 'イベプラ']);
+        $nagoya = PersonFactory::new()->create(['role' => 'employee', 'permission' => 'employee', 'office' => '名古屋', 'department' => 'イベプラ']);
+
+        $first = $this->actingAsPerson($me)->get('/admin-console')->assertOk()->assertSee('表示する拠点', false);
+        $this->assertSame(['東京'], array_keys($first->viewData('employeeGroups')), 'はじめは自分の拠点');
+
+        $n = $this->actingAsPerson($me)->get('/admin-console?office='.urlencode('名古屋'))->assertOk();
+        $this->assertSame(['名古屋'], array_keys($n->viewData('employeeGroups')));
+        $n->assertSee('イベプラをまとめて管理者にする（名古屋・1名）', false);
+
+        $this->actingAsPerson($me)->post('/admin-console/permission/promote-evepla', ['office' => '名古屋']);
+        $this->assertSame('manager', $nagoya->fresh()->permission);
+        $this->assertSame('employee', $tokyo->fresh()->permission, '見ていない拠点の人は変えない');
     }
 }

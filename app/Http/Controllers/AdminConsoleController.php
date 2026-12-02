@@ -20,16 +20,21 @@ use Illuminate\Validation\Rule;
 class AdminConsoleController extends Controller
 {
     /** 権限一覧を表示（社員ごとに現在の権限＋変更プルダウン）。 */
-    public function index()
+    public function index(Request $request)
     {
+        // 表示する拠点（2026-12-02 小沼さん「全拠点と拠点ごとを選べるように」）。null＝全拠点。
+        // ほかの画面と同じスイッチ（partials.office_switch）＝はじめは自分の拠点。
+        $office = \App\Support\OfficeScope::filter($request);
+
         return view('admin_console', [
             // 並びは社員名簿と同じ社歴順（入社日の古い人が上・未入力は末尾）。
             'employees'      => $employees = Person::employees()->bySeniority()->get(),
             // 拠点ごとに分けて並べる（2026-12-02 小沼さん「東京とか名古屋とか所属ごとに分けて」）。
             // 並びは拠点スイッチと同じ（拠点マスタの順）。拠点が空の人は東京（ほかの画面と同じ考え方＝OfficeScope）。
-            'employeeGroups' => $this->groupByOffice($employees),
-            // 「イベプラをまとめて管理者に」のボタンに出す人数（0なら押せない）。
-            'eveplaPromoteCount' => $this->eveplaToPromote()->count(),
+            'employeeGroups' => array_filter($this->groupByOffice($employees), fn ($k) => $office === null || $k === $office, ARRAY_FILTER_USE_KEY),
+            'officeScope'    => $office,
+            // 「イベプラをまとめて管理者に」のボタンに出す人数（0なら押せない）。表示している拠点の人だけ。
+            'eveplaPromoteCount' => $this->eveplaToPromote($office)->count(),
             'staffCount'     => Person::staff()->count(),
             'adminCount'     => Person::where('permission', 'admin')->count(),
             // 表示用ラベル・色はビューの @php に頼らずコントローラから渡す（Blade の @php 挙動に依存しない）
@@ -144,16 +149,20 @@ class AdminConsoleController extends Controller
      * ＝在籍中の社員で、所属（兼務を含む）にイベプラがあり、いまの権限が「社員」の人だけ。
      * ⚠ 上げるだけ。管理者・Administratorの人には触らない（下げる事故を起こさない）。
      */
-    private function eveplaToPromote()
+    private function eveplaToPromote(?string $office = null)
     {
         return Person::employees()->where('active', true)->where('permission', 'employee')->get()
             ->filter(fn (Person $p) => in_array('イベプラ', $p->departmentList(), true))
+            // 拠点で絞るときは、一覧の分け方と同じ（拠点が空の人は東京）。null＝全拠点。
+            ->filter(fn (Person $p) => $office === null || ($p->office ?: \App\Support\OfficeScope::DEFAULT_OFFICE) === $office)
             ->values();
     }
 
-    public function promoteEvepla()
+    public function promoteEvepla(Request $request)
     {
-        $targets = $this->eveplaToPromote();
+        // 画面で見ていた拠点の人だけ（見えていない拠点の人を変えない）。値はフォームの hidden で受け取る。
+        $office = \App\Support\OfficeScope::fromValue($request->input('office'));
+        $targets = $this->eveplaToPromote($office);
         if ($targets->isEmpty()) {
             return back()->with('admin_status', 'イベプラで「社員」のままの人はいませんでした（変更なし）。');
         }

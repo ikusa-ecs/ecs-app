@@ -60,7 +60,7 @@
       <details id="permFold" class="ac-fold">
       <summary style="cursor:pointer; list-style:none; margin:6px 0 4px;">
         <h2 style="display:inline; margin:0;"><span class="ac-fold-arrow">▶</span> 権限の変更（昇格・降格）</h2>
-        <span class="muted" style="font-size:12.5px; margin-left:6px;">社員{{ $employees->count() }}名・押すと開きます</span>
+        <span class="muted" style="font-size:12.5px; margin-left:6px;">{{ $officeScope === null ? '全拠点' : $officeScope }}の社員{{ collect($employeeGroups)->sum(fn ($g) => $g->count()) }}名・押すと開きます</span>
       </summary>
       <p class="muted" style="font-size:12.5px; margin:0 0 12px;">
         社員の権限を変えます。例：一般の社員をアサイン担当（管理者）に昇格。<br>
@@ -69,10 +69,14 @@
       </p>
 
       {{-- イベプラをまとめて管理者に（2026-12-02 小沼さん）。上げるだけ（管理者・Administratorには触らない）。 --}}
+      {{-- 表示する拠点（2026-12-02 小沼さん）。全拠点／拠点ごと。下の一覧とまとめて管理者ボタンの両方がこれで絞られる。 --}}
+      @include('partials.office_switch')
+      @php($__scopeLabel = $officeScope === null ? '全拠点' : $officeScope)
       <form method="POST" action="/admin-console/permission/promote-evepla" style="margin:0 0 10px;"
-            onsubmit="return confirm('イベプラで権限が「社員」の人（{{ $eveplaPromoteCount }}名）を、まとめて「管理者」にします。よいですか？');">
+            onsubmit="return confirm('{{ $__scopeLabel }}のイベプラで権限が「社員」の人（{{ $eveplaPromoteCount }}名）を、まとめて「管理者」にします。よいですか？');">
         @csrf
-        <button type="submit" class="btn primary" @disabled($eveplaPromoteCount === 0)>イベプラをまとめて管理者にする（{{ $eveplaPromoteCount }}名）</button>
+        <input type="hidden" name="office" value="{{ \App\Support\OfficeScope::param($officeScope) }}">
+        <button type="submit" class="btn primary" @disabled($eveplaPromoteCount === 0)>イベプラをまとめて管理者にする（{{ $__scopeLabel }}・{{ $eveplaPromoteCount }}名）</button>
         <span class="ac-sub">在籍中・所属（兼務も）にイベプラがあり、いま「社員」の人だけ。管理者・Administratorの人は変わりません。</span>
       </form>
 
