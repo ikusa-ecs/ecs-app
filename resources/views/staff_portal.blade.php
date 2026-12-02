@@ -960,7 +960,7 @@
           <button type="button" class="jf-tg extra" id="jfExtra" onclick="toggleExtraOnly()">🔥 追加案件のみ</button>
           {{-- 「東北の案件のみ」（2026-11-20 小沼さん）。東北の案件を東京のスタッフにも出す運用にしたので、
                東北にチェックして東北の案件だけに絞ってからエントリーできるようにする。
-               見分け方＝案件の拠点（office）が「東北」。ほかの絞り込みと重ねて使える。
+               見分け方＝案件の拠点（office）が「東北」か、会場住所が東北6県（12/2：東北は東京管轄で拠点が東京のこともある・正本 TohokuArea）。ほかの絞り込みと重ねて使える。
                ⚠ 一覧に東北の案件と、それ以外の拠点の案件が両方あるときだけ出す（東北だけ／東北なしなら押す意味が無いので隠す）。 --}}
           <label class="jf-tg jf-chk" id="jfTohokuWrap" style="display:none;"
                  title="東北の拠点の案件だけにしぼります。">
@@ -1733,8 +1733,13 @@
       if (tw) tw.classList.toggle('on', tohokuOnly);
     }
     // 東北の案件か。予備日・リハは本番（親）の拠点で見る（追加案件のみと同じ考え方）。
+    // 2026-12-02 小沼さん：東北は東京の管轄なので登録拠点が「東京」のこともある（SF連携の案件も）→
+    //   会場住所が東北6県なら東北の案件と見なす（判定はサーバーの j.tohoku＝正本 TohokuArea）。
+    function isTohokuOne(j) {
+      return !!j && (j.office === '東北' || j.tohoku === true);
+    }
     function isTohokuJob(j) {
-      return j.office === '東北' || anchorJob(j).office === '東北';
+      return isTohokuOne(j) || isTohokuOne(anchorJob(j));
     }
     function toggleTohokuOnly() {
       const cb = document.getElementById('jfTohoku');
@@ -1748,8 +1753,8 @@
       try {
         const tw = document.getElementById('jfTohokuWrap');
         if (!tw) return;
-        const hasTohoku = jobs.some(j => j.office === '東北');
-        const hasOther  = jobs.some(j => j.office !== '東北');
+        const hasTohoku = jobs.some(j => isTohokuJob(j));
+        const hasOther  = jobs.some(j => !isTohokuJob(j));
         if (hasTohoku && hasOther) tw.style.display = '';
       } catch (e) { /* 出せなくても一覧は止めない */ }
     })();

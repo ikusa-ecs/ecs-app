@@ -870,6 +870,8 @@ class StaffPortalController extends Controller
                 // 東北の案件は東北で公開していれば東京のスタッフにも出す（正本＝StaffOfficeReach・2026-11-20）ので、
                 // 東京のスタッフの一覧に東北の案件が混ざる。⚠ 拠点が空の案件は東京として扱う（一覧に出す条件と同じ＝OfficeScope）。
                 'office' => trim((string) ($p->office ?? '')) !== '' ? (string) $p->office : OfficeScope::DEFAULT_OFFICE,
+                // 東北の案件か（登録拠点が東北、または会場住所が東北6県＝正本 TohokuArea・2026-12-02）。
+                'tohoku' => \App\Support\TohokuArea::isTohoku($p->office, $p->location),
                 'fmt' => $fmt,
                 // 実施形態の名前そのもの。バッジにこれを出す＝新しい実施形態が増えても
                 // 画面側に書き足さなくてよい（正本＝ProjectFormats::ALL）。
