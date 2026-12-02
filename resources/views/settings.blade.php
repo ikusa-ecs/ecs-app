@@ -559,6 +559,93 @@
         </p>
       </div>
 
+      {{-- 車・音響機材の台帳（2026-12-02 小沼さん）。正本＝App\Support\GearCalendars。
+           機材1つ＝Googleのリソースカレンダー1つ。予約そのものはGoogleカレンダーが正（ECSは台帳だけ持つ）。
+           ⚠ ふつうのフォームで送る。直せるのは管理者以上（上のイベントカレンダーと同じ門）。
+           ⚠ この欄は「そのまま出す区間」の外に置くこと。
+           ⚠ このコメントにBladeの命令名（＠から始まる語）を書かないこと。 --}}
+      <div class="panel settings-wrap" style="margin-top:20px;">
+        <div class="panel-head"><h2>車・音響機材のカレンダー（台帳）</h2></div>
+        <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
+          案件編集の<b>「押さえている機材（カレンダーより）」</b>と<a href="/gear">機材の空き一覧</a>で使う、機材ごとのGoogleリソースカレンダーです。<br>
+          <b>案件の選択肢と結ぶ名前</b>＝案件の音響機材の選択肢（例 SANWA）。同じ名前の機材が、その案件の「押さえる候補」に出ます。<b>空</b>の機材は候補に出ません（空き一覧には出ます）。<br>
+          使わなくなった機材は<b>「使う」のチェックを外す</b>と止まります（消しません）。
+        </p>
+
+        @if (session('gear_calendars_status'))
+          <div class="flash" style="margin:8px 0;">{{ session('gear_calendars_status') }}</div>
+        @endif
+
+        <form method="POST" action="/settings/gear-calendars">
+          @csrf
+          <div style="overflow-x:auto;">
+          <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
+            <tr style="color:var(--muted); font-size:11.5px; text-align:left;">
+              <th style="padding:4px 6px 4px 0;">拠点</th><th style="padding:4px 6px;">種類</th><th style="padding:4px 6px;">表示名</th>
+              <th style="padding:4px 6px;">案件の選択肢と結ぶ名前</th><th style="padding:4px 6px;">カレンダーID</th><th style="padding:4px 6px;">並び</th><th style="padding:4px 6px;">使う</th>
+            </tr>
+            @foreach ($gearCalendars as $gc)
+              <tr>
+                <td style="padding:4px 6px 4px 0;">
+                  <select name="rows[{{ $gc->id }}][office]" {{ $canEditEventCalendars ? '' : 'disabled' }} style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px;">
+                    @foreach (array_unique(array_merge($gearOffices, [$gc->office])) as $go)
+                      <option value="{{ $go }}" {{ $go === $gc->office ? 'selected' : '' }}>{{ $go }}</option>
+                    @endforeach
+                  </select>
+                </td>
+                <td style="padding:4px 6px;">
+                  <select name="rows[{{ $gc->id }}][kind]" {{ $canEditEventCalendars ? '' : 'disabled' }} style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px;">
+                    @foreach ($gearKinds as $gk => $gkLabel)
+                      <option value="{{ $gk }}" {{ $gk === $gc->kind ? 'selected' : '' }}>{{ $gkLabel }}</option>
+                    @endforeach
+                  </select>
+                </td>
+                <td style="padding:4px 6px;"><input type="text" name="rows[{{ $gc->id }}][label]" value="{{ $gc->label }}" maxlength="255" {{ $canEditEventCalendars ? '' : 'readonly' }} style="width:100%; min-width:150px; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
+                <td style="padding:4px 6px;"><input type="text" name="rows[{{ $gc->id }}][option_label]" value="{{ $gc->option_label }}" maxlength="255" placeholder="（候補に出さない）" {{ $canEditEventCalendars ? '' : 'readonly' }} style="width:100%; min-width:110px; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
+                <td style="padding:4px 6px;"><input type="text" name="rows[{{ $gc->id }}][calendar_id]" value="{{ $gc->calendar_id }}" maxlength="255" {{ $canEditEventCalendars ? '' : 'readonly' }} style="width:100%; min-width:220px; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit; font-size:11.5px;"></td>
+                <td style="padding:4px 6px;"><input type="number" name="rows[{{ $gc->id }}][sort]" value="{{ $gc->sort }}" {{ $canEditEventCalendars ? '' : 'readonly' }} style="width:60px; padding:5px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink);"></td>
+                <td style="padding:4px 6px; text-align:center;"><input type="checkbox" name="rows[{{ $gc->id }}][active]" value="1" {{ $gc->active ? 'checked' : '' }} {{ $canEditEventCalendars ? '' : 'disabled' }}></td>
+              </tr>
+            @endforeach
+            @if ($canEditEventCalendars)
+              <tr>
+                <td style="padding:8px 6px 4px 0;">
+                  <select name="new[office]" style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px;">
+                    @foreach ($gearOffices as $go)
+                      <option value="{{ $go }}">{{ $go }}</option>
+                    @endforeach
+                  </select>
+                </td>
+                <td style="padding:8px 6px 4px;">
+                  <select name="new[kind]" style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px;">
+                    @foreach ($gearKinds as $gk => $gkLabel)
+                      <option value="{{ $gk }}">{{ $gkLabel }}</option>
+                    @endforeach
+                  </select>
+                </td>
+                <td style="padding:8px 6px 4px;"><input type="text" name="new[label]" maxlength="255" placeholder="＋ 足す機材の名前" style="width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
+                <td style="padding:8px 6px 4px;"><input type="text" name="new[option_label]" maxlength="255" placeholder="例 SANWA" style="width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
+                <td style="padding:8px 6px 4px;"><input type="text" name="new[calendar_id]" maxlength="255" placeholder="c_xxxx@resource.calendar.google.com" style="width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit; font-size:11.5px;"></td>
+                <td style="padding:8px 6px 4px;"><input type="number" name="new[sort]" value="{{ (int) ($gearCalendars->max('sort') ?? 0) + 10 }}" style="width:60px; padding:5px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink);"></td>
+                <td></td>
+              </tr>
+            @endif
+          </table>
+          </div>
+          @if ($canEditEventCalendars)
+            <div style="padding:10px 0 2px;">
+              <button type="submit" class="btn primary">機材の台帳を保存</button>
+            </div>
+          @endif
+        </form>
+        <p class="muted" style="font-size:11.5px; margin:8px 0 0; line-height:1.7;">
+          ※ カレンダーIDは、Googleカレンダーの機材（リソース）の「設定」にある「カレンダーID」（例：c_xxxx@resource.calendar.google.com）です。<br>
+          @if (! $canEditEventCalendars)
+            ※ 直せるのは管理者・Administratorだけです（違う機材を押さえる事故を防ぐため）。
+          @endif
+        </p>
+      </div>
+
       {{-- アクティブスタッフ増加計画。
            ⚠ 2026-09-18 に設定の欄そのものを「アクティブスタッフ増加計画」画面へ移した（baba要望
              「1つの画面に設定画面も集約して、常時表示にする」）。ここは行き先の案内だけ。

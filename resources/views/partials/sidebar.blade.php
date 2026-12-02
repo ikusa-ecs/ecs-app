@@ -36,7 +36,7 @@
         <a class="{{ ($active ?? '') === 'count_reminder' ? 'active' : '' }}" href="/count-reminder"><span class="nav-icon">{!! \App\Support\NavIcon::svg('alarm') !!}</span> 人数確定リマインド</a>
         {{-- 収支未入力リマインド＝締切(イベント終了後3営業日)を過ぎて未入力の案件をDへタスク化。 --}}
         <a class="{{ ($active ?? '') === 'finance_reminder' ? 'active' : '' }}" href="/finance-reminder"><span class="nav-icon">{!! \App\Support\NavIcon::svg('bell') !!}</span> 収支未入力リマインド</a>
-        <a href="#" onclick="(window.openAggWindow ? openAggWindow() : window.open('/projects-agg','ecs_agg','width=820,height=640')); return false;"><span class="nav-icon">{!! \App\Support\NavIcon::svg('pie') !!}</span> 社員・ディレクター集計</a>
+        <a href="#" data-menu-key="popup:projects-agg" onclick="(window.openAggWindow ? openAggWindow() : window.open('/projects-agg','ecs_agg','width=820,height=640')); return false;"><span class="nav-icon">{!! \App\Support\NavIcon::svg('pie') !!}</span> 社員・ディレクター集計</a>
         {{-- アクティブスタッフ増加計画（2026-09-17 baba要望）。
              ⚠ 2026-09-18：常時表示にし、設定もこの画面の中に移した。
              ⚠ 置き場所は「案件」のくくり（2026-09-18 baba指定）。 --}}
@@ -66,7 +66,7 @@
         <a class="{{ ($active ?? '') === 'broadcast_list' ? 'active' : '' }}" href="/broadcast-list"><span class="nav-icon">{!! \App\Support\NavIcon::svg('radio') !!}</span> 配信・中継案件一覧</a>
         {{-- 経験回数＝「このコンテンツをやったことがある人は誰か」を探す画面。名簿の詳細から独立させた（2026-08-28）。 --}}
         <a class="{{ ($active ?? '') === 'experience' ? 'active' : '' }}" href="/experience"><span class="nav-icon">{!! \App\Support\NavIcon::svg('award') !!}</span> 経験回数</a>
-        <a href="#" onclick="window.open('/assign-wishlist','ecs_wishlist','width=900,height=720'); return false;"><span class="nav-icon">{!! \App\Support\NavIcon::svg('pie') !!}</span> スタッフ集計</a>
+        <a href="#" data-menu-key="popup:assign-wishlist" onclick="window.open('/assign-wishlist','ecs_wishlist','width=900,height=720'); return false;"><span class="nav-icon">{!! \App\Support\NavIcon::svg('pie') !!}</span> スタッフ集計</a>
       </div>
     </div>
 
@@ -91,6 +91,8 @@
         {{-- カレンダー未登録の案件＝拠点のイベントカレンダーにまだ入れていない案件（2026-12-01 小沼さん・FB No.33。同日「管理」へ移した）。
              そこから代わりに登録もできる。⚠ 門は社員以上（管理の中でも @if の外）（ルートが tier:employee）。 --}}
         <a class="{{ ($active ?? '') === 'calendar_unregistered' ? 'active' : '' }}" href="/calendar-unregistered"><span class="nav-icon">{!! \App\Support\NavIcon::svg('calendar') !!}</span> カレンダー未登録の案件</a>
+        {{-- 車・音響機材の空き一覧＋食い違い（2026-12-02 小沼さん）。門は社員以上（ルートが tier:employee）。正本＝App\Support\GearCalendars。 --}}
+        <a class="{{ ($active ?? '') === 'gear' ? 'active' : '' }}" href="/gear"><span class="nav-icon">{!! \App\Support\NavIcon::svg('radio') !!}</span> 車・音響機材の空き</a>
         @if (in_array(optional(Auth::user())->permission, ['manager', 'admin'], true))
         <a class="{{ ($active ?? '') === 'account_new' ? 'active' : '' }}" href="/account-new"><span class="nav-icon">{!! \App\Support\NavIcon::svg('key') !!}</span> アカウント発行</a>
         {{-- CSV取込は増やさず1項目に集約。ハブ画面から名簿・コンテンツ・案件の各取込へ。 --}}
@@ -128,6 +130,9 @@
       <div style="margin-top:8px; display:flex; flex-direction:column; gap:4px; font-size:12px;">
         <a href="/profile" style="color:var(--muted); text-decoration:underline;">マイプロフィール</a>
         <a href="/password" style="color:var(--muted); text-decoration:underline;">パスワード変更</a>
+        @if (in_array($u->permission, ['employee', 'manager', 'admin'], true))
+        <a href="/my-menu" style="color:var(--muted); text-decoration:underline;">★ メニューの並べ替え</a>
+        @endif
         <form method="POST" action="/logout" style="margin:2px 0 0;">
           @csrf
           <button type="submit" style="background:none; border:none; padding:0; color:var(--muted); cursor:pointer; font:inherit; text-decoration:underline;">ログアウト</button>
@@ -166,6 +171,58 @@
     btn.textContent = forced ? '📱 スマホ表示に戻す' : '🖥 PC表示に切り替える';
   })();
 
+  // --- マイメニュー（2026-12-02）---
+  // 本人が /my-menu で選んだ項目を、選んだ順で一番上に「★ マイメニュー」として出し、
+  // それ以外は「すべてのメニュー」にたたんで入れる（消さない＝いつでも開けば全部ある）。
+  // ⚠ 拾うのは「いまこのメニューに出ている項目」だけ。権限で出ていない項目は合言葉が保存されていても出ない。
+  // ⚠ 合言葉＝リンク先（href）。別窓で開く項目は href が "#" なので data-menu-key で見分ける。
+  // ⚠ 何も選んでいない人は、いままでとまったく同じメニュー（ここは何もしない）。
+  (function(){
+    try {
+      var keys = @json(in_array(optional(Auth::user())->permission, ['employee', 'manager', 'admin'], true) ? \App\Support\MyMenu::keysFor(Auth::user()) : []);
+      if (!keys || !keys.length) return;
+      var nav = document.querySelector('.sidebar nav');
+      if (!nav || !nav.querySelector('.nav-group')) return;   // 社員用のメニューが無い（スタッフ）ときは何もしない
+      var keyOf = function(a){ return a.getAttribute('data-menu-key') || a.getAttribute('href'); };
+      var byKey = {};
+      nav.querySelectorAll('a').forEach(function(a){
+        var k = keyOf(a);
+        if (k && k !== '#' && !byKey[k]) byKey[k] = a;
+      });
+      var picked = keys.filter(function(k){ return byKey[k]; });
+      if (!picked.length) return;
+
+      // ① いまのメニューを丸ごと「すべてのメニュー」の箱へ移す（最初はたたんでおく）。
+      var all = document.createElement('div');
+      all.className = 'nav-group all-menu collapsed';
+      all.setAttribute('data-group', 'すべてのメニュー');
+      all.innerHTML = '<div class="group-label" onclick="ECStoggleGroup(this)"><span class="caret">▾</span> すべてのメニュー</div><div class="group-items"></div>';
+      var allBox = all.querySelector('.group-items');
+      while (nav.firstChild) allBox.appendChild(nav.firstChild);
+
+      // ② 選んだ項目の写しを、選んだ順に「★ マイメニュー」へ並べる。
+      var mine = document.createElement('div');
+      mine.className = 'nav-group my-menu';
+      mine.setAttribute('data-group', 'マイメニュー');
+      mine.innerHTML = '<div class="group-label" onclick="ECStoggleGroup(this)"><span class="caret">▾</span> ★ マイメニュー</div><div class="group-items"></div>';
+      var mineBox = mine.querySelector('.group-items');
+      picked.forEach(function(k){
+        var c = byKey[k].cloneNode(true);
+        c.setAttribute('data-menu-clone', '1');
+        mineBox.appendChild(c);
+      });
+      var edit = document.createElement('a');
+      edit.href = '/my-menu';
+      edit.className = 'my-menu-edit';
+      edit.style.cssText = 'font-size:11.5px; color:var(--muted);';
+      edit.textContent = '✎ マイメニューを並べ替える';
+      mineBox.appendChild(edit);
+
+      nav.appendChild(mine);
+      nav.appendChild(all);
+    } catch (e) {}
+  })();
+
   // グループ見出しをクリックすると、その下の項目を開閉する。
   function ECStoggleGroup(el){
     var g = el.closest('.nav-group');
@@ -187,6 +244,8 @@
       var arr = JSON.parse(localStorage.getItem('ecs_nav_collapsed') || '[]');
       document.querySelectorAll('.sidebar .nav-group').forEach(function(g){
         if (arr.indexOf(g.getAttribute('data-group')) >= 0) g.classList.add('collapsed');
+        // ⚠ マイメニューに同じ項目が出ているなら、「すべてのメニュー」はたたんだままにする（同じ項目が2つ見えないように）。
+        if (g.classList.contains('all-menu') && document.querySelector('.sidebar .my-menu a.active')) return;
         if (g.querySelector('a.active')) g.classList.remove('collapsed');
       });
     } catch (e) {}

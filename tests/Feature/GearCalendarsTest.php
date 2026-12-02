@@ -1,0 +1,281 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\GearCalendar;
+use App\Models\GoogleCalendarLink;
+use App\Models\Person;
+use App\Models\Project;
+use App\Models\ProjectCalendarEvent;
+use Database\Factories\PersonFactory;
+use Database\Factories\ProjectFactory;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/**
+ * 車・音響機材の予約（Googleのリソースカレンダーへの招待）（2026-12-02 小沼さん）。正本＝App\Support\GearCalendars。
+ *  ・押さえる＝案件の予定に機材をゲストとして足す（手で足したゲストは消さない・sendUpdates=none）
+ *  ・埋まっていたら止める／外すは指定の機材だけ／未登録・未連携は案内
+ *  ・食い違い a〜d・アサイン表の印・台帳は管理者以上だけ直せる
+ */
+class GearCalendarsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const TOKYO = 'ikusa@ikusa.co.jp';
+
+    private const SANWA1 = 'c_1881hfnk30a0ugt2ie765b7rfrarc@resource.calendar.google.com';
+
+    private const SANWA2 = 'c_188b69qjfs89eikunk5hll4pa7gr8@resource.calendar.google.com';
+
+    private const SANWA3 = 'c_1888vi5qr9ptgg1rgsjjove75cm90@resource.calendar.google.com';
+
+    private const CPRO_L = 'c_1889vr5j2m06ujp0ica21kvesel72@resource.calendar.google.com';
+
+    private const CUBE = 'c_1888alo70o35mi1amavhm3sqrruue@resource.calendar.google.com';
+
+    private const DAY = '2027-01-15';
+
+    /** にせのGoogle。list＝カレンダーID => 予定一覧／att＝予定ID => ゲスト。 */
+    private array $g = ['list' => [], 'att' => [], 'patch' => 200];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Http::fake(function (HttpRequest $r) {
+            $url = $r->url();
+            if (str_contains($url, 'oauth2.googleapis.com/token')) {
+                return Http::response(['access_token' => 'AT']);
+            }
+            if (! preg_match('#/calendars/([^/?]+)/events(/[^?]+)?#', $url, $m)) {
+                return Http::response([], 500);
+            }
+            $cal = rawurldecode($m[1]);
+            $id = isset($m[2]) && $m[2] !== '' ? rawurldecode(ltrim($m[2], '/')) : '';
+            if ($r->method() === 'GET' && $id === '') {
+                return Http::response(['items' => $this->g['list'][$cal] ?? []]);
+            }
+            if ($r->method() === 'GET') {
+                return Http::response(['id' => $id, 'attendees' => $this->g['att'][$id] ?? []]);
+            }
+            if ($r->method() === 'PATCH' && $this->g['patch'] !== 200) {
+                return Http::response([], $this->g['patch']);
+            }
+            if ($r->method() === 'PATCH') {
+                // 機材は自動で受ける（Googleのリソースと同じ）。
+                $this->g['att'][$id] = array_map(fn ($a) => ! empty($a['resource']) && ! isset($a['responseStatus']) ? $a + ['responseStatus' => 'accepted'] : $a, $r['attendees']);
+
+                return Http::response(['id' => $id]);
+            }
+
+            return Http::response([], 500);
+        });
+    }
+
+    private function me(bool $linked = true, string $perm = 'employee'): Person
+    {
+        config(['services.google_calendar.client_id' => 'cid', 'services.google_calendar.client_secret' => 'sec']);
+        $me = PersonFactory::new()->create(['name' => '八重', 'office' => '東京', 'permission' => $perm, 'must_onboard' => false]);
+        if ($linked) {
+            GoogleCalendarLink::create(['person_id' => $me->id, 'refresh_token' => 'RT', 'google_email' => 'yae@ikusa.co.jp']);
+        }
+
+        return $me;
+    }
+
+    private function project(array $over = [], ?string $eventId = 'E1'): Project
+    {
+        $p = ProjectFactory::new()->create($over + ['office' => '東京', 'start_date' => self::DAY, 'audio_equipment' => 'SANWA+会場音響', 'client' => 'OFS']);
+        if ($eventId) {
+            ProjectCalendarEvent::create(['project_id' => $p->id, 'kind' => 'main', 'calendar_id' => self::TOKYO, 'google_event_id' => $eventId]);
+        }
+
+        return $p;
+    }
+
+    private function gear(string $cal): GearCalendar
+    {
+        return GearCalendar::where('calendar_id', $cal)->firstOrFail();
+    }
+
+    /** 機材のカレンダーの予定（終日）。 */
+    private function ev(string $id, string $summary, string $cal, string $status = 'accepted', string $day = self::DAY): array
+    {
+        $end = \Illuminate\Support\Carbon::parse($day)->addDay()->format('Y-m-d');
+
+        return ['id' => $id, 'iCalUID' => $id.'@google.com', 'summary' => $summary, 'status' => 'confirmed',
+            'start' => ['dateTime' => $day.'T00:00:00+09:00'], 'end' => ['dateTime' => $end.'T00:00:00+09:00'],
+            'attendees' => [['email' => $cal, 'resource' => true, 'self' => true, 'responseStatus' => $status]]];
+    }
+
+    private function patches(): array
+    {
+        return collect(Http::recorded())->map(fn ($p) => $p[0])->filter(fn ($r) => $r->method() === 'PATCH')->values()->all();
+    }
+
+    public function test_台帳の初期値は東京の音響10台(): void
+    {
+        $this->assertSame(10, GearCalendar::where('office', '東京')->where('kind', 'audio')->count());
+        $this->assertNull($this->gear('c_188d5f5o3jmf8imuidejvilu6jrfk@resource.calendar.google.com')->option_label, 'YAMAHAは結ぶ名前が空');
+        $this->assertSame(3, GearCalendar::where('option_label', 'SANWA')->count());
+    }
+
+    public function test_空いていれば押さえる・手で足したゲストは消さない(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $this->g['att']['E1'] = [['email' => 'hand@ikusa.co.jp', 'responseStatus' => 'accepted']];
+        // 自分の案件の予定が機材のカレンダーに出ていても「埋まり」に数えない
+        $this->g['list'][self::SANWA1] = [$this->ev('E1', '自分の案件', self::SANWA1)];
+
+        // ボックス：SANWAの3台が候補（会場音響は候補にしない）・空き
+        $box = $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id)->assertOk()->json();
+        $this->assertSame('ok', $box['state']);
+        $this->assertSame(['SANWA'], array_column($box['candidates'], 'option'));
+        $this->assertCount(3, $box['candidates'][0]['gears']);
+        $this->assertTrue($box['candidates'][0]['gears'][0]['free']);
+
+        $res = $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $this->gear(self::SANWA1)->id])
+            ->assertOk()->json();
+        $this->assertSame('accepted', $res['status']);
+
+        $patch = $this->patches();
+        $this->assertCount(1, $patch);
+        $this->assertStringContainsString('sendUpdates=none', $patch[0]->url());
+        $mails = array_column($this->g['att']['E1'], 'email');
+        $this->assertSame(['hand@ikusa.co.jp', self::SANWA1], $mails);
+        $this->assertTrue($this->g['att']['E1'][1]['resource']);
+
+        // もう一度押しても重ならない
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $this->gear(self::SANWA1)->id])->assertOk()->assertJson(['already' => true]);
+        $this->assertCount(1, $this->patches());
+
+        // 押さえている機材に出る
+        $box = $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id)->json();
+        $this->assertSame('【1号】東京サンワ', $box['held'][0]['label']);
+        $this->assertSame('accepted', $box['held'][0]['status']);
+    }
+
+    public function test_埋まっていたら止める(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $this->g['list'][self::SANWA1] = [$this->ev('X9', '【確定東】ほかの案件', self::SANWA1)];
+
+        $box = $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id)->json();
+        $g1 = $box['candidates'][0]['gears'][0];
+        $this->assertFalse($g1['free']);
+        $this->assertSame(['【確定東】ほかの案件'], $g1['busy']);
+
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $this->gear(self::SANWA1)->id])
+            ->assertStatus(422)->assertJsonFragment(['ok' => false]);
+        $this->assertSame([], $this->patches());
+
+        // 断られた予定・「予定なし」は埋まりに数えない
+        $this->g['list'][self::SANWA1] = [$this->ev('X9', 'ことわった', self::SANWA1, 'declined')];
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $this->gear(self::SANWA1)->id])->assertOk();
+    }
+
+    public function test_外すのは指定の機材だけ(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $this->g['att']['E1'] = [
+            ['email' => 'hand@ikusa.co.jp'],
+            ['email' => self::SANWA1, 'resource' => true, 'responseStatus' => 'accepted'],
+            ['email' => self::CUBE, 'resource' => true, 'responseStatus' => 'accepted'],
+        ];
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/release', ['gear_id' => $this->gear(self::SANWA1)->id])
+            ->assertOk()->assertJson(['removed' => 1]);
+        $this->assertSame(['hand@ikusa.co.jp', self::CUBE], array_column($this->g['att']['E1'], 'email'));
+        $this->assertStringContainsString('sendUpdates=none', $this->patches()[0]->url());
+    }
+
+    public function test_未登録・手で印だけ・未連携は案内(): void
+    {
+        $me = $this->me();
+        $p = $this->project([], null);
+        $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id)->assertOk()->assertJson(['state' => 'unregistered']);
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $this->gear(self::SANWA1)->id])
+            ->assertStatus(422)->assertJsonFragment(['message' => '先にカレンダーに登録してください']);
+
+        ProjectCalendarEvent::create(['project_id' => $p->id, 'kind' => 'manual', 'calendar_id' => '', 'google_event_id' => '']);
+        $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id)->assertOk()->assertJson(['state' => 'manual']);
+
+        $other = $this->me(false);
+        $this->actingAsPerson($other)->getJson('/gear/project/'.$p->id)->assertStatus(422)->assertJson(['needLink' => true]);
+        $this->assertSame([], $this->patches());
+
+        // 403（予定の変更の権限が無い）は日本語の案内
+        $q = $this->project();
+        $this->g['patch'] = 403;
+        $msg = $this->actingAsPerson($me)->postJson('/gear/project/'.$q->id.'/hold', ['gear_id' => $this->gear(self::SANWA1)->id])->assertStatus(422)->json('message');
+        $this->assertStringContainsString('権限がありません', $msg);
+    }
+
+    public function test_食い違いa〜dとアサイン表の印(): void
+    {
+        $me = $this->me();
+        $a = $this->project(['audio_equipment' => 'SANWA'], 'EA');                          // a：押さえていない
+        $ok = $this->project(['audio_equipment' => 'CUBE'], 'EOK');                         // 押さえ済み
+        $cancel = $this->project(['audio_equipment' => 'SANWA', 'is_cancelled' => true], 'EC');   // c
+        $decl = $this->project(['audio_equipment' => 'クラシックプロ大'], 'ED');              // d
+        $none = $this->project(['audio_equipment' => '会場音響'], 'EN');                      // 対象外
+
+        $this->g['list'][self::CUBE] = [$this->ev('EOK', 'OKの案件', self::CUBE)];
+        $this->g['list'][self::SANWA2] = [$this->ev('EC', '中止の案件', self::SANWA2)];
+        $this->g['list'][self::SANWA3] = [$this->ev('Z1', '手入れ1', self::SANWA3), $this->ev('Z2', '手入れ2', self::SANWA3)];   // b
+        $this->g['list'][self::CPRO_L] = [$this->ev('ED', '断られた案件', self::CPRO_L, 'declined')];
+
+        $view = $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->assertSee('食い違い')->assertSee('【1号】東京サンワ');
+        $issues = collect($view->original->getData()['issues']);
+        $types = $issues->pluck('type')->all();
+        $this->assertEqualsCanonicalizing(['a', 'b', 'c', 'd'], $types);
+        $this->assertSame($a->id, $issues->firstWhere('type', 'a')['project_id']);
+        $this->assertSame($cancel->id, $issues->firstWhere('type', 'c')['project_id']);
+        $this->assertSame($decl->id, $issues->firstWhere('type', 'd')['project_id']);
+
+        // アサイン表の印：✅＝押さえ済み／⚠＝押さえていない・断られた。中止・対象外には付かない。
+        $marks = $this->actingAsPerson($me)->getJson('/gear/marks?month=2027-01')->assertOk()->json('marks');
+        $this->assertFalse($marks[$a->id][0]['ok']);
+        $this->assertTrue($marks[$ok->id][0]['ok']);
+        $this->assertFalse($marks[$decl->id][0]['ok']);
+        $this->assertArrayNotHasKey($cancel->id, $marks);
+        $this->assertArrayNotHasKey($none->id, $marks);
+        $this->assertStringContainsString('東京CUBE', $marks[$ok->id][0]['title']);
+
+        // 未連携の人には印を出さない（表は壊さない）
+        $this->actingAsPerson($this->me(false))->getJson('/gear/marks?month=2027-01')->assertOk()->assertJson(['ok' => false, 'marks' => []]);
+        // アサイン表に印の入口がある
+        $this->actingAsPerson($me)->get('/assign-sheet?month=2027-01')->assertOk()->assertSee('/gear/marks', false)->assertSee('audio-row', false);
+    }
+
+    public function test_台帳は管理者以上だけ直せる・社員は見るだけ(): void
+    {
+        $emp = $this->me(false);
+        $gid = $this->gear(self::SANWA1)->id;
+        $this->actingAsPerson($emp)->get('/settings')->assertOk()->assertSee('車・音響機材のカレンダー（台帳）')->assertSee(self::SANWA1, false)->assertDontSee('機材の台帳を保存');
+        $this->actingAsPerson($emp)->post('/settings/gear-calendars', ['rows' => [$gid => ['label' => 'こわす', 'calendar_id' => 'x', 'office' => '東京', 'kind' => 'audio']]]);
+        $this->assertSame('【1号】東京サンワ', $this->gear(self::SANWA1)->label);
+
+        $mgr = PersonFactory::new()->create(['permission' => 'manager', 'office' => '東京', 'must_onboard' => false]);
+        $this->actingAsPerson($mgr)->get('/settings')->assertOk()->assertSee('機材の台帳を保存');
+        // 1台を止め（使うのチェックなし）、1台足す（URLごと貼っても中身だけ）
+        $this->actingAsPerson($mgr)->post('/settings/gear-calendars', [
+            'rows' => [$gid => ['label' => '【1号】東京サンワ', 'option_label' => 'SANWA', 'calendar_id' => self::SANWA1, 'office' => '東京', 'kind' => 'audio', 'sort' => 10]],
+            'new' => ['label' => '名古屋サンワ', 'option_label' => 'SANWA', 'calendar_id' => 'https://calendar.google.com/calendar/embed?src=c_ngy%40resource.calendar.google.com', 'office' => '名古屋', 'kind' => 'audio', 'sort' => 10],
+        ])->assertRedirect();
+        $this->assertFalse($this->gear(self::SANWA1)->active);
+        $this->assertSame('名古屋', $this->gear('c_ngy@resource.calendar.google.com')->office);
+    }
+
+    public function test_スタッフは使えない(): void
+    {
+        $p = $this->project();
+        $s = PersonFactory::new()->staff()->create();
+        $this->actingAsPerson($s)->get('/gear')->assertRedirect();
+        $this->actingAsPerson($s)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => 1])->assertRedirect();
+    }
+}

@@ -1,0 +1,252 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\GearCalendar;
+use App\Models\GoogleCalendarLink;
+use App\Models\Project;
+use App\Support\DirectorCalendarInvite;
+use App\Support\GearCalendars;
+use App\Support\GoogleCalendarSync;
+use App\Support\OfficeScope;
+use App\Support\ProjectAccess;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * 車・音響機材の予約（Googleのリソースカレンダーへの招待）（2026-12-02 小沼さん）。中身の正本＝App\Support\GearCalendars。
+ *
+ *  ・GET  /gear                        … 機材の空き一覧（月の表）＋食い違い一覧（週1の見比べの代わり）
+ *  ・GET  /gear/project/{id}           … 案件編集の「押さえている機材（カレンダーより）」の中身（AJAX）
+ *  ・POST /gear/project/{id}/hold      … 押さえる（AJAX）
+ *  ・POST /gear/project/{id}/release   … 外す（AJAX）
+ *  ・GET  /gear/marks                  … アサイン表の音響のマスの印（AJAX）
+ *  ・POST /settings/gear-calendars     … 台帳の追加・編集・止める（管理者以上＝ルートの tier:manager）
+ * 【使う人】社員以上（ルートのグループが tier:employee）。押さえる・外すは、その案件を直せる人か営業担当（カレンダー登録と同じ門）。
+ */
+class GearController extends Controller
+{
+    /** 連携のチェック。だめなら JSON の返事、よければ null（カレンダー登録・D招待と同じ言い方）。 */
+    private function linkGate()
+    {
+        if (! GoogleCalendarSync::configured()) {
+            return response()->json(['ok' => false, 'message' => 'Googleカレンダーとの連携は、まだ準備中です（管理者の設定待ち）'], 422);
+        }
+        if (! GoogleCalendarLink::whereKey(Auth::id())->exists()) {
+            return response()->json(['ok' => false, 'needLink' => true, 'message' => 'マイページでGoogle連携してください（マイページの「🔗 Googleカレンダーと連携する」）'], 422);
+        }
+
+        return null;
+    }
+
+    /** 書いてよいか＝その案件を直せる人（自拠点・共有された拠点・管理者）か営業担当（カレンダー登録と同じ）。 */
+    private function mayTouch(Project $project): bool
+    {
+        $me = Auth::user();
+        $isSales = in_array(trim((string) $me->name), array_map('trim', (array) ($project->sales_owners ?? [])), true);
+
+        return $isSales || ProjectAccess::canEdit($project, $me);
+    }
+
+    public function index(Request $request)
+    {
+        $office = OfficeScope::filter($request);
+        $ym = (string) $request->query('ym', '');
+        if (! preg_match('/^\d{4}-\d{2}$/', $ym)) {
+            $ym = Carbon::now('Asia/Tokyo')->format('Y-m');
+        }
+        $me = Auth::user();
+        $configured = GoogleCalendarSync::configured();
+        $linked = $me ? GoogleCalendarLink::whereKey($me->id)->exists() : false;
+        $month = null;
+        $issues = [];
+        $error = '';
+        $projectNames = [];
+        if ($configured && $linked) {
+            try {
+                $month = GearCalendars::month(GoogleCalendarSync::tokenFor($me), $ym, $office);
+                $projects = DirectorCalendarInvite::projectsOf($ym, $office);
+                $issues = GearCalendars::mismatches($month, $projects);
+            } catch (\Throwable $e) {
+                report($e);
+                $error = $e->getMessage();
+            }
+        }
+        $gears = $month['gears'] ?? GearCalendars::all($office);
+        $days = $month['days'] ?? [];
+        // 表のマス：機材ID => 日 => [{summary, status, project}]
+        // ⚠ 画面（Blade）では計算しない（このリポジトリのBladeの罠）。マスの色・短い題名もここで作る。
+        $cells = [];
+        foreach (($month['events'] ?? []) as $gid => $list) {
+            foreach ($list as $ev) {
+                foreach ($ev['days'] as $d) {
+                    $cells[$gid][$d][] = ['summary' => $ev['summary'], 'status' => $ev['status'], 'project' => $ev['projects'][0] ?? null];
+                }
+            }
+        }
+        foreach ($cells as $gid => $byDay) {
+            foreach ($byDay as $d => $list) {
+                $live = count(array_filter($list, fn ($c) => $c['status'] !== 'declined'));
+                foreach ($list as $i => $c) {
+                    $declined = $c['status'] === 'declined';
+                    $cells[$gid][$d][$i] += [
+                        'cls' => $declined ? 'declined' : ($live >= 2 ? 'multi' : ''),
+                        'short' => mb_strimwidth($c['summary'], 0, 14, '…'),
+                        'title' => $c['summary'].($declined ? '（断られた）' : ''),
+                    ];
+                }
+            }
+        }
+        $dayHeads = array_map(function ($d) {
+            $w = (int) Carbon::parse($d)->dayOfWeek;
+
+            return ['date' => $d, 'num' => (int) substr($d, 8, 2), 'wd' => ['日', '月', '火', '水', '木', '金', '土'][$w], 'cls' => $w === 0 ? 'sun' : ($w === 6 ? 'sat' : '')];
+        }, $days);
+        $issues = array_map(fn ($is) => $is + ['dayText' => $is['day'] !== '' ? Carbon::parse($is['day'])->format('n/j') : ''], $issues);
+        $base = Carbon::createFromFormat('Y-m-d', $ym.'-01');
+        $officeParam = (string) $request->query('office', '');
+
+        return view('gear', [
+            'officeScope' => $office,
+            'officeParam' => $officeParam,
+            'officeQs' => $officeParam !== '' ? '&office='.urlencode($officeParam) : '',
+            'monthText' => (int) substr($ym, 0, 4).'年'.(int) substr($ym, 5, 2).'月',
+            'dayHeads' => $dayHeads,
+            'ym' => $ym,
+            'prevYm' => $base->copy()->subMonthNoOverflow()->format('Y-m'),
+            'nextYm' => $base->copy()->addMonthNoOverflow()->format('Y-m'),
+            'gears' => $gears,
+            'days' => $days,
+            'cells' => $cells,
+            'gearErrors' => $month['errors'] ?? [],
+            'issues' => $issues,
+            'error' => $error,
+            'gcal' => ['configured' => $configured, 'linked' => $linked],
+        ]);
+    }
+
+    public function box(string $id)
+    {
+        $project = Project::find($id);
+        if (! $project) {
+            return response()->json(['ok' => false, 'message' => '案件が見つかりません'], 404);
+        }
+        if ($bad = $this->linkGate()) {
+            return $bad;
+        }
+        try {
+            $res = GearCalendars::box(Auth::user(), $project);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json($res + [
+            'canTouch' => $this->mayTouch($project),
+            'gearUrl' => '/gear?ym='.$project->start_date?->format('Y-m'),
+        ]);
+    }
+
+    public function hold(Request $request, string $id)
+    {
+        return $this->change($request, $id, true);
+    }
+
+    public function release(Request $request, string $id)
+    {
+        return $this->change($request, $id, false);
+    }
+
+    private function change(Request $request, string $id, bool $hold)
+    {
+        $project = Project::find($id);
+        if (! $project) {
+            return response()->json(['ok' => false, 'message' => '案件が見つかりません'], 404);
+        }
+        if (! $this->mayTouch($project)) {
+            return response()->json(['ok' => false, 'message' => 'この案件は変えられません（ほかの拠点の案件です）'], 403);
+        }
+        if ($bad = $this->linkGate()) {
+            return $bad;
+        }
+        $gear = GearCalendar::find((int) $request->input('gear_id'));
+        if (! $gear) {
+            return response()->json(['ok' => false, 'message' => '機材が見つかりません（ページを読み直してください）'], 404);
+        }
+        try {
+            $res = $hold ? GearCalendars::hold(Auth::user(), $project, $gear) : GearCalendars::release(Auth::user(), $project, $gear);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json($res);
+    }
+
+    /**
+     * アサイン表の音響のマスの印（GET /gear/marks?month=YYYY-MM&office=・AJAX）。
+     * アサイン表と同じ案件（拠点の絞り・キャンセル以外・完了/下書き以外）のその月ぶんを、まとめて返す。
+     * ⚠ 未連携・読めないときは marks を空で返す＝印を出さないだけ（表は壊さない）。
+     */
+    public function marks(Request $request)
+    {
+        $ym = (string) $request->query('month', '');
+        if (! preg_match('/^\d{4}-\d{2}$/', $ym)) {
+            return response()->json(['ok' => false, 'marks' => []]);
+        }
+        if ($this->linkGate()) {
+            return response()->json(['ok' => false, 'marks' => []]);
+        }
+        $office = OfficeScope::fromValue((string) $request->query('office', ''));
+        $from = Carbon::createFromFormat('Y-m-d', $ym.'-01')->startOfMonth();
+        try {
+            $projects = OfficeScope::applyToProjects(Project::query(), $office)
+                ->notCancelled()
+                ->where(fn ($q) => $q->whereNull('status')->orWhereNotIn('status', ['完了', '下書き']))
+                ->whereBetween('start_date', [$from->format('Y-m-d'), $from->copy()->endOfMonth()->format('Y-m-d').' 23:59:59'])
+                ->get();
+            $month = GearCalendars::month(GoogleCalendarSync::tokenFor(Auth::user()), $ym, null);
+            $marks = GearCalendars::marks($month, $projects);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['ok' => false, 'marks' => []]);
+        }
+
+        return response()->json(['ok' => true, 'marks' => (object) $marks]);
+    }
+
+    /**
+     * 台帳の保存（POST /settings/gear-calendars・管理者以上）。
+     * rows[ID][...]＝今ある行を直す（active を外す＝止める）／new[...]＝1行足す（名前が空なら足さない）。
+     */
+    public function saveSettings(Request $request)
+    {
+        $rows = (array) $request->input('rows', []);
+        $errors = [];
+        foreach ($rows as $gid => $row) {
+            $gear = GearCalendar::find((int) $gid);
+            if (! $gear || ! is_array($row)) {
+                continue;
+            }
+            try {
+                GearCalendars::save($row + ['active' => false], $gear);   // チェックが外れていると送られてこない＝止める
+            } catch (\Throwable $e) {
+                $errors[] = $gear->label.'：'.$e->getMessage();
+            }
+        }
+        $new = (array) $request->input('new', []);
+        if (trim((string) ($new['label'] ?? '')) !== '' || trim((string) ($new['calendar_id'] ?? '')) !== '') {
+            try {
+                GearCalendars::save($new + ['active' => true]);
+            } catch (\Throwable $e) {
+                $errors[] = '新しい機材：'.$e->getMessage();
+            }
+        }
+
+        return back()->with('gear_calendars_status', $errors ? '保存できなかった行があります：'.implode('／', $errors) : '機材の台帳を保存しました。');
+    }
+}

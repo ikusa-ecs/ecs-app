@@ -1062,6 +1062,9 @@
             <!-- 選択肢は拠点ごと（マスタ管理で編集）。中身はJSで入れる。 -->
             <div class="multi-pick" id="audioPick"></div>
             <input type="hidden" id="audioSel" name="audio_equipment">
+            <!-- 押さえている機材（カレンダーより）（2026-12-02 小沼さん）。既存の案件のときだけ、開いたあとにJSで読み込んで出す。
+                 正本＝App\Support\GearCalendars。予約の正はGoogleカレンダー。 -->
+            <div id="gearBox" class="gear-box" style="display:none;"></div>
           </div>
           <div class="form-row non-arena">
             <label>移動・車両<span class="muted" style="font-weight:400;">（いくつでも選べます）</span></label>
@@ -2456,6 +2459,120 @@
     }
   }
 
+</script>
+@endverbatim
+{{-- 押さえている機材（カレンダーより）（2026-12-02 小沼さん）。正本＝App\Support\GearCalendars。
+     画面を開くたびにGoogleを待たせないよう、表示したあとに別で読み込む。 --}}
+<script>window.ECS_CSRF = @json(csrf_token());</script>
+@verbatim
+<style>
+  .gear-box { margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); padding: 8px 12px; font-size: 12.5px; color: var(--ink); }
+  .gear-box .gb-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; margin-bottom: 4px; flex-wrap: wrap; }
+  .gear-box .gb-head a { font-weight: 400; font-size: 12px; }
+  .gear-box .gb-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; flex-wrap: wrap; }
+  .gear-box .gb-sub { color: var(--muted); font-size: 11.5px; }
+  .gear-box .gb-opt { font-weight: 700; margin-top: 6px; }
+  .gear-box .gb-free { color: var(--ok-ink); font-weight: 700; }
+  .gear-box .gb-busy { color: var(--danger-ink); }
+  .gear-box .gb-declined { color: var(--danger-ink); font-weight: 700; }
+  .gear-box .gb-msg { color: var(--warn-ink); background: var(--warn-soft); border: 1px solid var(--warn-line); border-radius: 8px; padding: 6px 10px; }
+  .gear-box button { padding: 2px 10px; font-size: 12px; }
+</style>
+<script>
+  (function () {
+    const E = window.ECS_EDIT;
+    const box = document.getElementById('gearBox');
+    if (!box || !E || !E.id || window.ECS_FROM_CSV) return;   // 新規・複製・CSVから のときは出さない
+    const pid = String(E.id);
+    const esc = function (s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
+
+    function load() {
+      box.style.display = '';
+      box.innerHTML = '<div class="gb-head">押さえている機材（カレンダーより）</div><div class="gb-sub">カレンダーを読んでいます…</div>';
+      fetch('/gear/project/' + encodeURIComponent(pid), { headers: { 'Accept': 'application/json' } })
+        .then(function (r) { return r.json().catch(function () { return { ok: false, message: '読み込めませんでした（' + r.status + '）' }; }); })
+        .then(render)
+        .catch(function () { render({ ok: false, message: '読み込めませんでした（通信エラー）' }); });
+    }
+
+    function render(j) {
+      let h = '<div class="gb-head"><span>押さえている機材（カレンダーより）</span>'
+        + '<a href="' + esc((j && j.gearUrl) || '/gear') + '" target="_blank" rel="noopener">機材の空き一覧 ↗</a></div>';
+      if (!j || !j.ok) {
+        h += '<div class="gb-msg">' + esc((j && j.message) || '読み込めませんでした') + '</div>';
+        if (j && j.needLink) h += '<div class="gb-row"><a href="/mypage">→ マイページでGoogle連携する</a></div>';
+        box.innerHTML = h;
+        return;
+      }
+      if (j.state === 'unregistered' || j.state === 'manual' || j.state === 'nodate') {
+        h += '<div class="gb-msg">' + esc(j.message) + '</div>';
+        if (j.state !== 'nodate') {
+          h += '<div class="gb-row"><a href="/calendar-unregistered">→ カレンダー未登録の案件（ここから登録・つなぐ）</a>'
+            + '<span class="gb-sub">マイページの「📅 カレンダーに登録」からも登録できます</span></div>';
+        }
+        box.innerHTML = h;
+        return;
+      }
+      const held = Array.isArray(j.held) ? j.held : [];
+      if (!held.length) h += '<div class="gb-sub">まだ押さえている機材はありません。</div>';
+      held.forEach(function (g) {
+        try {
+          const cls = g.status === 'declined' ? 'gb-declined' : '';
+          h += '<div class="gb-row"><b>' + esc(g.label) + '</b><span class="' + cls + '">' + esc(g.statusText) + '</span>'
+            + (j.canTouch ? '<button type="button" class="btn" data-gear-release="' + esc(g.gear_id) + '">外す</button>' : '') + '</div>';
+        } catch (e) { /* 1件の失敗で全体を止めない */ }
+      });
+      const cands = Array.isArray(j.candidates) ? j.candidates : [];
+      if (cands.length) h += '<div class="gb-sub" style="margin-top:6px;">押さえる候補（いま保存されている音響機材から。号機は選んでください）</div>';
+      cands.forEach(function (c) {
+        try {
+          h += '<div class="gb-opt">' + esc(c.option) + '</div>';
+          (c.gears || []).forEach(function (g) {
+            try {
+              let st;
+              if (g.held) st = '<span class="gb-sub">押さえ中</span>';
+              else if (g.error) st = '<span class="gb-busy">⚠ ' + esc(g.error) + '</span>';
+              else if (g.free) st = '<span class="gb-free">○ 空き</span>'
+                + (j.canTouch ? '<button type="button" class="btn primary" data-gear-hold="' + esc(g.gear_id) + '">押さえる</button>' : '');
+              else st = '<span class="gb-busy">× 埋まり：' + esc((g.busy || []).join('／')) + '</span>';
+              h += '<div class="gb-row">・' + esc(g.label) + ' ' + st + '</div>';
+            } catch (e) { /* 1件の失敗で全体を止めない */ }
+          });
+        } catch (e) { /* 同上 */ }
+      });
+      if (!cands.length && Array.isArray(j.picks) && j.picks.length) {
+        h += '<div class="gb-sub" style="margin-top:6px;">選んでいる音響機材（' + esc(j.picks.join('・')) + '）には、この拠点の台帳で押さえる機材がありません。</div>';
+      }
+      if (!j.canTouch) h += '<div class="gb-sub" style="margin-top:6px;">※ 押さえる・外すは、この案件を直せる人だけです。</div>';
+      box.innerHTML = h;
+    }
+
+    function post(kind, gearId, btn) {
+      if (kind === 'release' && !confirm('この機材をカレンダーの予定から外します。よろしいですか？')) return;
+      if (btn) btn.disabled = true;
+      fetch('/gear/project/' + encodeURIComponent(pid) + '/' + kind, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF },
+        body: JSON.stringify({ gear_id: gearId })
+      })
+        .then(function (r) { return r.json().catch(function () { return { ok: false, message: '失敗しました（' + r.status + '）' }; }); })
+        .then(function (j) {
+          if (!j || !j.ok) alert((j && j.message) || '失敗しました');
+          else if (kind === 'hold' && j.status === 'declined') alert('押さえましたが、カレンダー側で断られました（ほかの予定と重なっています）。');
+          load();
+        })
+        .catch(function () { alert('通信に失敗しました。もう一度お試しください。'); load(); });
+    }
+
+    box.addEventListener('click', function (ev) {
+      const h = ev.target.closest('[data-gear-hold]');
+      const r = ev.target.closest('[data-gear-release]');
+      if (h) post('hold', h.getAttribute('data-gear-hold'), h);
+      if (r) post('release', r.getAttribute('data-gear-release'), r);
+    });
+
+    load();
+  })();
 </script>
 @endverbatim
 @endpush

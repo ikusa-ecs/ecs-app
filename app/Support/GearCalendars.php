@@ -1,0 +1,716 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\GearCalendar;
+use App\Models\Person;
+use App\Models\Project;
+use App\Models\ProjectCalendarEvent;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+/**
+ * 車・音響機材の予約（Googleのリソースカレンダーへの招待）の正本（2026-12-02 小沼さん）。
+ *
+ * 【決まり（再提案しない）】
+ *  ・予約の「正」はGoogleカレンダー。ECSは予約の表を持たない。押さえる＝案件の予定にリソース（機材のカレンダー）を
+ *    ゲスト（attendees）として足すだけ（会議室と同じ仕組み）。外す＝そのリソースだけ外す。
+ *  ・台帳（どの機材がどのカレンダーか）は gear_calendars。kind＝audio（音響）／vehicle（車両・あとで足す）。
+ *  ・Googleへは events.patch・sendUpdates=none。今のゲストを読んでから足す／外す＝人や他の機材は消さない（DirectorCalendarInvite と同じ流儀）。
+ *  ・鍵＝押した人・開いた人の鍵（GoogleCalendarSync::tokenFor）。
+ *
+ * 【空きの見方】⚠ freeBusy ではなく、機材のカレンダーの events.list で見る。
+ *   今の鍵の許可（scope）は calendar.events だけで、freeBusy はこの許可では断られることがあるため
+ *   （新しい許可を全員にもらい直さずに済むように）。events.list なら「何の予定で埋まっているか」の題名も出せる。
+ *
+ * 【リソース側の予定と案件の結び方】機材のカレンダーに出る予定のIDは、元の予定（【東京】イベントなど）のIDと同じ
+ *   （2026-12-02 gws で確かめた：7917217d6pjcvv4rmsbj69i4o1 が両方で同じ）。なので project_calendar_events.google_event_id で結ぶ。
+ *   念のため iCalUID（「ID@google.com」）からも同じIDを取り出して結ぶ。
+ */
+final class GearCalendars
+{
+    public const KIND_AUDIO = 'audio';
+
+    public const KIND_VEHICLE = 'vehicle';
+
+    /** 種類 => 画面の名前。 */
+    public const KINDS = [self::KIND_AUDIO => '音響機材', self::KIND_VEHICLE => '車両'];
+
+    /** 種類 => 案件の列（「+」でつないだ選択肢）。車両はあとで使う。 */
+    public const FIELDS = [self::KIND_AUDIO => 'audio_equipment', self::KIND_VEHICLE => 'transport'];
+
+    /** 機材を押さえる対象にならない選択肢（会場の音響を使う・音響なし）。 */
+    public const NOT_GEAR = ['会場音響', '不要'];
+
+    /**
+     * 押さえる先の予定の順番。⚠ 招待先は1つだけ（ARENAのように予定が複数ある案件で、同じ機材を複数の予定に入れると
+     * 自分どうしで重なって断られるため）。
+     *  1. main＝拠点のイベントカレンダーの終日（ふつうの案件。今まで人が手で招待していた場所）
+     *  2. office_copy＝ARENA案件の、拠点のイベントカレンダー側の終日コピー（拠点の人が見るカレンダー・日にち単位で機材と同じ）
+     *  3. arena_allday＝ARENAイベントの終日
+     *  4. arena_timed＝時刻つき（最後の手段）
+     */
+    public const TARGET_ORDER = [
+        ProjectEventCalendar::KIND_MAIN,
+        ProjectEventCalendar::KIND_OFFICE_COPY,
+        ProjectEventCalendar::KIND_ARENA_ALLDAY,
+        ProjectEventCalendar::KIND_ARENA_TIMED,
+    ];
+
+    /** 月の一覧で、機材のカレンダーを読んだ結果をとっておく秒数（同じ月を何度も開いてもGoogleを待たせない）。 */
+    public const CACHE_SECONDS = 300;
+
+    /** 返事の状態 => 画面の言葉。 */
+    public const STATUS_TEXT = [
+        'accepted' => '✅ 押さえ済み',
+        'needsAction' => '⏳ 返事待ち',
+        'tentative' => '△ 仮',
+        'declined' => '❌ 断られた（重なり）',
+    ];
+
+    private const TZ = 'Asia/Tokyo';
+
+    // ===== 台帳 =====
+
+    /** 台帳（拠点・種類で絞る。null＝絞らない）。並び＝拠点・sort・id。 */
+    public static function all(?string $office = null, ?string $kind = self::KIND_AUDIO, bool $activeOnly = true): Collection
+    {
+        return GearCalendar::query()
+            ->when($office !== null, fn ($q) => $q->where('office', $office))
+            ->when($kind !== null, fn ($q) => $q->where('kind', $kind))
+            ->when($activeOnly, fn ($q) => $q->where('active', true))
+            ->orderBy('office')->orderBy('sort')->orderBy('id')
+            ->get();
+    }
+
+    /** 台帳を1行足す／直す（設定画面から）。カレンダーIDは URL ごと貼られても中身だけ取り出す。 */
+    public static function save(array $row, ?GearCalendar $gear = null): GearCalendar
+    {
+        $data = [
+            'office' => mb_substr(trim((string) ($row['office'] ?? '')), 0, 50) ?: OfficeScope::DEFAULT_OFFICE,
+            'kind' => array_key_exists((string) ($row['kind'] ?? ''), self::KINDS) ? (string) $row['kind'] : self::KIND_AUDIO,
+            'label' => mb_substr(trim((string) ($row['label'] ?? '')), 0, 255),
+            'option_label' => (($o = mb_substr(trim((string) ($row['option_label'] ?? '')), 0, 255)) === '') ? null : $o,
+            'calendar_id' => self::cleanId((string) ($row['calendar_id'] ?? '')),
+            'sort' => (int) ($row['sort'] ?? 0),
+            'active' => (bool) ($row['active'] ?? true),
+        ];
+        if ($data['label'] === '' || $data['calendar_id'] === '') {
+            throw new RuntimeException('機材の名前とカレンダーIDは必ず入れてください');
+        }
+        if ($gear) {
+            $gear->update($data);
+
+            return $gear;
+        }
+
+        return GearCalendar::create($data);
+    }
+
+    /** カレンダーIDの前後の空白を落とす。URLごと貼られたら ?cid= / ?src= の中身だけ（EventCalendars と同じ）。 */
+    public static function cleanId(string $id): string
+    {
+        $id = trim($id);
+        if (preg_match('/[?&](?:cid|src)=([^&]+)/', $id, $m)) {
+            $id = urldecode($m[1]);
+        }
+
+        return mb_substr(trim($id), 0, 255);
+    }
+
+    // ===== 案件まわり =====
+
+    /** 機材を出す拠点＝案件の登録拠点（受けた拠点・空は東京）。イベントカレンダーの登録先と同じ。 */
+    public static function officeOf(Project $project): string
+    {
+        return EventCalendarTitle::office($project);
+    }
+
+    /** 案件の選択肢を「+」で分けたもの（空・重複を落とす）。 */
+    public static function picks(Project $project, string $kind = self::KIND_AUDIO): array
+    {
+        $raw = (string) ($project->{self::FIELDS[$kind]} ?? '');
+
+        return array_values(array_unique(array_filter(array_map('trim', explode('+', $raw)), fn ($v) => $v !== '')));
+    }
+
+    /**
+     * 押さえるべき種類（その拠点の台帳に同じ名前の機材がある選択肢だけ）。会場音響・不要は外す。
+     *
+     * @param  Collection|null  $gears  その拠点の台帳（まとめて引いたもの）
+     * @return list<string>
+     */
+    public static function wanted(Project $project, string $kind = self::KIND_AUDIO, ?Collection $gears = null): array
+    {
+        $gears ??= self::all(self::officeOf($project), $kind);
+        $labels = $gears->where('office', self::officeOf($project))->pluck('option_label')->filter()->map(fn ($v) => trim((string) $v))->unique()->all();
+
+        return array_values(array_filter(self::picks($project, $kind),
+            fn ($o) => ! in_array($o, self::NOT_GEAR, true) && in_array($o, $labels, true)));
+    }
+
+    /** 案件の予定の控えのうち、機材を入れる先の1つ（TARGET_ORDER の順）。予定IDが無ければ null。 */
+    public static function target(Collection $records): ?ProjectCalendarEvent
+    {
+        foreach (self::TARGET_ORDER as $kind) {
+            $row = $records->first(fn ($r) => $r->kind === $kind && (string) $r->google_event_id !== '' && (string) $r->calendar_id !== '');
+            if ($row) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    /** 案件の予定のID（自分の予定は「埋まり」に数えない）。 */
+    public static function eventIds(Collection $records): array
+    {
+        return $records->pluck('google_event_id')->map(fn ($v) => (string) $v)->filter()->unique()->values()->all();
+    }
+
+    /** 案件の日にち（JSTの0時〜翌0時）。連日イベントは日ごとに別の案件なので1日ぶん。 */
+    public static function dayRange(Project $project): array
+    {
+        $from = Carbon::parse($project->start_date->format('Y-m-d'), self::TZ)->startOfDay();
+
+        return [$from, $from->copy()->addDay()];
+    }
+
+    /**
+     * 案件編集の「押さえている機材（カレンダーより）」ボックスの中身。
+     * state＝ok／unregistered（カレンダー未登録）／manual（手で印だけ）／nodate。
+     */
+    public static function box(Person $me, Project $project, string $kind = self::KIND_AUDIO): array
+    {
+        $office = self::officeOf($project);
+        $gears = self::all($office, $kind);
+        $out = ['ok' => true, 'state' => 'ok', 'message' => '', 'office' => $office, 'held' => [], 'candidates' => [], 'picks' => self::picks($project, $kind)];
+        if (! $project->start_date) {
+            return ['state' => 'nodate', 'message' => '開催日が未定のため、機材を押さえられません'] + $out;
+        }
+        $records = ProjectCalendarEvent::where('project_id', $project->id)->get();
+        if ($records->contains('kind', ProjectEventCalendar::KIND_MANUAL)) {
+            return ['state' => 'manual', 'message' => 'この案件は「手で登録済み」の印だけで、カレンダーの予定とつながっていません。機材を押さえるには、予定をつないでください（カレンダー未登録の案件の画面の「🔗 手でつなぐ」）'] + $out;
+        }
+        $target = self::target($records);
+        if (! $target) {
+            return ['state' => 'unregistered', 'message' => '先にカレンダーに登録してください（機材は、カレンダーの案件の予定に招待して押さえます）'] + $out;
+        }
+
+        $token = GoogleCalendarSync::tokenFor($me);
+        $out['held'] = self::heldOn($token, $records, $gears);
+        $heldIds = array_column($out['held'], 'gear_id');
+        $ours = self::eventIds($records);
+        [$from, $to] = self::dayRange($project);
+
+        foreach (self::wanted($project, $kind, $gears) as $opt) {
+            $rows = [];
+            foreach ($gears->where('option_label', $opt) as $g) {
+                $row = ['gear_id' => $g->id, 'label' => $g->label, 'held' => in_array($g->id, $heldIds, true), 'free' => false, 'busy' => [], 'error' => ''];
+                try {
+                    $row['busy'] = array_column(self::busy($token, $g, $from, $to, $ours), 'summary');
+                    $row['free'] = $row['busy'] === [];
+                } catch (\Throwable $e) {
+                    report($e);
+                    $row['error'] = $e->getMessage();
+                }
+                $rows[] = $row;
+            }
+            $out['candidates'][] = ['option' => $opt, 'gears' => $rows];
+        }
+
+        return $out;
+    }
+
+    /**
+     * 案件の予定のゲストのうち、台帳の機材（＝押さえている機材）。予定IDのある控えをすべて読む（ARENAの別の予定に入っていても見えるように）。
+     *
+     * @return list<array{gear_id:int, label:string, option:string, status:string, statusText:string, kind:string}>
+     */
+    public static function heldOn(string $token, Collection $records, Collection $gears): array
+    {
+        $byMail = $gears->keyBy(fn ($g) => mb_strtolower($g->calendar_id));
+        $out = [];
+        foreach ($records as $row) {
+            if ((string) $row->google_event_id === '' || (string) $row->calendar_id === '') {
+                continue;
+            }
+            $got = Http::withToken($token)->get(self::eventUrl($row));
+            if (! $got->successful()) {
+                throw new RuntimeException(self::errorText($got->status(), 'read'));
+            }
+            foreach ((array) ($got->json('attendees') ?? []) as $a) {
+                $g = $byMail->get(mb_strtolower((string) ($a['email'] ?? '')));
+                if (! $g) {
+                    continue;
+                }
+                $st = (string) ($a['responseStatus'] ?? 'needsAction');
+                $out[] = ['gear_id' => $g->id, 'label' => $g->label, 'option' => (string) $g->option_label, 'status' => $st,
+                    'statusText' => self::STATUS_TEXT[$st] ?? $st, 'kind' => (string) $row->kind];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * その機材が、その時間に埋まっている予定（自分の案件の予定・断った予定・取り消された予定・「予定なし」扱いは除く）。
+     *
+     * @param  list<string>  $ours  自分の案件の予定ID
+     * @return list<array{id:string, summary:string}>
+     */
+    public static function busy(string $token, GearCalendar $gear, Carbon $from, Carbon $to, array $ours = []): array
+    {
+        $out = [];
+        foreach (self::fetch($token, $gear->calendar_id, $from, $to) as $item) {
+            try {
+                $ev = self::normalize($item, $gear->calendar_id);
+                if (in_array($ev['id'], $ours, true) || in_array($ev['baseId'], $ours, true)) {
+                    continue;
+                }
+                if ($ev['status'] === 'declined' || $ev['cancelled'] || $ev['transparent']) {
+                    continue;
+                }
+                $out[] = ['id' => $ev['id'], 'summary' => $ev['summary']];
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * 押さえる（案件の予定に機材を招待）。押す直前にもう一度空きを確かめる（取り合い防止）。
+     *
+     * @return array{ok:bool, status:string, statusText:string, already:bool}
+     */
+    public static function hold(Person $me, Project $project, GearCalendar $gear): array
+    {
+        [$records, $target] = self::targetOrFail($project, $gear);
+        $token = GoogleCalendarSync::tokenFor($me);
+        [$from, $to] = self::dayRange($project);
+        $busy = self::busy($token, $gear, $from, $to, self::eventIds($records));
+        if ($busy) {
+            throw new RuntimeException('「'.$gear->label.'」は、もう埋まっています（'.implode('／', array_column($busy, 'summary')).'）。ほかの号機を選んでください');
+        }
+
+        $url = self::eventUrl($target);
+        $got = Http::withToken($token)->get($url);
+        if (! $got->successful()) {
+            throw new RuntimeException(self::errorText($got->status(), 'read'));
+        }
+        $now = (array) ($got->json('attendees') ?? []);
+        $mail = mb_strtolower($gear->calendar_id);
+        $already = collect($now)->contains(fn ($a) => mb_strtolower((string) ($a['email'] ?? '')) === $mail);
+        if (! $already) {
+            $now[] = ['email' => $gear->calendar_id, 'resource' => true];
+            $res = Http::withToken($token)->patch($url.'?sendUpdates=none', ['attendees' => array_values($now)]);
+            if (! $res->successful()) {
+                throw new RuntimeException(self::errorText($res->status(), 'write'));
+            }
+            self::history($project, null, $gear->label);
+            self::forgetMonth($gear, $project);
+        }
+        $st = self::statusOn($token, $url, $mail);
+
+        return ['ok' => true, 'status' => $st, 'statusText' => self::STATUS_TEXT[$st] ?? $st, 'already' => $already];
+    }
+
+    /** 外す（指定の機材だけ。人や他の機材は消さない）。案件の予定のどれに入っていても外す。 */
+    public static function release(Person $me, Project $project, GearCalendar $gear): array
+    {
+        $records = ProjectCalendarEvent::where('project_id', $project->id)->get();
+        $token = GoogleCalendarSync::tokenFor($me);
+        $mail = mb_strtolower($gear->calendar_id);
+        $removed = 0;
+        foreach ($records as $row) {
+            if ((string) $row->google_event_id === '' || (string) $row->calendar_id === '') {
+                continue;
+            }
+            $url = self::eventUrl($row);
+            $got = Http::withToken($token)->get($url);
+            if (! $got->successful()) {
+                throw new RuntimeException(self::errorText($got->status(), 'read'));
+            }
+            $now = (array) ($got->json('attendees') ?? []);
+            $keep = array_values(array_filter($now, fn ($a) => mb_strtolower((string) ($a['email'] ?? '')) !== $mail));
+            if (count($keep) === count($now)) {
+                continue;
+            }
+            $res = Http::withToken($token)->patch($url.'?sendUpdates=none', ['attendees' => $keep]);
+            if (! $res->successful()) {
+                throw new RuntimeException(self::errorText($res->status(), 'write'));
+            }
+            $removed++;
+        }
+        if ($removed > 0) {
+            self::history($project, $gear->label, null);
+            self::forgetMonth($gear, $project);
+        }
+
+        return ['ok' => true, 'removed' => $removed];
+    }
+
+    // ===== 月の一覧（/gear）・食い違い・アサイン表の印 =====
+
+    /**
+     * 月の機材の埋まりを読む（開いた人の鍵・機材ごとに数分とっておく）。
+     *
+     * @return array{gears:Collection, days:list<string>, events:array<int, list<array>>, errors:array<int,string>, byProject:array<string, list<array>>}
+     */
+    public static function month(string $token, string $ym, ?string $office, string $kind = self::KIND_AUDIO): array
+    {
+        $from = Carbon::createFromFormat('Y-m-d', $ym.'-01', self::TZ)->startOfDay();
+        $to = $from->copy()->addMonthNoOverflow()->startOfMonth();
+        $days = [];
+        for ($d = $from->copy(); $d->lt($to); $d->addDay()) {
+            $days[] = $d->format('Y-m-d');
+        }
+        $gears = self::all($office, $kind);
+        $events = [];
+        $errors = [];
+        foreach ($gears as $g) {
+            $events[$g->id] = [];
+            try {
+                $items = Cache::get(self::monthKey($g->calendar_id, $ym));
+                if (! is_array($items)) {
+                    $items = self::fetch($token, $g->calendar_id, $from, $to);
+                    Cache::put(self::monthKey($g->calendar_id, $ym), $items, self::CACHE_SECONDS);   // ⚠ 失敗はとっておかない
+                }
+                foreach ($items as $item) {
+                    try {
+                        $ev = self::normalize($item, $g->calendar_id);
+                        if (! $ev['cancelled']) {
+                            $events[$g->id][] = $ev;
+                        }
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
+                }
+            } catch (\Throwable $e) {
+                report($e);
+                $errors[$g->id] = $e->getMessage();
+            }
+        }
+
+        // 予定ID → 案件（ECSが覚えている予定）。
+        $ids = collect($events)->flatten(1)->flatMap(fn ($ev) => [$ev['id'], $ev['baseId']])->filter()->unique()->values()->all();
+        $rows = $ids ? ProjectCalendarEvent::whereIn('google_event_id', $ids)->get(['project_id', 'google_event_id']) : collect();
+        $map = [];
+        foreach ($rows as $r) {
+            $map[(string) $r->google_event_id][] = (string) $r->project_id;
+        }
+        $byProject = [];
+        foreach ($events as $gid => $list) {
+            foreach ($list as $i => $ev) {
+                $pids = array_values(array_unique(array_merge($map[$ev['id']] ?? [], $map[$ev['baseId']] ?? [])));
+                $events[$gid][$i]['projects'] = $pids;
+                foreach ($pids as $pid) {
+                    $byProject[$pid][] = ['gear_id' => $gid, 'status' => $ev['status'], 'event' => $ev['id']];
+                }
+            }
+        }
+
+        return ['gears' => $gears, 'days' => $days, 'events' => $events, 'errors' => $errors, 'byProject' => $byProject];
+    }
+
+    /**
+     * 食い違い（週1の見比べの代わり）。
+     *  a＝案件で選んだ機材の種類を、1つも押さえていない（断られたものも無い）
+     *  b＝同じ機材が同じ日に2件以上
+     *  c＝中止（キャンセル）の案件の予定に機材が入ったまま
+     *  d＝押さえが断られた（declined）まま
+     *
+     * @param  iterable<Project>  $projects  その月の案件（DirectorCalendarInvite::projectsOf と同じ流儀で選んだもの）
+     * @return list<array{type:string, typeText:string, day:string, text:string, project_id:?string}>
+     */
+    public static function mismatches(array $month, iterable $projects, string $kind = self::KIND_AUDIO): array
+    {
+        $gears = $month['gears']->keyBy('id');
+        $out = [];
+
+        // a：選んだのに押さえていない
+        foreach ($projects as $p) {
+            try {
+                if (! $gears->contains('office', self::officeOf($p))) {
+                    continue;   // その拠点の機材を読んでいない（拠点で絞った月の一覧）
+                }
+                $held = collect($month['byProject'][(string) $p->id] ?? []);
+                foreach (self::wanted($p, $kind, $month['gears']) as $opt) {
+                    $has = $held->contains(fn ($h) => (string) optional($gears->get($h['gear_id']))->option_label === $opt);
+                    $err = $gears->where('option_label', $opt)->contains(fn ($g) => isset($month['errors'][$g->id]));
+                    if (! $has && ! $err) {
+                        $out[] = self::issue('a', $p->start_date->format('Y-m-d'), self::name($p).'：「'.$opt.'」を選んでいるのに、カレンダーで押さえていません', (string) $p->id);
+                    }
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        $cancelled = Project::whereIn('id', array_keys($month['byProject']))->get()->keyBy(fn ($p) => (string) $p->id);
+        foreach ($month['events'] as $gid => $list) {
+            $g = $gears->get($gid);
+            if (! $g) {
+                continue;
+            }
+            // b：同じ日に2件以上（断られた予定は数えない）
+            $perDay = [];
+            foreach ($list as $ev) {
+                if ($ev['status'] === 'declined' || $ev['transparent']) {
+                    continue;
+                }
+                foreach ($ev['days'] as $d) {
+                    $perDay[$d][] = $ev['summary'];
+                }
+            }
+            foreach ($perDay as $d => $titles) {
+                if (count($titles) >= 2 && in_array($d, $month['days'], true)) {
+                    $out[] = self::issue('b', $d, '「'.$g->label.'」が同じ日に'.count($titles).'件：'.implode('／', $titles), null);
+                }
+            }
+            foreach ($list as $ev) {
+                try {
+                    $day = $ev['days'][0] ?? '';
+                    // c：中止の案件に入ったまま
+                    foreach ($ev['projects'] ?? [] as $pid) {
+                        $p = $cancelled->get($pid);
+                        if ($p && $p->is_cancelled && $ev['status'] !== 'declined') {
+                            $out[] = self::issue('c', $day, '中止の案件の予定に「'.$g->label.'」が入ったまま：'.$ev['summary'], $pid);
+                        }
+                    }
+                    // d：断られたまま
+                    if ($ev['status'] === 'declined') {
+                        $out[] = self::issue('d', $day, '「'.$g->label.'」の押さえが断られたまま（重なり）：'.$ev['summary'], $ev['projects'][0] ?? null);
+                    }
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
+        }
+        usort($out, fn ($x, $y) => [$x['day'], $x['type']] <=> [$y['day'], $y['type']]);
+
+        return $out;
+    }
+
+    /** 食い違いの種類 => 画面の言葉。 */
+    public const ISSUE_TEXT = [
+        'a' => '押さえ忘れ',
+        'b' => '同じ日に重なり',
+        'c' => '中止なのに入ったまま',
+        'd' => '断られたまま',
+    ];
+
+    /**
+     * アサイン表の音響のマスに付ける印（2026-12-02 小沼さん「アサイン表は印だけで」）。
+     * 案件ID => [{option, ok, title}]。ok＝その種類の機材を押さえ済み（accepted）。
+     *
+     * @param  iterable<Project>  $projects
+     */
+    public static function marks(array $month, iterable $projects, string $kind = self::KIND_AUDIO): array
+    {
+        $gears = $month['gears']->keyBy('id');
+        $out = [];
+        foreach ($projects as $p) {
+            try {
+                if (! $gears->contains('office', self::officeOf($p))) {
+                    continue;
+                }
+                $held = collect($month['byProject'][(string) $p->id] ?? []);
+                foreach (self::wanted($p, $kind, $month['gears']) as $opt) {
+                    $mine = $held->filter(fn ($h) => (string) optional($gears->get($h['gear_id']))->option_label === $opt);
+                    if ($gears->where('option_label', $opt)->contains(fn ($g) => isset($month['errors'][$g->id]))) {
+                        continue;   // 読めなかった機材がある種類は、印を出さない
+                    }
+                    $ok = $mine->contains(fn ($h) => $h['status'] === 'accepted');
+                    $names = $mine->map(fn ($h) => $gears->get($h['gear_id'])->label.'（'.(self::STATUS_TEXT[$h['status']] ?? $h['status']).'）')->values()->all();
+                    $out[(string) $p->id][] = [
+                        'option' => $opt, 'ok' => $ok,
+                        'title' => $opt.'：'.($names ? implode('・', $names) : 'カレンダーで押さえていません'),
+                    ];
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $out;
+    }
+
+    // ===== 下まわり =====
+
+    /** 機材のカレンダーの予定を読む（singleEvents）。読めなければ日本語の理由で止める。 */
+    public static function fetch(string $token, string $calendarId, Carbon $from, Carbon $to): array
+    {
+        $items = [];
+        $page = null;
+        for ($i = 0; $i < 10; $i++) {
+            $res = Http::withToken($token)->get(ProjectEventCalendar::eventsUrl($calendarId), array_filter([
+                'timeMin' => $from->copy()->setTimezone(self::TZ)->format('Y-m-d\TH:i:sP'),
+                'timeMax' => $to->copy()->setTimezone(self::TZ)->format('Y-m-d\TH:i:sP'),
+                'singleEvents' => 'true',
+                'orderBy' => 'startTime',
+                'maxResults' => 250,
+                'pageToken' => $page,
+            ]));
+            if (! $res->successful()) {
+                throw new RuntimeException(self::errorText($res->status(), 'gear'));
+            }
+            $items = array_merge($items, (array) ($res->json('items') ?? []));
+            $page = $res->json('nextPageToken');
+            if (! $page) {
+                break;
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * 予定1件を扱いやすい形に。days＝かかっている日（JST・終わりの日は含めない。0時ちょうど終わりの時刻つきも同じ）。
+     * status＝機材自身の返事（accepted／declined など）。
+     */
+    public static function normalize(array $item, string $calendarId): array
+    {
+        $id = (string) ($item['id'] ?? '');
+        $uid = (string) ($item['iCalUID'] ?? '');
+        $base = $uid !== '' ? preg_replace('/@google\.com$/', '', $uid) : $id;
+        $start = self::dayOf($item['start'] ?? [], false);
+        $end = self::dayOf($item['end'] ?? [], true);
+        $days = [];
+        if ($start) {
+            $d = Carbon::parse($start, self::TZ);
+            $last = $end ? Carbon::parse($end, self::TZ) : $d->copy()->addDay();
+            for ($n = 0; $d->lt($last) && $n < 62; $d->addDay(), $n++) {
+                $days[] = $d->format('Y-m-d');
+            }
+            if (! $days) {
+                $days[] = $start;
+            }
+        }
+        $mail = mb_strtolower($calendarId);
+        $self = collect((array) ($item['attendees'] ?? []))->first(fn ($a) => ! empty($a['self']) || mb_strtolower((string) ($a['email'] ?? '')) === $mail);
+
+        return [
+            'id' => $id,
+            'baseId' => (string) $base,
+            'summary' => trim((string) ($item['summary'] ?? '')) ?: '（題名なし）',
+            'days' => $days,
+            'status' => (string) ($self['responseStatus'] ?? 'accepted'),   // ゲストの欄が無い＝機材のカレンダーに直接入れた予定
+            'cancelled' => ($item['status'] ?? '') === 'cancelled',
+            'transparent' => ($item['transparency'] ?? '') === 'transparent',
+        ];
+    }
+
+    /** start／end の日付（JST）。$isEnd で時刻つきの終わりが0時ちょうどならその日（含めない側）、それ以外は翌日。 */
+    private static function dayOf(array $t, bool $isEnd): ?string
+    {
+        if (! empty($t['date'])) {
+            return (string) $t['date'];
+        }
+        if (empty($t['dateTime'])) {
+            return null;
+        }
+        $c = Carbon::parse((string) $t['dateTime'])->setTimezone(self::TZ);
+        if ($isEnd && $c->format('H:i:s') !== '00:00:00') {
+            return $c->copy()->addDay()->format('Y-m-d');
+        }
+
+        return $c->format('Y-m-d');
+    }
+
+    /** 押さえる先の予定（無ければ日本語の理由で止める）。 */
+    private static function targetOrFail(Project $project, GearCalendar $gear): array
+    {
+        if (! $project->start_date) {
+            throw new RuntimeException('開催日が未定のため、機材を押さえられません');
+        }
+        if (! $gear->active) {
+            throw new RuntimeException('この機材は台帳で止められています');
+        }
+        if ($gear->office !== self::officeOf($project)) {
+            throw new RuntimeException('この機材は案件の拠点（'.self::officeOf($project).'）の機材ではありません');
+        }
+        $records = ProjectCalendarEvent::where('project_id', $project->id)->get();
+        if ($records->contains('kind', ProjectEventCalendar::KIND_MANUAL)) {
+            throw new RuntimeException('この案件は「手で登録済み」の印だけで、カレンダーの予定とつながっていないため押さえられません');
+        }
+        $target = self::target($records);
+        if (! $target) {
+            throw new RuntimeException('先にカレンダーに登録してください');
+        }
+
+        return [$records, $target];
+    }
+
+    private static function statusOn(string $token, string $url, string $mail): string
+    {
+        try {
+            $got = Http::withToken($token)->get($url);
+            foreach ((array) ($got->json('attendees') ?? []) as $a) {
+                if (mb_strtolower((string) ($a['email'] ?? '')) === $mail) {
+                    return (string) ($a['responseStatus'] ?? 'needsAction');
+                }
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return 'needsAction';
+    }
+
+    private static function eventUrl(ProjectCalendarEvent $row): string
+    {
+        return ProjectEventCalendar::eventsUrl($row->calendar_id).'/'.rawurlencode($row->google_event_id);
+    }
+
+    public static function monthKey(string $calendarId, string $ym): string
+    {
+        return 'gear-events:'.sha1($calendarId).':'.$ym;
+    }
+
+    /** 押さえた／外したら、その月のとっておきを捨てる（一覧にすぐ出るように）。 */
+    private static function forgetMonth(GearCalendar $gear, Project $project): void
+    {
+        Cache::forget(self::monthKey($gear->calendar_id, $project->start_date->format('Y-m')));
+    }
+
+    /** 案件の編集履歴に1行（だれが・いつ は履歴の仕組みが入れる）。失敗しても押さえ自体は止めない。 */
+    private static function history(Project $project, ?string $old, ?string $new): void
+    {
+        try {
+            ProjectHistoryRecorder::recordNote($project, '押さえた機材（カレンダー）', $old, $new);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    private static function issue(string $type, string $day, string $text, ?string $projectId): array
+    {
+        return ['type' => $type, 'typeText' => self::ISSUE_TEXT[$type], 'day' => $day, 'text' => $text, 'project_id' => $projectId];
+    }
+
+    private static function name(Project $p): string
+    {
+        return ($p->start_date ? $p->start_date->format('n/j').' ' : '').ProjectContentName::of($p)
+            .(trim((string) $p->client) !== '' ? '（'.trim((string) $p->client).'）' : '');
+    }
+
+    /** Googleの返事の番号 → 日本語の案内（D招待・カレンダー登録と同じ言い方）。 */
+    public static function errorText(int $status, string $what): string
+    {
+        return match (true) {
+            $status === 403 && $what === 'write' => 'この予定を変える権限がありません（Googleカレンダー側で、案件のイベントカレンダーの「予定の変更」権限をもらってください）',
+            $status === 403 && $what === 'gear' => 'この機材のカレンダーを見る権限がありません（Googleカレンダー側で、機材のカレンダーを見られるようにしてもらってください）',
+            $status === 403 => '案件の予定を見る権限がありません（Googleカレンダー側で、イベントカレンダーの権限をもらってください）',
+            $status === 404 && $what === 'gear' => '機材のカレンダーが見つかりません（設定画面の台帳のカレンダーIDを確かめてください）',
+            $status === 404 => '案件の予定がカレンダーに見つかりません（消されたかもしれません。カレンダー登録をやり直してください）',
+            $status === 401 => 'Googleとの連携が切れています。もう一度「Googleカレンダーと連携」を押してください',
+            default => 'Googleカレンダーとのやりとりに失敗しました（'.$status.'）',
+        };
+    }
+}

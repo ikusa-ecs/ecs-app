@@ -104,6 +104,10 @@ class SettingsController extends Controller
             'eventCalendars' => collect(OfficeScope::options())->mapWithKeys(fn ($o) => [$o => EventCalendars::forOffice($o)])->all(),
             'eventCalendarArena' => EventCalendars::arena(),
             'canEditEventCalendars' => in_array(auth()->user()->permission ?? '', ['manager', 'admin'], true),
+            // 車・音響機材の台帳（2026-12-02 小沼さん）。止めた機材も出す。直せるのは管理者以上（上と同じ門）。正本＝App\Support\GearCalendars。
+            'gearCalendars' => \App\Support\GearCalendars::all(null, null, false),
+            'gearKinds' => \App\Support\GearCalendars::KINDS,
+            'gearOffices' => OfficeScope::options(),
         ]);
     }
 

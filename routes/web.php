@@ -471,6 +471,18 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/calendar-unregistered/{id}/link', [\App\Http\Controllers\ProjectCalendarController::class, 'handLink']);
     Route::post('/calendar-registered/{id}/unmark', [\App\Http\Controllers\ProjectCalendarController::class, 'unmark']);
     Route::get('/calendar-registered', [\App\Http\Controllers\ProjectCalendarController::class, 'registered']);
+    // 車・音響機材の予約＝Googleのリソースカレンダーへの招待（2026-12-02 小沼さん）。正本＝App\Support\GearCalendars。
+    // 予約の正はGoogleカレンダー（ECSは表を持たない）。押さえる・外すは案件を直せる人か営業担当（コントローラで確かめる）。
+    Route::get('/gear', [\App\Http\Controllers\GearController::class, 'index']);
+
+    // マイメニュー（左メニューのよく使う項目を本人が選んで並べる・2026-12-02）。社員以上（このグループが tier:employee）。
+    // ⚠ 変えられるのは自分のぶんだけ。権限による出し分けはサイドバーが正本（App\Support\MyMenu）。
+    Route::get('/my-menu', [\App\Http\Controllers\MyMenuController::class, 'index']);
+    Route::post('/my-menu', [\App\Http\Controllers\MyMenuController::class, 'save']);
+    Route::get('/gear/marks', [\App\Http\Controllers\GearController::class, 'marks']);
+    Route::get('/gear/project/{id}', [\App\Http\Controllers\GearController::class, 'box']);
+    Route::post('/gear/project/{id}/hold', [\App\Http\Controllers\GearController::class, 'hold']);
+    Route::post('/gear/project/{id}/release', [\App\Http\Controllers\GearController::class, 'release']);
     // 収支入力。案件一覧を DB から出す（D または営業担当の案件が対象）。
     Route::get('/mypage-finance', [MyPageFinanceController::class, 'index']);
     // 収支（売上・経費明細・メモ）を project_finances へ本物保存（イベプラ要望）。
@@ -504,6 +516,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     // 案件の登録先＝拠点のイベントカレンダーのID（2026-12-01 小沼さん）。正本＝App\Support\EventCalendars。
     // ⚠ 違うカレンダーに書き込まれる事故を防ぐため、直せるのは管理者以上（見るのは社員も）。
     Route::post('/settings/event-calendars', [SettingsController::class, 'saveEventCalendars'])->middleware('tier:manager');
+    // 車・音響機材の台帳（2026-12-02 小沼さん）。直せるのは管理者以上（見るのは社員も）。正本＝App\Support\GearCalendars。
+    Route::post('/settings/gear-calendars', [\App\Http\Controllers\GearController::class, 'saveSettings'])->middleware('tier:manager');
 
     // マスタ管理（コンテンツ・拠点＝追加/編集/削除、ポジション＝表示のみ）。
     Route::get('/masters', [MasterController::class, 'index']);

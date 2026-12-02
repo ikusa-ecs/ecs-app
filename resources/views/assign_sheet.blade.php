@@ -691,7 +691,7 @@
             'read' => $c['transport'], 'empty' => ($c['transport'] === ''),
             'inputs' => [['f' => 'transport', 'v' => $c['transport'], 't' => 'pick', 'ph' => '移動', 'opts' => $pickAtoms('transport', $c['transport'])]]],
           // 音響は移動のすぐ下に並べる（小沼さん 11/27「音響は移動の横に」。それまでは運営方式の下）。
-          ['edit' => true, 'lbl' => '音響', 'strong' => true,
+          ['edit' => true, 'lbl' => '音響', 'strong' => true, 'cls' => 'audio-row',   // audio-row＝カレンダーの押さえの印を付ける目印（2026-12-02）
             'read' => $c['audio'], 'empty' => ($c['audio'] === ''),
             'inputs' => [['f' => 'audio_equipment', 'v' => $c['audio'], 't' => 'pick', 'ph' => '音響', 'opts' => $pickAtoms('audio_equipment', $c['audio'])]]],
           ['edit' => true, 'lbl' => '実績公開', 'sep' => ' ',
@@ -1389,6 +1389,40 @@
       if (window.getSelection) window.getSelection().removeAllRanges();   // ダブルクリックで文字が選ばれたのを消す
     } catch (x) {}
   });
+</script>
+@endverbatim
+{{-- 音響のマスの印（2026-12-02 小沼さん「アサイン表は印だけで」）。✅＝カレンダーで押さえ済み／⚠＝押さえていない・断られた。
+     表を出したあとに月ぶんまとめて読む（開いた人の鍵）。未連携・読めないときは印を出さないだけ。正本＝App\Support\GearCalendars。 --}}
+<script>window.ECS_GEAR_MARKS = { month: @json($selectedMonth), office: @json((string) request()->query('office', '')) };</script>
+@verbatim
+<style>
+  .gear-mark { margin-left: 4px; font-size: 12px; cursor: help; }
+</style>
+<script>
+  (function () {
+    var cfg = window.ECS_GEAR_MARKS;
+    if (!cfg || !cfg.month || !window.fetch) return;
+    fetch('/gear/marks?month=' + encodeURIComponent(cfg.month) + '&office=' + encodeURIComponent(cfg.office || ''), { headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || !j.ok || !j.marks) return;
+        Object.keys(j.marks).forEach(function (pid) {
+          try {
+            var list = j.marks[pid] || [];
+            if (!list.length) return;
+            var lbl = document.querySelector('.acard[data-project="' + CSS.escape(pid) + '"] .audio-row .lbl');
+            if (!lbl) return;
+            var ok = list.every(function (m) { return m.ok; });
+            var s = document.createElement('span');
+            s.className = 'gear-mark';
+            s.textContent = ok ? '✅' : '⚠️';   // ⚠️＝色つきの絵文字で出す（⚠だけだと見出しの灰色になって目立たない）
+            s.title = list.map(function (m) { return m.title; }).join('\n');
+            lbl.appendChild(s);
+          } catch (e) { /* 1件の失敗で表を壊さない */ }
+        });
+      })
+      .catch(function () { /* 読めないときは印を出さないだけ */ });
+  })();
 </script>
 @endverbatim
 @endpush
