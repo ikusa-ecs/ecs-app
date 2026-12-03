@@ -28,3 +28,6 @@ Thumbs.db
 
 # 社内向けガイド（共有ドライブで管理・リポジトリには含めない）
 docs/ECS_ガイド_社内向け.html
+
+# 画面確認ツール（Playwright）が作るフォルダ
+/.playwright-mcp/
