@@ -243,6 +243,13 @@ class AssignSheetController extends Controller
                 ->values();
             $myShare = $shareRows->firstWhere('office', $myOffice);
             $ownerOffice = $p->office ?? '';
+            // よその拠点が巻き取った案件で、こちらから人を出す印（ヘルプ＝origin_helps）が無い
+            // ＝こちらは人を出さない（2026-12-03 小沼さん「ヘルプがない場合はDの枠と黄色い枠は出ないように」）。
+            // ⚠ 判定の考え方は OfficeScope::hideTakenOver（日別ボードから外す条件）と同じ。
+            $noStaffing = ($sharesByProject->get($p->id) ?? collect())->contains(
+                fn ($s) => $s->kind === '巻き取り' && $s->office !== $myOffice
+                    && ! ($s->origin_helps && (($ownerOffice ?: OfficeScope::DEFAULT_OFFICE) === $myOffice))
+            );
 
             return [
                 'id'          => $p->id,
@@ -327,7 +334,13 @@ class AssignSheetController extends Controller
                 // ＋必要ポジションの空き枠（自動・保存しない・2026-11-11 小沼さん）。正本＝AssignSlots::autoSlots / PositionTemplate。
                 // Dが決まっていない案件は、1番に「D未定」の枠を自動で出す（2026-11-30 小沼さん「日別ボードみたいにD枠があって選べるように」）。
                 // ⚠ 運営人数の行を1つ使う＝ほかの自動の空き枠の数にも入れる（運営人数を超えて空きを出さないため）。
-                'blockLines'  => (function () use ($p, $members, $dispatchesByProject, $slotsByProject) {
+                // 人を出さない巻き取り案件か（D未定・自動の空き・黄色い枠を出さない）。
+                'noStaffing'  => $noStaffing,
+                'blockLines'  => (function () use ($p, $members, $dispatchesByProject, $slotsByProject, $noStaffing) {
+                    if ($noStaffing) {
+                        // 入っている人・派遣・手で書いた枠だけ（自動の「D未定」「空き」は出さない）。
+                        return AssignSlots::rows($members->all(), $dispatchesByProject[$p->id] ?? [], $slotsByProject[$p->id] ?? []);
+                    }
                     $slots = array_merge($slotsByProject[$p->id] ?? [], AssignSlots::directorAutoSlot($members->all(), $slotsByProject[$p->id] ?? []));
 
                     return AssignSlots::rows(

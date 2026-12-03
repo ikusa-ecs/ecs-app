@@ -518,7 +518,8 @@
 
 @php
   // 未充足（メンバー数 < 必要人数）のカード数を数えて表示に使う。
-  $shortCount = collect($cards)->filter(fn ($c) => $c['need_i'] > 0 && $c['filled'] < $c['need_i'])->count();
+  // ⚠ 人を出さない巻き取り案件（noStaffing）は数えない＝こちらが埋める案件ではない（2026-12-03）。
+  $shortCount = collect($cards)->filter(fn ($c) => empty($c['noStaffing']) && $c['need_i'] > 0 && $c['filled'] < $c['need_i'])->count();
 @endphp
 
 <div class="sheet-controls">
@@ -596,7 +597,7 @@
   <div class="sheet-row" id="sheetRow">
     @foreach ($cards as $c)
       @php
-        $short = $c['need_i'] > 0 && $c['filled'] < $c['need_i'];
+        $short = empty($c['noStaffing']) && $c['need_i'] > 0 && $c['filled'] < $c['need_i'];
 
         // 各項目を積む。編集できる項目は 'edit'=>true＋'inputs'（欄の指定）を持つ＝編集モードで入力欄に切り替わる。
         // 空でも常に積み、非編集時は .pe-empty で隠す（上に詰まる）。営業・物品担当もここで直せる（2026-11-09）。Dは下のメンバーの行で入れ替える（2026-11-17）。

@@ -267,6 +267,27 @@ class AssignSlotTest extends TestCase
         $this->assertSame('FC', Assignment::where('project_id', $p->id)->where('staff_id', $emp->id)->value('role'));
     }
 
+    /**
+     * よその拠点が巻き取った案件は、ヘルプ（登録した拠点からも人を出す印）が無ければ
+     * D未定・自動の空き・黄色い枠を出さない（2026-12-03 小沼さん）。ヘルプの印があれば今までどおり出す。
+     */
+    public function test_巻き取られた案件はヘルプが無ければD枠と空き枠を出さない(): void
+    {
+        $p = $this->project();
+        $p->update(['required_count' => 5]);
+        $share = \App\Models\ProjectShare::create(['project_id' => $p->id, 'office' => '大阪', 'kind' => '巻き取り']);
+
+        $card = collect($this->sheet($p)->assertOk()->original->getData()['cards'])->firstWhere('id', $p->id);
+        $this->assertTrue($card['noStaffing']);
+        $this->assertFalse(collect($card['blockLines'])->contains(fn ($l) => ! empty($l['s']['auto'])), 'D未定・自動の空きは出ない');
+        $this->assertDoesNotMatchRegularExpression('/class="mrow mblk slot[^"]*need-empty/', $this->sheet($p)->getContent(), '黄色い枠も出ない');
+
+        $share->update(['origin_helps' => true]);
+        $card = collect($this->sheet($p)->original->getData()['cards'])->firstWhere('id', $p->id);
+        $this->assertFalse($card['noStaffing']);
+        $this->assertTrue(! empty($card['blockLines'][0]['s']['dAuto']), 'ヘルプを出すならD未定が出る');
+    }
+
     /** イベプラ待ちのD枠は、日別ボードの「書いた枠」には出さない（今までどおり赤い「空き D」）。 */
     public function test_イベプラの枠は日別ボードの書いた枠に出さない(): void
     {
