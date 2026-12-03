@@ -206,6 +206,23 @@ class ProjectEventCalendarTest extends TestCase
         $this->assertSame(['main'], ProjectCalendarEvent::pluck('kind')->all());
     }
 
+    public function test_一部前泊有でも【前泊】の予定を作る_SFから来た案件も同じ(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['lodging' => '一部前泊有']);
+        $this->fakeGoogle();
+        $pre = fn () => ProjectCalendarEvent::where('project_id', $p->id)->where('kind', 'pre_stay')->exists();
+
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk()->assertJson(['created' => 2]);
+        $this->assertTrue($pre());
+        $p->update(['lodging' => '後泊あり']);   // 後泊だけ＝前泊の予定は要らない
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk()->assertJson(['removed' => 1]);
+        $this->assertFalse($pre());
+        $p->update(['lodging' => '前泊有']);
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk()->assertJson(['created' => 1]);
+        $this->assertTrue($pre());
+    }
+
     public function test_ARENAは3本・時刻が無ければ2本(): void
     {
         $me = $this->me();
