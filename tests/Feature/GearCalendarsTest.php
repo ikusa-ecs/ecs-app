@@ -405,6 +405,14 @@ class GearCalendarsTest extends TestCase
         $linked->forceFill(['format' => 'オンライン'])->save();
         $r = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->assertSee('fbadge fmt-online', false)->original->getData()['projectRows'])->keyBy('id')[$linked->id];
         $this->assertSame(['オンライン', 'fmt-online'], [$r['format'], $r['formatCls']]);
+        // オンラインは移動が空でも車は「不要（オンライン）」＝未記入にしない・決める欄も出さない（12/3）
+        $this->assertSame(['none', '不要（オンライン）'], [$r['vehicle'][0]['cls'], $r['vehicle'][0]['text']]);
+        $this->assertSame([], $r['choices']['vehicle']);
+        // 「車不要」を選んだら「不要」（押さえ忘れにしない）
+        $linked->forceFill(['format' => 'リアル', 'transport' => '車不要'])->save();
+        $r = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->original->getData()['projectRows'])->keyBy('id')[$linked->id];
+        $this->assertSame(['none', '不要'], [$r['vehicle'][0]['cls'], $r['vehicle'][0]['text']]);
+        $linked->forceFill(['transport' => null])->save();
         $this->actingAsPerson($me)->postJson('/projects/cells', ['id' => $linked->id, 'transport' => '電車'])->assertOk();
         $rows = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->original->getData()['projectRows'])->keyBy('id');
         $this->assertSame(['none', '不要（電車）'], [$rows[$linked->id]['vehicle'][0]['cls'], $rows[$linked->id]['vehicle'][0]['text']]);

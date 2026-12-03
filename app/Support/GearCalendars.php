@@ -43,7 +43,10 @@ final class GearCalendars
     public const FIELDS = [self::KIND_AUDIO => 'audio_equipment', self::KIND_VEHICLE => 'transport'];
 
     /** 機材を押さえる対象にならない選択肢（会場の音響を使う・音響なし）。 */
-    public const NOT_GEAR = ['会場音響', '不要'];
+    public const NOT_GEAR = ['会場音響', '不要', '車不要'];   // 車不要＝移動で「車はいらない」（12/3 小沼さん）
+
+    /** 「要らない」をそのまま言っている選択肢（「不要（不要）」と重ねて出さない）。 */
+    private const SAYS_NONE = ['不要', '車不要'];
 
     /**
      * 押さえる先の予定の順番。⚠ 招待先は1つだけ（ARENAのように予定が複数ある案件で、同じ機材を複数の予定に入れると
@@ -643,6 +646,10 @@ final class GearCalendars
     public static function chips(Project $project, string $kind, array $marks): array
     {
         $picks = self::picks($project, $kind);
+        // オンラインの案件は車がいらない＝移動が空でも「未記入」にしない（12/3 小沼さん）。案件のデータは書き換えない。
+        if (! $picks && $kind === self::KIND_VEHICLE && str_contains((string) $project->format, 'オンライン')) {
+            return [['cls' => 'none', 'text' => '不要（オンライン）', 'title' => 'オンラインの案件なので車はいりません（移動は空のまま）']];
+        }
         if (! $picks) {
             return [['cls' => 'blank', 'text' => '未記入', 'title' => '案件編集で「'.self::KINDS[$kind].'」が選ばれていません（要るか要らないか、まだ決まっていない）']];
         }
@@ -658,7 +665,9 @@ final class GearCalendars
                 return [['cls' => 'unknown', 'text' => '？ '.implode('+', $picks), 'title' => 'カレンダーが読めなかったか、この拠点の台帳に無いため確かめられません']];
             }
 
-            return [['cls' => 'none', 'text' => '不要（'.implode('+', $picks).'）', 'title' => '押さえる機材・車はありません（会場音響・電車など）']];
+            $text = array_diff($picks, self::SAYS_NONE) ? '不要（'.implode('+', $picks).'）' : '不要';
+
+            return [['cls' => 'none', 'text' => $text, 'title' => '押さえる機材・車はありません（会場音響・電車など）']];
         }
 
         return $out;
