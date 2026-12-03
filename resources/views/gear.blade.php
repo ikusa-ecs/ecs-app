@@ -61,6 +61,13 @@
   /* 日付ごとに背景を交互に（12/3）。日が変わると色が切り替わる */
   #gpTable tr.gp-band td { background: var(--brand-soft); }
   #gpTable th { white-space: nowrap; }
+  /* 音響＝紫・車＝青で色分け（12/3 小沼さん「ヘッダーってわかるように」）。見出しは濃く・中のマスは薄く。
+     色は半透明で重ねる＝画面の色（ダーク含む）を選んでいても読める。月の表の見出しも同じ色。 */
+  /* 見出しは動かないマス（sticky）なので、下に元の地の色を敷く＝スクロールした表が透けない */
+  table.gi th.gk-audio, table.gr th.gk-audio { background: linear-gradient(rgba(124, 58, 237, .22), rgba(124, 58, 237, .22)), var(--surface-2); color: var(--ink); }
+  table.gi th.gk-vehicle, table.gr th.gk-vehicle { background: linear-gradient(rgba(37, 99, 235, .22), rgba(37, 99, 235, .22)), var(--surface-2); color: var(--ink); }
+  #gpTable td.gk-audio { background: rgba(124, 58, 237, .05); border-left: 3px solid rgba(124, 58, 237, .45); }
+  #gpTable td.gk-vehicle { background: rgba(37, 99, 235, .05); border-left: 3px solid rgba(37, 99, 235, .45); }
   .gp-sub { color: var(--muted); font-size: 11px; }
   /* 実施形態のバッジ。色は案件一覧・アサイン画面と同じ（assign.blade.php の .fbadge と合わせる） */
   .fbadge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 6px; }
@@ -124,7 +131,7 @@
           <tbody id="gear-{{ $sec['kind'] }}">
             {{-- 種類の帯（見出し）＋日付。下の段でも日付・曜日が読めるよう帯ごとに出す --}}
             <tr class="gr-band">
-              <th class="gr-name">{{ $sec['kind'] === 'vehicle' ? '🚐' : '🔊' }} {{ $sec['kindText'] }}</th>
+              <th class="gr-name gk-{{ $sec['kind'] === 'vehicle' ? 'vehicle' : 'audio' }}">{{ $sec['kind'] === 'vehicle' ? '🚐' : '🔊' }} {{ $sec['kindText'] }}</th>
               @foreach ($dayHeads as $dh)
                 <th class="{{ $dh['cls'] }} {{ isset($sec['full'][$dh['date']]) ? 'full' : '' }}" @if (isset($sec['full'][$dh['date']])) title="車が全部出払い" @endif>{{ $dh['num'] }}<br>{{ $dh['wd'] }}@if (isset($sec['full'][$dh['date']]))<br><span class="gr-full">満車</span>@endif</th>
               @endforeach
@@ -172,7 +179,7 @@
         <div class="gr-empty">この月の案件はありません。</div>
       @else
         <table class="gi only-open" id="gpTable">
-          <thead><tr><th>日</th><th>時間</th><th>形態</th><th>案件</th><th>D</th><th>お客様</th><th>アサイン</th><th>🔊 音響機材</th><th>🚐 車</th></tr></thead>
+          <thead><tr><th>日</th><th>時間</th><th>形態</th><th>案件</th><th>D</th><th>お客様</th><th>アサイン</th><th class="gk-audio">🔊 音響機材</th><th class="gk-vehicle">🚐 車</th></tr></thead>
           <tbody>
             @foreach ($projectRows as $r)
               <tr class="{{ $r['open'] ? '' : 'gp-done' }} {{ $r['band'] ? 'gp-band' : '' }}">
@@ -188,7 +195,7 @@
                 <td style="white-space:nowrap;">{{ $r['guestText'] }}</td>
                 <td style="white-space:nowrap;" class="{{ $r['assignShort'] ? 'gp-short' : '' }}">{{ $r['assignText'] }}</td>
                 @foreach (['audio', 'vehicle'] as $k)
-                  <td>
+                  <td class="gk-{{ $k }}">
                     @foreach ($r[$k] as $c)<span class="gp-chip {{ $c['cls'] }}" title="{{ $c['title'] }}">{{ $c['text'] }}</span>@endforeach
                     {{-- 未記入なら、ここで選んで決める（12/3）。選択肢は案件編集と同じ。複数を組み合わせるときは案件編集で。 --}}
                     {{-- 決まっている欄も「✏ 変える」で選び直せる（12/3）。押さえ済みの号機はカレンダーから外す（ここで変えても招待は外れない） --}}
