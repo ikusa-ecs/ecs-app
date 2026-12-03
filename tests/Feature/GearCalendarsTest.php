@@ -314,6 +314,10 @@ class GearCalendarsTest extends TestCase
         $this->assertSame('不要（会場音響）', $rows[$train->id]['audio'][0]['text']);
         $this->assertTrue($rows[$two->id]['open']);
         $this->assertFalse($rows[$train->id]['open'], '不要だけの案件は「まだの案件だけ」で隠れる');
+        // 日付ごとに背景を交互に：同じ日は同じ色・次の日で切り替わる（12/3）
+        $next = $this->project(['start_date' => '2027-01-16', 'transport' => '電車', 'audio_equipment' => '会場音響'], 'EN');
+        $rows = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01&kind=vehicle')->assertSee('gp-band', false)->original->getData()['projectRows'])->keyBy('id');
+        $this->assertSame([0, 0, 1], [$rows[$two->id]['band'], $rows[$train->id]['band'], $rows[$next->id]['band']]);
         $this->assertSame([$two->id], $a->pluck('project_id')->values()->all(), '電車+IKUSAカー（1台・押さえ済み）と電車だけは出ない');
         $this->assertStringContainsString('2台必要', $a->first()['text']);
 

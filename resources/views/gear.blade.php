@@ -42,6 +42,9 @@
   .gp-chip.unlinked, .gp-chip.unknown { background: var(--info-soft); color: var(--info-ink); }
   .gp-chip.none { background: var(--surface-2); color: var(--muted); font-weight: 400; }
   #gpTable.only-open tr.gp-done { display: none; }
+  /* 日付ごとに背景を交互に（12/3）。日が変わると色が切り替わる */
+  #gpTable tr.gp-band td { background: var(--brand-soft); }
+  #gpTable th { white-space: nowrap; }
   .gp-sub { color: var(--muted); font-size: 11px; }
   /* 実施形態のバッジ。色は案件一覧・アサイン画面と同じ（assign.blade.php の .fbadge と合わせる） */
   .fbadge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 6px; }
@@ -146,7 +149,7 @@
           <thead><tr><th>日</th><th>時間</th><th>形態</th><th>案件</th><th>D</th><th>お客様</th><th>アサイン</th><th>🔊 音響機材</th><th>🚐 車</th></tr></thead>
           <tbody>
             @foreach ($projectRows as $r)
-              <tr class="{{ $r['open'] ? '' : 'gp-done' }}">
+              <tr class="{{ $r['open'] ? '' : 'gp-done' }} {{ $r['band'] ? 'gp-band' : '' }}">
                 <td style="white-space:nowrap;">{{ $r['dayText'] }}</td>
                 {{-- 時間＝スタッフの集合〜解散。下の小さい字＝イベントの開始〜終了（12/3） --}}
                 <td style="white-space:nowrap;">

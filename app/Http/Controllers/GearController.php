@@ -143,6 +143,9 @@ class GearController extends Controller
                     $open = $open || collect($row[$kind])->contains(fn ($c) => in_array($c['cls'], ['todo', 'unlinked', 'blank', 'unknown'], true));
                 }
                 $row['open'] = $open;   // 気にすべきものが1つでもある（「まだの案件だけ」で残す）
+                // 日付ごとに背景を交互に変える（12/3 小沼さん「日付ごとに背景を変えてわかるように」）。日が変わったら色を切り替える。
+                $prev = end($projectRows);
+                $row['band'] = $prev === false ? 0 : ($prev['dayText'] === $row['dayText'] ? $prev['band'] : 1 - $prev['band']);
                 $projectRows[] = $row;
             }
         }
