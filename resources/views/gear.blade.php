@@ -40,6 +40,9 @@
   .gp-chip.unlinked, .gp-chip.unknown { background: var(--info-soft); color: var(--info-ink); }
   .gp-chip.none { background: var(--surface-2); color: var(--muted); font-weight: 400; }
   #gpTable.only-open tr.gp-done { display: none; }
+  .gp-pick { display: inline-flex; gap: 4px; align-items: center; margin-top: 2px; }
+  .gp-pick select { font-size: 12px; padding: 2px 4px; }
+  .gp-pick .btn { font-size: 12px; padding: 2px 10px; }
 </style>
 @endpush
 
@@ -134,8 +137,21 @@
               <tr class="{{ $r['open'] ? '' : 'gp-done' }}">
                 <td style="white-space:nowrap;">{{ $r['dayText'] }}</td>
                 <td><a href="/project-form?project={{ urlencode($r['id']) }}">{{ $r['name'] }}</a></td>
-                <td>@foreach ($r['audio'] as $c)<span class="gp-chip {{ $c['cls'] }}" title="{{ $c['title'] }}">{{ $c['text'] }}</span>@endforeach</td>
-                <td>@foreach ($r['vehicle'] as $c)<span class="gp-chip {{ $c['cls'] }}" title="{{ $c['title'] }}">{{ $c['text'] }}</span>@endforeach</td>
+                @foreach (['audio', 'vehicle'] as $k)
+                  <td>
+                    @foreach ($r[$k] as $c)<span class="gp-chip {{ $c['cls'] }}" title="{{ $c['title'] }}">{{ $c['text'] }}</span>@endforeach
+                    {{-- 未記入なら、ここで選んで決める（12/3）。選択肢は案件編集と同じ。複数を組み合わせるときは案件編集で。 --}}
+                    @if ($r['choices'][$k])
+                      <span class="gp-pick" data-id="{{ $r['id'] }}" data-field="{{ $gearFields[$k] }}">
+                        <select aria-label="選ぶ">
+                          <option value="">選ぶ…</option>
+                          @foreach ($r['choices'][$k] as $o)<option value="{{ $o }}">{{ $o }}</option>@endforeach
+                        </select>
+                        <button type="button" class="btn" disabled>決める</button>
+                      </span>
+                    @endif
+                  </td>
+                @endforeach
               </tr>
             @endforeach
           </tbody>
@@ -144,6 +160,28 @@
           (function () {
             var box = document.getElementById('gpOnlyOpen'), t = document.getElementById('gpTable');
             if (box && t) box.addEventListener('change', function () { t.classList.toggle('only-open', box.checked); });
+            // 未記入を決める：/projects/cells に1項目だけ送る（拠点チェック・編集履歴はそちらで効く）→ 画面を読み直す
+            document.querySelectorAll('.gp-pick').forEach(function (w) {
+              var sel = w.querySelector('select'), btn = w.querySelector('button');
+              sel.addEventListener('change', function () { btn.disabled = sel.value === ''; });
+              btn.addEventListener('click', function () {
+                if (sel.value === '') return;
+                var body = { id: w.dataset.id };
+                body[w.dataset.field] = sel.value;
+                btn.disabled = true; btn.textContent = '保存中…';
+                fetch('/projects/cells', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}','Accept': 'application/json' },
+                  body: JSON.stringify(body)
+                })
+                  .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+                  .then(function () { location.reload(); })
+                  .catch(function (e) {
+                    btn.disabled = false; btn.textContent = '決める';
+                    alert('保存できませんでした（' + e + '）。案件編集から入れてください。');
+                  });
+              });
+            });
           })();
         </script>
       @endif

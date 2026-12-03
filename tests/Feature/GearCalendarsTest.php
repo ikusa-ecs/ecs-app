@@ -388,6 +388,13 @@ class GearCalendarsTest extends TestCase
         $this->assertSame('blank', $rows[$linked->id]['vehicle'][0]['cls']);
         $this->assertSame('todo', $rows[$linked->id]['audio'][0]['cls']);
         $this->assertSame('unlinked', $rows[$none->id]['audio'][0]['cls']);
+        // 未記入には選択肢が付き、この表から決められる（保存は /projects/cells）（12/3）
+        $this->assertContains('IKUSAカー', $rows[$linked->id]['choices']['vehicle']);
+        $this->assertSame([], $rows[$linked->id]['choices']['audio'], '未記入でないものには付けない');
+        $this->actingAsPerson($me)->postJson('/projects/cells', ['id' => $linked->id, 'transport' => '電車'])->assertOk();
+        $rows = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->original->getData()['projectRows'])->keyBy('id');
+        $this->assertSame(['none', '不要（電車）'], [$rows[$linked->id]['vehicle'][0]['cls'], $rows[$linked->id]['vehicle'][0]['text']]);
+        $this->assertSame([], $rows[$linked->id]['choices']['vehicle']);
         // 開催日（1/15）を過ぎたら、案件ごとの表にも食い違いにも出さない（12/3）
         $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-16 09:00', 'Asia/Tokyo'));
         $data = $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->original->getData();

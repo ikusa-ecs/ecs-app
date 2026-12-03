@@ -118,6 +118,10 @@ class GearController extends Controller
                 $open = false;
                 foreach (array_keys(GearCalendars::KINDS) as $kind) {
                     $row[$kind] = GearCalendars::chips($p, $kind, $marks[$kind] ?? []);
+                    // 未記入なら、この表から選んで決められるように選択肢を付ける（12/3 小沼さん）。
+                    // 選択肢は案件編集と同じ（拠点ごとのマスタ）。保存は /projects/cells（拠点チェック・編集履歴が効く）。
+                    $row['choices'][$kind] = $row[$kind][0]['cls'] === 'blank'
+                        ? \App\Support\OfficeOptions::get(GearCalendars::officeOf($p), GearCalendars::FIELDS[$kind]) : [];
                     $open = $open || collect($row[$kind])->contains(fn ($c) => in_array($c['cls'], ['todo', 'unlinked', 'blank', 'unknown'], true));
                 }
                 $row['open'] = $open;   // 気にすべきものが1つでもある（「まだの案件だけ」で残す）
@@ -151,6 +155,7 @@ class GearController extends Controller
             'days' => $days,
             'issues' => $issues,
             'projectRows' => $projectRows,
+            'gearFields' => GearCalendars::FIELDS,   // 未記入を決めるときに送る列名（audio_equipment／transport）
             'error' => $error,
             'gcal' => ['configured' => $configured, 'linked' => $linked],
         ]);
