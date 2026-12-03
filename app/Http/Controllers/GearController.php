@@ -57,10 +57,14 @@ class GearController extends Controller
         return array_key_exists($k, GearCalendars::KINDS) ? $k : GearCalendars::KIND_AUDIO;
     }
 
+    /**
+     * 空き一覧。音響と車を1ページに上下で並べる（2026-12-03 小沼さん「別のタブになってるけど同じページに出してほしい」）。
+     * 日付の列がずれずに見比べられるよう、表は1つにまとめ、種類ごとに見出しの帯を入れる。
+     * ?kind= は昔のリンク用に受け取るだけ（どちらでも両方出す）。
+     */
     public function index(Request $request)
     {
         $office = OfficeScope::filter($request);
-        $kind = $this->kind($request);
         $ym = (string) $request->query('ym', '');
         if (! preg_match('/^\d{4}-\d{2}$/', $ym)) {
             $ym = Carbon::now('Asia/Tokyo')->format('Y-m');
@@ -68,26 +72,92 @@ class GearController extends Controller
         $me = Auth::user();
         $configured = GoogleCalendarSync::configured();
         $linked = $me ? GoogleCalendarLink::whereKey($me->id)->exists() : false;
-        $month = null;
-        $issues = [];
         $error = '';
-        $projectNames = [];
-        if ($configured && $linked) {
-            try {
-                $month = GearCalendars::month(GoogleCalendarSync::tokenFor($me), $ym, $office, $kind);
-                $projects = DirectorCalendarInvite::projectsOf($ym, $office);
-                $issues = GearCalendars::mismatches($month, $projects, $kind);
-            } catch (\Throwable $e) {
-                report($e);
-                $error = $e->getMessage();
+        $projects = null;
+        $sections = [];
+        $issues = [];
+        $days = [];
+        $marks = [];
+        foreach (array_keys(GearCalendars::KINDS) as $kind) {
+            $month = null;
+            $kindIssues = [];
+            if ($configured && $linked && $error === '') {
+                try {
+                    $month = GearCalendars::month(GoogleCalendarSync::tokenFor($me), $ym, $office, $kind);
+                    $projects ??= DirectorCalendarInvite::projectsOf($ym, $office);
+                    $kindIssues = GearCalendars::mismatches($month, $projects, $kind);
+                    $marks[$kind] = GearCalendars::marks($month, $projects, $kind);
+                } catch (\Throwable $e) {
+                    report($e);
+                    $error = $e->getMessage();
+                }
+            }
+            $days = $days ?: ($month['days'] ?? []);
+            $sections[] = [
+                'kind' => $kind,
+                'kindText' => GearCalendars::KINDS[$kind],
+                'gearHead' => $kind === GearCalendars::KIND_VEHICLE ? '車' : '機材',
+                'gears' => $month['gears'] ?? GearCalendars::all($office, $kind),
+                'cells' => $this->cells($month['events'] ?? []),
+                'gearErrors' => $month['errors'] ?? [],
+            ];
+            foreach ($kindIssues as $is) {
+                $issues[] = $is + ['kind' => $kind, 'kindText' => GearCalendars::KINDS[$kind]];
             }
         }
-        $gears = $month['gears'] ?? GearCalendars::all($office, $kind);
-        $days = $month['days'] ?? [];
-        // 表のマス：機材ID => 日 => [{summary, status, project}]
-        // ⚠ 画面（Blade）では計算しない（このリポジトリのBladeの罠）。マスの色・短い題名もここで作る。
+        // 案件ごとの押さえ状況（12/3）：その月の案件を全部並べ、音響・車それぞれ「済み／まだ／不要／未記入」を出す
+        $projectRows = [];
+        if ($error === '' && $projects !== null) {
+            foreach ($projects as $p) {
+                $row = ['id' => (string) $p->id, 'dayText' => $p->start_date?->format('n/j') ?? '', 'name' => GearCalendars::nameOf($p)];
+                $open = false;
+                foreach (array_keys(GearCalendars::KINDS) as $kind) {
+                    $row[$kind] = GearCalendars::chips($p, $kind, $marks[$kind] ?? []);
+                    $open = $open || collect($row[$kind])->contains(fn ($c) => in_array($c['cls'], ['todo', 'unlinked', 'blank', 'unknown'], true));
+                }
+                $row['open'] = $open;   // 気にすべきものが1つでもある（「まだの案件だけ」で残す）
+                $projectRows[] = $row;
+            }
+        }
+        $dayHeads = array_map(function ($d) {
+            $w = (int) Carbon::parse($d)->dayOfWeek;
+
+            return ['date' => $d, 'num' => (int) substr($d, 8, 2), 'wd' => ['日', '月', '火', '水', '木', '金', '土'][$w], 'cls' => $w === 0 ? 'sun' : ($w === 6 ? 'sat' : '')];
+        }, $days);
+        // 食い違いは日付順にまとめる（日の無いものは最後。同じ日の中は音響→車の順のまま）
+        $issues = collect($issues)->sortBy(fn ($is) => $is['day'] !== '' ? $is['day'] : '9999')->values()->all();
+        $issues = array_map(fn ($is) => $is + ['dayText' => $is['day'] !== '' ? Carbon::parse($is['day'])->format('n/j') : ''], $issues);
+        $base = Carbon::createFromFormat('Y-m-d', $ym.'-01');
+        $officeParam = (string) $request->query('office', '');
+
+        return view('gear', [
+            'officeScope' => $office,
+            'officeParam' => $officeParam,
+            // 月送りのリンクに付ける続き（拠点を保つ）
+            'officeQs' => $officeParam !== '' ? '&office='.urlencode($officeParam) : '',
+            'sections' => $sections,
+            'anyGear' => collect($sections)->contains(fn ($s) => $s['gears']->isNotEmpty()),
+            'monthText' => (int) substr($ym, 0, 4).'年'.(int) substr($ym, 5, 2).'月',
+            'dayHeads' => $dayHeads,
+            'ym' => $ym,
+            'prevYm' => $base->copy()->subMonthNoOverflow()->format('Y-m'),
+            'nextYm' => $base->copy()->addMonthNoOverflow()->format('Y-m'),
+            'days' => $days,
+            'issues' => $issues,
+            'projectRows' => $projectRows,
+            'error' => $error,
+            'gcal' => ['configured' => $configured, 'linked' => $linked],
+        ]);
+    }
+
+    /**
+     * 表のマス：機材ID => 日 => [{summary, status, project, cls, short, title}]
+     * ⚠ 画面（Blade）では計算しない（このリポジトリのBladeの罠）。マスの色・短い題名もここで作る。
+     */
+    private function cells(array $events): array
+    {
         $cells = [];
-        foreach (($month['events'] ?? []) as $gid => $list) {
+        foreach ($events as $gid => $list) {
             foreach ($list as $ev) {
                 foreach ($ev['days'] as $d) {
                     $cells[$gid][$d][] = ['summary' => $ev['summary'], 'status' => $ev['status'], 'project' => $ev['projects'][0] ?? null];
@@ -107,43 +177,8 @@ class GearController extends Controller
                 }
             }
         }
-        $dayHeads = array_map(function ($d) {
-            $w = (int) Carbon::parse($d)->dayOfWeek;
 
-            return ['date' => $d, 'num' => (int) substr($d, 8, 2), 'wd' => ['日', '月', '火', '水', '木', '金', '土'][$w], 'cls' => $w === 0 ? 'sun' : ($w === 6 ? 'sat' : '')];
-        }, $days);
-        $issues = array_map(fn ($is) => $is + ['dayText' => $is['day'] !== '' ? Carbon::parse($is['day'])->format('n/j') : ''], $issues);
-        $base = Carbon::createFromFormat('Y-m-d', $ym.'-01');
-        $officeParam = (string) $request->query('office', '');
-
-        return view('gear', [
-            'officeScope' => $office,
-            'officeParam' => $officeParam,
-            // 月送りのリンクに付ける続き（拠点・種類を保つ）
-            'officeQs' => ($officeParam !== '' ? '&office='.urlencode($officeParam) : '').($kind !== GearCalendars::KIND_AUDIO ? '&kind='.$kind : ''),
-            // 音響／車両の切り替え（拠点・月は保つ）。画面で計算しないよう、ここでリンクを作る。
-            'kind' => $kind,
-            'kindText' => GearCalendars::KINDS[$kind],
-            'isVehicle' => $kind === GearCalendars::KIND_VEHICLE,
-            'gearHead' => $kind === GearCalendars::KIND_VEHICLE ? '車' : '機材',
-            'kindTabs' => array_map(fn ($k) => [
-                'text' => GearCalendars::KINDS[$k],
-                'href' => '/gear?ym='.$ym.($officeParam !== '' ? '&office='.urlencode($officeParam) : '').($k !== GearCalendars::KIND_AUDIO ? '&kind='.$k : ''),
-                'active' => $k === $kind,
-            ], array_keys(GearCalendars::KINDS)),
-            'monthText' => (int) substr($ym, 0, 4).'年'.(int) substr($ym, 5, 2).'月',
-            'dayHeads' => $dayHeads,
-            'ym' => $ym,
-            'prevYm' => $base->copy()->subMonthNoOverflow()->format('Y-m'),
-            'nextYm' => $base->copy()->addMonthNoOverflow()->format('Y-m'),
-            'gears' => $gears,
-            'days' => $days,
-            'cells' => $cells,
-            'gearErrors' => $month['errors'] ?? [],
-            'issues' => $issues,
-            'error' => $error,
-            'gcal' => ['configured' => $configured, 'linked' => $linked],
-        ]);
+        return $cells;
     }
 
     public function box(Request $request, string $id)
@@ -166,7 +201,8 @@ class GearController extends Controller
 
         return response()->json($res + [
             'canTouch' => $this->mayTouch($project),
-            'gearUrl' => '/gear?ym='.$project->start_date?->format('Y-m').($kind !== GearCalendars::KIND_AUDIO ? '&kind='.$kind : ''),
+            // 一覧は音響・車を1ページに並べた（12/3）。車の欄から開いたら車の帯へ飛ぶ。
+            'gearUrl' => '/gear?ym='.$project->start_date?->format('Y-m').'#gear-'.$kind,
         ]);
     }
 

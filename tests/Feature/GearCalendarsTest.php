@@ -300,8 +300,16 @@ class GearCalendarsTest extends TestCase
 
         // 1台だけ押さえ → ⚠・食い違いa（台数）
         $view = $this->actingAsPerson($me)->get('/gear?ym=2027-01&kind=vehicle')->assertOk()
-            ->assertSee('【1号】東京IKUSAカー')->assertDontSee('東京サンワ')->assertSee('kind=vehicle', false);
+            ->assertSee('【1号】東京IKUSAカー')->assertSee('東京サンワ')->assertSee('id="gear-audio"', false)->assertSee('id="gear-vehicle"', false);   // 12/3 音響・車は1ページに上下で
         $a = collect($view->original->getData()['issues'])->where('type', 'a');
+        // 案件ごとの押さえ状況：まだ（台数不足）／済み／不要（電車・会場音響）が分かれる（12/3）
+        $rows = collect($view->original->getData()['projectRows'])->keyBy('id');
+        $this->assertSame(['todo', '⚠ まだ IKUSAカー 1/2台'], [$rows[$two->id]['vehicle'][0]['cls'], $rows[$two->id]['vehicle'][0]['text']]);
+        $this->assertSame('ok', $rows[$one->id]['vehicle'][0]['cls']);
+        $this->assertSame(['none', '不要（電車）'], [$rows[$train->id]['vehicle'][0]['cls'], $rows[$train->id]['vehicle'][0]['text']]);
+        $this->assertSame('不要（会場音響）', $rows[$train->id]['audio'][0]['text']);
+        $this->assertTrue($rows[$two->id]['open']);
+        $this->assertFalse($rows[$train->id]['open'], '不要だけの案件は「まだの案件だけ」で隠れる');
         $this->assertSame([$two->id], $a->pluck('project_id')->values()->all(), '電車+IKUSAカー（1台・押さえ済み）と電車だけは出ない');
         $this->assertStringContainsString('2台必要', $a->first()['text']);
 
@@ -375,6 +383,11 @@ class GearCalendarsTest extends TestCase
         $this->assertSame('e', $issues->firstWhere('project_id', $manual->id)['type']);
         $this->assertSame('a', $issues->firstWhere('project_id', $linked->id)['type']);
         $this->assertCount(0, $issues->where('type', 'a')->whereIn('project_id', [$none->id, $manual->id]));
+        // 移動が空の案件は「未記入」（不要とは分ける）（12/3）
+        $rows = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->original->getData()['projectRows'])->keyBy('id');
+        $this->assertSame('blank', $rows[$linked->id]['vehicle'][0]['cls']);
+        $this->assertSame('todo', $rows[$linked->id]['audio'][0]['cls']);
+        $this->assertSame('unlinked', $rows[$none->id]['audio'][0]['cls']);
 
         $marks = $this->actingAsPerson($me)->getJson('/gear/marks?month=2027-01')->assertOk()->json('marks');
         $this->assertTrue($marks[$none->id][0]['unlinked']);

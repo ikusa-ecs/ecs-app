@@ -621,6 +621,39 @@ final class GearCalendars
         return $out;
     }
 
+    /**
+     * 案件ごとの押さえ状況（空き一覧の「案件ごと」の表）。2026-12-03 小沼さん
+     * 「必要ないものなのか、まだ押さえられていないのかも分かるようにしたい」。
+     *  ok＝押さえ済み／todo＝まだ（台数不足も）／unlinked＝カレンダー未登録で分からない／
+     *  none＝不要（会場音響・電車など台帳に無い選択肢だけ）／blank＝未記入（要るか要らないか未定）／unknown＝読めず・台帳なし
+     *
+     * @param  array  $marks  marks() の結果（その種類の分）
+     * @return list<array{cls:string,text:string,title:string}>
+     */
+    public static function chips(Project $project, string $kind, array $marks): array
+    {
+        $picks = self::picks($project, $kind);
+        if (! $picks) {
+            return [['cls' => 'blank', 'text' => '未記入', 'title' => '案件編集で「'.self::KINDS[$kind].'」が選ばれていません（要るか要らないか、まだ決まっていない）']];
+        }
+        $mine = $marks[(string) $project->id] ?? [];
+        $out = [];
+        foreach ($mine as $m) {
+            $label = $m['option'].($m['need'] > 1 ? ' '.$m['held'].'/'.$m['need'].'台' : '');
+            $cls = ! empty($m['unlinked']) ? 'unlinked' : ($m['ok'] ? 'ok' : 'todo');
+            $out[] = ['cls' => $cls, 'text' => ['ok' => '✅ ', 'todo' => '⚠ まだ ', 'unlinked' => '🔗 '][$cls].$label, 'title' => $m['title']];
+        }
+        if (! $out) {
+            if (self::need($project, $kind)) {
+                return [['cls' => 'unknown', 'text' => '？ '.implode('+', $picks), 'title' => 'カレンダーが読めなかったか、この拠点の台帳に無いため確かめられません']];
+            }
+
+            return [['cls' => 'none', 'text' => '不要（'.implode('+', $picks).'）', 'title' => '押さえる機材・車はありません（会場音響・電車など）']];
+        }
+
+        return $out;
+    }
+
     // ===== 下まわり =====
 
     /** 機材のカレンダーの予定を読む（singleEvents）。読めなければ日本語の理由で止める。 */
@@ -772,6 +805,12 @@ final class GearCalendars
     private static function issue(string $type, string $day, string $text, ?string $projectId): array
     {
         return ['type' => $type, 'typeText' => self::ISSUE_TEXT[$type], 'day' => $day, 'text' => $text, 'project_id' => $projectId];
+    }
+
+    /** 案件の名前（日付なし。「コンテンツ名（企業名）」）。空き一覧の案件ごとの表で使う。 */
+    public static function nameOf(Project $p): string
+    {
+        return ProjectContentName::of($p).(trim((string) $p->client) !== '' ? '（'.trim((string) $p->client).'）' : '');
     }
 
     private static function name(Project $p): string
