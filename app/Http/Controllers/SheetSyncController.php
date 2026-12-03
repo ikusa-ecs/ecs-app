@@ -289,8 +289,11 @@ class SheetSyncController extends Controller
             // 取込で「このIDから別の案件へ」つなぎ直した列（手でつないだ等）。まだ古いIDが書いてあれば書き換える。
             // ⚠ 古いIDがもう無い（ブロックが動いた）ときは触らない。
             $chg = $changes[(string) $col] ?? ($changes[$col] ?? null);
+            // ⚠ 書き換え先が「ほかの列がはっきり指している案件」なら使わない（2026-12-03 12/4 ヒラクエ）。
+            //   古いメモ（0999→0998）が残っていて、BB列の 0999 が毎朝 AR列の 0998 に書き換わり、翌朝空にされていた。
             if (is_array($chg) && $onSheet === (string) ($chg['from'] ?? '')
-                && ($toP = Project::find((string) ($chg['to'] ?? '')))) {
+                && ($toP = Project::find((string) ($chg['to'] ?? '')))
+                && ! SheetIdCheck::claimedByOther($toP, $col, $date, $content, $client, $blocks, $contents)) {
                 // ⚠ 空だった列（from＝''）は、ブロックが動いて別のブロックになっていないか、日付かコンテンツで確かめる。
                 if ($onSheet !== '' || SheetIdCheck::fits($toP, $date, $content, $contents)) {
                     $out[(string) $col] = $toP->id;

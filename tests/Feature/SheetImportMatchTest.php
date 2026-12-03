@@ -588,6 +588,29 @@ class SheetImportMatchTest extends TestCase
     }
 
     /**
+     * つなぎ直しのメモの行き先が、ほかの列がはっきり指している案件なら書き換えない（2026-12-03 12/4 ヒラクエ）。
+     * BB列の 0999（ヒラクエ）が毎朝メモどおり AR列の 0998（SDGsWL）に書き換わり、翌朝空にされていた。
+     */
+    public function test_つなぎ直しのメモが別の列の案件を指していたら書き換えない(): void
+    {
+        $this->ecsProject(['id' => 'P-2026-0300', 'project_name' => 'SDGsWL', 'content_names' => ['SDGsWL'],
+            'client' => 'キヤノン', 'start_date' => '2026-09-01']);
+        $this->ecsProject(['id' => 'P-2026-0301', 'project_name' => 'ヒラメキクエスト', 'content_names' => ['ヒラメキクエスト'],
+            'client' => 'やまびこ', 'start_date' => '2026-09-01']);
+        config(['ecs.sheet_sync_token' => self::TOKEN]);
+        // 左＝ヒラクエ（100行目 0301＝正しい）／右＝SDGsWL（100行目 0300）。
+        $rows = $this->twoBlocks(['9月1日(火)', 'ヒラメキクエスト', 'やまびこ', 'P-2026-0301'],
+            ['9月1日(火)', 'SDGsWL', 'キヤノン', 'P-2026-0300']);
+        $this->postJson('/sheet-sync', ['token' => self::TOKEN, 'tab' => '202609', 'office' => '東京', 'rows' => $rows])->assertOk();
+        SheetSync::firstOrFail()->forceFill(['id_changes' => [(string) self::A => ['from' => 'P-2026-0301', 'to' => 'P-2026-0300']]])->save();
+
+        $res = $this->postJson('/sheet-sync', ['token' => self::TOKEN, 'tab' => '202609', 'office' => '東京', 'rows' => $rows])->assertOk();
+
+        $this->assertNull($res->json('projectIds.'.self::A), '古いメモで別の列の案件のIDに書き換えている');
+        $this->assertNull($res->json('projectIds.'.(self::A + self::BLOCK_WIDTH)), '右の列のIDは触らない');
+    }
+
+    /**
      * 2ブロック並んだ表（左＝13列目・右＝23列目）。各ブロック [日程の文字, コンテンツ, 顧客, 100行目のID]。
      */
     private function twoBlocks(array $left, array $right): array
