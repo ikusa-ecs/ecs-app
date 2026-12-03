@@ -175,7 +175,8 @@
           try {
             h += '<label><input type="checkbox" data-kind="' + cuEsc(kind) + '" value="' + cuEsc(ev.id) + '"> '
               + cuEsc(ev.when) + '　' + cuEsc(ev.summary || '（題名なし）')
-              + (ev.match ? ' <span class="cu-match">同じ企業名</span>' : '') + '</label>';
+              + (ev.match ? ' <span class="cu-match">同じ企業名</span>' : '')
+              + (ev.office ? ' <span class="cu-match">' + cuEsc(ev.office) + 'のカレンダー（巻き取り先）</span>' : '') + '</label>';
           } catch (e) { /* 1件出せなくても続ける */ }
         });
         if (!(s.events || []).length && !s.error) h += '<div class="pcal-note">この日の予定は見つかりませんでした。</div>';

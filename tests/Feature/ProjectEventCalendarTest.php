@@ -616,6 +616,39 @@ class ProjectEventCalendarTest extends TestCase
         $this->assertFalse(ProjectCalendarEvent::where('project_id', $p->id)->exists());
     }
 
+    public function test_巻き取り案件は巻き取り先のカレンダーの予定にもつなげる(): void
+    {
+        $me = $this->me();
+        $osaka = 'osaka@group.calendar.google.com';
+        \App\Support\EventCalendars::saveOffice('大阪', $osaka);
+        $p = $this->project(['client' => '太陽誘電株式会社']);
+        $help = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $p->start_date->format('Y-m-d'), 'client' => '太陽誘電株式会社', 'content_names' => ['謎解き']]);
+        \App\Models\ProjectShare::create(['project_id' => $p->id, 'office' => '大阪', 'kind' => '巻き取り']);
+        \App\Models\ProjectShare::create(['project_id' => $help->id, 'office' => '大阪', 'kind' => 'ヘルプ']);
+        $day = $p->start_date->format('Y-m-d');
+        $this->google['list'][self::TOKYO] = [];
+        $this->google['list'][$osaka] = [['id' => 'o-1', 'summary' => '【確定東→阪】電脳_太陽誘電株式会社様59名_14-16_南', 'start' => ['date' => $day]]];
+        $this->fakeGoogle();
+
+        // 手でつなぐ：大阪のカレンダーの予定も出る（ヘルプの案件には出ない）
+        $ev = $this->actingAsPerson($me)->getJson('/calendar-unregistered/'.$p->id.'/candidates')->assertOk()->json('slots.main.events');
+        $this->assertSame([['o-1', '大阪', $osaka]], array_map(fn ($e) => [$e['id'], $e['office'], $e['calendar']], $ev));
+        $this->assertSame([], $this->actingAsPerson($me)->getJson('/calendar-unregistered/'.$help->id.'/candidates')->json('slots.main.events'));
+
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/'.$p->id.'/link', ['picks' => ['main' => ['o-1']]])->assertOk();
+        $row = ProjectCalendarEvent::where('project_id', $p->id)->where('kind', 'main')->sole();
+        $this->assertSame([$osaka, 'o-1'], [$row->calendar_id, $row->google_event_id], '予定が入っている大阪のカレンダーを覚える');
+
+        // まとめてつなぐ：巻き取り先の予定にも1件ならつなぐ・「手でつないだ」あつかい（直すで作り直さない）
+        $this->actingAsPerson($me)->postJson('/calendar-registered/'.$p->id.'/unmark')->assertOk();
+        $help->delete();
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/link-all')->assertOk();
+        $this->assertSame(['hand_link' => '', 'main' => 'o-1'], ProjectCalendarEvent::where('project_id', $p->id)->orderBy('kind')->pluck('google_event_id', 'kind')->all());
+        $this->assertSame($osaka, ProjectCalendarEvent::where('project_id', $p->id)->where('kind', 'main')->value('calendar_id'));
+        $this->assertTrue(\App\Support\ProjectEventCalendar::state($p->fresh())['handLinked'] ?? false);
+        $this->assertSame([], $this->posted(), '予定は作らない');
+    }
+
     public function test_スタッフは使えない(): void
     {
         $p = $this->project();

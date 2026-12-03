@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Person;
 use App\Models\Project;
 use App\Models\ProjectCalendarEvent;
+use App\Models\ProjectShare;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -107,17 +108,31 @@ final class ProjectEventCalendar
         $siblings = array_flip(array_map('strval', ProjectSeries::siblingIds($project)));
         $key = self::clientKey((string) ($project->client ?? ''));
 
+        $takeover = self::takeoverCalendars($project, $plan['office']);
+
         $out = [];
         foreach ($plan['items'] as $kind => $item) {
             $events = self::dayEvents($token, $item['calendar'], $date, $cache);
             $list = [];
-            foreach ($events ?? [] as $c) {
-                $owner = $known[$c['id']] ?? ($c['ecs'] ? $c['ecsId'] : null);
-                if ($owner !== null && ! isset($siblings[(string) $owner])) {
-                    continue;
+            $seen = [];
+            // 拠点の枠は、巻き取り先の拠点のカレンダーも見る（12/3 小沼さん「【確定東→阪】のように巻き取り先に出ていることもある」）。
+            $sources = [['cal' => $item['calendar'], 'office' => '', 'events' => $events]];
+            if (in_array($kind, self::OFFICE_KINDS, true)) {
+                foreach ($takeover as $toOffice => $toCal) {
+                    $sources[] = ['cal' => $toCal, 'office' => $toOffice, 'events' => self::dayEvents($token, $toCal, $date, $cache)];
                 }
-                $match = mb_strlen($key) >= 2 && mb_stripos(self::squash($c['summary']), $key) !== false;
-                $list[] = ['id' => $c['id'], 'summary' => $c['summary'], 'when' => $c['when'], 'match' => $match];
+            }
+            foreach ($sources as $src) {
+                foreach ($src['events'] ?? [] as $c) {
+                    $owner = $known[$c['id']] ?? ($c['ecs'] ? $c['ecsId'] : null);
+                    if (isset($seen[$c['id']]) || ($owner !== null && ! isset($siblings[(string) $owner]))) {
+                        continue;
+                    }
+                    $seen[$c['id']] = true;
+                    $match = mb_strlen($key) >= 2 && mb_stripos(self::squash($c['summary']), $key) !== false;
+                    $list[] = ['id' => $c['id'], 'summary' => $c['summary'], 'when' => $c['when'], 'match' => $match,
+                        'calendar' => $src['cal'], 'office' => $src['office']];   // office＝巻き取り先のカレンダーの予定なら拠点名（画面に「大阪のカレンダー」と出す）
+                }
             }
             usort($list, fn ($a, $b) => (int) $b['match'] <=> (int) $a['match']);
             $out[$kind] = ['label' => self::KIND_LABELS[$kind] ?? $kind, 'events' => $list, 'error' => $events === null];
@@ -161,22 +176,25 @@ final class ProjectEventCalendar
             throw new RuntimeException('同じ予定を2回つなぐことはできません（2つの枠に同じ予定を選んでいます）');
         }
         $cands = self::handCandidates(GoogleCalendarSync::tokenFor($me), $project);
+        $calOf = [];   // 予定ID => 入っているカレンダー（巻き取り先のカレンダーの予定もあるため・12/3）
         foreach ($lists as $kind => $ids) {
             foreach ($ids as $eventId) {
-                if (! collect($cands[$kind]['events'] ?? [])->contains('id', $eventId)) {
+                $hit = collect($cands[$kind]['events'] ?? [])->firstWhere('id', $eventId);
+                if (! $hit) {
                     throw new RuntimeException('選んだ予定がカレンダーに見つかりません（開き直してください）');
                 }
+                $calOf[$eventId] = (string) $hit['calendar'];
             }
         }
 
         $now = Carbon::now();
-        DB::transaction(function () use ($me, $project, $plan, $lists, $now) {
+        DB::transaction(function () use ($me, $project, $plan, $lists, $calOf, $now) {
             foreach ($lists as $kind => $ids) {
                 $item = $plan['items'][$kind];
                 foreach ($ids as $i => $eventId) {
                     // 1つ目はふつうの kind、2つ目からは arena_timed#2 のように番号つき
                     ProjectCalendarEvent::updateOrCreate(['project_id' => $project->id, 'kind' => $i === 0 ? $kind : $kind.self::EXTRA_MARK.($i + 1)], [
-                        'calendar_id' => $item['calendar'], 'google_event_id' => $eventId, 'linked' => true,
+                        'calendar_id' => $calOf[$eventId] ?: $item['calendar'], 'google_event_id' => $eventId, 'linked' => true,
                         'title' => mb_substr((string) $item['body']['summary'], 0, 255), 'fingerprint' => self::fingerprint($item),
                         'registered_by' => $me->id, 'registered_at' => $now,
                     ]);
@@ -190,6 +208,31 @@ final class ProjectEventCalendar
         });
 
         return count($all);
+    }
+
+    /** 拠点のカレンダーに入る枠（巻き取り先の拠点のカレンダーも候補にする枠）。 */
+    private const OFFICE_KINDS = [self::KIND_MAIN, self::KIND_OFFICE_COPY];
+
+    /**
+     * 巻き取り先の拠点のカレンダー（2026-12-03 小沼さん・A案）。拠点名 => カレンダーID。
+     * 「他の拠点にお願いする」で区分が「巻き取り」の拠点だけ（ヘルプは出さない）。カレンダー未設定・受けた拠点と同じものは外す。
+     * ⚠ 使うのは「つなぐ」の候補だけ。ECSが新しく作る予定は、これまでどおり受けた拠点のカレンダーに入れる。
+     *
+     * @return array<string, string>
+     */
+    public static function takeoverCalendars(Project $project, ?string $office = null): array
+    {
+        $office ??= EventCalendarTitle::office($project);
+        $own = EventCalendars::forOffice($office);
+        $out = [];
+        foreach (ProjectShare::where('project_id', $project->id)->where('kind', '巻き取り')->pluck('office') as $o) {
+            $cal = EventCalendars::forOffice((string) $o);
+            if ($cal !== '' && $cal !== $own && ! in_array($cal, $out, true)) {
+                $out[(string) $o] = $cal;
+            }
+        }
+
+        return $out;
     }
 
     /** 手でつないだ2つ目からの予定の kind の目印（arena_timed#2 など・2026-12-03）。 */
@@ -453,7 +496,7 @@ final class ProjectEventCalendar
      * @param  array<string, true>  $used  ほかに外す予定ID（まとめてつなぐ途中で、別の案件につないだもの）
      * @return array<string, list<array{id:string, summary:string, when:string}>>  kind => 候補
      */
-    public static function candidates(string $token, Project $project, array $items, ?array &$cache = null, array $used = []): array
+    public static function candidates(string $token, Project $project, array $items, ?array &$cache = null, array $used = [], bool $withTakeover = false): array
     {
         $key = self::clientKey((string) ($project->client ?? ''));
         if (mb_strlen($key) < 2 || ! $project->start_date) {
@@ -462,19 +505,26 @@ final class ProjectEventCalendar
         $cache ??= [];
         $date = $project->start_date->format('Y-m-d');
         $known = ProjectCalendarEvent::pluck('google_event_id')->flip()->all() + $used;
+        // まとめてつなぐときだけ、巻き取り先の拠点のカレンダーも見る（12/3）。1件ずつの登録（作る前に聞く）は受けた拠点だけのまま。
+        $takeover = $withTakeover ? self::takeoverCalendars($project) : [];
 
         $out = [];
         foreach ($items as $kind => $item) {
-            $events = self::dayEvents($token, $item['calendar'], $date, $cache) ?? [];
+            $cals = [$item['calendar']];
+            if (in_array($kind, self::OFFICE_KINDS, true)) {
+                $cals = array_merge($cals, array_values($takeover));
+            }
             $list = [];
-            foreach ($events as $c) {
-                if (isset($known[$c['id']]) || $c['ecs'] || mb_stripos(self::squash($c['summary']), $key) === false) {
-                    continue;   // ECSが入れた予定・どこかの案件にもうつないだ予定・企業名が違う予定は出さない
+            foreach ($cals as $cal) {
+                foreach (self::dayEvents($token, $cal, $date, $cache) ?? [] as $c) {
+                    if (isset($known[$c['id']]) || $c['ecs'] || mb_stripos(self::squash($c['summary']), $key) === false) {
+                        continue;   // ECSが入れた予定・どこかの案件にもうつないだ予定・企業名が違う予定は出さない
+                    }
+                    if (($kind === self::KIND_ARENA_ALLDAY && $c['timed']) || ($kind === self::KIND_ARENA_TIMED && ! $c['timed'])) {
+                        continue;
+                    }
+                    $list[] = ['id' => $c['id'], 'summary' => $c['summary'], 'when' => $c['when'], 'calendar' => $cal];
                 }
-                if (($kind === self::KIND_ARENA_ALLDAY && $c['timed']) || ($kind === self::KIND_ARENA_TIMED && ! $c['timed'])) {
-                    continue;
-                }
-                $list[] = ['id' => $c['id'], 'summary' => $c['summary'], 'when' => $c['when']];
             }
             if ($list) {
                 $out[$kind] = $list;
@@ -556,7 +606,7 @@ final class ProjectEventCalendar
 
                     continue;
                 }
-                $cands = self::candidates($token, $p, $plan['items'], $cache, $used);
+                $cands = self::candidates($token, $p, $plan['items'], $cache, $used, true);
                 $date = $p->start_date->format('Y-m-d');
                 $unread = collect($plan['items'])->contains(fn ($it) => ($cache[$it['calendar'].'|'.$date] ?? []) === null);
                 if ($unread) {
@@ -565,6 +615,7 @@ final class ProjectEventCalendar
                     continue;
                 }
                 $pick = [];
+                $pickCal = [];
                 $state = 'ok';
                 foreach (array_keys($plan['items']) as $kind) {
                     $n = count($cands[$kind] ?? []);
@@ -574,6 +625,7 @@ final class ProjectEventCalendar
                         $state = 'multi';
                     } else {
                         $pick[$kind] = $cands[$kind][0]['id'];
+                        $pickCal[$kind] = $cands[$kind][0]['calendar'];
                     }
                 }
                 // 同じ予定を2つの種類につなぐことはしない（念のため）。
@@ -585,14 +637,25 @@ final class ProjectEventCalendar
 
                     continue;
                 }
+                $elsewhere = false;
                 foreach ($pick as $kind => $eventId) {
                     $item = $plan['items'][$kind];
+                    $cal = (string) ($pickCal[$kind] ?? '') ?: $item['calendar'];
+                    $elsewhere = $elsewhere || $cal !== $item['calendar'];
                     ProjectCalendarEvent::updateOrCreate(['project_id' => $p->id, 'kind' => $kind], [
-                        'calendar_id' => $item['calendar'], 'google_event_id' => $eventId, 'linked' => true,
+                        'calendar_id' => $cal, 'google_event_id' => $eventId, 'linked' => true,
                         'title' => mb_substr((string) $item['body']['summary'], 0, 255), 'fingerprint' => self::fingerprint($item),
                         'registered_by' => $me->id, 'registered_at' => $now,
                     ]);
                     $used[$eventId] = true;
+                }
+                // 巻き取り先のカレンダーの予定につないだ案件は「手でつないだ」あつかい（12/3）。
+                // ＝「↻ 直す」で受けた拠点のカレンダーに作り直したり、巻き取り先の予定の中身を上書きしたりしない。
+                if ($elsewhere) {
+                    ProjectCalendarEvent::updateOrCreate(['project_id' => $p->id, 'kind' => self::KIND_HAND_LINK], [
+                        'calendar_id' => '', 'google_event_id' => '', 'linked' => true, 'title' => null, 'fingerprint' => null,
+                        'registered_by' => $me->id, 'registered_at' => $now,
+                    ]);
                 }
                 $out['linked'][] = $name;
             } catch (\Throwable $e) {
