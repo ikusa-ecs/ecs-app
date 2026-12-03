@@ -585,6 +585,29 @@ class ProjectEventCalendarTest extends TestCase
         $this->actingAsPerson($me)->postJson('/calendar-unregistered/'.$d2->id.'/link', ['picks' => ['main' => 'long']])->assertOk();
     }
 
+    public function test_手でつなぐ_複数日にまたがる予定はほかの案件につないであっても選べる(): void
+    {
+        $me = $this->me();
+        $d = $this->project(['client' => 'JERA']);
+        $day = $d->start_date->format('Y-m-d');
+        $prev = $d->start_date->copy()->subDays(2)->format('Y-m-d');
+        $next = $d->start_date->copy()->addDay()->format('Y-m-d');
+        $other = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $prev, 'client' => 'JERA', 'content_names' => ['謎解き']]);
+        $this->google['list'][self::TOKYO] = [
+            ['id' => 'span', 'summary' => '会場設営 JERA様', 'start' => ['dateTime' => $prev.'T00:00:00+09:00'], 'end' => ['dateTime' => $next.'T00:00:00+09:00']],
+            ['id' => 'allspan', 'summary' => 'JERA様 終日', 'start' => ['date' => $prev], 'end' => ['date' => $next]],
+            ['id' => 'one', 'summary' => 'よその1日', 'start' => ['date' => $day], 'end' => ['date' => $next]],
+        ];
+        foreach (['span' => 'main', 'allspan' => 'office_copy', 'one' => 'main#2'] as $ev => $k) {
+            ProjectCalendarEvent::create(['project_id' => $other->id, 'kind' => $k, 'calendar_id' => self::TOKYO, 'google_event_id' => $ev, 'linked' => true]);
+        }
+        $this->fakeGoogle();
+
+        $events = collect($this->actingAsPerson($me)->getJson('/calendar-unregistered/'.$d->id.'/candidates')->assertOk()->json('slots.main.events'));
+        $this->assertSame(['allspan', 'span'], $events->pluck('id')->sort()->values()->all(), '連日の予定は出す・1日だけの予定は🔒のまま');
+        $this->assertStringEndsWith('（連日）', $events->firstWhere('id', 'span')['when']);
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/'.$d->id.'/link', ['picks' => ['main' => ['span', 'allspan']]])->assertOk()->assertJson(['linked' => 2]);
+    }
     public function test_手でつなぐ_ARENAは枠ごと・一部だけでもよい・D招待は予定IDの行だけ(): void
     {
         $me = $this->me();

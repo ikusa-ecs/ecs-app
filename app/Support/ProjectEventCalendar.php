@@ -184,7 +184,8 @@ final class ProjectEventCalendar
                     $seen[$c['id']] = true;
                     $owner = $known[$c['id']] ?? ($c['ecs'] ? $c['ecsId'] : null);
                     // ほかの案件の予定は選べない。ただし、その案件がもう無い（消して作り直した等）ときは選べる（12/3 小沼さん「1/30 予定があるのに無いと出る」）。
-                    if ($owner !== null && ! isset($siblings[(string) $owner]) && (string) $owner !== (string) $project->id) {
+                    // 2日以上にまたがる予定（連日）は、ほかの日の案件につないであっても選べる（12/3 小沼さん「連日になってるのは複数つなげないといけない」）。
+                    if ($owner !== null && ! ($c['multiDay'] ?? false) && ! isset($siblings[(string) $owner]) && (string) $owner !== (string) $project->id) {
                         $other = $owners[(string) $owner] ??= Project::find($owner);
                         if ($other) {
                             // 黙って外さず「どの案件につながっているか」を見せる（なぜ出ないか分かるように）。
@@ -634,14 +635,30 @@ final class ProjectEventCalendar
                 continue;
             }
             $timed = isset($it['start']['dateTime']);
+            // 2日以上にまたがる予定（連日）か（12/3 小沼さん「連日になってるのは複数つなげないといけない」）。
+            // 終日は end.date が「次の日」なので1日引く。時間つきは終わりの1秒前の日で見る（0:00終わりを次の日に数えない）。
+            $span = null;
+            try {
+                if ($timed && isset($it['end']['dateTime'])) {
+                    $s = Carbon::parse($it['start']['dateTime'])->setTimezone(self::TZ);
+                    $e = Carbon::parse($it['end']['dateTime'])->setTimezone(self::TZ)->subSecond();
+                    $span = [$s, $e];
+                } elseif (! $timed && isset($it['start']['date'], $it['end']['date'])) {
+                    $span = [Carbon::parse($it['start']['date'], self::TZ), Carbon::parse($it['end']['date'], self::TZ)->subDay()];
+                }
+            } catch (\Throwable $e) {
+                $span = null;
+            }
+            $multiDay = $span && $span[1]->format('Y-m-d') > $span[0]->format('Y-m-d');
             $list[] = [
+                'multiDay' => (bool) $multiDay,
                 'id' => $id,
                 'summary' => (string) ($it['summary'] ?? ''),
                 'timed' => $timed,
                 'ecs' => ($it['extendedProperties']['private']['ecsProjectId'] ?? '') !== '',
                 'ecsId' => (string) ($it['extendedProperties']['private']['ecsProjectId'] ?? ''),
-                'when' => $timed ? Carbon::parse($it['start']['dateTime'])->setTimezone(self::TZ)->format('H:i').'〜'
-                    .(isset($it['end']['dateTime']) ? Carbon::parse($it['end']['dateTime'])->setTimezone(self::TZ)->format('H:i') : '') : '終日',
+                'when' => $multiDay ? $span[0]->format('n/j').'〜'.$span[1]->format('n/j').'（連日）' : ($timed ? Carbon::parse($it['start']['dateTime'])->setTimezone(self::TZ)->format('H:i').'〜'
+                    .(isset($it['end']['dateTime']) ? Carbon::parse($it['end']['dateTime'])->setTimezone(self::TZ)->format('H:i') : '') : '終日'),
             ];
         }
 
