@@ -1031,10 +1031,21 @@
   }
   // いま走っている「案件の項目の保存」の数（0になるまで読み直しを待つ）。
   var ecsSheetPending = 0;
+  // メンバー・枠の保存も「完了」で読み直す目印を付ける（2026-12-03 小沼さん「アサイン表に書いたやつ、更新しないとすぐに反映されない」）。
+  // ⚠ 以前は案件の項目だけが目印を付けていて、担当・備考・空き枠に書いたものは「完了」しても古い表示のままだった。
+  // 返り値＝保存が終わったら呼ぶ関数（読み直しを待つ数を減らす）。
+  function ecsSheetMarkSaving(row) {
+    var card = row && row.closest('.acard');
+    if (card) card.setAttribute('data-dirty', '1');
+    ecsSheetPending++;
+    var done = false;
+    return function () { if (!done) { done = true; ecsSheetPending = Math.max(0, ecsSheetPending - 1); } };
+  }
   // 変更したメンバーの役割/担当/巡回を assignments に保存する（送ったキーだけ更新）。
   function ecsSheetSave(inp, field, value) {
     var row = inp.closest('.mrow');
     if (!row) return;
+    var finish = ecsSheetMarkSaving(row);
     var body = {
       project_id: row.getAttribute('data-project'),
       staff_id: row.getAttribute('data-staff'),
@@ -1048,8 +1059,8 @@
       body: JSON.stringify(body)
     })
       .then(function (r) { return r.json(); })
-      .then(function (res) { if (!(res && res.ok)) alert('保存に失敗しました。' + (res && res.message ? '\n' + res.message : '')); })
-      .catch(function () { alert('通信エラーで保存できませんでした。'); });
+      .then(function (res) { finish(); if (!(res && res.ok)) alert('保存に失敗しました。' + (res && res.message ? '\n' + res.message : '')); })
+      .catch(function () { finish(); alert('通信エラーで保存できませんでした。'); });
   }
 
   // まだ人が決まっていない「枠」を保存する（2026-09-28 baba要望）。
@@ -1073,22 +1084,27 @@
   function ecsSheetSaveSlot(inp, field, value) {
     var row = inp.closest('.mrow');
     if (!row) return;
+    var finish = ecsSheetMarkSaving(row);
+    var slotId = row.getAttribute('data-slot') || null;
     fetch('/assign-sheet/slot', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF, 'Accept': 'application/json' },
       body: JSON.stringify({
         project_id: row.getAttribute('data-project'),
-        slot_id: row.getAttribute('data-slot') || null,
+        slot_id: slotId,
         field: field,
-        value: value
+        value: value,
+        // 自動の空き枠（「FC 空き」「D未定」）に備考を書いたら、その役割の枠として残す（2026-12-03 小沼さん）。
+        role: slotId ? undefined : (row.getAttribute('data-role') || undefined)
       })
     })
       .then(function (r) { return r.json(); })
       .then(function (res) {
+        finish();
         if (!(res && res.ok)) { alert('保存に失敗しました。' + (res && res.message ? '\n' + res.message : '')); return; }
         row.setAttribute('data-slot', res.slot_id || '');
       })
-      .catch(function () { alert('通信エラーで保存できませんでした。'); });
+      .catch(function () { finish(); alert('通信エラーで保存できませんでした。'); });
   }
 
   // 空いている行の「＋社員」から社員を入れる（2026-09-28 baba要望）。
@@ -1109,7 +1125,10 @@
         action: 'assign',
         status: '仮',
         // 必要ポジションの自動の空き枠なら、その役割で入れる（2026-11-11）。ふつうの空き行は役割なし（今までどおり）。
-        role: row.getAttribute('data-role') || undefined
+        role: row.getAttribute('data-role') || undefined,
+        // 書いてある枠（ポジション・担当・備考・イベプラの印）に入れたら、その中身を人に引き継いで枠を消す
+        // （2026-12-03 小沼さん。サーバーがやる＝日別ボードから入れても同じになる）。
+        slot_id: row.getAttribute('data-slot') || undefined
       })
     })
       .then(function (r) { return r.json(); })
@@ -1119,17 +1138,8 @@
           alert('入れられませんでした。' + (res && res.message ? '\n' + res.message : ''));
           return;
         }
-        // 手で作ったDの枠（イベプラ待ちなど）に人を入れたら、その枠は役目を終えたので消す（2026-11-30）。
-        // ⚠ 消さないと「D決め」の画面に「イベプラ待ち」の目印が残り続ける。消せなくても人は入っているので読み直す。
-        var slotId = row.getAttribute('data-slot');
-        if (slotId && row.getAttribute('data-role') === 'D') {
-          fetch('/assign-sheet/slot', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF, 'Accept': 'application/json' },
-            body: JSON.stringify({ project_id: row.getAttribute('data-project'), slot_id: slotId, field: 'delete', value: '' })
-          }).then(function () { ecsSheetReload(); }, function () { ecsSheetReload(); });
-          return;
-        }
+        // 手で作った枠（Dのイベプラ待ち・備考を書いた枠など）は、サーバーが人に引き継いで消している（slot_id・2026-12-03）。
+        // ⚠ 以前はDの枠だけ画面から消していた。消さないと「D決め」に「イベプラ待ち」が残る／同じ役の行が2つ並ぶ。
         ecsSheetReload();
       })
       .catch(function () { sel.disabled = false; sel.value = ''; alert('通信エラーで入れられませんでした。'); });

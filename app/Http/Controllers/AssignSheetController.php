@@ -472,6 +472,10 @@ class AssignSheetController extends Controller
             // delete＝枠ごと消す（2026-11-11 小沼さん「イベプラをアサイン表で消せるように」）。
             'field' => ['required', 'string', 'in:role,note,patrol,remark,placeholder,delete'],
             'value' => ['nullable', 'string'],
+            // 自動の空き枠（「FC 空き」「D未定」）に備考を書いたとき、その役割の枠として作る（2026-12-03 小沼さん
+            // 「名前は決まってないけど先に備考に入れたい（この人に声をかけてる・当日この役をやってもらう）」）。
+            // ⚠ 新しく枠を作るときだけ使う。
+            'role' => ['nullable', 'string'],
         ]);
 
         $project = Project::find($data['project_id']);
@@ -516,6 +520,14 @@ class AssignSheetController extends Controller
                 'no' => (int) ProjectSlot::where('project_id', $project->id)->max('no') + 1,
                 'created_by' => Auth::id(),
             ]);
+            $baseRole = trim((string) ($data['role'] ?? ''));
+            if ($field !== 'role' && $baseRole !== '' && AssignmentRole::isValid($baseRole)) {
+                $slot->role = $baseRole;
+            } elseif (! in_array($field, ['role', 'placeholder'], true)) {
+                // ポジションを選ばずに備考などを書いたら、いったん FC（2026-12-03 小沼さん「何もなければいったんFCで」）。
+                // ⚠ 枠の役割に入れる＝アサイン表・日別ボードの両方で同じ FC に見える（画面ごとに補わない）。あとで P を選べば変わる。
+                $slot->role = 'FC';
+            }
         }
 
         $slot->{$field} = $field === 'patrol'

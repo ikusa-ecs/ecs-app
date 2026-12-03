@@ -218,6 +218,65 @@ class AssignSlotTest extends TestCase
         $this->assertTrue($case['plannerWait'], 'イベプラ待ちとして拾えること');
     }
 
+    /**
+     * 名前が決まる前に備考を書く（2026-12-03 小沼さん「この人に声をかけてる・当日この役をやってもらう」）。
+     * 自動の空き枠（FC 空き）に書くと FC の枠として残り、日別ボードにも出て、そこから入れると備考が人に引き継がれて枠は消える。
+     */
+    public function test_空き枠に備考を書いて日別ボードから入れると引き継ぐ(): void
+    {
+        $p = $this->project();
+        $me = $this->manager();
+
+        $id = $this->actingAsPerson($me)->postJson('/assign-sheet/slot', [
+            'project_id' => $p->id, 'field' => 'remark', 'value' => '山田さんに声かけ中', 'role' => 'FC',
+        ])->assertOk()->json('slot_id');
+        $slot = ProjectSlot::find($id);
+        $this->assertSame('FC', $slot->role, '自動の空き枠の役割のまま残る');
+        $this->assertSame('山田さんに声かけ中', $slot->remark);
+
+        // 日別ボード（空き枠の取り直し）に出る
+        $memo = $this->actingAsPerson($me)->getJson('/assign/auto-slots?id='.$p->id)->assertOk()->json('memoSlots');
+        $this->assertSame([['id' => $id, 'role' => 'FC', 'note' => '', 'patrol' => null, 'remark' => '山田さんに声かけ中']], $memo);
+
+        // そこから人を入れる＝役割と備考を引き継ぎ、枠は消える
+        $staff = PersonFactory::new()->create(['office' => '東京', 'must_onboard' => false]);
+        $this->actingAsPerson($me)->postJson('/entries/assign', [
+            'project_id' => $p->id, 'staff_id' => $staff->id, 'action' => 'assign', 'status' => '仮', 'slot_id' => $id,
+        ])->assertOk();
+        $a = Assignment::where('project_id', $p->id)->where('staff_id', $staff->id)->first();
+        $this->assertSame('FC', $a->role);
+        $this->assertSame('山田さんに声かけ中', $a->remark);
+        $this->assertSame(0, ProjectSlot::where('project_id', $p->id)->count(), '枠は消える（同じ役が2行にならない）');
+    }
+
+    /** ポジションを選ばずに備考だけ書いたら、いったん FC（2026-12-03 小沼さん）。入れた人も FC で入る。 */
+    public function test_ポジションが無ければいったんFC(): void
+    {
+        $p = $this->project();
+        $me = $this->manager();
+
+        $id = $this->actingAsPerson($me)->postJson('/assign-sheet/slot', [
+            'project_id' => $p->id, 'field' => 'remark', 'value' => '当日受付をお願いする',
+        ])->assertOk()->json('slot_id');
+        $this->assertSame('FC', ProjectSlot::find($id)->role);
+
+        $emp = PersonFactory::new()->create(['office' => '東京', 'must_onboard' => false]);
+        $this->actingAsPerson($me)->postJson('/entries/assign', [
+            'project_id' => $p->id, 'staff_id' => $emp->id, 'action' => 'assign', 'status' => '仮', 'slot_id' => $id,
+        ])->assertOk();
+        $this->assertSame('FC', Assignment::where('project_id', $p->id)->where('staff_id', $emp->id)->value('role'));
+    }
+
+    /** イベプラ待ちのD枠は、日別ボードの「書いた枠」には出さない（今までどおり赤い「空き D」）。 */
+    public function test_イベプラの枠は日別ボードの書いた枠に出さない(): void
+    {
+        $p = $this->project();
+        $me = $this->manager();
+        $this->actingAsPerson($me)->postJson('/assign-sheet/director-slot', ['project_id' => $p->id])->assertOk();
+
+        $this->assertSame([], $this->actingAsPerson($me)->getJson('/assign/auto-slots?id='.$p->id)->json('memoSlots'));
+    }
+
     /** 他拠点の案件は、URLを直打ちしても枠を作れない（保存の入口で必ず止める）。 */
     public function test_他拠点の案件には作れない(): void
     {

@@ -8,6 +8,7 @@ use App\Models\Content;
 use App\Models\ContentRoleRequirement;
 use App\Models\Person;
 use App\Models\Project;
+use App\Models\ProjectSlot;
 use App\Models\ShiftPreference;
 use App\Support\AssignmentRole;
 use App\Support\AssignRate;
@@ -528,6 +529,9 @@ class AssignmentController extends Controller
             'note' => ['nullable', 'string'],       // 担当メモ（軍師/サポ 等）。送られたときだけ更新。
             'patrol' => ['nullable'],               // 巡回数（数値／空）。送られたときだけ更新。
             'remark' => ['nullable', 'string'],     // 備考（一言）。送られたときだけ更新。
+            // 書いてある枠（project_slots）に入れたとき（2026-12-03 小沼さん「備考に書いたことを日別ボードにも出して、そこにアサインできる」）。
+            // 枠の役割・担当・巡回・備考を人に引き継いで、枠は消す（同じ役の行が2つ並ばないように）。
+            'slot_id' => ['nullable', 'integer'],
         ]);
 
         $project = Project::find($data['project_id']);
@@ -553,6 +557,23 @@ class AssignmentController extends Controller
             ->first();
 
         if ($data['action'] === 'assign') {
+            // 書いてある枠から入れたとき：送られてこなかった項目は枠の中身を使う（送られた項目が先）。
+            $slot = ! empty($data['slot_id'])
+                ? ProjectSlot::where('project_id', $project->id)->find($data['slot_id'])
+                : null;
+            if ($slot) {
+                if (! AssignmentRole::isValid($data['role'] ?? null)) {
+                    // 枠にポジションが無ければいったん FC（2026-12-03 小沼さん）。
+                    $data['role'] = AssignmentRole::isValid($slot->role) ? $slot->role : 'FC';
+                }
+                foreach (['note', 'patrol', 'remark'] as $k) {
+                    $v = $slot->{$k};
+                    if (! $request->has($k) && $v !== null && $v !== '') {
+                        $data[$k] = (string) $v;
+                        $request->merge([$k => (string) $v]);   // 下の「送られたときだけ更新」に乗せる
+                    }
+                }
+            }
             $role = AssignmentRole::isValid($data['role'] ?? null) ? $data['role'] : '';
             $status = $data['status'] ?? '確定';
             // note/patrol/remark/role2 は「送られてきたキーだけ」更新する（役割だけ変える操作で担当・備考・兼任を消さないため）。
@@ -597,6 +618,9 @@ class AssignmentController extends Controller
             //   記録しないと、拠点別の集計から「手伝ってもらった事実」が抜ける。
             //   決まりの正本＝App\Support\CrossOfficeHelp（すでにある記録は上書きしない）。
             $helped = CrossOfficeHelp::record($project, Person::find($sid));
+
+            // 枠は人に引き継いだので消す（「D決め」のイベプラ待ちの目印もここで消える）。
+            $slot?->delete();
 
             return response()->json([
                 'ok' => true, 'assigned' => true, 'status' => $status,

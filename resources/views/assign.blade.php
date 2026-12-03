@@ -292,6 +292,10 @@
     .mem-row.auto-slot .as-name { font-weight: 700; }
     .mem-row.auto-slot .mini { font-size: 10.5px; padding: 0 6px; }
     .mem-row.auto-slot { cursor: pointer; user-select: none; }
+    /* アサイン表で書いた枠（声かけ中など・2026-12-03）。備考が読めるよう字を濃く・枠を黄色に。 */
+    .mem-row.auto-slot.memo-slot { border-style: solid; border-color: #f59e0b; background: #fffbeb; color: var(--ink); }
+    .mem-row.auto-slot.memo-slot .as-name { white-space: normal; }
+    html[data-theme="dark"] .mem-row.auto-slot.memo-slot { background: rgba(245,158,11,.15); }
     /* Dが決まっていない案件の「空き D」＝赤で目立たせる（2026-11-12 小沼さん） */
     .mem-row.auto-slot.need-d { border: 1.5px solid var(--danger); background: #fef2f2; color: #b91c1c; }
     .mem-row.auto-slot.need-d .m-no, .mem-row.auto-slot.need-d .as-name { color: #b91c1c; font-weight: 800; }
@@ -884,6 +888,8 @@
       // 必要ポジションの空き枠（役割コードの並び・2026-11-12）。⚠ 判定はサーバー（正本＝AssignSlots::autoSlots）。
       //   詰め替えを忘れるとメンバー欄に「空き」が出ない。メンバーを足す・外すと refreshAutoSlots で取り直す。
       autoSlots:(c.autoSlots || []).slice(),
+      // アサイン表で書いた枠（「○○さんに声かけ中」など・2026-12-03）。⚠ 詰め替えを忘れると日別ボードに出ない。
+      memoSlots:(c.memoSlots || []).slice(),
       // 前泊の前日・後泊の翌日が×の人＝{本人ID: '前日10/24が×（前泊）'}（2026-10-14・FBシート No.23）。
       // 希望者に札を出し、⚡自動アサインでは選ばない。
       stayNg:(c.stayNg || {}),
@@ -1506,6 +1512,7 @@
         const c = cases.find(x => x.id === caseId);
         if (!c) return;
         c.autoSlots = (res.roles || []).slice();
+        c.memoSlots = (res.memoSlots || []).slice();
         render();
         // 描き直すと開いていた追加パネルが消えるので、開き直す（打ちかけの文字も戻す）。
         if (PICK.caseId) {
@@ -1740,8 +1747,29 @@
   function autoSlotRowsHtml(c, editMode){
     if (!USING_DB) return '';
     let slotNo = 0;
-    return (c.autoSlots || []).map(role => {
+    return memoSlotRowsHtml(c) + (c.autoSlots || []).map(role => {
       try { return slotRowHtml(c, editMode, role, false, 'a' + (slotNo++)); } catch (e) { console.error(e); return ''; }
+    }).join('');
+  }
+  // アサイン表で書いた枠（「○○さんに声かけ中」「当日MCをお願いする」など・2026-12-03 小沼さん）。
+  // 備考を太字で出し、「＋スタッフ」「＋社員」かダブルクリックで人を入れる＝その役割で入り、備考はその人に引き継がれる（サーバー）。
+  // ⚠ slotKey は 'm' + 枠のID（入れるときに枠のIDとして送る）。
+  function memoSlotRowsHtml(c){
+    return (c.memoSlots || []).map(s => {
+      try {
+        const role = s.role || 'FC';   // ポジションが書いていなければいったん FC（2026-12-03 小沼さん）
+        const label = role ? ((window.ECS_ROLE_OPTIONS || {})[role] || role) : '';
+        const key = 'm' + s.id;
+        const kind = role === 'D' ? 'employee' : 'staff';
+        const tip = 'アサイン表に書いた枠です。「＋スタッフ」「＋社員」かダブルクリックで人を入れると、'
+          + (label ? label + 'で入り、' : '') + '備考はその人に引き継がれます';
+        const memo = [s.note, s.patrol !== null && s.patrol !== undefined && s.patrol !== '' ? '巡' + s.patrol : '', s.remark].filter(Boolean).join(' ');
+        return `<div class="mem-row auto-slot memo-slot" data-role="${escAttr(role)}" data-slot="${c.id}|${key}" title="${escAttr(tip)}" ondblclick="slotOpen('${c.id}','${kind}','${escAttr(role)}','${key}', true)">`
+          + `<span class="m-no">空</span><span class="m-name as-name">${escHtml(memo || '空き')}</span>`
+          + (label ? `<span class="m-pos">${escHtml(label)}</span>` : '')
+          + `<button class="mini" onclick="slotOpen('${c.id}','staff','${escAttr(role)}','${key}')" title="${escAttr(tip)}">＋スタッフ</button>`
+          + `<button class="mini" onclick="slotOpen('${c.id}','employee','${escAttr(role)}','${key}')" title="${escAttr(tip)}">＋社員</button></div>`;
+      } catch (e) { console.error(e); return ''; }
     }).join('');
   }
   // 空き枠1行。ダブルクリックで、その枠に入れる人を選ぶパネルが開く（2026-11-12 小沼さん・手動編集を押さなくてよい）。
@@ -1763,7 +1791,8 @@
   function dSlotRowHtml(c, editMode){
     if (!USING_DB) return '';
     try {
-      const hasD = (c.assigned || []).some(m => m.roleCode === 'D' || m.roleCode2 === 'D');
+      const hasD = (c.assigned || []).some(m => m.roleCode === 'D' || m.roleCode2 === 'D')
+        || (c.memoSlots || []).some(s => s.role === 'D');   // 備考を書いたDの枠があればそちらがD枠（2つ並べない）
       return hasD ? '' : slotRowHtml(c, editMode, 'D', true, 'd');
     } catch (e) { console.error(e); return ''; }
   }
@@ -1898,9 +1927,9 @@
   }
   // 希望者の名前を押したとき＝その人がその役割ですぐ入る（一覧は閉じる）。
   function pickOne(id){
-    const caseId = PICK.caseId, role = PICK.role || '';
+    const caseId = PICK.caseId, role = PICK.role || '', memoId = memoSlotIdOf(PICK.slot);
     closePicker();
-    try { addRosterMember(caseId, id, role); } catch (e) { console.error(e); }
+    try { addRosterMember(caseId, id, role, memoId); } catch (e) { console.error(e); }
   }
 
   function renderPicker(){
@@ -2040,8 +2069,10 @@
     const caseId = PICK.caseId;
     const ids = Array.from(PICK.checked);
     const role = PICK.role || '';
+    let memoId = memoSlotIdOf(PICK.slot);
     closePicker();
-    ids.forEach(id => { try { addRosterMember(caseId, id, role); } catch (e) { console.error(e); } });
+    // 書いた枠は1つなので、引き継ぐのは最初の1人だけ。
+    ids.forEach(id => { try { addRosterMember(caseId, id, role, memoId); memoId = null; } catch (e) { console.error(e); } });
   }
 
   // 名簿にいない方を臨時スタッフとして追加し、そのままこの案件に入れる。
@@ -2076,7 +2107,12 @@
   }
   // プルダウンで選んだ人をこの案件のメンバーに追加（かぶり・月上限のチェックは addCandidate と同じ）
   // slotRole＝必要ポジションの空き枠から入れたときの役割（2026-11-12）。あれば、その人のいつもの役割ではなくこの役割で入れる。
-  function addRosterMember(caseId, id, slotRole){
+  // 一覧を開いた行が「アサイン表で書いた枠」（slotKey＝'m'+ID）なら、その枠のID。ほかは null。
+  function memoSlotIdOf(slotKey){
+    return (typeof slotKey === 'string' && /^m\d+$/.test(slotKey)) ? parseInt(slotKey.slice(1), 10) : null;
+  }
+  // memoId＝アサイン表で書いた枠から入れたときの枠ID（2026-12-03）。備考などはサーバーが人に引き継いで枠を消す。
+  function addRosterMember(caseId, id, slotRole, memoId){
     if (!id) return;
     const c = cases.find(x => x.id === caseId);
     if (!c) return;
@@ -2092,24 +2128,38 @@
     }
     const isEmp = pp.role === 'employee';
     // 役割は「コード」で持つ（保存に必要）。表示ラベルは ECS_ROLE_OPTIONS から引く。
+    // 書いた枠から入れたとき：その枠を画面からすぐ消し、中身（担当・巡回・備考）を見た目にも引き継ぐ。
+    let memo = null;
+    if (memoId && Array.isArray(c.memoSlots)) {
+      const k = c.memoSlots.findIndex(s => s.id === memoId);
+      if (k >= 0) { memo = c.memoSlots[k]; c.memoSlots.splice(k, 1); }
+    }
     const roleCode = slotRole ? slotRole : (isEmp ? ((pp.dexp && pp.dexp.length) ? 'D' : 'FC') : firstPosCodeOf(pp.pos));
     // 空き枠から入れたときは、その枠をすぐ1つ消す（見た目だけ。保存のあとサーバーから取り直す）。
-    if (slotRole && Array.isArray(c.autoSlots)) {
+    if (slotRole && !memo && Array.isArray(c.autoSlots)) {
       const k = c.autoSlots.indexOf(slotRole);
       if (k >= 0) c.autoSlots.splice(k, 1);
     }
     const posLabel = (window.ECS_ROLE_OPTIONS || {})[roleCode] || roleCode;
     // id・roleCode・status を持たせる＝追加直後から担当/巡回を編集・保存できる（id が無いと入力欄が出ない）。
-    const m = { id: pp.id, name: pp.name, lv: (isEmp ? '-' : (pp.lv || '-')), pos: posLabel, roleCode: roleCode, roleCode2: '', note: '', patrol: null, remark: '', status: '仮', type: (isEmp ? 'emp' : 'staff') };
+    const m = { id: pp.id, name: pp.name, lv: (isEmp ? '-' : (pp.lv || '-')), pos: posLabel, roleCode: roleCode, roleCode2: '',
+      note: memo ? (memo.note || '') : '', patrol: memo ? (memo.patrol ?? null) : null, remark: memo ? (memo.remark || '') : '',
+      status: '仮', type: (isEmp ? 'emp' : 'staff') };
     c.assigned.push(m);
     // 追加した時点で assignments に「仮」で保存する（見本ではなく本物のアサインにする）。
+    const body = { project_id: caseId, staff_id: pp.id, action: 'assign', role: roleCode, status: '仮' };
+    if (memo) body.slot_id = memo.id;   // サーバーが枠の中身を引き継いで枠を消す
     fetch(window.ECS_QUICK_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF, 'Accept': 'application/json' },
-      body: JSON.stringify({ project_id: caseId, staff_id: pp.id, action: 'assign', role: roleCode, status: '仮' })
+      body: JSON.stringify(body)
     })
       .then(r => r.json())
-      .then(res => { if (!(res && res.ok)) { alert('メンバー追加の保存に失敗しました。' + (res && res.message ? '\n' + res.message : '')); return; } noticeHelpRecorded(res); })
+      .then(res => {
+        if (!(res && res.ok)) { alert('メンバー追加の保存に失敗しました。' + (res && res.message ? '\n' + res.message : '')); if (memo) refreshAutoSlots(caseId); return; }
+        noticeHelpRecorded(res);
+        if (memo) refreshAutoSlots(caseId);   // 枠が消えたので空き枠を取り直す
+      })
       .catch(() => { alert('通信エラーでメンバー追加を保存できませんでした。'); });
     render();
   }

@@ -73,6 +73,8 @@
   </span>
   <span class="c-rm">
     @if ($sRemark !== '')<span class="m-remark-tag">{{ $sRemark }}</span>@endif
-    @unless ($auto)<input class="m-edit m-remark" type="text" placeholder="IKUSAマスト等" value="{{ $sRemark }}" title="この枠への備考（例：IKUSAマスト／派遣でOK）。入力すると保存されます" onchange="ecsSheetSaveSlot(this,'remark',this.value)">@endunless
+    {{-- 自動の空き枠（「FC 空き」「D未定」）にも書ける（2026-12-03 小沼さん「名前は決まってないけど先に備考に入れたい」）。
+         書くと、その役割の枠として残る（日別ボードにも出る）。人を入れると、備考はその人に引き継がれて枠は消える。 --}}
+    <input class="m-edit m-remark" type="text" placeholder="{{ $auto ? '声かけ中など' : 'IKUSAマスト等' }}" value="{{ $sRemark }}" title="この枠への備考（例：○○さんに声かけ中／当日MCをお願いする予定／IKUSAマスト）。入力すると保存されます" onchange="ecsSheetSaveSlot(this,'remark',this.value)">
   </span>
 </div>

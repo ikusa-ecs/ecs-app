@@ -151,12 +151,40 @@ class AssignBoardController extends Controller
             $project
         )->map(fn ($a) => ['roleCode' => (string) ($a->role ?? ''), 'status' => $a->status])->values()->all();
 
+        $slots = AssignSlots::forProjects([$project->id])[$project->id] ?? [];
+
         return response()->json(['ok' => true, 'roles' => self::autoSlotRoles(
             $project,
             $assigned,
             DispatchRows::forProjects([$project->id])[$project->id] ?? [],
-            AssignSlots::forProjects([$project->id])[$project->id] ?? []
-        )]);
+            $slots
+        ), 'memoSlots' => self::memoSlots($slots)]);
+    }
+
+    /**
+     * アサイン表で書いた枠（project_slots）のうち、日別ボードに出すもの（2026-12-03 小沼さん
+     * 「備考に書かれていることは日別ボードにも出てほしくて、そこにアサインができる感じ」）。
+     * ⚠ イベプラの印の枠（Dのイベプラ待ち）は出さない＝今までどおり赤い「空き D」で出る（D決めの画面が正本）。
+     *
+     * @return list<array{id:int, role:string, note:string, patrol:?int, remark:string}>
+     */
+    private static function memoSlots(array $slots): array
+    {
+        $out = [];
+        foreach ($slots as $s) {
+            if ((string) ($s['placeholder'] ?? '') !== '') {
+                continue;
+            }
+            $out[] = [
+                'id' => (int) $s['id'],
+                'role' => (string) ($s['role'] ?? ''),
+                'note' => (string) ($s['note'] ?? ''),
+                'patrol' => $s['patrol'] ?? null,
+                'remark' => (string) ($s['remark'] ?? ''),
+            ];
+        }
+
+        return $out;
     }
 
     /**
@@ -841,6 +869,8 @@ class AssignBoardController extends Controller
                 // ⚠ 判定はサーバーだけ（正本＝AssignSlots::autoSlots・アサイン表と同じ入力）。画面で数え直さない。
                 //   メンバーを足す・外すと画面が /assign/auto-slots から取り直す。
                 'autoSlots' => self::autoSlotRoles($p, $assigned, $dispatchesByProject[$p->id] ?? [], $slotsByProject[$p->id] ?? []),
+                // アサイン表で書いた枠（「○○さんに声かけ中」など・2026-12-03 小沼さん）。ここから人を入れられる。
+                'memoSlots' => self::memoSlots($slotsByProject[$p->id] ?? []),
                 // 案件規模（MCの規模別の判定に使う。空のときの扱いは App\Support\ProjectScale が正本）。
                 'scale' => (string) ($p->scale ?? ''),
                 'archived' => false,
