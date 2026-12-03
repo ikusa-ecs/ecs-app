@@ -30,6 +30,11 @@
         {{-- アサイン表は「案件の分類」なので案件グループに置く（baba 2026-07-16）。 --}}
         <a class="{{ ($active ?? '') === 'assign_sheet' ? 'active' : '' }}" href="/assign-sheet"><span class="nav-icon">{!! \App\Support\NavIcon::svg('clipboard') !!}</span> アサイン表</a>
         <a class="{{ ($active ?? '') === 'project_form' ? 'active' : '' }}" href="/project-form"><span class="nav-icon">{!! \App\Support\NavIcon::svg('plus') !!}</span> 案件登録</a>
+        {{-- カレンダー未登録の案件＝拠点のイベントカレンダーにまだ入れていない案件（2026-12-01 小沼さん・FB No.33）。そこから代わりに登録もできる。
+             車・音響機材の空き一覧＋食い違い（2026-12-02 小沼さん・正本＝App\Support\GearCalendars）。
+             ⚠ 2つとも「管理」から「案件」へ移した（12/3 小沼さん）。門は社員以上（ルートが tier:employee）。 --}}
+        <a class="{{ ($active ?? '') === 'calendar_unregistered' ? 'active' : '' }}" href="/calendar-unregistered"><span class="nav-icon">{!! \App\Support\NavIcon::svg('calendar') !!}</span> カレンダー未登録の案件</a>
+        <a class="{{ ($active ?? '') === 'gear' ? 'active' : '' }}" href="/gear"><span class="nav-icon">{!! \App\Support\NavIcon::svg('radio') !!}</span> 車・音響機材の空き</a>
         <a class="{{ ($active ?? '') === 'assign_publish' ? 'active' : '' }}" href="/assign-publish"><span class="nav-icon">{!! \App\Support\NavIcon::svg('megaphone') !!}</span> スタッフ公開ボード</a>
         {{-- 編集履歴＝「誰がいつ何を変えたか」。複数人で同じ案件を触るときの言った言わないを防ぐ。 --}}
         <a class="{{ ($active ?? '') === 'project_history' ? 'active' : '' }}" href="/project-history"><span class="nav-icon">{!! \App\Support\NavIcon::svg('history') !!}</span> 編集履歴</a>
@@ -88,11 +93,6 @@
         <a class="{{ ($active ?? '') === 'employee_assignments' ? 'active' : '' }}" href="/employee-assignments"><span class="nav-icon">{!! \App\Support\NavIcon::svg('users') !!}</span> 社員別アサイン一覧</a>
         {{-- サイズ一覧（靴・服・身長だけ・2026-11-02）。 --}}
         <a class="{{ ($active ?? '') === 'sizes' ? 'active' : '' }}" href="/sizes"><span class="nav-icon">{!! \App\Support\NavIcon::svg('shirt') !!}</span> サイズ一覧</a>
-        {{-- カレンダー未登録の案件＝拠点のイベントカレンダーにまだ入れていない案件（2026-12-01 小沼さん・FB No.33。同日「管理」へ移した）。
-             そこから代わりに登録もできる。⚠ 門は社員以上（管理の中でも @if の外）（ルートが tier:employee）。 --}}
-        <a class="{{ ($active ?? '') === 'calendar_unregistered' ? 'active' : '' }}" href="/calendar-unregistered"><span class="nav-icon">{!! \App\Support\NavIcon::svg('calendar') !!}</span> カレンダー未登録の案件</a>
-        {{-- 車・音響機材の空き一覧＋食い違い（2026-12-02 小沼さん）。門は社員以上（ルートが tier:employee）。正本＝App\Support\GearCalendars。 --}}
-        <a class="{{ ($active ?? '') === 'gear' ? 'active' : '' }}" href="/gear"><span class="nav-icon">{!! \App\Support\NavIcon::svg('radio') !!}</span> 車・音響機材の空き</a>
         @if (in_array(optional(Auth::user())->permission, ['manager', 'admin'], true))
         <a class="{{ ($active ?? '') === 'account_new' ? 'active' : '' }}" href="/account-new"><span class="nav-icon">{!! \App\Support\NavIcon::svg('key') !!}</span> アカウント発行</a>
         {{-- CSV取込は増やさず1項目に集約。ハブ画面から名簿・コンテンツ・案件の各取込へ。 --}}
