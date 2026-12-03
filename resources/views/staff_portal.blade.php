@@ -5,6 +5,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  @include('partials.pwa_head')
   <title>ECS スタッフ画面（エントリー・希望・アサイン／スマホ・PC両対応）</title>
   <link rel="stylesheet" href="/ecs/style.css?v={{ \App\Support\Asset::ver('ecs/style.css') }}">
   {{-- カレンダーの「週のはじまり」（2026-09-15 baba要望）。社員側の骨組みと同じものを入れる
