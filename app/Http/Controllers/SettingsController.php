@@ -107,6 +107,7 @@ class SettingsController extends Controller
             // 車・音響機材の台帳（2026-12-02 小沼さん）。止めた機材も出す。直せるのは管理者以上（上と同じ門）。正本＝App\Support\GearCalendars。
             'gearCalendars' => \App\Support\GearCalendars::all(null, null, false),
             'gearKinds' => \App\Support\GearCalendars::KINDS,
+            'gearRepairStatuses' => \App\Support\GearCalendars::REPAIR_STATUSES,   // 故障中・修理中（12/3）
             'gearOffices' => OfficeScope::options(),
         ]);
     }

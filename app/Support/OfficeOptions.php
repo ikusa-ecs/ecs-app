@@ -63,13 +63,24 @@ class OfficeOptions
     public static function get(string $office, string $kind): array
     {
         $saved = trim((string) Setting::get(self::key($office, $kind), ''));
+        $list = $saved === '' ? (self::DEFAULTS[$kind] ?? []) : self::fromText($saved);
 
-        if ($saved === '') {
-            return self::DEFAULTS[$kind] ?? [];
+        // どの拠点でも必ず選べる言葉（マスタで直した拠点にも足す）。
+        foreach (self::ALWAYS[$kind] ?? [] as $v) {
+            if (! in_array($v, $list, true)) {
+                $list[] = $v;
+            }
         }
 
-        return self::fromText($saved);
+        return $list;
     }
+
+    /**
+     * マスタの一覧に無くても必ず出す選択肢。
+     * 「車不要」＝車・音響機材の空きで「不要」と数える言葉（GearCalendars::NOT_GEAR）。
+     * 東京は移動の一覧をマスタで直してあり、既定に足しても出なかった（2026-12-03 小沼さん「車不要も選択できるように」）。
+     */
+    public const ALWAYS = ['transport' => ['車不要']];
 
     /** マスタ管理からの保存（1行1項目のテキスト）。既定と同じ内容なら設定を消す＝既定に戻す。 */
     public static function put(string $office, string $kind, string $text): void

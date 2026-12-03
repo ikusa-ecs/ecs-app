@@ -29,7 +29,10 @@ class OfficeOptionsTest extends TestCase
     {
         OfficeOptions::put('名古屋', 'transport', "電車\nレンタカー");
 
-        $this->assertSame(['電車', 'レンタカー'], OfficeOptions::get('名古屋', 'transport'));
+        // 「車不要」はマスタに無くても必ず足す（OfficeOptions::ALWAYS・12/3）
+        $this->assertSame(['電車', 'レンタカー', '車不要'], OfficeOptions::get('名古屋', 'transport'));
+        OfficeOptions::put('名古屋', 'audio_equipment', "SANWA");
+        $this->assertSame(['SANWA'], OfficeOptions::get('名古屋', 'audio_equipment'), '音響には足さない');
         $this->assertSame(OfficeOptions::DEFAULTS['transport'], OfficeOptions::get('東京', 'transport'));
     }
 

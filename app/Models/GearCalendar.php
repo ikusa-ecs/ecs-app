@@ -17,6 +17,8 @@ class GearCalendar extends Model
         return [
             'active' => 'boolean',
             'sort' => 'integer',
+            'repair_from' => 'date',
+            'repair_until' => 'date',
         ];
     }
 }

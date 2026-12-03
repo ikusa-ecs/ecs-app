@@ -79,14 +79,69 @@ final class GearCalendars
     /** 機材の状態（gear_calendars.repair_status）。空＝使える。どれかなら空き一覧でグレー・押さえられない（12/3 小沼さん）。 */
     public const REPAIR_STATUSES = ['故障中', '修理中'];
 
-    /** 状態を変える（空＝使えるに戻す）。 */
-    public static function setRepair(GearCalendar $gear, string $status): void
+    /**
+     * 状態を変える（空＝使えるに戻す・期間も消す）。期間は $from〜$until（その日を含む・Y-m-d）。空＝はじまり／おわりを決めない。
+     * 「何日から何日まで」（12/3 小沼さん）。
+     */
+    public static function setRepair(GearCalendar $gear, string $status, string $from = '', string $until = ''): void
     {
         $status = trim($status);
         if ($status !== '' && ! in_array($status, self::REPAIR_STATUSES, true)) {
             throw new RuntimeException('状態は「故障中」「修理中」か空です');
         }
-        $gear->update(['repair_status' => $status === '' ? null : $status]);
+        $day = function (string $v, string $what): ?string {
+            $v = trim($v);
+            if ($v === '') {
+                return null;
+            }
+            if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) || ! checkdate((int) substr($v, 5, 2), (int) substr($v, 8, 2), (int) substr($v, 0, 4))) {
+                throw new RuntimeException($what.'の日付が読めません');
+            }
+
+            return $v;
+        };
+        $f = $status === '' ? null : $day($from, 'いつから');
+        $u = $status === '' ? null : $day($until, 'いつまで');
+        if ($f && $u && $f > $u) {
+            throw new RuntimeException('「いつまで」が「いつから」より前になっています');
+        }
+        $gear->update(['repair_status' => $status === '' ? null : $status, 'repair_from' => $f, 'repair_until' => $u]);
+    }
+
+    /** その日（Y-m-d）に故障中・修理中か。期間の空は「ずっと」。 */
+    public static function repairOn(GearCalendar $gear, string $ymd): bool
+    {
+        if ((string) $gear->repair_status === '') {
+            return false;
+        }
+        $f = $gear->repair_from?->format('Y-m-d');
+        $u = $gear->repair_until?->format('Y-m-d');
+
+        return ($f === null || $ymd >= $f) && ($u === null || $ymd <= $u);
+    }
+
+    /** 画面に出す言葉「修理中（12/5〜12/10）」。期間が無ければ「修理中」。使えるなら空。 */
+    public static function repairText(GearCalendar $gear): string
+    {
+        if ((string) $gear->repair_status === '') {
+            return '';
+        }
+        $f = $gear->repair_from?->format('n/j');
+        $u = $gear->repair_until?->format('n/j');
+
+        return $gear->repair_status.($f || $u ? '（'.($f ?? '').'〜'.($u ?? '').'）' : '');
+    }
+
+    /** $from〜$to（翌0時まで）のうち、故障中・修理中の日があれば その言葉。無ければ空。 */
+    private static function repairBlock(GearCalendar $gear, Carbon $from, Carbon $to): string
+    {
+        for ($d = $from->copy(); $d->lt($to); $d->addDay()) {
+            if (self::repairOn($gear, $d->format('Y-m-d'))) {
+                return self::repairText($gear);
+            }
+        }
+
+        return '';
     }
 
     // ===== 台帳 =====
@@ -284,8 +339,8 @@ final class GearCalendars
             $rows = [];
             foreach ($gears->where('option_label', $opt) as $g) {
                 $row = ['gear_id' => $g->id, 'label' => $g->label, 'held' => in_array($g->id, $heldIds, true), 'free' => false, 'busy' => [], 'error' => ''];
-                if ((string) $g->repair_status !== '') {
-                    $row['error'] = $g->repair_status.'のため使えません';   // 押さえる候補にしない（外すのはできる）
+                if (($rep = self::repairBlock($g, $from, $to)) !== '') {
+                    $row['error'] = $rep.'のため使えません';   // その日が期間に入っていれば押さえる候補にしない（外すのはできる）
                     $rows[] = $row;
 
                     continue;
@@ -371,9 +426,6 @@ final class GearCalendars
      */
     public static function hold(Person $me, Project $project, GearCalendar $gear): array
     {
-        if ((string) $gear->repair_status !== '') {
-            throw new RuntimeException('「'.$gear->label.'」は'.$gear->repair_status.'です。ほかの号機を選んでください');
-        }
         [$records, $target] = self::targetOrFail($project, $gear);
         $token = GoogleCalendarSync::tokenFor($me);
         [$from, $to] = self::dayRange($project);
@@ -381,6 +433,9 @@ final class GearCalendars
         $pre = $gear->kind === self::KIND_VEHICLE ? self::preStayRow($records) : null;
         if ($pre) {
             $from = $from->copy()->subDay();
+        }
+        if (($rep = self::repairBlock($gear, $from, $to)) !== '') {
+            throw new RuntimeException('「'.$gear->label.'」は'.$rep.'です。ほかの号機を選んでください');
         }
         $busy = self::busy($token, $gear, $from, $to, self::eventIds($records));
         if ($busy) {

@@ -485,8 +485,6 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::get('/gear/project/{id}', [\App\Http\Controllers\GearController::class, 'box']);
     Route::post('/gear/project/{id}/hold', [\App\Http\Controllers\GearController::class, 'hold']);
     Route::post('/gear/project/{id}/release', [\App\Http\Controllers\GearController::class, 'release']);
-    // 機材の故障中・修理中（空き一覧でグレー・押さえられない。12/3）
-    Route::post('/gear/{gid}/repair', [\App\Http\Controllers\GearController::class, 'repair'])->whereNumber('gid');
     // 収支入力。案件一覧を DB から出す（D または営業担当の案件が対象）。
     Route::get('/mypage-finance', [MyPageFinanceController::class, 'index']);
     // 収支（売上・経費明細・メモ）を project_finances へ本物保存（イベプラ要望）。

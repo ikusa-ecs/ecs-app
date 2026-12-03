@@ -347,9 +347,17 @@ class GearCalendarsTest extends TestCase
         $me = $this->me();
         $p = $this->project(['transport' => 'IKUSAカー', 'audio_equipment' => '会場音響']);
         $car = $this->gear(self::CAR1);
+        // 故障・修理は設定画面の台帳で入れる（管理者以上・12/3 小沼さん）
+        $mgr = PersonFactory::new()->create(['permission' => 'manager', 'office' => '東京', 'must_onboard' => false]);
+        $set = fn (string $st, string $from = '', string $until = '') => $this->actingAsPerson($mgr)->post('/settings/gear-calendars', ['rows' => [$car->id => [
+            'label' => $car->label, 'option_label' => $car->option_label, 'calendar_id' => $car->calendar_id, 'office' => '東京', 'kind' => 'vehicle',
+            'sort' => $car->sort, 'active' => 1, 'repair_status' => $st, 'repair_from' => $from, 'repair_until' => $until]]])->assertRedirect();
+        $this->actingAsPerson($mgr)->get('/settings')->assertOk()->assertSee('rows['.$car->id.'][repair_status]', false);
 
-        $this->actingAsPerson($me)->postJson('/gear/'.$car->id.'/repair', ['status' => '壊れた'])->assertStatus(422);
-        $this->actingAsPerson($me)->postJson('/gear/'.$car->id.'/repair', ['status' => '故障中'])->assertOk()->assertJson(['status' => '故障中']);
+        $set('壊れた');
+        $this->assertNull($car->fresh()->repair_status, '決まった言葉以外は入れない');
+        $set('故障中');
+        $this->assertSame('故障中', $car->fresh()->repair_status);
 
         $box = $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->json();
         $row = collect($box['candidates'][0]['gears'])->firstWhere('gear_id', $car->id);
@@ -357,12 +365,27 @@ class GearCalendarsTest extends TestCase
         $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $car->id, 'kind' => 'vehicle'])
             ->assertStatus(422)->assertJson(['message' => '「'.$car->label.'」は故障中です。ほかの号機を選んでください']);
 
-        $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->assertSee('gr-repair', false)->assertSee('🔧故障中');
+        $html = $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->assertSee('🔧故障中')->getContent();
+        $this->assertGreaterThan(30, substr_count($html, 'gr-cell  rep') + substr_count($html, 'gr-cell out rep'), '期間なし＝表の日すべてグレー');
 
-        // 直ったら空に戻す
-        $this->actingAsPerson($me)->postJson('/gear/'.$car->id.'/repair', ['status' => ''])->assertOk();
-        $this->assertNull($car->fresh()->repair_status);
-        $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->assertDontSee('gr-repair"', false);
+        // 期間つき：1/10〜1/14 は 1/15 の案件に関係ない → 押さえられる
+        $set('修理中', '2027-01-14', '2027-01-10');
+        $this->assertSame('故障中', $car->fresh()->repair_status, '「いつまで」が前なら保存しない');
+        $set('修理中', '2027-01-10', '2027-01-14');
+        $row = collect($this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->json('candidates.0.gears'))->firstWhere('gear_id', $car->id);
+        $this->assertSame('', $row['error']);
+        $view = $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->assertSee('🔧修理中（1/10〜1/14）');
+        $this->assertSame(5, substr_count($view->getContent(), 'gr-cell  rep'), 'グレーは5日だけ');
+
+        // 1/15 まで延びた → 押さえられない
+        $set('修理中', '2027-01-10', '2027-01-15');
+        $row = collect($this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->json('candidates.0.gears'))->firstWhere('gear_id', $car->id);
+        $this->assertSame('修理中（1/10〜1/15）のため使えません', $row['error']);
+
+        // 直ったら空に戻す（期間も消える）
+        $set('');
+        $this->assertSame([null, null, null], [$car->fresh()->repair_status, $car->fresh()->repair_from, $car->fresh()->repair_until]);
+        $this->assertSame(0, substr_count($this->actingAsPerson($me)->get('/gear?ym=2027-01')->getContent(), ' rep"'));
     }
 
     public function test_車を押さえる・外す(): void

@@ -569,7 +569,8 @@
         <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
           案件編集の<b>「押さえている機材（カレンダーより）」</b>と<a href="/gear">機材の空き一覧</a>で使う、機材ごとのGoogleリソースカレンダーです。<br>
           <b>案件の選択肢と結ぶ名前</b>＝案件の音響機材の選択肢（例 SANWA）。同じ名前の機材が、その案件の「押さえる候補」に出ます。<b>空</b>の機材は候補に出ません（空き一覧には出ます）。<br>
-          使わなくなった機材は<b>「使う」のチェックを外す</b>と止まります（消しません）。
+          使わなくなった機材は<b>「使う」のチェックを外す</b>と止まります（消しません）。<br>
+          <b>故障・修理</b>：「🔧故障中」「🔧修理中」と<b>いつから〜いつまで</b>を入れると、その期間は空き一覧のマスがグレーになり、案件で押さえられなくなります（日付が空＝ずっと。直ったら「使える」に戻す）。
         </p>
 
         @if (session('gear_calendars_status'))
@@ -583,6 +584,7 @@
             <tr style="color:var(--muted); font-size:11.5px; text-align:left;">
               <th style="padding:4px 6px 4px 0;">拠点</th><th style="padding:4px 6px;">種類</th><th style="padding:4px 6px;">表示名</th>
               <th style="padding:4px 6px;">案件の選択肢と結ぶ名前</th><th style="padding:4px 6px;">カレンダーID</th><th style="padding:4px 6px;">並び</th><th style="padding:4px 6px;">使う</th>
+              <th style="padding:4px 6px;">故障・修理</th><th style="padding:4px 6px;">いつから</th><th style="padding:4px 6px;">いつまで</th>
             </tr>
             @foreach ($gearCalendars as $gc)
               <tr>
@@ -605,6 +607,17 @@
                 <td style="padding:4px 6px;"><input type="text" name="rows[{{ $gc->id }}][calendar_id]" value="{{ $gc->calendar_id }}" maxlength="255" {{ $canEditEventCalendars ? '' : 'readonly' }} style="width:100%; min-width:220px; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit; font-size:11.5px;"></td>
                 <td style="padding:4px 6px;"><input type="number" name="rows[{{ $gc->id }}][sort]" value="{{ $gc->sort }}" {{ $canEditEventCalendars ? '' : 'readonly' }} style="width:60px; padding:5px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink);"></td>
                 <td style="padding:4px 6px; text-align:center;"><input type="checkbox" name="rows[{{ $gc->id }}][active]" value="1" {{ $gc->active ? 'checked' : '' }} {{ $canEditEventCalendars ? '' : 'disabled' }}></td>
+                {{-- 故障中・修理中と期間（空＝決めない＝ずっと）。期間の日は空き一覧でグレー・押さえられない（12/3） --}}
+                <td style="padding:4px 6px;">
+                  <select name="rows[{{ $gc->id }}][repair_status]" {{ $canEditEventCalendars ? '' : 'disabled' }} style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:4px;">
+                    <option value="">使える</option>
+                    @foreach ($gearRepairStatuses as $rs)
+                      <option value="{{ $rs }}" {{ $gc->repair_status === $rs ? 'selected' : '' }}>🔧{{ $rs }}</option>
+                    @endforeach
+                  </select>
+                </td>
+                <td style="padding:4px 6px;"><input type="date" name="rows[{{ $gc->id }}][repair_from]" value="{{ $gc->repair_from?->format('Y-m-d') }}" {{ $canEditEventCalendars ? '' : 'readonly' }} style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:4px;"></td>
+                <td style="padding:4px 6px;"><input type="date" name="rows[{{ $gc->id }}][repair_until]" value="{{ $gc->repair_until?->format('Y-m-d') }}" {{ $canEditEventCalendars ? '' : 'readonly' }} style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:4px;"></td>
               </tr>
             @endforeach
             @if ($canEditEventCalendars)

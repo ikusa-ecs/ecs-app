@@ -101,6 +101,17 @@ class GearController extends Controller
                 'cells' => $this->cells($month['events'] ?? []),
                 'gearErrors' => $month['errors'] ?? [],
             ];
+            // 故障中・修理中：機材ID => {text, from, until, days[日付]=true}（期間の日のマスだけグレー・12/3）
+            $repair = [];
+            foreach ($sections[array_key_last($sections)]['gears'] as $g) {
+                if ((string) $g->repair_status === '') {
+                    continue;
+                }
+                $repair[$g->id] = ['text' => GearCalendars::repairText($g), 'from' => $g->repair_from?->format('Y-m-d') ?? '',
+                    'until' => $g->repair_until?->format('Y-m-d') ?? '',
+                    'days' => array_fill_keys(array_values(array_filter($days, fn ($d) => GearCalendars::repairOn($g, $d))), true)];
+            }
+            $sections[array_key_last($sections)]['repair'] = $repair;
             foreach ($kindIssues as $is) {
                 $issues[] = $is + ['kind' => $kind, 'kindText' => GearCalendars::KINDS[$kind]];
             }
@@ -180,7 +191,6 @@ class GearController extends Controller
             'issues' => $issues,
             'projectRows' => $projectRows,
             'gearFields' => GearCalendars::FIELDS,   // 未記入を決めるときに送る列名（audio_equipment／transport）
-            'repairStatuses' => GearCalendars::REPAIR_STATUSES,   // 機材の故障中・修理中の選択肢
             'error' => $error,
             'gcal' => ['configured' => $configured, 'linked' => $linked],
         ]);
@@ -344,22 +354,6 @@ class GearController extends Controller
      * 台帳の保存（POST /settings/gear-calendars・管理者以上）。
      * rows[ID][...]＝今ある行を直す（active を外す＝止める）／new[...]＝1行足す（名前が空なら足さない）。
      */
-    /** 機材を「故障中／修理中／使える」にする（空き一覧の機材名の横から・12/3 小沼さん）。社員なら誰でも。 */
-    public function repair(Request $request, int $gid)
-    {
-        $gear = GearCalendar::find($gid);
-        if (! $gear) {
-            return response()->json(['ok' => false, 'message' => '機材が見つかりません（ページを読み直してください）'], 404);
-        }
-        try {
-            GearCalendars::setRepair($gear, (string) $request->input('status', ''));
-        } catch (\Throwable $e) {
-            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
-        }
-
-        return response()->json(['ok' => true, 'status' => (string) $gear->repair_status]);
-    }
-
     public function saveSettings(Request $request)
     {
         $rows = (array) $request->input('rows', []);
@@ -371,6 +365,9 @@ class GearController extends Controller
             }
             try {
                 GearCalendars::save($row + ['active' => false], $gear);   // チェックが外れていると送られてこない＝止める
+                if (array_key_exists('repair_status', $row)) {   // 故障中・修理中と期間（12/3）
+                    GearCalendars::setRepair($gear, (string) $row['repair_status'], (string) ($row['repair_from'] ?? ''), (string) ($row['repair_until'] ?? ''));
+                }
             } catch (\Throwable $e) {
                 $errors[] = $gear->label.'：'.$e->getMessage();
             }
