@@ -106,9 +106,14 @@ class GearController extends Controller
             }
         }
         // 案件ごとの押さえ状況（12/3）：その月の案件を全部並べ、音響・車それぞれ「済み／まだ／不要／未記入」を出す
+        // 過去（開催日が今日より前）の案件は出さない（12/3 小沼さん「過去のやつは出さなくていい」）。今日の案件は出す。
+        $today = Carbon::now('Asia/Tokyo')->format('Y-m-d');
         $projectRows = [];
         if ($error === '' && $projects !== null) {
             foreach ($projects as $p) {
+                if ($p->start_date && $p->start_date->format('Y-m-d') < $today) {
+                    continue;
+                }
                 $row = ['id' => (string) $p->id, 'dayText' => $p->start_date?->format('n/j') ?? '', 'name' => GearCalendars::nameOf($p)];
                 $open = false;
                 foreach (array_keys(GearCalendars::KINDS) as $kind) {
@@ -125,7 +130,8 @@ class GearController extends Controller
             return ['date' => $d, 'num' => (int) substr($d, 8, 2), 'wd' => ['日', '月', '火', '水', '木', '金', '土'][$w], 'cls' => $w === 0 ? 'sun' : ($w === 6 ? 'sat' : '')];
         }, $days);
         // 食い違いは日付順にまとめる（日の無いものは最後。同じ日の中は音響→車の順のまま）
-        $issues = collect($issues)->sortBy(fn ($is) => $is['day'] !== '' ? $is['day'] : '9999')->values()->all();
+        // 食い違いも過去の日の分は出さない（もう押さえ直せないため。日の無いものは残す）
+        $issues = collect($issues)->reject(fn ($is) => $is['day'] !== '' && $is['day'] < $today)->sortBy(fn ($is) => $is['day'] !== '' ? $is['day'] : '9999')->values()->all();
         $issues = array_map(fn ($is) => $is + ['dayText' => $is['day'] !== '' ? Carbon::parse($is['day'])->format('n/j') : ''], $issues);
         $base = Carbon::createFromFormat('Y-m-d', $ym.'-01');
         $officeParam = (string) $request->query('office', '');

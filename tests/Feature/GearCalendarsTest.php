@@ -388,6 +388,12 @@ class GearCalendarsTest extends TestCase
         $this->assertSame('blank', $rows[$linked->id]['vehicle'][0]['cls']);
         $this->assertSame('todo', $rows[$linked->id]['audio'][0]['cls']);
         $this->assertSame('unlinked', $rows[$none->id]['audio'][0]['cls']);
+        // 開催日（1/15）を過ぎたら、案件ごとの表にも食い違いにも出さない（12/3）
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-16 09:00', 'Asia/Tokyo'));
+        $data = $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->original->getData();
+        $this->assertSame([], $data['projectRows']);
+        $this->assertSame([], collect($data['issues'])->whereIn('project_id', [$none->id, $manual->id, $linked->id])->values()->all());
+        $this->travelBack();
 
         $marks = $this->actingAsPerson($me)->getJson('/gear/marks?month=2027-01')->assertOk()->json('marks');
         $this->assertTrue($marks[$none->id][0]['unlinked']);
