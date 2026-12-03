@@ -1787,10 +1787,15 @@
   // 2026-12-03 小沼さん：確認の窓（confirm）は画面のいちばん上に出て目線が飛ぶので、
   //   ボタンの所で「2度押し」にした。1回目＝入力チェックをしてボタンが赤い「もう一度押すと確定」に変わる。
   //   3秒以内にもう1回押すと保存。押さなければ元の「確定」に戻る（押し間違いの保存は防ぐ）。
+  // 2026-12-03 小沼さん：危険日の確認窓（上に出る）で「OK」を押したら、そのまま確定（保存）する。
+  //   窓で一度確かめているので、もう一度押させない。危険日でないときだけ2度押しにする。
   function savePublish(btn) {
     if (btn && btn.dataset.armed !== '1') {
       if (!check()) return;
-      if (!confirmDanger()) return;
+      const res = dangerForForm();
+      const isDanger = !!(res && res.danger);
+      if (isDanger && !confirmDanger()) return;
+      if (isDanger) { btn.dataset.armed = '1'; return savePublish(btn); }
       btn.dataset.armed = '1';
       btn.dataset.label = btn.textContent;
       btn.textContent = 'もう一度押すと確定';
