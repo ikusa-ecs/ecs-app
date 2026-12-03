@@ -493,15 +493,20 @@ class ProjectEventCalendarTest extends TestCase
             // 連日の終日予定（前日から翌日まで）＝その日にかかるので出る
             ['id' => 'h-long', 'summary' => 'OFS様 3日間', 'start' => ['date' => $p->start_date->copy()->subDay()->format('Y-m-d')], 'end' => ['date' => $p->start_date->copy()->addDays(2)->format('Y-m-d')]],
             ['id' => 'h-used', 'summary' => 'もうつないだ予定', 'start' => ['date' => $day]],
-            ['id' => 'h-ecs', 'summary' => 'ECSが作った', 'start' => ['date' => $day], 'extendedProperties' => ['private' => ['ecsProjectId' => 'P-1']]],
+            ['id' => 'h-ecs', 'summary' => 'ECSが作った', 'start' => ['date' => $day], 'extendedProperties' => ['private' => ['ecsProjectId' => (string) $other->id]]],
+            // もう無い案件（消して作り直した等）のためにECSが作った予定＝選べる（12/3「1/30 予定があるのに無いと出る」）
+            ['id' => 'h-gone', 'summary' => '消した案件の予定', 'start' => ['date' => $day], 'extendedProperties' => ['private' => ['ecsProjectId' => 'P-gone']]],
         ];
         ProjectCalendarEvent::create(['project_id' => $other->id, 'kind' => 'main', 'calendar_id' => self::TOKYO, 'google_event_id' => 'h-used']);
         $this->fakeGoogle();
 
         $slots = $this->actingAsPerson($me)->getJson('/calendar-unregistered/'.$p->id.'/candidates')->assertOk()->json('slots');
         $this->assertSame(['main'], array_keys($slots));
-        $this->assertSame(['h-long', 'h-x'], array_column($slots['main']['events'], 'id'), '同じ企業名が上・つないだ予定とECSの予定は出さない');
+        $this->assertSame(['h-long', 'h-x', 'h-gone'], array_column($slots['main']['events'], 'id'), '同じ企業名が上・ほかの案件の予定は出さない');
         $this->assertTrue($slots['main']['events'][0]['match']);
+        // 選べない予定は、どの案件につながっているかを見せる
+        $this->assertSame(['もうつないだ予定', 'ECSが作った'], array_column($slots['main']['hidden'], 'summary'));
+        $this->assertStringContainsString('別', $slots['main']['hidden'][0]['owner']);
 
         // 選ばない・候補にない予定は断る
         $this->actingAsPerson($me)->postJson('/calendar-unregistered/'.$p->id.'/link', ['picks' => ['main' => '']])->assertStatus(422);

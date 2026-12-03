@@ -179,7 +179,14 @@
               + (ev.office ? ' <span class="cu-match">' + cuEsc(ev.office) + 'のカレンダー（巻き取り先）</span>' : '') + '</label>';
           } catch (e) { /* 1件出せなくても続ける */ }
         });
-        if (!(s.events || []).length && !s.error) h += '<div class="pcal-note">この日の予定は見つかりませんでした。</div>';
+        if (!(s.events || []).length && !s.error && !(s.hidden || []).length) h += '<div class="pcal-note">この日の予定は見つかりませんでした。</div>';
+        // ほかの案件にもうつながっている予定（選べない）＝なぜ出ないかが分かるように見せる（12/3）
+        (s.hidden || []).forEach(function (hd) {
+          try {
+            h += '<div class="pcal-note">🔒 ' + cuEsc(hd.when) + '　' + cuEsc(hd.summary || '（題名なし）')
+              + ' … <b>' + cuEsc(hd.owner) + '</b> につながっているので選べません</div>';
+          } catch (e) { /* 1件出せなくても続ける */ }
+        });
         h += '</div>';
       } catch (e) { /* 1つの枠が壊れても続ける */ }
     });

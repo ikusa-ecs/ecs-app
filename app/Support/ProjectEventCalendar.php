@@ -109,6 +109,7 @@ final class ProjectEventCalendar
         $key = self::clientKey((string) ($project->client ?? ''));
 
         $takeover = self::takeoverCalendars($project, $plan['office']);
+        $owners = [];   // 案件ID => 案件（または null＝もう無い）。同じ案件を何度も引かないため
 
         $out = [];
         foreach ($plan['items'] as $kind => $item) {
@@ -122,20 +123,33 @@ final class ProjectEventCalendar
                     $sources[] = ['cal' => $toCal, 'office' => $toOffice, 'events' => self::dayEvents($token, $toCal, $date, $cache)];
                 }
             }
+            $hidden = [];
             foreach ($sources as $src) {
                 foreach ($src['events'] ?? [] as $c) {
-                    $owner = $known[$c['id']] ?? ($c['ecs'] ? $c['ecsId'] : null);
-                    if (isset($seen[$c['id']]) || ($owner !== null && ! isset($siblings[(string) $owner]))) {
+                    if (isset($seen[$c['id']])) {
                         continue;
                     }
                     $seen[$c['id']] = true;
+                    $owner = $known[$c['id']] ?? ($c['ecs'] ? $c['ecsId'] : null);
+                    // ほかの案件の予定は選べない。ただし、その案件がもう無い（消して作り直した等）ときは選べる（12/3 小沼さん「1/30 予定があるのに無いと出る」）。
+                    if ($owner !== null && ! isset($siblings[(string) $owner]) && (string) $owner !== (string) $project->id) {
+                        $other = $owners[(string) $owner] ??= Project::find($owner);
+                        if ($other) {
+                            // 黙って外さず「どの案件につながっているか」を見せる（なぜ出ないか分かるように）。
+                            $hidden[] = ['summary' => $c['summary'], 'when' => $c['when'],
+                                'owner' => ($other->start_date ? $other->start_date->format('n/j').' ' : '').ProjectContentName::of($other)
+                                    .(trim((string) $other->client) !== '' ? '（'.trim((string) $other->client).'）' : '')];
+
+                            continue;
+                        }
+                    }
                     $match = mb_strlen($key) >= 2 && mb_stripos(self::squash($c['summary']), $key) !== false;
                     $list[] = ['id' => $c['id'], 'summary' => $c['summary'], 'when' => $c['when'], 'match' => $match,
                         'calendar' => $src['cal'], 'office' => $src['office']];   // office＝巻き取り先のカレンダーの予定なら拠点名（画面に「大阪のカレンダー」と出す）
                 }
             }
             usort($list, fn ($a, $b) => (int) $b['match'] <=> (int) $a['match']);
-            $out[$kind] = ['label' => self::KIND_LABELS[$kind] ?? $kind, 'events' => $list, 'error' => $events === null];
+            $out[$kind] = ['label' => self::KIND_LABELS[$kind] ?? $kind, 'events' => $list, 'hidden' => $hidden, 'error' => $events === null];
         }
 
         return $out;
