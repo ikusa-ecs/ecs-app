@@ -401,6 +401,10 @@ class GearCalendarsTest extends TestCase
         $r = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->original->getData()['projectRows'])->keyBy('id')[$linked->id];
         $this->assertSame(['9:00〜18:00', '13:00〜15:00', '100名', '0 / 5名', true, $me->name],
             [$r['timeText'], $r['eventTimeText'], $r['guestText'], $r['assignText'], $r['assignShort'], $r['director']]);
+        // 実施形態（リアル／オンライン）も出す・色は案件一覧と同じ（12/3）
+        $linked->forceFill(['format' => 'オンライン'])->save();
+        $r = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->assertSee('fbadge fmt-online', false)->original->getData()['projectRows'])->keyBy('id')[$linked->id];
+        $this->assertSame(['オンライン', 'fmt-online'], [$r['format'], $r['formatCls']]);
         $this->actingAsPerson($me)->postJson('/projects/cells', ['id' => $linked->id, 'transport' => '電車'])->assertOk();
         $rows = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->original->getData()['projectRows'])->keyBy('id');
         $this->assertSame(['none', '不要（電車）'], [$rows[$linked->id]['vehicle'][0]['cls'], $rows[$linked->id]['vehicle'][0]['text']]);

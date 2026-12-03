@@ -43,6 +43,14 @@
   .gp-chip.none { background: var(--surface-2); color: var(--muted); font-weight: 400; }
   #gpTable.only-open tr.gp-done { display: none; }
   .gp-sub { color: var(--muted); font-size: 11px; }
+  /* 実施形態のバッジ。色は案件一覧・アサイン画面と同じ（assign.blade.php の .fbadge と合わせる） */
+  .fbadge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 6px; }
+  .fbadge.fmt-real   { background: #e7f0e9; color: #3f7d52; }
+  .fbadge.fmt-long   { background: #fdecd9; color: #b4530a; }
+  .fbadge.fmt-online { background: #e3edf7; color: #2c6ca0; }
+  .fbadge.fmt-arena  { background: #efe6f6; color: var(--accent2-ink); }
+  .fbadge.fmt-other  { background: #e1f1ee; color: #0f766e; }
+  .fbadge.fmt-etc    { background: var(--chip-bg); color: #7a6a58; }
   td.gp-short { color: var(--danger-ink); font-weight: 700; }   /* アサインが運営人数に足りない */
   .gp-pick { display: inline-flex; gap: 4px; align-items: center; margin-top: 2px; }
   .gp-pick select { font-size: 12px; padding: 2px 4px; max-width: 130px; }
@@ -135,7 +143,7 @@
         <div class="gr-empty">この月の案件はありません。</div>
       @else
         <table class="gi only-open" id="gpTable">
-          <thead><tr><th>日</th><th>時間</th><th>案件</th><th>D</th><th>お客様</th><th>アサイン</th><th>🔊 音響機材</th><th>🚐 車</th></tr></thead>
+          <thead><tr><th>日</th><th>時間</th><th>形態</th><th>案件</th><th>D</th><th>お客様</th><th>アサイン</th><th>🔊 音響機材</th><th>🚐 車</th></tr></thead>
           <tbody>
             @foreach ($projectRows as $r)
               <tr class="{{ $r['open'] ? '' : 'gp-done' }}">
@@ -145,6 +153,7 @@
                   {{ $r['timeText'] !== '' ? $r['timeText'] : '—' }}
                   @if ($r['eventTimeText'] !== '')<br><span class="gp-sub">イベント {{ $r['eventTimeText'] }}</span>@endif
                 </td>
+                <td style="white-space:nowrap;">@if ($r['format'] !== '')<span class="fbadge {{ $r['formatCls'] }}">{{ $r['format'] }}</span>@else<span class="gp-sub">—</span>@endif</td>
                 <td><a href="/project-form?project={{ urlencode($r['id']) }}">{{ $r['name'] }}</a></td>
                 <td style="white-space:nowrap;">@if ($r['director'] !== ''){{ $r['director'] }}@else<span class="gp-sub">未定</span>@endif</td>
                 <td style="white-space:nowrap;">{{ $r['guestText'] }}</td>

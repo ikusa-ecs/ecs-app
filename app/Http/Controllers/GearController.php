@@ -130,6 +130,9 @@ class GearController extends Controller
                 $row['assignText'] = $filled.' / '.($need > 0 ? $need : '—').'名';
                 $row['assignShort'] = $need > 0 && $filled < $need;   // 足りない＝色を付ける
                 $row['director'] = $p->director?->name ?? '';
+                // 実施形態（リアル／オンライン など）。色は案件一覧と同じ（正本＝ProjectFormats::badgeCode）（12/3）
+                $row['format'] = trim((string) $p->format);
+                $row['formatCls'] = \App\Support\ProjectFormats::badgeCode($p->format);
                 $open = false;
                 foreach (array_keys(GearCalendars::KINDS) as $kind) {
                     $row[$kind] = GearCalendars::chips($p, $kind, $marks[$kind] ?? []);
