@@ -113,8 +113,8 @@ final class ProjectEventCalendar
         $token = GoogleCalendarSync::tokenFor($me);
         $out = ['deleted' => 0, 'kept' => 0, 'failed' => 0];
         foreach ($rows as $row) {
-            if ($row->linked) {
-                $row->delete();   // 手作りの予定は消さない
+            if ($row->linked || self::sharedElsewhere($row)) {
+                $row->delete();   // 手作りの予定・ほかの日もつないでいる1本は消さない
                 $out['kept']++;
 
                 continue;
@@ -356,6 +356,13 @@ final class ProjectEventCalendar
 
         $title = EventCalendarTitle::for($project);
         $allDay = self::body($project, $title, null);
+        // 連日（同じイベントの続いた本番の日）は、終日の予定を1本にまとめる（12/3 小沼さん「複数日のはつなげたカレンダーになってる」）。
+        // 中身は最初の日の案件で作る＝どの日から登録しても同じ1本になる。
+        $run = self::seriesRun($project);
+        if (count($run) >= 2) {
+            $head = $run[0];
+            $allDay = self::body($head, EventCalendarTitle::for($head), null, $head->start_date, end($run)->start_date);
+        }
         if (! $arena) {
             $items = [self::KIND_MAIN => ['calendar' => $officeCal, 'body' => $allDay]];
         } else {
@@ -366,12 +373,49 @@ final class ProjectEventCalendar
             }
             $items[self::KIND_OFFICE_COPY] = ['calendar' => $officeCal, 'body' => $allDay];
         }
-        if (Lodging::hasPreStay($project->lodging)) {
+        // 前泊は連日の最初の日だけ（2日目の前の晩は、もうイベント中のため）。
+        if (Lodging::hasPreStay($project->lodging) && (count($run) < 2 || (string) $run[0]->id === (string) $project->id)) {
             $items[self::KIND_PRE_STAY] = ['calendar' => $arena ? $arenaCal : $officeCal,
                 'body' => self::body($project, self::PRE_STAY_MARK.$title, null, $project->start_date->copy()->subDay())];
         }
 
-        return ['ok' => true, 'reason' => '', 'office' => $office, 'items' => $items];
+        return ['ok' => true, 'reason' => '', 'office' => $office, 'items' => $items,
+            'run' => count($run) >= 2 ? array_map(fn ($p) => (string) $p->id, $run) : []];
+    }
+
+    /** 連日でまとめる終日の予定（1本を全部の日でつなぐ）。 */
+    public const SPAN_KINDS = [self::KIND_MAIN, self::KIND_ARENA_ALLDAY, self::KIND_OFFICE_COPY];
+
+    /**
+     * その案件をふくむ「続いた本番の日」（開催日順）。連日でなければ [その案件] だけ。
+     * 同じイベント（ProjectSeries の根っこ）の本番・キャンセルでない日のうち、その日と1日ずつ続いている分。間があけば別の1本。
+     *
+     * @return list<Project>
+     */
+    public static function seriesRun(Project $project): array
+    {
+        if (($project->date_type ?? '本番') !== '本番' || ! $project->start_date) {
+            return [$project];
+        }
+        $ids = ProjectSeries::siblingIds($project);
+        if (! $ids) {
+            return [$project];
+        }
+        $byDay = [$project->start_date->format('Y-m-d') => $project];
+        foreach (Project::whereIn('id', $ids)->get() as $p) {
+            if ($p->start_date && ! $p->is_cancelled) {
+                $byDay[$p->start_date->format('Y-m-d')] ??= $p;
+            }
+        }
+        $out = [$project];
+        for ($d = $project->start_date->copy()->subDay(); isset($byDay[$d->format('Y-m-d')]); $d->subDay()) {
+            array_unshift($out, $byDay[$d->format('Y-m-d')]);
+        }
+        for ($d = $project->start_date->copy()->addDay(); isset($byDay[$d->format('Y-m-d')]); $d->addDay()) {
+            $out[] = $byDay[$d->format('Y-m-d')];
+        }
+
+        return $out;
     }
 
     /**
@@ -475,9 +519,10 @@ final class ProjectEventCalendar
         }
         $token = GoogleCalendarSync::tokenFor($me);
         $records = ProjectCalendarEvent::where('project_id', $project->id)->get()->keyBy('kind');
+        $shared = self::sharedRows($project, $plan);
 
         // はじめての分（控えが無い・登録先が変わった）だけ、手作りの予定とのつなぎを聞く。
-        $fresh = array_filter($plan['items'], fn ($item, $kind) => ! $records->has($kind) || $records[$kind]->calendar_id !== $item['calendar'],
+        $fresh = array_filter($plan['items'], fn ($item, $kind) => ! isset($shared[$kind]) && (! $records->has($kind) || $records[$kind]->calendar_id !== $item['calendar']),
             ARRAY_FILTER_USE_BOTH);
         if (! $decided && $fresh) {
             $cands = self::candidates($token, $project, $fresh);
@@ -504,6 +549,22 @@ final class ProjectEventCalendar
             if ($row && $row->calendar_id !== $item['calendar']) {
                 self::forget($token, $row);
                 $row = null;
+            }
+
+            // 連日：ほかの日がもう1本を持っていれば、それにつなぐ（自分で作った別の予定は片づける＝二重にしない）。
+            $sh = $shared[$kind] ?? null;
+            if ($sh && $sh->calendar_id === $item['calendar'] && (! $row || (! $row->linked && $row->google_event_id !== $sh->google_event_id))) {
+                $res = Http::withToken($token)->patch(self::eventsUrl($item['calendar']).'/'.rawurlencode($sh->google_event_id), $item['body']);
+                if ($res->successful()) {
+                    if ($row) {
+                        self::forget($token, $row);
+                    }
+                    $save($sh->google_event_id, true);
+                    $count['linked']++;
+
+                    continue;
+                }
+                // 1本目が消されていた等 → ふつうに自分で作る
             }
 
             if ($row) {
@@ -777,12 +838,12 @@ final class ProjectEventCalendar
     }
 
     /** 予定の中身。$span＝null なら終日、[開始, 終了] なら時刻つき。$on＝終日の日（省略＝開催日。前泊は前日）。 */
-    private static function body(Project $project, string $title, ?array $span, ?Carbon $on = null): array
+    private static function body(Project $project, string $title, ?array $span, ?Carbon $on = null, ?Carbon $until = null): array
     {
         $on ??= $project->start_date;
         $day = $on->format('Y-m-d');
         $when = $span === null
-            ? ['start' => ['date' => $day], 'end' => ['date' => $on->copy()->addDay()->format('Y-m-d')]]
+            ? ['start' => ['date' => $day], 'end' => ['date' => ($until ?? $on)->copy()->addDay()->format('Y-m-d')]]   // until＝連日の最後の日
             : ['start' => ['dateTime' => $span[0]->format('Y-m-d\TH:i:sP'), 'timeZone' => self::TZ],
                 'end' => ['dateTime' => $span[1]->format('Y-m-d\TH:i:sP'), 'timeZone' => self::TZ]];
 
@@ -821,10 +882,51 @@ final class ProjectEventCalendar
         return [$s, $e];
     }
 
-    /** 控えを消す。ECSが作った予定はGoogleからも消す（つないだ手作りの予定は消さない）。 */
+    /**
+     * 連日のほかの日が持っている1本（kind => 控え）。自分より前の日のものを先に使う（自分が先頭なら自分の予定を延ばす）。
+     * 前の日に無ければ、後ろの日が先に作った1本につなぐ。
+     *
+     * @return array<string, ProjectCalendarEvent>
+     */
+    private static function sharedRows(Project $project, array $plan): array
+    {
+        $run = $plan['run'] ?? [];
+        if (! $run) {
+            return [];
+        }
+        $rows = ProjectCalendarEvent::whereIn('project_id', $run)->whereIn('kind', self::SPAN_KINDS)->where('google_event_id', '!=', '')->get();
+        $out = [];
+        $before = true;
+        foreach ($run as $id) {
+            if ($id === (string) $project->id) {
+                $before = false;
+
+                continue;
+            }
+            if (! $before && $out) {
+                break;
+            }
+            foreach ($rows->where('project_id', $id) as $r) {
+                if ($before || ! ProjectCalendarEvent::where('project_id', $project->id)->where('kind', $r->kind)->exists()) {
+                    $out[$r->kind] ??= $r;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /** ほかの案件もつないでいる予定か（連日の1本など）。それなら Google からは消さない。 */
+    private static function sharedElsewhere(ProjectCalendarEvent $row): bool
+    {
+        return $row->google_event_id !== '' && ProjectCalendarEvent::where('google_event_id', $row->google_event_id)
+            ->where('project_id', '!=', $row->project_id)->exists();
+    }
+
+    /** 控えを消す。ECSが作った予定はGoogleからも消す（つないだ手作りの予定・ほかの日もつないでいる1本は消さない）。 */
     private static function forget(string $token, ProjectCalendarEvent $row): void
     {
-        if (! $row->linked) {
+        if (! $row->linked && ! self::sharedElsewhere($row)) {
             try {
                 Http::withToken($token)->delete(self::eventsUrl($row->calendar_id).'/'.rawurlencode($row->google_event_id));
             } catch (\Throwable $e) {

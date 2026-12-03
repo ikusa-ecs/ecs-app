@@ -608,6 +608,42 @@ class ProjectEventCalendarTest extends TestCase
         $this->assertStringEndsWith('（連日）', $events->firstWhere('id', 'span')['when']);
         $this->actingAsPerson($me)->postJson('/calendar-unregistered/'.$d->id.'/link', ['picks' => ['main' => ['span', 'allspan']]])->assertOk()->assertJson(['linked' => 2]);
     }
+    public function test_連日は終日の予定を1本にまとめて全部の日でつなぐ(): void
+    {
+        $me = $this->me();
+        $d1 = $this->project(['client' => 'JERA', 'date_type' => '本番', 'lodging' => '前泊有']);
+        $mk = fn (int $add) => ProjectFactory::new()->create(['office' => '東京', 'date_type' => '本番', 'parent_project_id' => $d1->id,
+            'start_date' => $d1->start_date->copy()->addDays($add)->format('Y-m-d'), 'client' => 'JERA', 'content_names' => ['捜査型謎解き'],
+            'sales_owners' => ['八重'], 'lodging' => '前泊有']);
+        $d2 = $mk(1);
+        $d3 = $mk(2);
+        $d5 = $mk(4);   // 1日あいている＝別の1本
+        $this->fakeGoogle();
+
+        // 2日目から登録：1日目〜3日目の1本（中身は1日目の案件）。前泊は最初の日だけ＝2日目では作らない
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$d2->id.'/register')->assertOk();
+        $posts = $this->posted();
+        $this->assertCount(1, $posts);
+        $this->assertSame([$d1->start_date->format('Y-m-d'), $d1->start_date->copy()->addDays(3)->format('Y-m-d'), (string) $d1->id],
+            [$posts[0]['start']['date'], $posts[0]['end']['date'], $posts[0]['extendedProperties']['private']['ecsProjectId']]);
+        $id = ProjectCalendarEvent::where('project_id', $d2->id)->where('kind', 'main')->value('google_event_id');
+
+        // 1日目・3日目は同じ1本につなぐ（新しく作らない）。1日目は前泊だけ作る
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$d1->id.'/register')->assertOk();
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$d3->id.'/register')->assertOk();
+        $this->assertSame(2, count($this->posted()));
+        $this->assertStringStartsWith('【前泊】', $this->posted()[1]['summary']);
+        $this->assertSame([$id, $id, $id], array_map(fn ($p) => ProjectCalendarEvent::where("project_id", $p->id)->where("kind", "main")->value("google_event_id"), [$d1, $d2, $d3]));
+
+        // 間のあいた日は別の1本
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$d5->id.'/register')->assertOk();
+        $this->assertSame(4, count($this->posted()));   // 1日だけの日は本番＋前泊
+        $this->assertSame($d5->start_date->format('Y-m-d'), $this->posted()[2]['start']['date']);
+
+        // 1日だけ外しても、ほかの日がつないでいる1本は Google から消さない
+        $this->actingAsPerson($me)->postJson('/calendar-registered/'.$d2->id.'/remove')->assertOk()->assertJson(['kept' => 1]);
+        $this->assertSame(0, collect(Http::recorded())->filter(fn ($x) => $x[0]->method() === 'DELETE')->count());
+    }
     public function test_手でつなぐ_ARENAは枠ごと・一部だけでもよい・D招待は予定IDの行だけ(): void
     {
         $me = $this->me();
