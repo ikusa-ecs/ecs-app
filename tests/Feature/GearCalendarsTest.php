@@ -302,6 +302,10 @@ class GearCalendarsTest extends TestCase
         $view = $this->actingAsPerson($me)->get('/gear?ym=2027-01&kind=vehicle')->assertOk()
             ->assertSee('【1号】東京IKUSAカー')->assertSee('東京サンワ')->assertSee('id="gear-audio"', false)->assertSee('id="gear-vehicle"', false);   // 12/3 音響・車は1ページに上下で
         $a = collect($view->original->getData()['issues'])->where('type', 'a');
+        // 表は前後の月3日ずつも出す（12/29〜2/3）。月の外は out・日付に月が付く（12/3）
+        $heads = $view->original->getData()['dayHeads'];
+        $this->assertSame(['2026-12-29', '2027-02-03', 37], [$heads[0]['date'], end($heads)['date'], count($heads)]);
+        $this->assertSame([true, '12/29', false], [$heads[0]['out'], $heads[0]['num'], $heads[3]['out']]);
         // 案件ごとの押さえ状況：まだ（台数不足）／済み／不要（電車・会場音響）が分かれる（12/3）
         $rows = collect($view->original->getData()['projectRows'])->keyBy('id');
         $this->assertSame(['todo', '⚠ まだ IKUSAカー 1/2台'], [$rows[$two->id]['vehicle'][0]['cls'], $rows[$two->id]['vehicle'][0]['text']]);

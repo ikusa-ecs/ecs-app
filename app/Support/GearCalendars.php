@@ -417,13 +417,22 @@ final class GearCalendars
      *
      * @return array{gears:Collection, days:list<string>, events:array<int, list<array>>, errors:array<int,string>, byProject:array<string, list<array>>}
      */
-    public static function month(string $token, string $ym, ?string $office, string $kind = self::KIND_AUDIO): array
+    public static function month(string $token, string $ym, ?string $office, string $kind = self::KIND_AUDIO, int $pad = 0): array
     {
-        $from = Carbon::createFromFormat('Y-m-d', $ym.'-01', self::TZ)->startOfDay();
-        $to = $from->copy()->addMonthNoOverflow()->startOfMonth();
+        $start = Carbon::createFromFormat('Y-m-d', $ym.'-01', self::TZ)->startOfDay();
+        $end = $start->copy()->addMonthNoOverflow()->startOfMonth();
         $days = [];
-        for ($d = $from->copy(); $d->lt($to); $d->addDay()) {
+        for ($d = $start->copy(); $d->lt($end); $d->addDay()) {
             $days[] = $d->format('Y-m-d');
+        }
+        // pad＝前後の月を何日ぶん一緒に読むか（空き一覧の表で前後を見ながら決めるため・12/3 小沼さん）。
+        // days はその月だけのまま（食い違いの判定は月の中だけ）。表に出す日は viewDays。
+        $pad = max(0, min(7, $pad));
+        $from = $start->copy()->subDays($pad);
+        $to = $end->copy()->addDays($pad);
+        $viewDays = [];
+        for ($d = $from->copy(); $d->lt($to); $d->addDay()) {
+            $viewDays[] = $d->format('Y-m-d');
         }
         $gears = self::all($office, $kind);
         $events = [];
@@ -431,10 +440,11 @@ final class GearCalendars
         foreach ($gears as $g) {
             $events[$g->id] = [];
             try {
-                $items = Cache::get(self::monthKey($g->calendar_id, $ym));
+                $key = self::monthKey($g->calendar_id, $ym, $pad);
+                $items = Cache::get($key);
                 if (! is_array($items)) {
                     $items = self::fetch($token, $g->calendar_id, $from, $to);
-                    Cache::put(self::monthKey($g->calendar_id, $ym), $items, self::CACHE_SECONDS);   // ⚠ 失敗はとっておかない
+                    Cache::put($key, $items, self::CACHE_SECONDS);   // ⚠ 失敗はとっておかない
                 }
                 foreach ($items as $item) {
                     try {
@@ -470,7 +480,7 @@ final class GearCalendars
             }
         }
 
-        return ['gears' => $gears, 'days' => $days, 'events' => $events, 'errors' => $errors, 'byProject' => $byProject];
+        return ['gears' => $gears, 'days' => $days, 'viewDays' => $viewDays, 'events' => $events, 'errors' => $errors, 'byProject' => $byProject];
     }
 
     /**
@@ -781,15 +791,25 @@ final class GearCalendars
         return ProjectEventCalendar::eventsUrl($row->calendar_id).'/'.rawurlencode($row->google_event_id);
     }
 
-    public static function monthKey(string $calendarId, string $ym): string
+    public static function monthKey(string $calendarId, string $ym, int $pad = 0): string
     {
-        return 'gear-events:'.sha1($calendarId).':'.$ym;
+        return 'gear-events:'.sha1($calendarId).':'.$ym.($pad > 0 ? ':pad'.$pad : '');
     }
 
-    /** 押さえた／外したら、その月のとっておきを捨てる（一覧にすぐ出るように）。 */
+    /** 空き一覧の表で前後の月を何日ぶん出すか（12/3 小沼さん「前後の月3日くらい」）。 */
+    public const VIEW_PAD = 3;
+
+    /**
+     * 押さえた／外したら、その月のとっておきを捨てる（一覧にすぐ出るように）。
+     * 前後の日も出す一覧（pad つき）は、前後の月の表にもその日が出るので、前月・翌月の分も捨てる。
+     */
     private static function forgetMonth(GearCalendar $gear, Project $project): void
     {
-        Cache::forget(self::monthKey($gear->calendar_id, $project->start_date->format('Y-m')));
+        $base = Carbon::parse($project->start_date->format('Y-m-01'), self::TZ);
+        Cache::forget(self::monthKey($gear->calendar_id, $base->format('Y-m')));
+        foreach ([$base->copy()->subMonthNoOverflow(), $base, $base->copy()->addMonthNoOverflow()] as $m) {
+            Cache::forget(self::monthKey($gear->calendar_id, $m->format('Y-m'), self::VIEW_PAD));
+        }
     }
 
     /** 案件の編集履歴に1行（だれが・いつ は履歴の仕組みが入れる）。失敗しても押さえ自体は止めない。 */

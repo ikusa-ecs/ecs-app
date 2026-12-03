@@ -16,6 +16,8 @@
   table.gr th.gr-name, table.gr td.gr-name { position: sticky; left: 0; background: var(--surface-2); z-index: 1; white-space: nowrap; font-size: 12px; color: var(--ink); }
   table.gr th.sun { color: var(--danger-ink); }
   table.gr th.sat { color: var(--info-ink); }
+  /* 前後の月（3日ずつ）は薄く（12/3） */
+  table.gr th.out, table.gr td.out { background: var(--surface-2); opacity: .75; }
   table.gr tr.gr-band th { position: static; border-top: 2px solid var(--line); }
   table.gr tr.gr-band th.gr-name { font-size: 13px; font-weight: 800; color: var(--ink); }
   table.gr td.gr-cell { min-width: 64px; max-width: 90px; }
@@ -100,9 +102,9 @@
                 <td class="gr-name">{{ $g->label }}@if (! $officeScope)<br><span style="color:var(--muted); font-size:10.5px;">{{ $g->office }}</span>@endif
                   @if (isset($sec['gearErrors'][$g->id]))<br><span class="gr-err" title="{{ $sec['gearErrors'][$g->id] }}">⚠ 読めませんでした</span>@endif
                 </td>
-                @foreach ($days as $d)
-                  <td class="gr-cell">
-                    @foreach ($sec['cells'][$g->id][$d] ?? [] as $c)
+                @foreach ($dayHeads as $dh)
+                  <td class="gr-cell {{ $dh['out'] ? 'out' : '' }}">
+                    @foreach ($sec['cells'][$g->id][$dh['date']] ?? [] as $c)
                       @if ($c['project'])
                         <a class="gr-ev {{ $c['cls'] }}" href="/project-form?project={{ urlencode($c['project']) }}" title="{{ $c['title'] }}">{{ $c['short'] }}</a>
                       @else

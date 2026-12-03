@@ -83,7 +83,7 @@ class GearController extends Controller
             $kindIssues = [];
             if ($configured && $linked && $error === '') {
                 try {
-                    $month = GearCalendars::month(GoogleCalendarSync::tokenFor($me), $ym, $office, $kind);
+                    $month = GearCalendars::month(GoogleCalendarSync::tokenFor($me), $ym, $office, $kind, GearCalendars::VIEW_PAD);   // 前後3日も表に出す（12/3）
                     $projects ??= DirectorCalendarInvite::projectsOf($ym, $office);
                     $kindIssues = GearCalendars::mismatches($month, $projects, $kind);
                     $marks[$kind] = GearCalendars::marks($month, $projects, $kind);
@@ -92,7 +92,7 @@ class GearController extends Controller
                     $error = $e->getMessage();
                 }
             }
-            $days = $days ?: ($month['days'] ?? []);
+            $days = $days ?: ($month['viewDays'] ?? []);   // 表に出す日＝前後3日つき
             $sections[] = [
                 'kind' => $kind,
                 'kindText' => GearCalendars::KINDS[$kind],
@@ -143,14 +143,17 @@ class GearController extends Controller
                 $projectRows[] = $row;
             }
         }
-        $dayHeads = array_map(function ($d) {
+        $dayHeads = array_map(function ($d) use ($ym) {
             $w = (int) Carbon::parse($d)->dayOfWeek;
 
-            return ['date' => $d, 'num' => (int) substr($d, 8, 2), 'wd' => ['日', '月', '火', '水', '木', '金', '土'][$w], 'cls' => $w === 0 ? 'sun' : ($w === 6 ? 'sat' : '')];
+            // その月の外（前後3日）は薄く・日付に月を付ける（12/3）
+            $out = substr($d, 0, 7) !== $ym;
+
+            return ['date' => $d, 'out' => $out, 'num' => $out ? (int) substr($d, 5, 2).'/'.(int) substr($d, 8, 2) : (int) substr($d, 8, 2), 'wd' => ['日', '月', '火', '水', '木', '金', '土'][$w], 'cls' => trim(($w === 0 ? 'sun' : ($w === 6 ? 'sat' : '')).($out ? ' out' : ''))];
         }, $days);
         // 食い違いは日付順にまとめる（日の無いものは最後。同じ日の中は音響→車の順のまま）
         // 食い違いも過去の日の分は出さない（もう押さえ直せないため。日の無いものは残す）
-        $issues = collect($issues)->reject(fn ($is) => $is['day'] !== '' && $is['day'] < $today)->sortBy(fn ($is) => $is['day'] !== '' ? $is['day'] : '9999')->values()->all();
+        $issues = collect($issues)->reject(fn ($is) => $is['day'] !== '' && ($is['day'] < $today || substr($is['day'], 0, 7) !== $ym))->sortBy(fn ($is) => $is['day'] !== '' ? $is['day'] : '9999')->values()->all();
         $issues = array_map(fn ($is) => $is + ['dayText' => $is['day'] !== '' ? Carbon::parse($is['day'])->format('n/j') : ''], $issues);
         $base = Carbon::createFromFormat('Y-m-d', $ym.'-01');
         $officeParam = (string) $request->query('office', '');
