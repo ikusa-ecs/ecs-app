@@ -278,6 +278,26 @@ class GearCalendarsTest extends TestCase
 
     private const CAR2 = 'c_188aigssu25sagajktssp2d2vveoq@resource.calendar.google.com';
 
+    public function test_車が全部出払いの日は満車(): void
+    {
+        $me = $this->me();
+        $cars = GearCalendar::where('office', '東京')->where('kind', 'vehicle')->orderBy('sort')->get();
+        // 3台は予定あり・1台は修理中 → 満車
+        foreach ($cars->take(3) as $i => $c) {
+            $this->g['list'][$c->calendar_id] = [$this->ev('V'.$i, '【確定東】車'.$i.'_A様_10-12_八重', $c->calendar_id)];
+        }
+        $cars[3]->update(['repair_status' => '修理中', 'repair_from' => self::DAY, 'repair_until' => self::DAY]);
+        $view = $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk();
+        $this->assertSame([self::DAY => true], $view->original->getData()['sections'][1]['full']);
+        $this->assertSame([], $view->original->getData()['sections'][0]['full'], '音響には付けない');
+        $view->assertSee('満車');
+
+        // 1台が断られた（重なり）なら出払いではない
+        $this->g['list'][$cars[0]->calendar_id] = [$this->ev('V0', '断られた', $cars[0]->calendar_id, 'declined')];
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->assertSame([], $this->actingAsPerson($me)->get('/gear?ym=2027-01')->original->getData()['sections'][1]['full']);
+    }
+
     public function test_車の台帳は東京のIKUSAカー4台・2回流しても増えない(): void
     {
         $cars = GearCalendar::where('office', '東京')->where('kind', 'vehicle')->orderBy('sort')->get();
@@ -366,7 +386,7 @@ class GearCalendarsTest extends TestCase
             ->assertStatus(422)->assertJson(['message' => '「'.$car->label.'」は故障中です。ほかの号機を選んでください']);
 
         $html = $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->assertSee('🔧故障中')->getContent();
-        $this->assertGreaterThan(30, substr_count($html, 'gr-cell  rep') + substr_count($html, 'gr-cell out rep'), '期間なし＝表の日すべてグレー');
+        $this->assertGreaterThan(30, preg_match_all('/class="gr-cell[^"]*\brep\b/', $html), '期間なし＝表の日すべてグレー');
 
         // 期間つき：1/10〜1/14 は 1/15 の案件に関係ない → 押さえられる
         $set('修理中', '2027-01-14', '2027-01-10');
@@ -375,7 +395,7 @@ class GearCalendarsTest extends TestCase
         $row = collect($this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->json('candidates.0.gears'))->firstWhere('gear_id', $car->id);
         $this->assertSame('', $row['error']);
         $view = $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->assertSee('🔧修理中（1/10〜1/14）');
-        $this->assertSame(5, substr_count($view->getContent(), 'gr-cell  rep'), 'グレーは5日だけ');
+        $this->assertSame(5, preg_match_all('/class="gr-cell[^"]*\brep\b/', $view->getContent()), 'グレーは5日だけ');
         // まだの車は、この表から押さえられる（12/3）
         $view->assertSee('data-id="'.$p->id.'" data-kind="vehicle"', false);
 
@@ -387,7 +407,7 @@ class GearCalendarsTest extends TestCase
         // 直ったら空に戻す（期間も消える）
         $set('');
         $this->assertSame([null, null, null], [$car->fresh()->repair_status, $car->fresh()->repair_from, $car->fresh()->repair_until]);
-        $this->assertSame(0, substr_count($this->actingAsPerson($me)->get('/gear?ym=2027-01')->getContent(), ' rep"'));
+        $this->assertSame(0, preg_match_all('/class="gr-cell[^"]*\brep\b/', $this->actingAsPerson($me)->get('/gear?ym=2027-01')->getContent()));
     }
 
     public function test_車を押さえる・外す(): void

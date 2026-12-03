@@ -112,6 +112,22 @@ class GearController extends Controller
                     'days' => array_fill_keys(array_values(array_filter($days, fn ($d) => GearCalendars::repairOn($g, $d))), true)];
             }
             $sections[array_key_last($sections)]['repair'] = $repair;
+            // 車が全部出払っている日（12/3 小沼さん「車4台とも出払ってる日は色を付けて」）。
+            // 拠点ごとに、その拠点の車がすべて「予定あり（断られたものは除く）」か故障・修理中なら その日を full にする。
+            $full = [];
+            if ($kind === GearCalendars::KIND_VEHICLE) {
+                $sec = $sections[array_key_last($sections)];
+                foreach ($sec['gears']->groupBy('office') as $officeGears) {
+                    foreach ($days as $d) {
+                        $out = $officeGears->every(fn ($g) => isset($repair[$g->id]['days'][$d])
+                            || collect($sec['cells'][$g->id][$d] ?? [])->contains(fn ($c) => $c['status'] !== 'declined'));
+                        if ($out) {
+                            $full[$d] = true;
+                        }
+                    }
+                }
+            }
+            $sections[array_key_last($sections)]['full'] = $full;
             foreach ($kindIssues as $is) {
                 $issues[] = $is + ['kind' => $kind, 'kindText' => GearCalendars::KINDS[$kind]];
             }

@@ -30,6 +30,10 @@
   /* 期間の日のマスだけ斜線のグレー（12/3「何日から何日」） */
   table.gr td.gr-cell.rep { background: repeating-linear-gradient(45deg, var(--surface-2) 0 6px, var(--line) 6px 8px); color: var(--muted); }
   table.gr td.gr-cell.rep .gr-ev { opacity: .5; }
+  /* 車が全部出払っている日（12/3）：日付と列を赤っぽく */
+  table.gr tr.gr-band th.full { background: var(--danger-soft); color: var(--danger-ink); }
+  table.gr td.gr-cell.full:not(.rep) { background: var(--danger-soft); }
+  .gr-full { display: inline-block; font-size: 10px; font-weight: 800; color: var(--danger-ink); }
   .gr-rep { display: block; font-size: 10.5px; font-weight: 700; color: var(--danger-ink); }
   .gr-issues { margin: 18px 0 0; }
   table.gi { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--panel); color: var(--ink); }
@@ -113,7 +117,7 @@
             <tr class="gr-band">
               <th class="gr-name">{{ $sec['kind'] === 'vehicle' ? '🚐' : '🔊' }} {{ $sec['kindText'] }}</th>
               @foreach ($dayHeads as $dh)
-                <th class="{{ $dh['cls'] }}">{{ $dh['num'] }}<br>{{ $dh['wd'] }}</th>
+                <th class="{{ $dh['cls'] }} {{ isset($sec['full'][$dh['date']]) ? 'full' : '' }}" @if (isset($sec['full'][$dh['date']])) title="車が全部出払い" @endif>{{ $dh['num'] }}<br>{{ $dh['wd'] }}@if (isset($sec['full'][$dh['date']]))<br><span class="gr-full">満車</span>@endif</th>
               @endforeach
             </tr>
             @if ($sec['gears']->isEmpty())
@@ -127,7 +131,7 @@
                   @if (isset($sec['gearErrors'][$g->id]))<br><span class="gr-err" title="{{ $sec['gearErrors'][$g->id] }}">⚠ 読めませんでした</span>@endif
                 </td>
                 @foreach ($dayHeads as $dh)
-                  <td class="gr-cell {{ $dh['out'] ? 'out' : '' }} {{ isset($sec['repair'][$g->id]['days'][$dh['date']]) ? 'rep' : '' }}" @if (isset($sec['repair'][$g->id]['days'][$dh['date']])) title="🔧{{ $sec['repair'][$g->id]['text'] }}" @endif>
+                  <td class="gr-cell {{ $dh['out'] ? 'out' : '' }} {{ isset($sec['full'][$dh['date']]) ? 'full' : '' }} {{ isset($sec['repair'][$g->id]['days'][$dh['date']]) ? 'rep' : '' }}" @if (isset($sec['repair'][$g->id]['days'][$dh['date']])) title="🔧{{ $sec['repair'][$g->id]['text'] }}" @endif>
                     @foreach ($sec['cells'][$g->id][$dh['date']] ?? [] as $c)
                       @if ($c['project'])
                         <a class="gr-ev {{ $c['cls'] }}" href="/project-form?project={{ urlencode($c['project']) }}" title="{{ $c['title'] }}">{{ $c['short'] }}</a>
@@ -143,7 +147,7 @@
         @endforeach
       </table>
     </div>
-    <p class="gr-intro" style="margin-top:6px;">斜線のグレー＝🔧故障中・修理中の期間（設定画面の「車・音響機材のカレンダー（台帳）」で、いつから〜いつまでを入れます。その期間の案件では押さえられません）。緑＝押さえ済み／黄＝同じ日に2件以上／赤の取り消し線＝断られた（重なり）。マスにマウスを乗せると題名が全部出ます。押すと案件を開きます（ECSの案件とつながっている予定だけ）。</p>
+    <p class="gr-intro" style="margin-top:6px;">斜線のグレー＝🔧故障中・修理中の期間（設定画面の「車・音響機材のカレンダー（台帳）」で、いつから〜いつまでを入れます。その期間の案件では押さえられません）。日付が赤い「満車」＝その日は車が全部出払い（予定あり・故障・修理）。緑＝押さえ済み／黄＝同じ日に2件以上／赤の取り消し線＝断られた（重なり）。マスにマウスを乗せると題名が全部出ます。押すと案件を開きます（ECSの案件とつながっている予定だけ）。</p>
   @endif
 
   @if ($gcal['configured'] && $gcal['linked'] && $error === '')
