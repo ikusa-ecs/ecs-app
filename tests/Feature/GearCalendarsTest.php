@@ -376,6 +376,8 @@ class GearCalendarsTest extends TestCase
         $this->assertSame('', $row['error']);
         $view = $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->assertSee('🔧修理中（1/10〜1/14）');
         $this->assertSame(5, substr_count($view->getContent(), 'gr-cell  rep'), 'グレーは5日だけ');
+        // まだの車は、この表から押さえられる（12/3）
+        $view->assertSee('data-id="'.$p->id.'" data-kind="vehicle"', false);
 
         // 1/15 まで延びた → 押さえられない
         $set('修理中', '2027-01-10', '2027-01-15');

@@ -63,6 +63,12 @@
   .gp-pick { display: inline-flex; gap: 4px; align-items: center; margin-top: 2px; }
   .gp-pick select { font-size: 12px; padding: 2px 4px; max-width: 130px; }
   .gp-pick .btn { font-size: 12px; padding: 2px 10px; white-space: nowrap; }
+  /* この表から押さえる（12/3） */
+  .gp-hold { font-size: 12px; padding: 2px 10px; white-space: nowrap; margin-top: 2px; }
+  .gp-box { margin-top: 4px; font-size: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 200px; }
+  .gp-box .gp-g { display: flex; align-items: center; gap: 6px; padding: 2px 0; white-space: nowrap; }
+  .gp-box .free { color: var(--ok-ink); } .gp-box .busy { color: var(--danger-ink); white-space: normal; }
+  .gp-box .btn { font-size: 11.5px; padding: 1px 8px; }
 </style>
 @endpush
 
@@ -181,6 +187,9 @@
                         <button type="button" class="btn" disabled>決める</button>
                       </span>
                     @endif
+                    @if ($r['canHold'][$k])
+                      <div><button type="button" class="btn gp-hold" data-id="{{ $r['id'] }}" data-kind="{{ $k }}">🔍 空きを見て押さえる</button></div>
+                    @endif
                   </td>
                 @endforeach
               </tr>
@@ -211,6 +220,57 @@
                     btn.disabled = false; btn.textContent = '決める';
                     alert('保存できませんでした（' + e + '）。案件編集から入れてください。');
                   });
+              });
+            });
+            // この表から押さえる（12/3）：案件編集の「押さえている機材」と同じ中身（/gear/project/{id}）を出し、空いている号機の「押さえる」で招待 → 読み直す
+            var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); };
+            var post = function (url, body) {
+              return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' }, body: JSON.stringify(body) })
+                .then(function (r) { return r.json(); });
+            };
+            document.querySelectorAll('.gp-hold').forEach(function (b) {
+              b.addEventListener('click', function () {
+                var td = b.closest('td'), old = td.querySelector('.gp-box');
+                if (old) { old.remove(); return; }
+                var box = document.createElement('div');
+                box.className = 'gp-box'; box.textContent = '空きを読んでいます…';
+                td.appendChild(box);
+                var id = b.dataset.id, kind = b.dataset.kind;
+                fetch('/gear/project/' + encodeURIComponent(id) + '?kind=' + encodeURIComponent(kind), { headers: { 'Accept': 'application/json' } })
+                  .then(function (r) { return r.json(); })
+                  .then(function (j) {
+                    if (!j || j.ok === false || (j.state && j.state !== 'ok')) { box.textContent = (j && j.message) || '読めませんでした'; return; }
+                    var h = j.preStay ? '<div class="gp-sub">前泊の日も見ています</div>' : '';
+                    (j.candidates || []).forEach(function (c) {
+                      try {
+                        h += '<div style="font-weight:700; margin-top:2px;">' + esc(c.option) + (Number(c.need) > 1 ? '（' + esc(c.need) + '台必要・押さえ' + esc(c.heldCount) + '台）' : '') + '</div>';
+                        (c.gears || []).forEach(function (g) {
+                          try {
+                            var st;
+                            if (g.held) st = '<span class="free">✅ 押さえ中</span>';
+                            else if (g.error) st = '<span class="busy">⚠ ' + esc(g.error) + '</span>';
+                            else if (g.free) st = '<span class="free">○ 空き</span>' + (j.canTouch ? ' <button type="button" class="btn primary" data-gear="' + esc(g.gear_id) + '">押さえる</button>' : '');
+                            else st = '<span class="busy">× ' + esc((g.busy || []).join('／')) + '</span>';
+                            h += '<div class="gp-g">' + esc(g.label) + ' ' + st + '</div>';
+                          } catch (e) { /* 1台の失敗で全体を止めない */ }
+                        });
+                      } catch (e) { /* 同上 */ }
+                    });
+                    if (!j.canTouch) h += '<div class="gp-sub">※ 押さえるのは、この案件を直せる人だけです。</div>';
+                    box.innerHTML = h || '押さえる候補がありません';
+                    box.querySelectorAll('[data-gear]').forEach(function (hb) {
+                      hb.addEventListener('click', function () {
+                        hb.disabled = true; hb.textContent = '押さえ中…';
+                        post('/gear/project/' + encodeURIComponent(id) + '/hold', { gear_id: Number(hb.dataset.gear), kind: kind })
+                          .then(function (r) {
+                            if (r && r.ok) { location.reload(); return; }
+                            alert((r && r.message) || '押さえられませんでした'); hb.disabled = false; hb.textContent = '押さえる';
+                          })
+                          .catch(function () { alert('押さえられませんでした（通信）'); hb.disabled = false; hb.textContent = '押さえる'; });
+                      });
+                    });
+                  })
+                  .catch(function () { box.textContent = '読めませんでした（通信）'; });
               });
             });
           })();

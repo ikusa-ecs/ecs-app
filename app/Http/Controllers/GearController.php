@@ -151,6 +151,8 @@ class GearController extends Controller
                     // 選択肢は案件編集と同じ（拠点ごとのマスタ）。保存は /projects/cells（拠点チェック・編集履歴が効く）。
                     $row['choices'][$kind] = $row[$kind][0]['cls'] === 'blank'
                         ? \App\Support\OfficeOptions::get(GearCalendars::officeOf($p), GearCalendars::FIELDS[$kind]) : [];
+                    // 「⚠ まだ」があれば、この表から押さえられる（12/3 小沼さん「車を押さえるのも空き一覧のページで」）。中身は案件編集と同じ /gear/project/{id}
+                    $row['canHold'][$kind] = collect($row[$kind])->contains(fn ($c) => $c['cls'] === 'todo');
                     $open = $open || collect($row[$kind])->contains(fn ($c) => in_array($c['cls'], ['todo', 'unlinked', 'blank', 'unknown'], true));
                 }
                 $row['open'] = $open;   // 気にすべきものが1つでもある（「まだの案件だけ」で残す）
