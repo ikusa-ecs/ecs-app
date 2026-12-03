@@ -63,6 +63,21 @@ class ProjectCsvImportTest extends TestCase
         $this->assertStringStartsWith('2026-08-15', $p2->start_date->format('Y-m-d'));
     }
 
+    /** 音響機材の旧い名前（SANWA・クラシックプロ）は、カレンダー表記の今の名前で入る（2026-12-03 小沼さん）。 */
+    public function test_old_audio_names_are_imported_with_calendar_names(): void
+    {
+        $user = PersonFactory::new()->create();
+        $csv = $this->makeCsv(['案件名', '開催日', '運営人数', '音響機材'], [
+            ['音響の旧名A', '2026-07-20', '5', 'SANWA+会場音響'],
+            ['音響の旧名B', '2026-07-21', '5', 'クラシックプロ中'],
+        ]);
+        $this->actingAsPerson($user)->post('/project-import', ['csv' => UploadedFile::fake()->createWithContent('cases.csv', $csv)])
+            ->assertRedirect('/projects');
+
+        $this->assertSame('サンワ+会場音響', Project::where('project_name', '音響の旧名A')->value('audio_equipment'));
+        $this->assertSame('CLASSIC PRO中', Project::where('project_name', '音響の旧名B')->value('audio_equipment'));
+    }
+
     /**
      * IT-CSV-02：必須項目が欠けた行はスキップされ、正常行だけ登録される。
      *

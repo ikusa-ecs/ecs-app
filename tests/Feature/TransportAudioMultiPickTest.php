@@ -81,10 +81,10 @@ class TransportAudioMultiPickTest extends TestCase
         $this->actingAsPerson($this->manager())->post('/assign-sheet/project', [
             'project_id' => $project->id,
             'field'      => 'audio_equipment',
-            'value'      => 'CUBE+SANWA',
+            'value'      => 'CUBE+サンワ',
         ])->assertOk();
 
-        $this->assertSame('CUBE+SANWA', $project->fresh()->audio_equipment);
+        $this->assertSame('CUBE+サンワ', $project->fresh()->audio_equipment);
     }
 
     /** たくさん選んでも保存できる（つないだ文字が長くなっても弾かれない）。 */

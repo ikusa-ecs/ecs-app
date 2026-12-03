@@ -92,3 +92,17 @@ Schedule::call(fn () => PaperStockAlert::run())
 // 手動でも試せる： php artisan ecs:sf-pull （全部読み直す＝ --all）
 Schedule::command('ecs:sf-pull')->everyFiveMinutes()->withoutOverlapping(10)->name('sf-pull');
 Schedule::command('ecs:sf-pull --all')->dailyAt('05:00')->timezone('Asia/Tokyo')->withoutOverlapping(30)->name('sf-pull-all');
+
+// ──────────────────────────────────────────────────────────────────────
+// 車・音響：Googleの車・機材カレンダー → ECS（2026-12-03 小沼さん ①）。正本＝App\Support\GearCalendars::writeBackDaily。
+// 今日以降の、カレンダーとつながっている案件の「移動」「音響」を、予定に載っている号機名（「IKUSAカー1号・3号」など）に書き換える。
+// ⚠ 鍵＝その案件の予定を登録した人（project_calendar_events.registered_by）。連携が無い・切れていれば飛ばす。
+// ⚠ 0台なら書かない・同じ値なら何もしない。履歴は「カレンダーから」。保存のフックは通さない（あとで足す②が送り返さないように）。
+// 手動でも試せる： php artisan gear:write-back
+Artisan::command('gear:write-back', function () {
+    $r = \App\Support\GearCalendars::writeBackDaily();
+    $this->info('案件'.$r['projects'].'件を見て、'.$r['written'].'か所を書き換えました（飛ばした'.$r['skipped'].'件・失敗'.$r['errors'].'件）。');
+})->purpose('車・機材カレンダーに載っている号機名で、今日以降の案件の移動・音響を書き換える');
+
+Schedule::call(fn () => \App\Support\GearCalendars::writeBackDaily())
+    ->name('gear-write-back')->dailyAt('06:30')->timezone('Asia/Tokyo')->withoutOverlapping(30);

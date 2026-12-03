@@ -2587,9 +2587,26 @@
         .catch(function () { render({ ok: false, message: '読み込めませんでした（通信エラー）' }); });
     }
 
+    // ① カレンダー → ECS（12/3）：箱を開いたときに、載っている号機名で欄が書き換わったら、上のチェックも同じ値に入れ替える
+    // （古い値のまま「保存」して戻さないように）。中身は fillOfficeOptions（hidden の値を残して作り直す）。
+    function applySynced(s) {
+      const hid = document.getElementById(s.field === 'transport' ? 'transportSel' : 'audioSel');
+      if (!hid) return;
+      hid.value = String(s.value || '');
+      if (window.ECS_EDIT) window.ECS_EDIT[s.field] = hid.value;
+      const os = document.getElementById('officeSel');
+      if (os && typeof fillOfficeOptions === 'function') fillOfficeOptions(os.value);
+    }
+
     function render(j) {
       let h = '<div class="gb-head"><span>' + esc(T.head) + '</span>'
         + '<a href="' + esc((j && j.gearUrl) || '/gear') + '" target="_blank" rel="noopener">' + esc(T.list) + '</a></div>';
+      if (j && j.ok && j.synced) {
+        try {
+          applySynced(j.synced);
+          h += '<div class="gb-sub">カレンダーに載っている号機で「' + esc(T.field) + '」を「' + esc(j.synced.value) + '」にしました。</div>';
+        } catch (e) { /* 書き戻しの表示に失敗しても箱は出す */ }
+      }
       if (!j || !j.ok) {
         h += '<div class="gb-msg">' + esc((j && j.message) || '読み込めませんでした') + '</div>';
         if (j && j.needLink) h += '<div class="gb-row"><a href="' + esc('/google-calendar/connect?back=' + encodeURIComponent(location.pathname + location.search)) + '">🔗 Googleカレンダーと連携する（連携したらこの画面に戻ります）</a></div>';

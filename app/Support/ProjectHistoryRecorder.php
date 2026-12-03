@@ -142,16 +142,38 @@ class ProjectHistoryRecorder
         self::write($project, 'updated', AssignmentHistory::FIELD, $old, $new, $label);
     }
 
-    /** 1行書き込む。誰が変えたかはログイン中の利用者から取る（不明なら空＝バッチ処理など）。 */
-    private static function write(Project $project, string $action, ?string $field, ?string $old, ?string $new, ?string $label = null): void
+    /** カレンダーから書き戻したときの「だれが」「どこから」（2026-12-03 ①カレンダー→ECS）。 */
+    public const FROM_CALENDAR = 'カレンダーから';
+
+    public const FROM_CALENDAR_SOURCE = 'Googleの車・機材カレンダー（押さえている号機を書き戻し）';
+
+    /**
+     * Googleの車・機材カレンダーから案件の欄（移動・音響）を書き戻したとき（GearCalendars::writeBack）。
+     * ふつうの保存と同じ履歴に、書いた人の代わりに「カレンダーから」と出す（開いた人・毎朝の自動のどちらでも）。
+     */
+    public static function recordFromCalendar(Project $project, string $field, $old, $new): void
     {
-        $me = Auth::user();
+        if (! self::available()) {
+            return;
+        }
+        $oldText = ProjectFieldLabels::display($field, $old);
+        $newText = ProjectFieldLabels::display($field, $new);
+        if ($oldText === $newText) {
+            return;
+        }
+        self::write($project, 'updated', $field, $oldText, $newText, null, ['id' => null, 'name' => self::FROM_CALENDAR, 'source' => self::FROM_CALENDAR_SOURCE]);
+    }
+
+    /** 1行書き込む。誰が変えたかはログイン中の利用者から取る（不明なら空＝バッチ処理など）。$who で差し替えられる（カレンダーから）。 */
+    private static function write(Project $project, string $action, ?string $field, ?string $old, ?string $new, ?string $label = null, ?array $who = null): void
+    {
+        $me = $who ? (object) $who : Auth::user();
 
         // どこから変えたか（2026-10-13）。⚠ 列がまだ無いサーバー（migrate 前）では書かない＝保存を止めない。
         $source = [];
         try {
             if (Schema::hasColumn('project_histories', 'source')) {
-                $source = ['source' => HistorySource::current()];
+                $source = ['source' => $who['source'] ?? HistorySource::current()];
             }
         } catch (\Throwable $e) {
             $source = [];

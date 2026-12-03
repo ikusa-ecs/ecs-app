@@ -1360,7 +1360,8 @@ class PastProjectImportController extends Controller
             'is_repeat' => $get('リピート') === 'あり',
             'alcohol' => $get('お酒') ? ($get('お酒') === 'あり') : null,
             'catering' => $get('ケータリング') ?: null,
-            'audio_equipment' => $get('音響機材') ?: null,
+            // 旧い名前（SANWA・クラシックプロ大など）は今の名前（サンワ・CLASSIC PRO大）で受ける（12/3）
+            'audio_equipment' => \App\Support\OfficeOptions::renameOld('audio_equipment', $get('音響機材') ?: null),
             'transport' => $get('移動車両') ?: null,
             'pub_logo' => $get('ロゴ') ?: null,
             'pub_camera' => $get('カメラ') ?: null,

@@ -85,6 +85,9 @@ class GearController extends Controller
                 try {
                     $month = GearCalendars::month(GoogleCalendarSync::tokenFor($me), $ym, $office, $kind, GearCalendars::VIEW_PAD);   // 前後3日も表に出す（12/3）
                     $projects ??= DirectorCalendarInvite::projectsOf($ym, $office);
+                    // ① カレンダー → ECS：載っている号機で、その月の案件の移動・音響を書き戻す（いま読んだ結果を使う＝Googleは余分に呼ばない）。
+                    // 食い違い・印・案件ごとの表より先に＝書いた値で判定する（空欄でも載っていれば「未記入」でなくなる）。
+                    GearCalendars::writeBackMonth($month, $projects, $kind);
                     $kindIssues = GearCalendars::mismatches($month, $projects, $kind);
                     $marks[$kind] = GearCalendars::marks($month, $projects, $kind);
                 } catch (\Throwable $e) {
@@ -165,8 +168,9 @@ class GearController extends Controller
                     $row[$kind] = GearCalendars::chips($p, $kind, $marks[$kind] ?? []);
                     // 未記入なら、この表から選んで決められるように選択肢を付ける（12/3 小沼さん）。
                     // 選択肢は案件編集と同じ（拠点ごとのマスタ）。保存は /projects/cells（拠点チェック・編集履歴が効く）。
-                    $row['choices'][$kind] = $row[$kind][0]['cls'] === 'blank'
-                        ? \App\Support\OfficeOptions::get(GearCalendars::officeOf($p), GearCalendars::FIELDS[$kind]) : [];
+                    // 未記入でなくても「✏ 変える」で選び直せる（12/3 小沼さん「⚠ まだ SANWA から音響を変えるのに案件編集に行かないといけない」）。
+                    $row['choices'][$kind] = \App\Support\OfficeOptions::get(GearCalendars::officeOf($p), GearCalendars::FIELDS[$kind]);
+                    $row['blank'][$kind] = $row[$kind][0]['cls'] === 'blank';
                     // 「⚠ まだ」があれば、この表から押さえられる（12/3 小沼さん「車を押さえるのも空き一覧のページで」）。中身は案件編集と同じ /gear/project/{id}
                     $row['canHold'][$kind] = collect($row[$kind])->contains(fn ($c) => $c['cls'] === 'todo');
                     $open = $open || collect($row[$kind])->contains(fn ($c) => in_array($c['cls'], ['todo', 'unlinked', 'blank', 'unknown'], true));

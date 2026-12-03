@@ -568,7 +568,7 @@
         <div class="panel-head"><h2>車・音響機材のカレンダー（台帳）</h2></div>
         <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
           案件編集の<b>「押さえている機材（カレンダーより）」</b>と<a href="/gear">機材の空き一覧</a>で使う、機材ごとのGoogleリソースカレンダーです。<br>
-          <b>案件の選択肢と結ぶ名前</b>＝案件の音響機材の選択肢（例 SANWA）。同じ名前の機材が、その案件の「押さえる候補」に出ます。<b>空</b>の機材は候補に出ません（空き一覧には出ます）。<br>
+          <b>案件の選択肢と結ぶ名前</b>＝案件の音響機材の選択肢（例 サンワ）。同じ名前の機材が、その案件の「押さえる候補」に出ます。<b>空</b>の機材は候補に出ません（空き一覧には出ます）。<br>
           使わなくなった機材は<b>「使う」のチェックを外す</b>と止まります（消しません）。<br>
           <b>故障・修理</b>：「🔧故障中」「🔧修理中」と<b>いつから〜いつまで</b>を入れると、その期間は空き一覧のマスがグレーになり、案件で押さえられなくなります（日付が空＝ずっと。直ったら「使える」に戻す）。
         </p>
@@ -637,7 +637,7 @@
                   </select>
                 </td>
                 <td style="padding:8px 6px 4px;"><input type="text" name="new[label]" maxlength="255" placeholder="＋ 足す機材の名前" style="width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
-                <td style="padding:8px 6px 4px;"><input type="text" name="new[option_label]" maxlength="255" placeholder="例 SANWA" style="width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
+                <td style="padding:8px 6px 4px;"><input type="text" name="new[option_label]" maxlength="255" placeholder="例 サンワ" style="width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
                 <td style="padding:8px 6px 4px;"><input type="text" name="new[calendar_id]" maxlength="255" placeholder="c_xxxx@resource.calendar.google.com" style="width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit; font-size:11.5px;"></td>
                 <td style="padding:8px 6px 4px;"><input type="number" name="new[sort]" value="{{ (int) ($gearCalendars->max('sort') ?? 0) + 10 }}" style="width:60px; padding:5px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink);"></td>
                 <td></td>

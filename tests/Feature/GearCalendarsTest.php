@@ -8,6 +8,7 @@ use App\Models\Person;
 use App\Models\Project;
 use App\Models\ProjectCalendarEvent;
 use App\Support\GearCalendars;
+use App\Support\OfficeOptions;
 use Database\Factories\PersonFactory;
 use Database\Factories\ProjectFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -88,7 +89,7 @@ class GearCalendarsTest extends TestCase
 
     private function project(array $over = [], ?string $eventId = 'E1'): Project
     {
-        $p = ProjectFactory::new()->create($over + ['office' => '東京', 'start_date' => self::DAY, 'audio_equipment' => 'SANWA+会場音響', 'client' => 'OFS']);
+        $p = ProjectFactory::new()->create($over + ['office' => '東京', 'start_date' => self::DAY, 'audio_equipment' => 'サンワ+会場音響', 'client' => 'OFS']);
         if ($eventId) {
             ProjectCalendarEvent::create(['project_id' => $p->id, 'kind' => 'main', 'calendar_id' => self::TOKYO, 'google_event_id' => $eventId]);
         }
@@ -119,8 +120,11 @@ class GearCalendarsTest extends TestCase
     public function test_台帳の初期値は東京の音響10台(): void
     {
         $this->assertSame(10, GearCalendar::where('office', '東京')->where('kind', 'audio')->count());
-        $this->assertNull($this->gear('c_188d5f5o3jmf8imuidejvilu6jrfk@resource.calendar.google.com')->option_label, 'YAMAHAは結ぶ名前が空');
-        $this->assertSame(3, GearCalendar::where('option_label', 'SANWA')->count());
+        // 名前はカレンダーの表記（12/3）：SANWA→サンワ・クラシックプロ→CLASSIC PRO・YAMAHAも結ぶ
+        $this->assertSame('YAMAHA', $this->gear('c_188d5f5o3jmf8imuidejvilu6jrfk@resource.calendar.google.com')->option_label);
+        $this->assertSame(3, GearCalendar::where('option_label', 'サンワ')->count());
+        $this->assertSame(2, GearCalendar::where('option_label', 'CLASSIC PRO中')->count());
+        $this->assertSame(0, GearCalendar::whereIn('option_label', ['SANWA', 'クラシックプロ大', 'クラシックプロ中', 'クラシックプロ小'])->count());
     }
 
     public function test_空いていれば押さえる・手で足したゲストは消さない(): void
@@ -134,7 +138,7 @@ class GearCalendarsTest extends TestCase
         // ボックス：SANWAの3台が候補（会場音響は候補にしない）・空き
         $box = $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id)->assertOk()->json();
         $this->assertSame('ok', $box['state']);
-        $this->assertSame(['SANWA'], array_column($box['candidates'], 'option'));
+        $this->assertSame(['サンワ'], array_column($box['candidates'], 'option'));
         $this->assertCount(3, $box['candidates'][0]['gears']);
         $this->assertTrue($box['candidates'][0]['gears'][0]['free']);
 
@@ -219,10 +223,10 @@ class GearCalendarsTest extends TestCase
     public function test_食い違いa〜dとアサイン表の印(): void
     {
         $me = $this->me();
-        $a = $this->project(['audio_equipment' => 'SANWA'], 'EA');                          // a：押さえていない
+        $a = $this->project(['audio_equipment' => 'サンワ'], 'EA');                          // a：押さえていない
         $ok = $this->project(['audio_equipment' => 'CUBE'], 'EOK');                         // 押さえ済み
-        $cancel = $this->project(['audio_equipment' => 'SANWA', 'is_cancelled' => true], 'EC');   // c
-        $decl = $this->project(['audio_equipment' => 'クラシックプロ大'], 'ED');              // d
+        $cancel = $this->project(['audio_equipment' => 'サンワ', 'is_cancelled' => true], 'EC');   // c
+        $decl = $this->project(['audio_equipment' => 'CLASSIC PRO大'], 'ED');              // d
         $none = $this->project(['audio_equipment' => '会場音響'], 'EN');                      // 対象外
 
         $this->g['list'][self::CUBE] = [$this->ev('EOK', 'OKの案件', self::CUBE)];
@@ -265,8 +269,8 @@ class GearCalendarsTest extends TestCase
         $this->actingAsPerson($mgr)->get('/settings')->assertOk()->assertSee('機材の台帳を保存');
         // 1台を止め（使うのチェックなし）、1台足す（URLごと貼っても中身だけ）
         $this->actingAsPerson($mgr)->post('/settings/gear-calendars', [
-            'rows' => [$gid => ['label' => '【1号】東京サンワ', 'option_label' => 'SANWA', 'calendar_id' => self::SANWA1, 'office' => '東京', 'kind' => 'audio', 'sort' => 10]],
-            'new' => ['label' => '名古屋サンワ', 'option_label' => 'SANWA', 'calendar_id' => 'https://calendar.google.com/calendar/embed?src=c_ngy%40resource.calendar.google.com', 'office' => '名古屋', 'kind' => 'audio', 'sort' => 10],
+            'rows' => [$gid => ['label' => '【1号】東京サンワ', 'option_label' => 'サンワ', 'calendar_id' => self::SANWA1, 'office' => '東京', 'kind' => 'audio', 'sort' => 10]],
+            'new' => ['label' => '名古屋サンワ', 'option_label' => 'サンワ', 'calendar_id' => 'https://calendar.google.com/calendar/embed?src=c_ngy%40resource.calendar.google.com', 'office' => '名古屋', 'kind' => 'audio', 'sort' => 10],
         ])->assertRedirect();
         $this->assertFalse($this->gear(self::SANWA1)->active);
         $this->assertSame('名古屋', $this->gear('c_ngy@resource.calendar.google.com')->office);
@@ -480,7 +484,9 @@ class GearCalendarsTest extends TestCase
         $car3->update(['repair_status' => '修理中', 'repair_from' => '2027-01-10', 'repair_until' => '2027-01-20']);
 
         $box = $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->assertOk()->json();
-        $this->assertSame([], $box['candidates'], '電車は押さえる候補ではない（今までどおり）');
+        // ① カレンダー → ECS（12/3）：1号が載っているので「電車+IKUSAカー1号」に書き戻す（電車は残す）
+        $this->assertSame(['field' => 'transport', 'value' => '電車+IKUSAカー1号'], $box['synced']);
+        $this->assertSame(['IKUSAカー'], array_column($box['candidates'], 'option'), '電車は押さえる候補ではない（今までどおり）');
         $checks = collect($box['checks'])->keyBy('gear_id');
         $this->assertCount(4, $checks);
         // 1号＝押さえ済み（外せる）
@@ -499,7 +505,7 @@ class GearCalendarsTest extends TestCase
         $this->assertSame([$car1->id, $car4->id], $held);
         $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/release', ['gear_id' => $car1->id, 'kind' => 'vehicle'])->assertOk()->assertJson(['removed' => 1]);
         $this->assertSame([$car4->id], collect($this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->json('checks'))->where('held', true)->pluck('gear_id')->values()->all());
-        $this->assertSame('電車', $p->fresh()->transport, '移動・車両の値は書き換えない');
+        $this->assertSame('電車+IKUSAカー4号', $p->fresh()->transport, '箱を開くたびに、載っている号機名に書き戻す（電車は残す）');
 
         // 埋まり・修理中は押さえられない（hold が断る）
         $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $car2->id, 'kind' => 'vehicle'])->assertStatus(422);
@@ -520,10 +526,10 @@ class GearCalendarsTest extends TestCase
     public function test_カレンダーとつながっていない案件は押さえ忘れにせず未登録として分ける(): void
     {
         $me = $this->me();
-        $none = $this->project(['audio_equipment' => 'SANWA'], null);                 // 予定の控えが無い
+        $none = $this->project(['audio_equipment' => 'サンワ'], null);                 // 予定の控えが無い
         $manual = $this->project(['audio_equipment' => 'CUBE'], null);                // 「手で登録済み」の印だけ
         ProjectCalendarEvent::create(['project_id' => $manual->id, 'kind' => \App\Support\ProjectEventCalendar::KIND_MANUAL, 'calendar_id' => '', 'google_event_id' => '']);
-        $linked = $this->project(['audio_equipment' => 'SANWA'], 'EL');               // つながっている・押さえていない
+        $linked = $this->project(['audio_equipment' => 'サンワ'], 'EL');               // つながっている・押さえていない
 
         $issues = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->assertSee('カレンダー未登録')->original->getData()['issues']);
         $this->assertSame('e', $issues->firstWhere('project_id', $none->id)['type']);
@@ -537,7 +543,11 @@ class GearCalendarsTest extends TestCase
         $this->assertSame('unlinked', $rows[$none->id]['audio'][0]['cls']);
         // 未記入には選択肢が付き、この表から決められる（保存は /projects/cells）（12/3）
         $this->assertContains('IKUSAカー', $rows[$linked->id]['choices']['vehicle']);
-        $this->assertSame([], $rows[$linked->id]['choices']['audio'], '未記入でないものには付けない');
+        // 「⚠ まだ」などの決まっている欄も「✏ 変える」で選び直せる（選ぶ欄は隠しておく）（12/3 小沼さん）
+        $this->assertContains('サンワ', $rows[$linked->id]['choices']['audio']);
+        $this->assertSame([true, false], [$rows[$linked->id]['blank']['vehicle'], $rows[$linked->id]['blank']['audio']]);
+        $html = $this->actingAsPerson($me)->get('/gear?ym=2027-01')->getContent();
+        $this->assertStringContainsString('✏ 変える', $html);
         // 時間・お客様の人数・アサインの人数・D（12/3）
         $linked->forceFill(['start_time' => '09:00', 'end_time' => '18:00', 'event_start_time' => '13:00', 'event_end_time' => '15:00',
             'guest_count' => 100, 'required_count' => 5, 'director_id' => $me->id])->save();
@@ -550,7 +560,7 @@ class GearCalendarsTest extends TestCase
         $this->assertSame(['オンライン', 'fmt-online'], [$r['format'], $r['formatCls']]);
         // オンラインは移動が空でも車は「不要（オンライン）」＝未記入にしない・決める欄も出さない（12/3）
         $this->assertSame(['none', '不要（オンライン）'], [$r['vehicle'][0]['cls'], $r['vehicle'][0]['text']]);
-        $this->assertSame([], $r['choices']['vehicle']);
+        $this->assertFalse($r['blank']['vehicle']);   // 選ぶ欄は隠す（✏ 変える で出す）
         // 「車不要」を選んだら「不要」（押さえ忘れにしない）
         $linked->forceFill(['format' => 'リアル', 'transport' => '車不要'])->save();
         $r = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->original->getData()['projectRows'])->keyBy('id')[$linked->id];
@@ -559,7 +569,7 @@ class GearCalendarsTest extends TestCase
         $this->actingAsPerson($me)->postJson('/projects/cells', ['id' => $linked->id, 'transport' => '電車'])->assertOk();
         $rows = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->original->getData()['projectRows'])->keyBy('id');
         $this->assertSame(['none', '不要（電車）'], [$rows[$linked->id]['vehicle'][0]['cls'], $rows[$linked->id]['vehicle'][0]['text']]);
-        $this->assertSame([], $rows[$linked->id]['choices']['vehicle']);
+        $this->assertFalse($rows[$linked->id]['blank']['vehicle']);
         // 開催日（1/15）を過ぎたら、案件ごとの表にも食い違いにも出さない（12/3）
         $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-16 09:00', 'Asia/Tokyo'));
         $data = $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->original->getData();
@@ -577,7 +587,7 @@ class GearCalendarsTest extends TestCase
     public function test_前泊ありの車は前泊の予定にも押さえる・音響は本番だけ(): void
     {
         $me = $this->me();
-        $p = $this->project(['transport' => 'IKUSAカー', 'audio_equipment' => 'SANWA', 'lodging' => '前泊有']);
+        $p = $this->project(['transport' => 'IKUSAカー', 'audio_equipment' => 'サンワ', 'lodging' => '前泊有']);
         ProjectCalendarEvent::create(['project_id' => $p->id, 'kind' => 'pre_stay', 'calendar_id' => self::TOKYO, 'google_event_id' => 'PRE1']);
 
         $this->assertTrue($this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->json('preStay'));
@@ -600,5 +610,183 @@ class GearCalendarsTest extends TestCase
         $this->assertSame('捜査（OFS）', GearCalendars::shortTitle('【Aヨミ東】捜査_OFS様_13-17'));
         $this->assertSame('機材メンテ', GearCalendars::shortTitle('機材メンテ'));
         $this->assertSame('前泊 会議室（コニカ）', GearCalendars::shortTitle('【前泊】【確定東】会議室_コニカ様45名_1540-1740_横山'));
+    }
+
+    // ===== 2026-12-03 作業A：選択肢の名前をカレンダー表記に =====
+
+    public function test_旧い名前は1つずつ丸ごと一致したときだけ置き換える(): void
+    {
+        $this->assertSame('サンワ+会場音響', OfficeOptions::renameOld('audio_equipment', 'SANWA+会場音響'));
+        $this->assertSame('CLASSIC PRO中', OfficeOptions::renameOld('audio_equipment', 'クラシックプロ中'));
+        $this->assertSame('SANWAセット+CLASSIC PRO大', OfficeOptions::renameOld('audio_equipment', 'SANWAセット+クラシックプロ大'), '部分一致では変えない');
+        $this->assertSame('不要', OfficeOptions::renameOld('audio_equipment', '不要'));
+        $this->assertNull(OfficeOptions::renameOld('audio_equipment', null));
+        $this->assertSame('SANWA', OfficeOptions::renameOld('transport', 'SANWA'), '音響だけ');
+        $list = OfficeOptions::DEFAULTS['audio_equipment'];
+        $this->assertSame(['会場音響', 'CLASSIC PRO大', 'CLASSIC PRO中', 'CLASSIC PRO小', 'CUBE', 'サンワ', 'TOA', 'YAMAHA', '不要'], $list);
+    }
+
+    public function test_名前のマイグレーションは案件・拠点の選択肢・台帳を書き換え_downで戻す(): void
+    {
+        $mig = require database_path('migrations/2026_12_03_000003_rename_audio_options_to_calendar_names.php');
+        $mig->down();   // 旧い名前の状態に戻してから流し直す
+        $this->assertSame(3, GearCalendar::where('option_label', 'SANWA')->count());
+        $this->assertNull($this->gear('c_188d5f5o3jmf8imuidejvilu6jrfk@resource.calendar.google.com')->option_label);
+
+        $a = ProjectFactory::new()->create(['audio_equipment' => 'SANWA+会場音響']);
+        $b = ProjectFactory::new()->create(['audio_equipment' => 'クラシックプロ中+クラシックプロ小']);
+        $c = ProjectFactory::new()->create(['audio_equipment' => 'SANWAセット']);
+        $d = ProjectFactory::new()->create(['audio_equipment' => '不要']);
+        \App\Models\Setting::put('office_options.東京.audio_equipment', "会場音響\nSANWA\nTOA\n不要");
+        \App\Models\Setting::put('office_options.名古屋.audio_equipment', "クラシックプロ大\n不要");
+        $hist = \App\Models\ProjectHistory::count();
+
+        $mig->up();
+        $this->assertSame(['サンワ+会場音響', 'CLASSIC PRO中+CLASSIC PRO小', 'SANWAセット', '不要'],
+            [$a->fresh()->audio_equipment, $b->fresh()->audio_equipment, $c->fresh()->audio_equipment, $d->fresh()->audio_equipment]);
+        $this->assertSame("会場音響\nサンワ\nTOA\nYAMAHA\n不要", \App\Models\Setting::get('office_options.東京.audio_equipment'), 'YAMAHAの機材がある拠点はTOAの次に足す');
+        $this->assertSame("CLASSIC PRO大\n不要", \App\Models\Setting::get('office_options.名古屋.audio_equipment'), 'YAMAHAの無い拠点には足さない');
+        $this->assertSame(3, GearCalendar::where('option_label', 'サンワ')->count());
+        $this->assertSame('YAMAHA', $this->gear('c_188d5f5o3jmf8imuidejvilu6jrfk@resource.calendar.google.com')->option_label);
+        $this->assertSame($hist, \App\Models\ProjectHistory::count(), '一括の書き換えは履歴に残さない');
+
+        $mig->down();
+        $this->assertSame('SANWA+会場音響', $a->fresh()->audio_equipment);
+        $this->assertSame("会場音響\nSANWA\nTOA\n不要", \App\Models\Setting::get('office_options.東京.audio_equipment'));
+        $mig->up();
+    }
+
+    // ===== 2026-12-03 作業B：① カレンダー → ECS（号機名で書き戻す） =====
+
+    public function test_号機名づくりとneedの新しい形(): void
+    {
+        $cars = GearCalendar::where('kind', 'vehicle')->orderBy('sort')->get();
+        $this->assertSame([1, 2], [GearCalendars::numberOf($cars[0]), GearCalendars::numberOf($cars[1])]);
+        $this->assertNull(GearCalendars::numberOf($this->gear(self::CUBE)));
+        $this->assertSame('IKUSAカー1号・3号', GearCalendars::heldText([$cars[0], $cars[2]]));
+        $this->assertSame('サンワ1号・CUBE', GearCalendars::heldText([$this->gear(self::SANWA1), $this->gear(self::CUBE)]));
+        $this->assertSame('CLASSIC PRO中1号・2号', GearCalendars::heldText(GearCalendar::where('option_label', 'CLASSIC PRO中')->orderBy('sort')->get()));
+
+        $need = fn (string $field, string $v, string $kind) => GearCalendars::need(ProjectFactory::new()->make(['office' => '東京', $field => $v]), $kind);
+        $this->assertSame(['IKUSAカー' => 2], $need('transport', '電車+IKUSAカー1号・3号', 'vehicle'));
+        $this->assertSame(['IKUSAカー' => 3], $need('transport', 'IKUSAカー3台', 'vehicle'));
+        $this->assertSame(['IKUSAカー' => 1], $need('transport', 'IKUSAカー', 'vehicle'));
+        $this->assertSame([], $need('transport', '車不要', 'vehicle'));
+        $this->assertSame(['サンワ' => 1, 'CUBE' => 1], $need('audio_equipment', 'サンワ1号・CUBE+会場音響', 'audio'));
+        $this->assertSame(['CLASSIC PRO中' => 2], $need('audio_equipment', 'CLASSIC PRO中1号・2号', 'audio'));
+        $this->assertSame([], $need('audio_equipment', 'ヤマダ1号', 'audio'), '台帳に無い名前は機材の言葉とみなさない');
+
+        // 欄の書き換え：車・機材の言葉だけを置き換え、ほかは残す
+        $l = ['IKUSAカー'];
+        $this->assertSame('電車+IKUSAカー2号', GearCalendars::rewriteField('電車+IKUSAカー', 'IKUSAカー2号', $l));
+        $this->assertSame('IKUSAカー1号', GearCalendars::rewriteField('', 'IKUSAカー1号', $l), '空欄でも載っていれば書く');
+        $this->assertSame('車不要+IKUSAカー1号', GearCalendars::rewriteField('車不要', 'IKUSAカー1号', $l), '不要などの言葉は消さない');
+        $this->assertNull(GearCalendars::rewriteField('IKUSAカー1号', 'IKUSAカー1号', $l), '同じなら何もしない');
+        $this->assertNull(GearCalendars::rewriteField('IKUSAカー2台', '', $l), '0台なら書かない');
+        $this->assertNull(GearCalendars::rewriteField('IKUSAカー2台', 'IKUSAカー1号', $l, ['IKUSAカー' => 1]), '「2台」でまだ1台なら書かない');
+        $this->assertSame('IKUSAカー1号・2号', GearCalendars::rewriteField('IKUSAカー2台', 'IKUSAカー1号・2号', $l, ['IKUSAカー' => 2]));
+        $this->assertSame('IKUSAカー4号', GearCalendars::rewriteField('IKUSAカー1号・3号', 'IKUSAカー4号', $l), '号機名は今の号に入れ替える');
+    }
+
+    public function test_箱を開くと前泊込みの号機名で書き戻す・断られたものは数えない・履歴はカレンダーから(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['transport' => '電車+IKUSAカー', 'audio_equipment' => 'サンワ+会場音響', 'lodging' => '前泊有']);
+        ProjectCalendarEvent::create(['project_id' => $p->id, 'kind' => 'pre_stay', 'calendar_id' => self::TOKYO, 'google_event_id' => 'PRE1']);
+        $this->g['att']['E1'] = [
+            ['email' => self::CAR1, 'resource' => true, 'responseStatus' => 'accepted'],
+            ['email' => self::SANWA1, 'resource' => true, 'responseStatus' => 'accepted'],
+            ['email' => self::SANWA2, 'resource' => true, 'responseStatus' => 'declined'],
+        ];
+        $this->g['att']['PRE1'] = [
+            ['email' => self::CAR1, 'resource' => true, 'responseStatus' => 'accepted'],
+            ['email' => self::CAR2, 'resource' => true, 'responseStatus' => 'needsAction'],
+        ];
+        // ほかの案件の予定（つながっていない）に載っている車は読まない
+        $other = $this->project(['transport' => 'IKUSAカー'], 'EO');
+        $this->g['att']['EO'] = [['email' => GearCalendar::where('kind', 'vehicle')->orderBy('sort')->get()[3]->calendar_id, 'resource' => true, 'responseStatus' => 'accepted']];
+        $none = $this->project(['transport' => 'IKUSAカー2台'], 'EZ');   // 0台
+
+        $car = $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->assertOk()->json();
+        $this->assertSame('電車+IKUSAカー1号・2号', $car['synced']['value'], '前泊の予定だけの2号も数える・同じ1号は1回');
+        $audio = $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id)->assertOk()->json();
+        $this->assertSame('サンワ1号+会場音響', $audio['synced']['value'], '断られた2号は数えない・会場音響は残す');
+        $this->assertSame(['電車+IKUSAカー1号・2号', 'サンワ1号+会場音響'], [$p->fresh()->transport, $p->fresh()->audio_equipment]);
+
+        // 履歴：ふつうの保存と同じ表に「カレンダーから」で1行ずつ（保存のフックは通らない＝二重に残らない）
+        $h = \App\Models\ProjectHistory::where('project_id', $p->id)->where('field', 'transport')->get();
+        $this->assertCount(1, $h);
+        $this->assertSame(['カレンダーから', null, '電車+IKUSAカー', '電車+IKUSAカー1号・2号'], [$h[0]->person_name, $h[0]->person_id, $h[0]->old_value, $h[0]->new_value]);
+        $this->assertSame(\App\Support\ProjectHistoryRecorder::FROM_CALENDAR_SOURCE, $h[0]->source);
+
+        // もう一度開いても同じ値＝何もしない（履歴も増えない）
+        $this->assertArrayNotHasKey('synced', $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->json());
+        $this->assertSame(1, \App\Models\ProjectHistory::where('project_id', $p->id)->where('field', 'transport')->count());
+
+        // 0台の案件は書き換えない（「2台」の意図を残す）
+        $this->assertArrayNotHasKey('synced', $this->actingAsPerson($me)->getJson('/gear/project/'.$none->id.'?kind=vehicle')->json());
+        $this->assertSame('IKUSAカー2台', $none->fresh()->transport);
+        $this->assertSame('IKUSAカー', $other->fresh()->transport, 'ほかの案件は開いていないので触らない');
+    }
+
+    public function test_空き一覧を開くと空欄の案件にも書き戻す・同じ予定につないだ連日の案件それぞれに(): void
+    {
+        // 本番の実例（12/3）：ToC防災イベント（JERA様）12/4 は移動・音響が空で「未記入」だったが、
+        // つないである予定（12/4〜12/6 の終日・連日）に【1号】東京サンワ と【1号】東京IKUSAカー が招待されていた。
+        $me = $this->me();
+        $d1 = $this->project(['transport' => null, 'audio_equipment' => null, 'client' => '株式会社JERA'], 'EJ');
+        $d2 = $this->project(['start_date' => '2027-01-16', 'transport' => null, 'audio_equipment' => null, 'client' => '株式会社JERA'], null);
+        ProjectCalendarEvent::create(['project_id' => $d2->id, 'kind' => 'main', 'calendar_id' => self::TOKYO, 'google_event_id' => 'EJ', 'linked' => true]);   // 手でつないだ2日目
+        ProjectCalendarEvent::create(['project_id' => $d2->id, 'kind' => 'hand_link', 'calendar_id' => '', 'google_event_id' => '']);
+        $three = function (string $cal) {
+            $ev = $this->ev('EJ', '【確定東】ToC防災イベント_株式会社JERA様', $cal);
+            $ev['start'] = ['date' => self::DAY];
+            $ev['end'] = ['date' => '2027-01-18'];
+
+            return $ev;
+        };
+        $this->g['list'][self::SANWA1] = [$three(self::SANWA1)];
+        $this->g['list'][self::CAR1] = [$three(self::CAR1)];
+
+        $view = $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk();
+        foreach ([$d1, $d2] as $p) {
+            $this->assertSame(['IKUSAカー1号', 'サンワ1号'], [$p->fresh()->transport, $p->fresh()->audio_equipment]);
+        }
+        $rows = collect($view->original->getData()['projectRows'])->keyBy('id');
+        $this->assertSame(['ok', 'ok'], [$rows[$d1->id]['audio'][0]['cls'], $rows[$d1->id]['vehicle'][0]['cls']], '未記入でなくなる');
+        $this->assertSame('ok', $rows[$d2->id]['vehicle'][0]['cls']);
+        $this->assertSame(2, \App\Models\ProjectHistory::where('project_id', $d1->id)->where('person_name', 'カレンダーから')->count());
+
+        // 開き直しても同じ値＝履歴は増えない
+        $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk();
+        $this->assertSame(2, \App\Models\ProjectHistory::where('project_id', $d1->id)->where('person_name', 'カレンダーから')->count());
+    }
+
+    public function test_毎朝の書き戻しは登録した人の連携で今日以降の案件だけ(): void
+    {
+        $names = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())->map(fn ($e) => (string) $e->description)->all();
+        $this->assertContains('gear-write-back', $names);
+
+        $me = $this->me();
+        $nolink = PersonFactory::new()->create(['name' => '連携なし', 'office' => '東京']);
+        $p = $this->project(['transport' => 'IKUSAカー', 'audio_equipment' => '会場音響'], 'M1');
+        $q = $this->project(['transport' => 'IKUSAカー', 'audio_equipment' => '会場音響'], 'M2');
+        $past = $this->project(['start_date' => '2026-11-01', 'transport' => 'IKUSAカー', 'audio_equipment' => '会場音響'], 'M3');
+        ProjectCalendarEvent::where('project_id', $p->id)->update(['registered_by' => $me->id]);
+        ProjectCalendarEvent::where('project_id', $q->id)->update(['registered_by' => $nolink->id]);
+        ProjectCalendarEvent::where('project_id', $past->id)->update(['registered_by' => $me->id]);
+        foreach (['M1', 'M2', 'M3'] as $id) {
+            $this->g['att'][$id] = [['email' => self::CAR2, 'resource' => true, 'responseStatus' => 'accepted']];
+        }
+
+        $r = GearCalendars::writeBackDaily();
+        $this->assertSame(['projects' => 2, 'written' => 1, 'skipped' => 1, 'errors' => 0], $r);
+        $this->assertSame('IKUSAカー2号', $p->fresh()->transport);
+        $this->assertSame('IKUSAカー', $q->fresh()->transport, '登録した人が連携していなければ飛ばす');
+        $this->assertSame('IKUSAカー', $past->fresh()->transport, '過去の案件は見ない');
+        $this->assertSame('カレンダーから', \App\Models\ProjectHistory::where('project_id', $p->id)->where('field', 'transport')->value('person_name'));
+
+        $this->assertSame(0, GearCalendars::writeBackDaily()['written'], '2回目は同じ値なので何もしない');
+        $this->artisan('gear:write-back')->assertSuccessful();
     }
 }

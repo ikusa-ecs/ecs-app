@@ -231,24 +231,303 @@ final class GearCalendars
     public static function need(Project $project, string $kind = self::KIND_AUDIO, ?Collection $gears = null): array
     {
         $gears ??= self::all(self::officeOf($project), $kind);
-        $labels = $gears->where('office', self::officeOf($project))->pluck('option_label')->filter()->map(fn ($v) => trim((string) $v))->unique()->all();
+        $labels = self::labelsOf($gears, self::officeOf($project));
         $out = [];
         foreach (self::picks($project, $kind) as $o) {
             if (in_array($o, self::NOT_GEAR, true)) {
                 continue;
             }
-            $name = $o;
-            $n = 1;
-            if (! in_array($o, $labels, true) && preg_match('/^(.+?)\s*([0-9０-９]+)\s*台$/u', $o, $m)) {
-                $name = trim($m[1]);
-                $n = max(1, (int) mb_convert_kana($m[2], 'n'));
-            }
-            if (in_array($name, $labels, true)) {
+            // 号機名（「IKUSAカー1号・3号」＝2台）も読む（12/3 ①カレンダー→ECS で書く形）
+            foreach (self::gearCount($o, $labels) as $name => $n) {
                 $out[$name] = max($out[$name] ?? 0, $n);
             }
         }
 
         return $out;
+    }
+
+    /** その拠点の台帳の「結ぶ名前」（選択肢名）。 */
+    private static function labelsOf(Collection $gears, string $office): array
+    {
+        return $gears->where('office', $office)->pluck('option_label')->filter()->map(fn ($v) => trim((string) $v))->unique()->values()->all();
+    }
+
+    /**
+     * 「+」で分けた1つが車・機材の言葉なら 選択肢名 => 台数。違えば []（電車・レンタカー・会場音響など）。
+     *  ・選択肢名そのもの（「IKUSAカー」）＝1台
+     *  ・「IKUSAカー2台」＝2台（全角数字も可）
+     *  ・号機名（「IKUSAカー1号・3号」「サンワ1号・CUBE」）＝号の数（選択肢名だけの部分は1台）。⚠ 知らない言葉が混じれば機材の言葉とみなさない
+     *
+     * @return array<string,int>
+     */
+    private static function gearCount(string $o, array $labels): array
+    {
+        $o = trim($o);
+        if ($o === '' || in_array($o, self::NOT_GEAR, true)) {
+            return [];
+        }
+        if (in_array($o, $labels, true)) {
+            return [$o => 1];
+        }
+        if (preg_match('/^(.+?)\s*([0-9０-９]+)\s*台$/u', $o, $m) && in_array(trim($m[1]), $labels, true)) {
+            return [trim($m[1]) => max(1, (int) mb_convert_kana($m[2], 'n'))];
+        }
+        $cur = null;
+        $nums = [];
+        $plain = [];
+        foreach (explode('・', $o) as $part) {
+            $part = trim($part);
+            if ($part === '') {
+                continue;
+            }
+            if (in_array($part, $labels, true)) {
+                $cur = $part;
+                $plain[$part] = ($plain[$part] ?? 0) + 1;
+
+                continue;
+            }
+            if (preg_match('/^(.*?)\s*([0-9０-９]+)\s*号$/u', $part, $m)) {
+                $name = trim($m[1]) === '' ? $cur : trim($m[1]);   // 「3号」だけ＝前の選択肢の続き
+                if ($name === null || ! in_array($name, $labels, true)) {
+                    return [];
+                }
+                $cur = $name;
+                $nums[$name][(int) mb_convert_kana($m[2], 'n')] = true;
+
+                continue;
+            }
+
+            return [];
+        }
+        $out = [];
+        foreach (array_unique(array_merge(array_keys($nums), array_keys($plain))) as $name) {
+            $out[$name] = count($nums[$name] ?? []) + ($plain[$name] ?? 0);
+        }
+
+        return $out;
+    }
+
+    /** 台帳の名前の【N号】の N（全角数字も可）。号の無い機材は null。 */
+    public static function numberOf(GearCalendar $g): ?int
+    {
+        return preg_match('/【\s*([0-9０-９]+)\s*号\s*】/u', (string) $g->label, $m) ? (int) mb_convert_kana($m[1], 'n') : null;
+    }
+
+    /**
+     * 押さえている号機を、案件の欄に書く形にする（12/3 小沼さんが選んだ形）。
+     * 選択肢名＋「N号」。同じ選択肢の号は「・」でまとめて選択肢名は1回だけ。号の無い機材は選択肢名だけ。違う選択肢どうしも「・」。
+     * 例：「IKUSAカー1号・3号」「サンワ1号・CUBE」。並び＝台帳の順（選択肢の出てきた順・号は小さい順）。結ぶ名前の無い機材は書かない。
+     *
+     * @param  iterable<GearCalendar>  $held
+     */
+    public static function heldText(iterable $held): string
+    {
+        $by = [];
+        foreach ($held as $g) {
+            $opt = trim((string) $g->option_label);
+            if ($opt === '') {
+                continue;
+            }
+            $by[$opt] ??= ['nums' => [], 'plain' => 0];
+            $n = self::numberOf($g);
+            if ($n === null) {
+                $by[$opt]['plain']++;
+            } else {
+                $by[$opt]['nums'][$n] = $n;
+            }
+        }
+        $parts = [];
+        foreach ($by as $opt => $x) {
+            ksort($x['nums']);
+            foreach (array_values($x['nums']) as $i => $n) {
+                $parts[] = ($i === 0 ? $opt : '').$n.'号';
+            }
+            for ($i = 0; $i < $x['plain']; $i++) {
+                $parts[] = $opt;
+            }
+        }
+
+        return implode('・', $parts);
+    }
+
+    /**
+     * 欄の新しい値。「+」で分け、車・機材の言葉（選択肢名・「IKUSAカーN台」・号機名）だけを $heldText に置き換える
+     * （最初に出てきた場所に1回。無ければ最後に足す）。NOT_GEAR・電車・レンタカーなどはそのまま。
+     * 書き換えが要らない（押さえ0台・同じ値）なら null。
+     */
+    public static function rewriteField(?string $current, string $heldText, array $labels, array $heldCounts = []): ?string
+    {
+        if ($heldText === '') {
+            return null;   // 1台も押さえていない＝人が書いた「IKUSAカー2台」などの意図を消さない
+        }
+        $tokens = array_values(array_filter(array_map('trim', explode('+', (string) $current)), fn ($v) => $v !== '' && $v !== 'ー'));
+        $out = [];
+        $placed = false;
+        foreach ($tokens as $t) {
+            if ($count = self::gearCount($t, $labels)) {
+                // 人が書いた「IKUSAカー2台」で、まだ足りない（1台だけ押さえた）ときは書き換えない
+                // ＝「2台いる」が消えて「⚠ まだ 1/2台」が出なくなるのを防ぐ。足りたら号機名にする。
+                if (preg_match('/台$/u', $t)) {
+                    foreach ($count as $name => $n) {
+                        if (($heldCounts[$name] ?? 0) < $n) {
+                            return null;
+                        }
+                    }
+                }
+                if (! $placed) {
+                    $out[] = $heldText;
+                    $placed = true;
+                }
+
+                continue;
+            }
+            $out[] = $t;
+        }
+        if (! $placed) {
+            $out[] = $heldText;
+        }
+
+        return $out === $tokens ? null : implode('+', $out);
+    }
+
+    /**
+     * ① カレンダー → ECS（12/3 小沼さん）。押さえている号機（$gearIds・断られたものは除いて渡す）で、案件の欄を号機名に書き換える。
+     * 書いたら新しい値、書かなかったら null（0台・同じ値・中止の案件）。
+     *
+     * ⚠ ふつうの保存の流れを通さない：Project::whereKey()->update() はモデルのイベント（saving/updated/saved）を起こさない
+     *   ＝ 履歴の自動記録・CalendarSyncQueue（カレンダー直しの印）・あとで足す②（ECS→カレンダー）のフックが動かない
+     *   ＝ ①で書いた値を②が送り返して行ったり来たりしない。履歴は下で「カレンダーから」として1行ずつ残す。
+     *
+     * @param  list<int|string>  $gearIds  押さえている機材のID（重なってよい）
+     * @param  Collection  $gears  台帳（その拠点・その種類。ほかの拠点が混じっていても拠点で絞る）
+     */
+    public static function writeBack(Project $project, string $kind, array $gearIds, Collection $gears): ?string
+    {
+        if ($project->is_cancelled) {
+            return null;
+        }
+        $office = self::officeOf($project);
+        $mine = $gears->where('office', $office);
+        $ids = array_flip(array_map('intval', $gearIds));
+        $held = $mine->filter(fn ($g) => isset($ids[(int) $g->id]));
+        $text = self::heldText($held);
+        $field = self::FIELDS[$kind];
+        $old = $project->getAttribute($field);
+        $counts = $held->countBy(fn ($g) => trim((string) $g->option_label))->all();
+        $new = self::rewriteField($old, $text, self::labelsOf($mine, $office), $counts);
+        if ($new === null) {
+            return null;
+        }
+        Project::whereKey($project->getKey())->update([$field => $new]);
+        $project->setAttribute($field, $new);
+        $project->syncOriginalAttribute($field);
+        try {
+            ProjectHistoryRecorder::recordFromCalendar($project, $field, $old, $new);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return $new;
+    }
+
+    /**
+     * /gear：month() で読んだ結果から、その月の案件の欄に書き戻す（Googleはもう呼ばない）。案件ID => 書いた値。
+     * 案件の予定（main・前泊・ARENA・手でつないだ予定）とつながっている案件だけ（linkedIds）。
+     * 同じGoogle予定に2つ以上の案件がつないであれば（手でつないだ連日など）、それぞれに書く（byProject が案件ごとに持つ）。
+     * その拠点の機材が1台でも読めなかったら書かない（読めた分だけで書くと、載っている号を落とすため）。
+     */
+    public static function writeBackMonth(array $month, iterable $projects, string $kind): array
+    {
+        $linked = self::linkedIds($projects);
+        $out = [];
+        foreach ($projects as $p) {
+            try {
+                if (! isset($linked[(string) $p->id])) {
+                    continue;
+                }
+                $mine = $month['gears']->where('office', self::officeOf($p));
+                if ($mine->isEmpty() || $mine->contains(fn ($g) => isset($month['errors'][$g->id]))) {
+                    continue;
+                }
+                $ids = collect($month['byProject'][(string) $p->id] ?? [])->reject(fn ($h) => $h['status'] === 'declined')->pluck('gear_id')->all();
+                if (($new = self::writeBack($p, $kind, $ids, $mine)) !== null) {
+                    $out[(string) $p->id] = $new;
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * 毎朝1回（routes/console.php の Schedule）：今日以降の、カレンダーとつながっている案件の欄を書き戻す。
+     * 鍵＝その案件の予定を登録した人（project_calendar_events.registered_by）。連携が無い・切れていれば飛ばす。
+     * 同じ予定は1回だけ読む（音響・車で2回読まない・連日で同じ予定につないだ案件どうしでも）。
+     *
+     * @return array{projects:int, written:int, skipped:int, errors:int}
+     */
+    public static function writeBackDaily(): array
+    {
+        $res = ['projects' => 0, 'written' => 0, 'skipped' => 0, 'errors' => 0];
+        if (! GoogleCalendarSync::configured()) {
+            return $res;
+        }
+        $today = Carbon::now(self::TZ)->format('Y-m-d');
+        $projects = Project::notCancelled()->whereDate('start_date', '>=', $today)
+            ->whereIn('id', ProjectCalendarEvent::where('google_event_id', '!=', '')->select('project_id'))
+            ->orderBy('start_date')->orderBy('id')->get();
+        $tokens = [];
+        $reads = [];
+        $gearsOf = [];
+        foreach ($projects as $p) {
+            $res['projects']++;
+            try {
+                $records = ProjectCalendarEvent::where('project_id', $p->id)->get();
+                $target = self::target($records);
+                if (! $target || $records->contains('kind', ProjectEventCalendar::KIND_MANUAL)) {
+                    $res['skipped']++;
+
+                    continue;
+                }
+                $by = (string) ($target->registered_by ?: $records->pluck('registered_by')->filter()->first());
+                if ($by !== '' && ! array_key_exists($by, $tokens)) {
+                    $tokens[$by] = null;
+                    $person = Person::find($by);
+                    if ($person && \App\Models\GoogleCalendarLink::whereKey($person->id)->exists()) {
+                        try {
+                            $tokens[$by] = GoogleCalendarSync::tokenFor($person);
+                        } catch (\Throwable $e) {
+                            report($e);   // 連携が切れている＝その人の案件は飛ばす
+                        }
+                    }
+                }
+                $token = $by !== '' ? $tokens[$by] : null;
+                if (! $token) {
+                    $res['skipped']++;
+
+                    continue;
+                }
+                $office = self::officeOf($p);
+                foreach (array_keys(self::KINDS) as $kind) {
+                    $gears = $gearsOf[$office.'|'.$kind] ??= self::all($office, $kind);
+                    if ($gears->isEmpty()) {
+                        continue;
+                    }
+                    $held = self::heldOn($token, $records, $gears, $reads);
+                    $ids = array_column(array_filter($held, fn ($h) => $h['status'] !== 'declined'), 'gear_id');
+                    if (self::writeBack($p, $kind, $ids, $gears) !== null) {
+                        $res['written']++;
+                    }
+                }
+            } catch (\Throwable $e) {
+                report($e);
+                $res['errors']++;
+            }
+        }
+
+        return $res;
     }
 
     /** 案件の予定の控えのうち、機材を入れる先の1つ（TARGET_ORDER の順）。予定IDが無ければ null。 */
@@ -328,6 +607,17 @@ final class GearCalendars
         $token = GoogleCalendarSync::tokenFor($me);
         $out['held'] = self::heldOn($token, $records, $gears);
         $heldIds = array_column($out['held'], 'gear_id');
+        // ① カレンダー → ECS：載っている号機で欄を書き換える（断られたものは除く・0台や同じ値なら何もしない）。
+        // synced＝画面の「移動・車両」「音響機材」のチェックも同じ値に入れ替えるため（保存し直したときに古い値で戻さないように）。
+        try {
+            $ids = array_column(array_filter($out['held'], fn ($h) => $h['status'] !== 'declined'), 'gear_id');
+            if (($new = self::writeBack($project, $kind, $ids, $gears)) !== null) {
+                $out['synced'] = ['field' => self::FIELDS[$kind], 'value' => $new];
+                $out['picks'] = self::picks($project, $kind);
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
         $ours = self::eventIds($records);
         [$from, $to] = self::dayRange($project);
         if ($kind === self::KIND_VEHICLE && self::preStayRow($records)) {
@@ -396,7 +686,7 @@ final class GearCalendars
      *
      * @return list<array{gear_id:int, label:string, option:string, status:string, statusText:string, kind:string}>
      */
-    public static function heldOn(string $token, Collection $records, Collection $gears): array
+    public static function heldOn(string $token, Collection $records, Collection $gears, array &$memo = []): array
     {
         $byMail = $gears->keyBy(fn ($g) => mb_strtolower($g->calendar_id));
         $out = [];
@@ -404,11 +694,16 @@ final class GearCalendars
             if ((string) $row->google_event_id === '' || (string) $row->calendar_id === '') {
                 continue;
             }
-            $got = Http::withToken($token)->get(self::eventUrl($row));
-            if (! $got->successful()) {
-                throw new RuntimeException(self::errorText($got->status(), 'read'));
+            // $memo＝読んだ予定のゲストをとっておく（毎朝の書き戻しで、同じ予定を何度も読まない）
+            $url = self::eventUrl($row);
+            if (! array_key_exists($url, $memo)) {
+                $got = Http::withToken($token)->get($url);
+                if (! $got->successful()) {
+                    throw new RuntimeException(self::errorText($got->status(), 'read'));
+                }
+                $memo[$url] = (array) ($got->json('attendees') ?? []);
             }
-            foreach ((array) ($got->json('attendees') ?? []) as $a) {
+            foreach ($memo[$url] as $a) {
                 $g = $byMail->get(mb_strtolower((string) ($a['email'] ?? '')));
                 if (! $g) {
                     continue;

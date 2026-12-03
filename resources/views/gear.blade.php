@@ -72,6 +72,8 @@
   .fbadge.fmt-etc    { background: var(--chip-bg); color: #7a6a58; }
   td.gp-short { color: var(--danger-ink); font-weight: 700; }   /* アサインが運営人数に足りない */
   .gp-pick { display: inline-flex; gap: 4px; align-items: center; margin-top: 2px; }
+  .gp-pick[hidden] { display: none; }
+  .gp-edit { font-size: 11px; padding: 0 6px; margin-left: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); cursor: pointer; }
   .gp-pick select { font-size: 12px; padding: 2px 4px; max-width: 130px; }
   .gp-pick .btn { font-size: 12px; padding: 2px 10px; white-space: nowrap; }
   /* この表から押さえる（12/3） */
@@ -189,8 +191,12 @@
                   <td>
                     @foreach ($r[$k] as $c)<span class="gp-chip {{ $c['cls'] }}" title="{{ $c['title'] }}">{{ $c['text'] }}</span>@endforeach
                     {{-- 未記入なら、ここで選んで決める（12/3）。選択肢は案件編集と同じ。複数を組み合わせるときは案件編集で。 --}}
+                    {{-- 決まっている欄も「✏ 変える」で選び直せる（12/3）。押さえ済みの号機はカレンダーから外す（ここで変えても招待は外れない） --}}
+                    @if ($r['choices'][$k] && ! $r['blank'][$k])
+                      <button type="button" class="gp-edit" title="ここで選び直す（押さえてある号機は、カレンダーの招待はそのまま）">✏ 変える</button>
+                    @endif
                     @if ($r['choices'][$k])
-                      <span class="gp-pick" data-id="{{ $r['id'] }}" data-field="{{ $gearFields[$k] }}">
+                      <span class="gp-pick" data-id="{{ $r['id'] }}" data-field="{{ $gearFields[$k] }}" @if (! $r['blank'][$k]) hidden @endif>
                         <select aria-label="選ぶ">
                           <option value="">選ぶ…</option>
                           @foreach ($r['choices'][$k] as $o)<option value="{{ $o }}">{{ $o }}</option>@endforeach
@@ -211,7 +217,14 @@
           (function () {
             var box = document.getElementById('gpOnlyOpen'), t = document.getElementById('gpTable');
             if (box && t) box.addEventListener('change', function () { t.classList.toggle('only-open', box.checked); });
-            // 未記入を決める：/projects/cells に1項目だけ送る（拠点チェック・編集履歴はそちらで効く）→ 画面を読み直す
+            // 「✏ 変える」：隣の選ぶ欄を出す・隠す
+            document.querySelectorAll('.gp-edit').forEach(function (b) {
+              b.addEventListener('click', function () {
+                var w = b.parentNode.querySelector('.gp-pick');
+                if (w) w.hidden = !w.hidden;
+              });
+            });
+            // 未記入を決める・選び直す：/projects/cells に1項目だけ送る（拠点チェック・編集履歴はそちらで効く）→ 画面を読み直す
             document.querySelectorAll('.gp-pick').forEach(function (w) {
               var sel = w.querySelector('select'), btn = w.querySelector('button');
               sel.addEventListener('change', function () { btn.disabled = sel.value === ''; });

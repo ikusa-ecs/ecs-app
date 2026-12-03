@@ -25,6 +25,8 @@ class ScheduledJobsTest extends TestCase
         // SFの商談を読んで受信箱に入れるだけ（誰にも送信しない・案件も作らない）。2026-11-20 MTG決定＝ECSが5分おきに自動で読む。
         'sf-pull',
         'sf-pull-all',
+        // 車・機材カレンダーに載っている号機名で、案件の移動・音響を書き戻すだけ（誰にも送信しない・Googleには書かない）。2026-12-03 小沼さん。
+        'gear-write-back',
     ];
 
     private function names(): array

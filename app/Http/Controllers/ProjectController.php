@@ -1598,7 +1598,8 @@ class ProjectController extends Controller
                 'is_repeat' => $get($row, 'リピート') === 'あり',
                 'alcohol' => $get($row, 'お酒') ? ($get($row, 'お酒') === 'あり') : null,
                 'catering' => $get($row, 'ケータリング') ?: null,
-                'audio_equipment' => $get($row, '音響機材') ?: null,
+                // 旧い名前（SANWA・クラシックプロ大など）は今の名前（サンワ・CLASSIC PRO大）で受ける（12/3）
+                'audio_equipment' => \App\Support\OfficeOptions::renameOld('audio_equipment', $get($row, '音響機材') ?: null),
                 'transport' => $get($row, '移動車両') ?: null,
                 'pub_logo' => $get($row, 'ロゴ') ?: null,
                 'pub_camera' => $get($row, 'カメラ') ?: null,

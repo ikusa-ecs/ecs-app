@@ -39,8 +39,9 @@ class OfficeOptions
             '会場現地', '大住', '広宣', '事務所+会場現地', '駅', '空港', 'その他（備考に記載）',
         ],
         'audio_equipment' => [
-            '会場音響', 'クラシックプロ大', 'クラシックプロ中', 'クラシックプロ小',
-            'CUBE', 'SANWA', 'TOA', '不要',
+            // 名前はGoogleの車・機材カレンダーの表記にそろえた（2026-12-03 小沼さん。旧名は RENAMED）
+            '会場音響', 'CLASSIC PRO大', 'CLASSIC PRO中', 'CLASSIC PRO小',
+            'CUBE', 'サンワ', 'TOA', 'YAMAHA', '不要',
         ],
         'transport' => [
             'IKUSAカー', 'IKUSAカー2台', 'IKUSAカー3台', '電車', 'レンタカー',
@@ -52,6 +53,39 @@ class OfficeOptions
             '現地', '配信室(広宣)', '配信室横(広宣)', '芝生(広宣)',
         ],
     ];
+
+    /**
+     * 旧い名前 => 今の名前（2026-12-03 小沼さん「カレンダーの表記にそろえる」）。
+     * 案件・設定・台帳の値は 2026_12_03_000003 のマイグレーションで書き換え済み。
+     * ここは「古い書き方で入ってくるもの」（過去のアサイン表・CSV の取込）を今の名前で受けるため。
+     */
+    public const RENAMED = [
+        'audio_equipment' => [
+            'SANWA' => 'サンワ',
+            'クラシックプロ大' => 'CLASSIC PRO大',
+            'クラシックプロ中' => 'CLASSIC PRO中',
+            'クラシックプロ小' => 'CLASSIC PRO小',
+        ],
+    ];
+
+    /**
+     * 「+」でつないだ値の、旧い名前だけを今の名前に置き換える（1つずつ丸ごと一致したときだけ。部分一致では変えない）。
+     * 例：「SANWA+会場音響」→「サンワ+会場音響」。空・置き換えが無ければそのまま返す。
+     */
+    public static function renameOld(string $kind, ?string $value): ?string
+    {
+        $map = self::RENAMED[$kind] ?? [];
+        if ($value === null || $value === '' || ! $map) {
+            return $value;
+        }
+        $parts = array_map(function ($t) use ($map) {
+            $k = trim($t);
+
+            return array_key_exists($k, $map) ? $map[$k] : $t;
+        }, explode('+', $value));
+
+        return implode('+', $parts);
+    }
 
     /** 設定の保存キー。 */
     private static function key(string $office, string $kind): string
