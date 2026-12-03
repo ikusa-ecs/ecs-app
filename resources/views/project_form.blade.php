@@ -687,15 +687,13 @@
                選択肢はJSで入れる（@verbatim 区間のため）。 -->
           <div class="form-row">
             <label>他の拠点にお願いする</label>
-            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-              <select id="shareOffice" name="share_office" onchange="onShareChange()"></select>
-              <select id="shareKind" name="share_kind" onchange="onShareChange()">
-                <option value="巻き取り">巻き取り（その拠点が実施する）</option>
-                <option value="ヘルプ">ヘルプ（人を出してもらう）</option>
-              </select>
-            </div>
+            <!-- 2026-12-03 FB No.34（桑江さん）：お願いする拠点をいくつでも選べるように。
+                 拠点ごとに「チェック＋巻き取り/ヘルプ」の1行。中身はJSで作る（buildShareOptions）。 -->
+            <input type="hidden" name="share_multi" value="1">
+            <div id="sharePick" style="display:flex; flex-direction:column; gap:4px;"></div>
             <div class="hint" id="shareHint">
-              例：東京で取った案件を<b>福岡に巻き取ってもらう</b>ときは、登録拠点＝東京のまま、ここで「福岡／巻き取り」を選びます。<br>
+              お願いする拠点に<b>いくつでも</b>チェックを付け、拠点ごとに「巻き取り（その拠点が実施する）」か「ヘルプ（人を出してもらう）」を選びます。<br>
+              例：東京で取った案件を<b>福岡に巻き取ってもらう</b>ときは、登録拠点＝東京のまま、ここで「福岡」にチェック＋「巻き取り」を選びます。<br>
               ⚠ 案件は<b>コピーされません</b>。相手の拠点からもこの案件が見えるようになり、拠点別の集計に「関わった」として数えられます。
             </div>
           </div>
@@ -2261,28 +2259,48 @@
   // ===== 他の拠点にお願いする（ヘルプ／巻き取り）＝2026-08-28 baba要望 =====
   // ⚠ 相手の拠点に「登録拠点そのもの」は出さない（自分に頼むことはないので）。
   //   拠点名は拠点マスタ（window.ECS_OFFICES）から作る＝画面に拠点名を直書きしない。
+  // 2026-12-03 FB No.34：いくつでも選べる形に（拠点ごとに「チェック＋区分」の1行）。
+  //   登録拠点を選び直して作り直すときは、いま画面で付けているチェックと区分を引き継ぐ。
   function buildShareOptions() {
-    const sel = document.getElementById('shareOffice');
+    const box = document.getElementById('sharePick');
     const own = (document.getElementById('officeSel') || {}).value || '';
-    if (!sel || !Array.isArray(window.ECS_OFFICES)) return;
-    const cur = sel.value || (window.ECS_EDIT && window.ECS_EDIT.shareOffice) || '';
-    let html = '<option value="">（お願いしない）</option>';
+    if (!box || !Array.isArray(window.ECS_OFFICES)) return;
+    // いまの状態：画面にすでに行があればそれ、無ければ（開いた直後）保存されている値。
+    const cur = {};
+    const rows = box.querySelectorAll('[data-share-office]');
+    if (rows.length) {
+      rows.forEach(function (r) {
+        const cb = r.querySelector('input[type=checkbox]');
+        if (cb && cb.checked) cur[r.dataset.shareOffice] = r.querySelector('select').value;
+      });
+    } else {
+      ((window.ECS_EDIT && window.ECS_EDIT.shares) || []).forEach(function (s) { cur[s.office] = s.kind; });
+    }
+    let html = '';
     window.ECS_OFFICES.forEach(function (name) {
-      if (name === own) return;
-      html += '<option value="' + name + '"' + (name === cur ? ' selected' : '') + '>' + name + '</option>';
+      if (name === own) return;   // 自分の拠点には頼まない
+      const on = Object.prototype.hasOwnProperty.call(cur, name);
+      const kind = cur[name] || '巻き取り';
+      html += '<div data-share-office="' + name + '" style="display:flex; gap:8px; align-items:center;">'
+        + '<label style="display:flex; gap:4px; align-items:center; min-width:6em; font-weight:normal;">'
+        + '<input type="checkbox" name="share_offices[]" value="' + name + '"' + (on ? ' checked' : '') + ' onchange="onShareChange()">' + name + '</label>'
+        + '<select name="share_kinds[' + name + ']" style="width:auto;">'
+        + '<option value="巻き取り"' + (kind === '巻き取り' ? ' selected' : '') + '>巻き取り（実施する）</option>'
+        + '<option value="ヘルプ"' + (kind === 'ヘルプ' ? ' selected' : '') + '>ヘルプ（人を出す）</option>'
+        + '</select></div>';
     });
-    sel.innerHTML = html;
-    const kind = document.getElementById('shareKind');
-    if (kind && window.ECS_EDIT && window.ECS_EDIT.shareKind) kind.value = window.ECS_EDIT.shareKind;
+    box.innerHTML = html;
     onShareChange();
   }
-  // 相手の拠点を選んでいないときは区分を触れないようにする（意味のない組み合わせを作らない）。
+  // チェックしていない拠点の区分は触れないようにする（意味のない組み合わせを作らない）。
   function onShareChange() {
-    const sel = document.getElementById('shareOffice');
-    const kind = document.getElementById('shareKind');
-    if (!sel || !kind) return;
-    kind.disabled = (sel.value === '');
-    kind.style.opacity = kind.disabled ? '.5' : '';
+    document.querySelectorAll('#sharePick [data-share-office]').forEach(function (r) {
+      const cb = r.querySelector('input[type=checkbox]');
+      const kind = r.querySelector('select');
+      if (!cb || !kind) return;
+      kind.disabled = !cb.checked;
+      kind.style.opacity = kind.disabled ? '.5' : '';
+    });
   }
 
   // 拠点ごとの選択肢（集合形式・音響機材・移動車両・運営場所）をプルダウンに入れる。

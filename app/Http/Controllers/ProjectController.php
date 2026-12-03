@@ -413,9 +413,10 @@ class ProjectController extends Controller
                     'sales_owner' => is_array($p->sales_owners) ? ($p->sales_owners[0] ?? '') : '',
                     'agency' => $p->agency,
                     'office' => $p->office,
-                    // 他の拠点にお願いしている印（2026-08-28）。1案件につきひとつ。
+                    // 他の拠点にお願いしている印（2026-08-28）。2026-12-03 FB No.34 でいくつでも持てるように＝shares。
                     'shareOffice' => optional($p->shares->first())->office ?? '',
                     'shareKind' => optional($p->shares->first())->kind ?? '',
+                    'shares' => $p->shares->map(fn ($s) => ['office' => $s->office, 'kind' => $s->kind])->values()->all(),
                     'format' => $p->format,
                     'online_tool' => $p->online_tool,
                     'base_locations' => is_array($p->base_locations) ? $p->base_locations : [],
@@ -948,6 +949,10 @@ class ProjectController extends Controller
      */
     private function saveShare(string $projectId, ?string $ownOffice, Request $request): string
     {
+        // 2026-12-03 FB No.34（桑江さん）：お願いする拠点をいくつでも選べる画面から来たとき。
+        if ($request->has('share_multi')) {
+            return $this->saveShares($projectId, $ownOffice, $request);
+        }
         // 欄そのものが送られてこない画面（取込・APIなど）からは触らない＝勝手に消さない。
         if (! $request->has('share_office')) {
             return '';
@@ -990,6 +995,53 @@ class ProjectController extends Controller
         );
 
         return "{$office}に「{$kind}」でお願いする印を付けました。";
+    }
+
+    /**
+     * 「他の拠点にお願いする」をいくつでも保存する（2026-12-03 FB No.34 桑江さん）。
+     *
+     *  ・share_offices[]＝チェックした拠点、share_kinds[拠点]＝その拠点の区分（巻き取り／ヘルプ）。
+     *  ・画面にはいまの印がぜんぶチェック済みで出る＝**チェックが外れた拠点の印は消す**（選んだとおりにそろえる）。
+     *  ・拠点マスタに無い名前・自分の拠点は受け付けない（1拠点だけのときと同じ）。
+     *  ・すでにある印は区分だけ直す（origin_helps など他の列はそのまま）。
+     */
+    private function saveShares(string $projectId, ?string $ownOffice, Request $request): string
+    {
+        $valid = OfficeScope::options();
+        $kinds = (array) $request->input('share_kinds', []);
+        $want = [];
+        foreach ((array) $request->input('share_offices', []) as $office) {
+            $office = trim((string) $office);
+            if (! in_array($office, $valid, true) || ($ownOffice !== null && $office === $ownOffice)) {
+                continue;
+            }
+            $kind = trim((string) ($kinds[$office] ?? ''));
+            $want[$office] = in_array($kind, ['ヘルプ', '巻き取り'], true) ? $kind : '巻き取り';
+        }
+
+        $before = ProjectShare::where('project_id', $projectId)->pluck('kind', 'office')->all();
+
+        ProjectShare::where('project_id', $projectId)
+            ->whereNotIn('office', array_keys($want) ?: [''])
+            ->delete();
+        foreach ($want as $office => $kind) {
+            $row = ProjectShare::firstOrNew(['project_id' => $projectId, 'office' => $office]);
+            $row->kind = $kind;
+            if (! $row->exists) {
+                $row->created_by = Auth::id();
+            }
+            $row->save();
+        }
+
+        if ($want == $before) {
+            return '';
+        }
+        if ($want === []) {
+            return '他の拠点へのお願いは外しました。';
+        }
+        $list = implode('・', array_map(fn ($o, $k) => "{$o}（{$k}）", array_keys($want), $want));
+
+        return "{$list}にお願いする印を付けました。";
     }
 
     /**

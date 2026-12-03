@@ -180,10 +180,64 @@ class ProjectShareFromFormTest extends TestCase
 
         $this->actingAsPerson($me)->get('/project-form?project='.$p->id)
             ->assertOk()
-            ->assertViewHas('editProject', fn ($e) => $e['shareOffice'] === '福岡' && $e['shareKind'] === '巻き取り')
+            ->assertViewHas('editProject', fn ($e) => $e['shareOffice'] === '福岡' && $e['shareKind'] === '巻き取り'
+                && $e['shares'] === [['office' => '福岡', 'kind' => '巻き取り']])
             // ⚠ Blade の @verbatim の切れ目でスクリプトが途中から消えても真っ白にならない＝見張る。
             ->assertSee('function buildShareOptions', false)
-            ->assertSee('id="shareOffice"', false);
+            ->assertSee('id="sharePick"', false)
+            ->assertSee('name="share_multi"', false);
+    }
+
+    // ===== 2026-12-03 FB No.34（桑江さん）：お願いする拠点をいくつでも選べる =====
+
+    /** 2拠点に、拠点ごとの区分でお願いできる。 */
+    public function test_can_ask_several_offices(): void
+    {
+        $me = $this->manager();
+
+        $this->actingAsPerson($me)->post('/project-form', $this->payload([
+            'share_multi' => '1',
+            'share_offices' => ['福岡', '名古屋'],
+            'share_kinds' => ['福岡' => '巻き取り', '名古屋' => 'ヘルプ', '大阪' => 'ヘルプ'],
+        ]))->assertRedirect('/projects');
+
+        $got = ProjectShare::orderBy('office')->pluck('kind', 'office')->all();
+        $this->assertSame(['名古屋' => 'ヘルプ', '福岡' => '巻き取り'], $got, 'チェックした2拠点だけ・拠点ごとの区分で残る');
+    }
+
+    /** 編集で外した拠点は消え、残した拠点は区分だけ直る。 */
+    public function test_unchecked_office_is_removed_and_kind_is_updated(): void
+    {
+        $me = $this->manager();
+        $this->actingAsPerson($me)->post('/project-form', $this->payload([
+            'share_multi' => '1', 'share_offices' => ['福岡', '名古屋'],
+            'share_kinds' => ['福岡' => '巻き取り', '名古屋' => 'ヘルプ'],
+        ]));
+        $p = Project::first();
+
+        $this->actingAsPerson($me)->post('/project-form', $this->payload([
+            'project_id' => $p->id, 'share_multi' => '1', 'share_offices' => ['名古屋'],
+            'share_kinds' => ['名古屋' => '巻き取り'],
+        ]))->assertRedirect('/projects');
+
+        $this->assertSame(['名古屋' => '巻き取り'], ProjectShare::pluck('kind', 'office')->all());
+    }
+
+    /** チェックを全部外したら印はなくなる。自分の拠点・知らない拠点は入らない。 */
+    public function test_none_checked_clears_and_bad_offices_are_ignored(): void
+    {
+        $me = $this->manager();
+        $this->actingAsPerson($me)->post('/project-form', $this->payload([
+            'share_multi' => '1', 'share_offices' => ['東京', '沖縄', '福岡'],
+            'share_kinds' => ['福岡' => 'へんな値'],
+        ]));
+        $this->assertSame(['福岡' => '巻き取り'], ProjectShare::pluck('kind', 'office')->all(), '自拠点・知らない拠点が入った／区分の既定が巻き取りでない');
+
+        $p = Project::first();
+        $this->actingAsPerson($me)->post('/project-form', $this->payload([
+            'project_id' => $p->id, 'share_multi' => '1',
+        ]));
+        $this->assertSame(0, ProjectShare::count(), 'チェックを全部外したのに印が残っている');
     }
 
     /** 拠点マスタに福岡がある（無いと選べない）。 */
