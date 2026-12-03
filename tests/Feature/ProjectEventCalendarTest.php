@@ -578,6 +578,33 @@ class ProjectEventCalendarTest extends TestCase
         $this->assertSame([['email' => 'd1@ikusa.co.jp']], $this->google['attendees']['a-t']);
     }
 
+    public function test_手でつなぐ_1つの枠に複数つなげる・APIはもとの枠の名前(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['client' => 'BTS', 'content_names' => ['ARENA場所貸し(用途記入)'], 'event_start_time' => '12:00', 'event_end_time' => '21:00']);
+        $day = $p->start_date->format('Y-m-d');
+        $this->google['list'][self::ARENA] = [
+            ['id' => 'a-all', 'summary' => 'BTS様', 'start' => ['date' => $day]],
+            ['id' => 'a-t1', 'summary' => 'BTS様 午前', 'start' => ['dateTime' => $day.'T09:00:00+09:00'], 'end' => ['dateTime' => $day.'T12:00:00+09:00']],
+            ['id' => 'a-t2', 'summary' => 'BTS様 午後', 'start' => ['dateTime' => $day.'T12:00:00+09:00'], 'end' => ['dateTime' => $day.'T21:00:00+09:00']],
+        ];
+        $this->fakeGoogle();
+
+        // 同じ予定を2つの枠には断る（並びで送っても）
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/'.$p->id.'/link', ['picks' => ['arena_allday' => ['a-all'], 'arena_timed' => ['a-all', 'a-t1']]])->assertStatus(422);
+
+        $this->actingAsPerson($me)->postJson('/calendar-unregistered/'.$p->id.'/link', ['picks' => ['arena_allday' => ['a-all'], 'arena_timed' => ['a-t1', 'a-t2']]])
+            ->assertOk()->assertJson(['linked' => 3]);
+        $this->assertSame(['arena_allday' => 'a-all', 'arena_timed' => 'a-t1', 'arena_timed#2' => 'a-t2', 'hand_link' => ''],
+            ProjectCalendarEvent::where('project_id', $p->id)->orderBy('kind')->pluck('google_event_id', 'kind')->all());
+        $this->assertSame('arena_timed', \App\Support\ProjectEventCalendar::baseKind('arena_timed#2'));
+        $this->assertSame('main', \App\Support\ProjectEventCalendar::baseKind('main'));
+
+        // 外すと全部消える
+        $this->actingAsPerson($me)->postJson('/calendar-registered/'.$p->id.'/unmark')->assertOk();
+        $this->assertFalse(ProjectCalendarEvent::where('project_id', $p->id)->exists());
+    }
+
     public function test_スタッフは使えない(): void
     {
         $p = $this->project();

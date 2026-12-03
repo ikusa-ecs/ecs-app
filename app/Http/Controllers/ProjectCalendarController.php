@@ -294,7 +294,7 @@ class ProjectCalendarController extends Controller
         return response()->json(['ok' => true, 'slots' => $slots]);
     }
 
-    /** 「🔗 手でつなぐ」の確定（POST /calendar-unregistered/{id}/link・AJAX）。picks＝{kind: 予定ID}。予定の中身は書き換えない。 */
+    /** 「🔗 手でつなぐ」の確定（POST /calendar-unregistered/{id}/link・AJAX）。picks＝{kind: 予定ID または 予定IDの並び（1つの枠に複数・12/3）}。予定の中身は書き換えない。 */
     public function handLink(Request $request, string $id)
     {
         $project = Project::find($id);
@@ -303,7 +303,7 @@ class ProjectCalendarController extends Controller
         }
         $picks = (array) $request->input('picks', []);
         try {
-            $n = ProjectEventCalendar::linkByHand(Auth::user(), $project, array_map(fn ($v) => is_scalar($v) ? (string) $v : '', $picks));
+            $n = ProjectEventCalendar::linkByHand(Auth::user(), $project, array_map(fn ($v) => is_array($v) ? array_values($v) : (is_scalar($v) ? (string) $v : ''), $picks));
         } catch (\Throwable $e) {
             report($e);
 

@@ -91,8 +91,8 @@
   <div class="cu-hand-bg" id="cuHandBg">
     <div class="cu-hand-box">
       <h3>🔗 手でつなぐ：<span id="cuHandName"></span></h3>
-      <div class="pcal-note">開催日のカレンダーの予定です（連日の終日予定も、その日にかかれば出ます）。つなぐ予定を選んでください。
-        <b>予定の中身は書き換えません。</b>ARENAは枠ごとに選べます（空の枠があってもよい・1つ以上）。</div>
+      <div class="pcal-note">開催日のカレンダーの予定です（連日の終日予定も、その日にかかれば出ます）。つなぐ予定にチェックを付けてください（<b>1つの枠にいくつでも</b>付けられます）。
+        <b>予定の中身は書き換えません。</b>ARENAは枠ごとに選べます（空の枠があってもよい・全部で1つ以上）。</div>
       <div id="cuHandBody">読んでいます…</div>
       <div style="margin-top:10px; text-align:right;">
         <button type="button" class="pcal-btn" id="cuHandCancel">やめる</button>
@@ -146,7 +146,7 @@
   });
 
   // ===== 🔗 手でつなぐ（2026-12-01 小沼さん）=====
-  // 候補を読んで窓に出す → 枠ごとに1つ（または「つながない」）を選ぶ → 確定で保存。⚠ 1件ずつ守る（失敗しても画面は止めない）。
+  // 候補を読んで窓に出す → 枠ごとにチェック（いくつでも・12/3「アリーナは複数必要」）→ 確定で保存。⚠ 1件ずつ守る（失敗しても画面は止めない）。
   var cuHand = { id: '', btn: null };
   function cuHandClose() {
     try { document.getElementById('cuHandBg').classList.remove('open'); } catch (e) { /* 閉じられなくても続ける */ }
@@ -154,10 +154,12 @@
   function cuHandPicks() {
     var picks = {};
     var n = 0;
-    document.querySelectorAll('#cuHandBody input[type=radio]:checked').forEach(function (r) {
+    document.querySelectorAll('#cuHandBody input[type=checkbox]:checked').forEach(function (r) {
       try {
-        picks[r.getAttribute('data-kind')] = r.value;
-        if (r.value) n++;
+        var k = r.getAttribute('data-kind');
+        if (!r.value) return;
+        (picks[k] = picks[k] || []).push(r.value);   // 枠ごとに、選んだ予定IDを並べる
+        n++;
       } catch (e) { /* 1つ読めなくても続ける */ }
     });
     return { picks: picks, n: n };
@@ -167,13 +169,11 @@
     Object.keys(slots || {}).forEach(function (kind) {
       try {
         var s = slots[kind] || {};
-        var name = 'cuh_' + kind;
         h += '<div class="cu-slot"><b>' + cuEsc(s.label) + '</b>';
         if (s.error) h += '<div class="pcal-note">⚠ このカレンダーを読めませんでした（編集できる権限があるか確かめてください）</div>';
-        h += '<label><input type="radio" name="' + cuEsc(name) + '" data-kind="' + cuEsc(kind) + '" value="" checked> つながない</label>';
         (s.events || []).forEach(function (ev) {
           try {
-            h += '<label><input type="radio" name="' + cuEsc(name) + '" data-kind="' + cuEsc(kind) + '" value="' + cuEsc(ev.id) + '"> '
+            h += '<label><input type="checkbox" data-kind="' + cuEsc(kind) + '" value="' + cuEsc(ev.id) + '"> '
               + cuEsc(ev.when) + '　' + cuEsc(ev.summary || '（題名なし）')
               + (ev.match ? ' <span class="cu-match">同じ企業名</span>' : '') + '</label>';
           } catch (e) { /* 1件出せなくても続ける */ }
@@ -184,7 +184,7 @@
     });
     var body = document.getElementById('cuHandBody');
     body.innerHTML = h || '候補がありません。';
-    body.querySelectorAll('input[type=radio]').forEach(function (r) {
+    body.querySelectorAll('input[type=checkbox]').forEach(function (r) {
       r.addEventListener('change', function () {
         try { document.getElementById('cuHandOk').disabled = cuHandPicks().n === 0; } catch (e) { /* 何もしない */ }
       });

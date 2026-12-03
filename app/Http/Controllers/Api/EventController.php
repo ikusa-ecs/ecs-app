@@ -169,7 +169,7 @@ class EventController extends Controller
             'sales' => array_values(array_filter(array_map(fn ($s) => trim((string) $s), is_array($p->sales_owners) ? $p->sales_owners : []), fn ($s) => $s !== '')),
             // つながっているGoogleカレンダーの予定。event_id＝APIの予定ID／GASの CalendarEvent.getId() は「event_id@google.com」
             'calendar_events' => $calendarEvents->map(fn ($r) => [
-                'kind' => $r->kind,
+                'kind' => ProjectEventCalendar::baseKind((string) $r->kind),   // 手でつないだ2つ目（arena_timed#2）も、もとの枠の名前で出す（12/3）
                 'calendar_id' => $r->calendar_id,
                 'event_id' => $r->google_event_id,
             ])->values()->all(),

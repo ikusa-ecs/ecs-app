@@ -130,7 +130,10 @@ final class ProjectEventCalendar
      * 「🔗 手でつなぐ」で選んだ予定につなぐ（予定IDを覚えるだけ・中身は書き換えない）。
      * 選べるのは、いまの候補（handCandidates）に入っている予定だけ（ほかの日・よその案件の予定はつながない）。
      *
-     * @param  array<string, string>  $picks  kind => 予定ID（空＝その枠はつながない。最低1つは要る）
+     * 1つの枠に予定をいくつでもつなげる（2026-12-03 小沼さん「アリーナの案件は複数必要」）。
+     * 2つ目からは kind に「#2」「#3」…を付けた行に残す（例 arena_timed#2）。表の決まり（案件×kind で1行）を変えずに済むため。
+     *
+     * @param  array<string, string|list<string>>  $picks  kind => 予定ID または 予定IDの並び（空＝その枠はつながない。最低1つは要る）
      * @return int つないだ数
      */
     public static function linkByHand(Person $me, Project $project, array $picks): int
@@ -142,29 +145,42 @@ final class ProjectEventCalendar
         if (! $plan['ok']) {
             throw new RuntimeException($plan['reason']);
         }
-        $picks = array_filter(array_map(fn ($v) => trim((string) $v), array_intersect_key($picks, $plan['items'])), fn ($v) => $v !== '');
-        if (! $picks) {
+        $lists = [];
+        $all = [];
+        foreach (array_intersect_key($picks, $plan['items']) as $kind => $v) {
+            $ids = array_values(array_filter(array_map(fn ($x) => is_scalar($x) ? trim((string) $x) : '', (array) $v), fn ($x) => $x !== ''));
+            if ($ids) {
+                $lists[$kind] = $ids;
+                array_push($all, ...$ids);
+            }
+        }
+        if (! $all) {
             throw new RuntimeException('つなぐ予定を1つ以上選んでください');
         }
-        if (count(array_unique($picks)) !== count($picks)) {
-            throw new RuntimeException('同じ予定を2つの枠につなぐことはできません');
+        if (count(array_unique($all)) !== count($all)) {
+            throw new RuntimeException('同じ予定を2回つなぐことはできません（2つの枠に同じ予定を選んでいます）');
         }
         $cands = self::handCandidates(GoogleCalendarSync::tokenFor($me), $project);
-        foreach ($picks as $kind => $eventId) {
-            if (! collect($cands[$kind]['events'] ?? [])->contains('id', $eventId)) {
-                throw new RuntimeException('選んだ予定がカレンダーに見つかりません（開き直してください）');
+        foreach ($lists as $kind => $ids) {
+            foreach ($ids as $eventId) {
+                if (! collect($cands[$kind]['events'] ?? [])->contains('id', $eventId)) {
+                    throw new RuntimeException('選んだ予定がカレンダーに見つかりません（開き直してください）');
+                }
             }
         }
 
         $now = Carbon::now();
-        DB::transaction(function () use ($me, $project, $plan, $picks, $now) {
-            foreach ($picks as $kind => $eventId) {
+        DB::transaction(function () use ($me, $project, $plan, $lists, $now) {
+            foreach ($lists as $kind => $ids) {
                 $item = $plan['items'][$kind];
-                ProjectCalendarEvent::updateOrCreate(['project_id' => $project->id, 'kind' => $kind], [
-                    'calendar_id' => $item['calendar'], 'google_event_id' => $eventId, 'linked' => true,
-                    'title' => mb_substr((string) $item['body']['summary'], 0, 255), 'fingerprint' => self::fingerprint($item),
-                    'registered_by' => $me->id, 'registered_at' => $now,
-                ]);
+                foreach ($ids as $i => $eventId) {
+                    // 1つ目はふつうの kind、2つ目からは arena_timed#2 のように番号つき
+                    ProjectCalendarEvent::updateOrCreate(['project_id' => $project->id, 'kind' => $i === 0 ? $kind : $kind.self::EXTRA_MARK.($i + 1)], [
+                        'calendar_id' => $item['calendar'], 'google_event_id' => $eventId, 'linked' => true,
+                        'title' => mb_substr((string) $item['body']['summary'], 0, 255), 'fingerprint' => self::fingerprint($item),
+                        'registered_by' => $me->id, 'registered_at' => $now,
+                    ]);
+                }
             }
             // 目印の行（予定IDは空）。だれ・いつもここに残る。
             ProjectCalendarEvent::updateOrCreate(['project_id' => $project->id, 'kind' => self::KIND_HAND_LINK], [
@@ -173,7 +189,18 @@ final class ProjectEventCalendar
             ]);
         });
 
-        return count($picks);
+        return count($all);
+    }
+
+    /** 手でつないだ2つ目からの予定の kind の目印（arena_timed#2 など・2026-12-03）。 */
+    public const EXTRA_MARK = '#';
+
+    /** kind から「#2」などを外した、もとの枠の名前（外向けのAPIに出すときなど）。 */
+    public static function baseKind(string $kind): string
+    {
+        $at = strpos($kind, self::EXTRA_MARK);
+
+        return $at === false ? $kind : substr($kind, 0, $at);
     }
 
     /** 画面に出す名前。 */
