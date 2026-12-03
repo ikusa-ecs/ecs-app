@@ -122,6 +122,28 @@ class GoogleCalendarTest extends TestCase
      * 同じ時刻の予定（アサイン表のGASや手入力で入れたもの）がすでにあれば、ECSからは入れない（2026-11-13 小沼さん）。
      * すでにECSが入れて二重になっていた分は、ECSが入れた方だけ消す。
      */
+    /**
+     * 連携は押した画面に戻る（2026-12-03 小沼さん「Google連携するところがわかりづらい」）。
+     * ⚠ 戻り先はこのサイトの中だけ＝よそのURLを渡されてもマイページへ。マイページの上に連携の欄が出る。
+     */
+    public function test_connect_returns_to_the_screen_and_mypage_shows_the_box(): void
+    {
+        config(['services.google_calendar.client_id' => 'cid', 'services.google_calendar.client_secret' => 'sec']);
+        [$me] = $this->setUpCase();
+        $idToken = 'x.'.rtrim(strtr(base64_encode(json_encode(['email' => 'me@ikusa.co.jp'])), '+/', '-_'), '=').'.y';
+        Http::fake(['oauth2.googleapis.com/token' => Http::response(['access_token' => 'AT', 'refresh_token' => 'RT', 'id_token' => $idToken])]);
+
+        $this->actingAsPerson($me)->get('/mypage')->assertOk()->assertSee('id="gcalTop"', false)->assertSee('function renderGcalTop', false);
+
+        $go = $this->actingAsPerson($me)->get('/google-calendar/connect?back=/gear');
+        parse_str(parse_url($go->headers->get('Location'), PHP_URL_QUERY), $q);
+        $this->actingAsPerson($me)->get('/google-calendar/callback?state='.$q['state'].'&code=c')->assertRedirect('/gear');
+
+        $go = $this->actingAsPerson($me)->get('/google-calendar/connect?back=//evil.example.com');
+        parse_str(parse_url($go->headers->get('Location'), PHP_URL_QUERY), $q);
+        $this->actingAsPerson($me)->get('/google-calendar/callback?state='.$q['state'].'&code=c')->assertRedirect('/mypage');
+    }
+
     public function test_sync_skips_slots_already_on_the_calendar(): void
     {
         config(['services.google_calendar.client_id' => 'cid', 'services.google_calendar.client_secret' => 'sec']);

@@ -23,6 +23,11 @@ class GoogleCalendarController extends Controller
         }
         $state = Str::random(40);
         $request->session()->put('google_calendar_state', $state);
+        // 連携が済んだら、押した画面に戻す（2026-12-03 小沼さん「Google連携するところがわかりづらい」）。
+        // ⚠ 戻り先はこのサイトの中だけ（「/」で始まり「//」で始まらない）＝よそのサイトへ飛ばされないように。
+        $back = (string) $request->query('back', '');
+        $request->session()->put('google_calendar_back',
+            (str_starts_with($back, '/') && ! str_starts_with($back, '//') && ! str_contains($back, '\\')) ? $back : '/mypage');
 
         return redirect()->away(GoogleCalendarSync::authUrl($state, (string) (Auth::user()->email ?? '')));
     }
@@ -45,8 +50,10 @@ class GoogleCalendarController extends Controller
             return redirect('/mypage')->with('status', '⚠ '.$e->getMessage());
         }
 
-        return redirect('/mypage')->with('status', '✅ Googleカレンダーと連携しました'.($link->google_email ? '（'.$link->google_email.'）' : '')
-            .'。「📅 今後をまとめて登録」から「Googleカレンダーに登録」を押してください。');
+        $back = (string) $request->session()->pull('google_calendar_back', '/mypage');
+
+        return redirect($back !== '' ? $back : '/mypage')->with('status', '✅ Googleカレンダーと連携しました'.($link->google_email ? '（'.$link->google_email.'）' : '')
+            .($back === '/mypage' ? '。「📅 今後をまとめて登録」から「Googleカレンダーに登録」を押してください。' : '。もう一度、さっきのボタンを押してください。'));
     }
 
     /** 今日から先のアサインをGoogleカレンダーへ書く（AJAX）。 */

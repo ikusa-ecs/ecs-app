@@ -41,7 +41,7 @@
   @if (! $gcal['configured'])
     <div class="cu-warn">Googleカレンダーとの連携は<b>準備中</b>です（管理者の設定待ち）。それまでは登録できません。</div>
   @elseif (! $gcal['linked'])
-    <div class="cu-warn">登録するには、先に<a href="/google-calendar/connect"><b>🔗 Googleカレンダーと連携</b></a>してください（はじめに1回だけ・連携が済むとマイページに戻ります）。</div>
+    <div class="cu-warn">登録するには、先に<a href="/google-calendar/connect?back=/calendar-unregistered"><b>🔗 Googleカレンダーと連携</b></a>してください（はじめに1回だけ・連携が済むとこの画面に戻ります）。</div>
   @endif
 
   {{-- まとめてつなぐ（2026-12-01 小沼さん）。ほとんどの案件はすでに手でカレンダーに予定があるので、

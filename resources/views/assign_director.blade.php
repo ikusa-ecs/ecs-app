@@ -1627,7 +1627,7 @@
           return post(offset).then(({ ok, j }) => {
             if (!ok || !j || !j.ok) {
               alert((j && j.message) || '招待できませんでした。');
-              if (j && j.needLink && confirm('いまGoogleカレンダーと連携しますか？')) location.href = '/google-calendar/connect';
+              if (j && j.needLink && confirm('いまGoogleカレンダーと連携しますか？')) location.href = '/google-calendar/connect?back=' + encodeURIComponent(location.pathname + location.search);  // 連携が済んだらこの画面に戻る（2026-12-03）
               return;
             }
             sum.invited += (j.invited || []).length;

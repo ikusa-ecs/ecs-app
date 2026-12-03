@@ -55,7 +55,7 @@
 
     function needLink() {
       if (confirm('先にGoogleカレンダーと連携してください。\n（はじめに1回だけ、Googleで「許可」を押します）\n\nいま連携しますか？')) {
-        location.href = '/google-calendar/connect';
+        location.href = '/google-calendar/connect?back=' + encodeURIComponent(location.pathname + location.search);  // 連携が済んだらこの画面に戻る（2026-12-03）
       }
     }
 

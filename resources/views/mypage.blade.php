@@ -192,6 +192,9 @@
     }
     .cal-modal-body { padding: 12px 18px; overflow-y: auto; }
     .cal-modal-note { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
+    /* マイページの上の「Googleカレンダーとの連携」（2026-12-03） */
+    .gcal-top-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .gcal-top .note { font-size: 12px; color: var(--muted); }
     .bulk-row {
       display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--line);
     }
@@ -426,6 +429,11 @@
           <a class="line-btn" href="/profile" style="text-decoration:none; display:inline-block;">氏名・所属などを編集</a>
         </div>
       </div>
+
+      <!-- Googleカレンダーとの連携（2026-12-03 小沼さん「Google連携するところがわかりづらい」）。
+           ⚠ 以前は「📅 今後をまとめて登録」を開いた中にしかボタンが無かった。ほかの画面の「マイページで連携して」もここを指す。
+           中身は renderGcalTop() が状態（未連携／連携中／準備中）で切り替える。 -->
+      <div class="panel mp-wrap gcal-top" id="gcalTop" style="margin-top:12px; display:none;"></div>
 
       <!-- 月の絞り込み -->
       <div class="panel mp-wrap" style="margin-top:12px;">
@@ -1147,6 +1155,21 @@
   // ⚠ 予定の組み立てはサーバー（App\Support\MyCalendarEvents）。ここでは押す・結果を出すだけ。
   //   以前はここで .ics を組み立てていたが、Googleへの登録と2か所になるのでサーバーへ移した。
   function upcomingCases() { return assignedCases().filter(c => !c.archived).sort((a, b) => a.off - b.off); }
+  // マイページの上の「Googleカレンダーとの連携」（2026-12-03）。準備中（管理者の設定待ち）のときは出さない。
+  function renderGcalTop() {
+    const box = document.getElementById('gcalTop');
+    const g = window.ECS_GCAL || {};
+    if (!box || !g.configured) return;
+    box.style.display = '';
+    box.innerHTML = g.linked
+      ? '<div class="gcal-top-row"><b>✅ Googleカレンダーと連携中</b><span class="note">' + escHtmlG(g.email || '') + '</span>'
+        + '<button type="button" class="btn sm" onclick="gcalDisconnect()">連携をやめる</button></div>'
+      : '<div class="gcal-top-row"><b>🔗 Googleカレンダーとまだ連携していません</b>'
+        + '<a class="btn primary sm" href="/google-calendar/connect">Googleカレンダーと連携する</a></div>'
+        + '<p class="note" style="margin:4px 0 0;">連携すると、自分の予定の一括登録・案件のカレンダー登録・「手でつなぐ」・車/音響機材の空きが使えます（はじめに1回だけ）。</p>';
+  }
+  try { renderGcalTop(); } catch (e) { console.error(e); }
+
   function renderGcalBox() {
     const g = window.ECS_GCAL || {};
     const box = document.getElementById('gcalBox');

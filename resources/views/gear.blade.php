@@ -83,7 +83,7 @@
   @if (! $gcal['configured'])
     <div class="gr-note">Googleカレンダーとの連携は、まだ準備中です（管理者の設定待ち）。</div>
   @elseif (! $gcal['linked'])
-    <div class="gr-note">機材のカレンダーを読むには、<a href="/mypage">マイページでGoogle連携してください</a>（マイページの「🔗 Googleカレンダーと連携する」）。</div>
+    <div class="gr-note">機材のカレンダーを読むには、<a href="/google-calendar/connect?back=/gear"><b>🔗 Googleカレンダーと連携</b></a>してください（はじめに1回だけ・連携が済むとこの画面に戻ります）。</div>
   @elseif ($error !== '')
     <div class="gr-note">{{ $error }}</div>
   @endif

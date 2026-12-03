@@ -34,7 +34,7 @@ class GearController extends Controller
             return response()->json(['ok' => false, 'message' => 'Googleカレンダーとの連携は、まだ準備中です（管理者の設定待ち）'], 422);
         }
         if (! GoogleCalendarLink::whereKey(Auth::id())->exists()) {
-            return response()->json(['ok' => false, 'needLink' => true, 'message' => 'マイページでGoogle連携してください（マイページの「🔗 Googleカレンダーと連携する」）'], 422);
+            return response()->json(['ok' => false, 'needLink' => true, 'message' => 'Googleカレンダーとまだ連携していません。「🔗 Googleカレンダーと連携する」から連携してください（はじめに1回だけ）'], 422);
         }
 
         return null;

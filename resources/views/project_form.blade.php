@@ -2544,7 +2544,7 @@
         + '<a href="' + esc((j && j.gearUrl) || '/gear') + '" target="_blank" rel="noopener">' + esc(T.list) + '</a></div>';
       if (!j || !j.ok) {
         h += '<div class="gb-msg">' + esc((j && j.message) || '読み込めませんでした') + '</div>';
-        if (j && j.needLink) h += '<div class="gb-row"><a href="/mypage">→ マイページでGoogle連携する</a></div>';
+        if (j && j.needLink) h += '<div class="gb-row"><a href="' + esc('/google-calendar/connect?back=' + encodeURIComponent(location.pathname + location.search)) + '">🔗 Googleカレンダーと連携する（連携したらこの画面に戻ります）</a></div>';
         box.innerHTML = h;
         return;
       }
