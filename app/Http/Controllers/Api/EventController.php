@@ -158,6 +158,9 @@ class EventController extends Controller
             'required_count' => $p->required_count,
             'director' => $p->director?->name,
             'sub_director' => $p->subDirector?->name,
+            // ECSの社員ID（名簿CSVの「ECSの社員ID」と同じ）。同じ名前の人がいても取り違えないように（2026-12-03 駐車場アプリ）
+            'director_id' => $p->director?->id,
+            'sub_director_id' => $p->subDirector?->id,
             'staff' => $staff,
             'dispatch_count' => $dispatchCount,
             'transport' => $p->transport,

@@ -51,6 +51,7 @@
 | required_count | 必要人数 |
 | director | Dの名前 |
 | sub_director | SDの名前 |
+| director_id / sub_director_id | D・SDのECSの社員ID（名簿CSVの「ECSの社員ID」と同じ。未定は null）。人を見分けるときは名前でなくこちらを使う |
 | staff | 確定スタッフ `[{ name, role }]`（仮は含まない） |
 | dispatch_count | 派遣の人数（キャンセル以外の合計） |
 | transport | 車両 |

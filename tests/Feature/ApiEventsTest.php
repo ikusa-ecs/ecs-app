@@ -73,6 +73,8 @@ class ApiEventsTest extends TestCase
             ->assertJsonPath('events.0.company', '株式会社テスト')
             ->assertJsonPath('events.0.venue.name_and_address', '体育館　東京都千代田区1-1')
             ->assertJsonPath('events.0.director', 'ディレ太郎')
+            ->assertJsonPath('events.0.director_id', $d->id)
+            ->assertJsonPath('events.0.sub_director_id', null)
             ->assertJsonPath('events.0.staff', [['name' => '確定花子', 'role' => 'FC']])
             ->assertJsonPath('events.0.dispatch_count', 3)
             ->assertJsonPath('events.0.transport', 'ハイエース')
