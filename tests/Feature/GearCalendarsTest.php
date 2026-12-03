@@ -789,4 +789,69 @@ class GearCalendarsTest extends TestCase
         $this->assertSame(0, GearCalendars::writeBackDaily()['written'], '2回目は同じ値なので何もしない');
         $this->artisan('gear:write-back')->assertSuccessful();
     }
+
+    public function test_保存で号を書き換えたらカレンダーも押さえ直す・決まっていない書き方では触らない(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['audio_equipment' => 'サンワ1号', 'transport' => '電車']);
+        $this->g['att']['E1'] = [['email' => 'hand@ikusa.co.jp'], ['email' => self::SANWA1, 'resource' => true, 'responseStatus' => 'accepted']];
+
+        // サンワ1号 → CUBE（1台だけ＝決まっている）：サンワ1号を外し、CUBEを押さえる。手で足したゲストは残す
+        $res = $this->actingAsPerson($me)->postJson('/projects/cells', ['id' => $p->id, 'audio_equipment' => 'CUBE'])->assertOk()->json();
+        $this->assertSame(['hand@ikusa.co.jp', self::CUBE], array_column($this->g['att']['E1'], 'email'));
+        $this->assertStringContainsString('カレンダーにも反映しました', $res['gear'][0]);
+
+        // CUBE → サンワ2号：CUBEを外して2号を押さえる
+        $this->actingAsPerson($me)->postJson('/projects/cells', ['id' => $p->id, 'audio_equipment' => 'サンワ2号'])->assertOk();
+        $this->assertSame(['hand@ikusa.co.jp', self::SANWA2], array_column($this->g['att']['E1'], 'email'));
+
+        // サンワ2号 → サンワ（3台あってどれか決まっていない）：押さえている2号は外さない・ほかも押さえない
+        $n = count($this->patches());
+        $res = $this->actingAsPerson($me)->postJson('/projects/cells', ['id' => $p->id, 'audio_equipment' => 'サンワ'])->assertOk()->json();
+        $this->assertSame([], $res['gear']);
+        $this->assertCount($n, $this->patches());
+
+        // 車：電車 → IKUSAカー1号・2号＝2台とも押さえる（1つの欄に号を並べた形）
+        $res = $this->actingAsPerson($me)->postJson('/projects/cells', ['id' => $p->id, 'transport' => 'IKUSAカー1号・2号'])->assertOk()->json();
+        $this->assertSame(['hand@ikusa.co.jp', self::SANWA2, self::CAR1, self::CAR2], array_column($this->g['att']['E1'], 'email'));
+        // IKUSAカー1号・2号 → IKUSAカー2台（決まっていない）：外さない
+        $n = count($this->patches());
+        $this->actingAsPerson($me)->postJson('/projects/cells', ['id' => $p->id, 'transport' => 'IKUSAカー2台'])->assertOk();
+        $this->assertCount($n, $this->patches());
+        // → 電車（車をやめた）：IKUSAカーで押さえているものを全部外す（音響のサンワ2号は残す）
+        $this->actingAsPerson($me)->postJson('/projects/cells', ['id' => $p->id, 'transport' => '電車'])->assertOk();
+        $this->assertSame(['hand@ikusa.co.jp', self::SANWA2], array_column($this->g['att']['E1'], 'email'));
+    }
+
+    public function test_保存で外す・埋まっていれば知らせる・連携していなければ保存だけして案内(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['audio_equipment' => '会場音響', 'transport' => 'IKUSAカー1号・2号']);
+        $this->g['att']['E1'] = [['email' => self::CAR1, 'resource' => true, 'responseStatus' => 'accepted'], ['email' => self::CAR2, 'resource' => true, 'responseStatus' => 'accepted']];
+
+        // 2号を消す＝2号だけ外す
+        $this->actingAsPerson($me)->postJson('/projects/cells', ['id' => $p->id, 'transport' => 'IKUSAカー1号'])->assertOk();
+        $this->assertSame([self::CAR1], array_column($this->g['att']['E1'], 'email'));
+
+        // 埋まっているCUBEは押さえない＝保存はして、知らせる
+        $this->g['list'][self::CUBE] = [$this->ev('X9', '【確定東】ほかの案件', self::CUBE)];
+        $res = $this->actingAsPerson($me)->postJson('/projects/cells', ['id' => $p->id, 'audio_equipment' => 'CUBE'])->assertOk()->json();
+        $this->assertSame('CUBE', $p->fresh()->audio_equipment);
+        $this->assertStringContainsString('押さえられませんでした', implode('', $res['gear']));
+        $this->assertSame([self::CAR1], array_column($this->g['att']['E1'], 'email'));
+
+        // 連携していない人の保存：値は保存・カレンダーは触らない・案内を出す
+        $other = $this->me(false);
+        $n = count($this->patches());
+        $res = $this->actingAsPerson($other)->postJson('/projects/cells', ['id' => $p->id, 'transport' => 'IKUSAカー2号'])->assertOk()->json();
+        $this->assertSame('IKUSAカー2号', $p->fresh()->transport);
+        $this->assertStringContainsString('連携すると', $res['gear'][0]);
+        $this->assertCount($n, $this->patches());
+
+        // ①（カレンダー→ECS）の書き戻しでは②は動かない（行ったり来たりしない）
+        $n = count($this->patches());
+        GearCalendars::writeBack($p->fresh(), 'vehicle', [$this->gear(self::CAR1)->id], GearCalendars::all('東京', 'vehicle'));
+        $this->assertSame('IKUSAカー1号', $p->fresh()->transport);
+        $this->assertCount($n, $this->patches());
+    }
 }

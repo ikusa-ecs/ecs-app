@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\GearCalendar;
+use App\Models\GoogleCalendarLink;
 use App\Models\Person;
 use App\Models\Project;
 use App\Models\ProjectCalendarEvent;
@@ -843,6 +844,141 @@ final class GearCalendars
         }
 
         return ['ok' => true, 'removed' => $removed];
+    }
+
+    /**
+     * ② ECS → カレンダー（12/3 小沼さん）。保存で移動・音響の欄が変わったら、保存した人の名義で押さえ直す。
+     *  ・動かすのは「号まで決まっている」機材だけ（「IKUSAカー1号」「サンワ2号」、号の無い1台だけの機材＝「CUBE」）。
+     *  ・「IKUSAカー」「IKUSAカー2台」「サンワ」（3台ある）のように、どれか決まっていない書き方では何もしない＝押さえている号も外さない。
+     *  ・変わった分だけ動かす：新しく書いた号＝押さえる／消した号＝外す（ほかの欄・手で足したゲストは触らない）。
+     *  ・⚠ ①（カレンダー→ECS）は Project::whereKey()->update() で書くので、ここ（保存の入口）は通らない＝行ったり来たりしない。
+     *
+     * @param  array<string,?string>  $old  欄 => 保存する前の値（音響・移動のうち渡したものだけ見る）
+     * @return list<string> 画面に出す知らせ（空＝カレンダーは触っていない）
+     */
+    public static function pushOnSave(?Person $me, Project $project, array $old): array
+    {
+        if ($project->is_cancelled || ! $project->start_date) {
+            return [];
+        }
+        $office = self::officeOf($project);
+        $plans = [];
+        foreach (self::FIELDS as $kind => $field) {
+            if (! array_key_exists($field, $old) || (string) $old[$field] === (string) $project->getAttribute($field)) {
+                continue;
+            }
+            $gears = self::all($office, $kind)->where('office', $office);
+            [$was, $wasLoose] = self::specified($old[$field], $gears);
+            [$now, $loose] = self::specified($project->getAttribute($field), $gears);
+            $add = array_diff_key($now, $was);
+            $drop = array_filter(array_diff_key($was, $now), fn ($g) => ! isset($loose[trim((string) $g->option_label)]));
+            // 「IKUSAカー2台」→「電車」のように、どの号か書いていなかった種類を丸ごとやめた＝その種類で押さえているものを全部外す
+            // （外さないと、次に開いたとき①で「電車+IKUSAカー1号・2号」に戻ってしまう）
+            $named = $loose + array_flip(array_map(fn ($g) => trim((string) $g->option_label), $now));
+            $gone = array_diff_key($wasLoose, $named);
+            if ($add || $drop || $gone) {
+                $plans[] = [$add, $drop, $gone, $gears];
+            }
+        }
+        if (! $plans || ! GoogleCalendarSync::configured()) {
+            return [];
+        }
+        if (! $me || ! GoogleCalendarLink::whereKey($me->id)->exists()) {
+            return ['車・機材のカレンダーには反映していません（Googleカレンダーと連携すると、カレンダーにも反映されます）'];
+        }
+
+        $done = [];
+        $errors = [];
+        foreach ($plans as [$add, $drop, $gone, $gears]) {
+            if ($gone) {
+                try {
+                    $records = ProjectCalendarEvent::where('project_id', $project->id)->get();
+                    foreach (self::heldOn(GoogleCalendarSync::tokenFor($me), $records, $gears) as $h) {
+                        if (isset($gone[$h['option']])) {
+                            $drop[(int) $h['gear_id']] = $gears->firstWhere('id', $h['gear_id']);
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    $errors[] = 'カレンダーを読めず、外せませんでした（'.$e->getMessage().'）';
+                }
+            }
+            foreach (array_filter($drop) as $g) {
+                try {
+                    if (self::release($me, $project, $g)['removed'] > 0) {
+                        $done[] = '外した：'.$g->label;
+                    }
+                } catch (\Throwable $e) {
+                    $errors[] = '「'.$g->label.'」を外せませんでした（'.$e->getMessage().'）';
+                }
+            }
+            foreach ($add as $g) {
+                try {
+                    if (! self::hold($me, $project, $g)['already']) {
+                        $done[] = '押さえた：'.$g->label;
+                    }
+                } catch (\Throwable $e) {
+                    $errors[] = '「'.$g->label.'」を押さえられませんでした（'.$e->getMessage().'）';
+                }
+            }
+        }
+        $out = $done ? ['カレンダーにも反映しました（'.implode('／', $done).'）'] : [];
+
+        return array_merge($out, $errors);
+    }
+
+    /**
+     * 欄の値から「どれか決まっている」機材（ID => 機材）と、「どれか決まっていない」選択肢名（名前 => true）。
+     *  ・「IKUSAカー1号・3号」＝1号と3号／「サンワ1号・CUBE」＝サンワ1号とCUBE（CUBEは1台だけなので決まっている）
+     *  ・「IKUSAカー」「IKUSAカー2台」「サンワ」（2台以上ある）＝決まっていない
+     *  ・台帳に無い号（「IKUSAカー9号」）・電車などは無視
+     *
+     * @return array{0:array<int,GearCalendar>, 1:array<string,bool>}
+     */
+    private static function specified(?string $value, Collection $gears): array
+    {
+        $labels = $gears->pluck('option_label')->filter()->map(fn ($v) => trim((string) $v))->unique()->values()->all();
+        $byLabel = $gears->groupBy(fn ($g) => trim((string) $g->option_label));
+        $picked = [];
+        $loose = [];
+        $one = function (string $name) use ($byLabel, &$picked, &$loose): void {
+            $list = $byLabel->get($name, collect());
+            if ($list->count() === 1) {
+                $picked[(int) $list->first()->id] = $list->first();
+            } else {
+                $loose[$name] = true;
+            }
+        };
+        foreach (explode('+', (string) $value) as $t) {
+            $t = trim($t);
+            if (! self::gearCount($t, $labels)) {
+                continue;   // 機材の言葉でない（電車・会場音響・知らない言葉まじり）
+            }
+            if (preg_match('/^(.+?)\s*[0-9０-９]+\s*台$/u', $t, $m)) {
+                $loose[trim($m[1])] = true;
+
+                continue;
+            }
+            $cur = null;
+            foreach (explode('・', $t) as $part) {
+                $part = trim($part);
+                if (in_array($part, $labels, true)) {
+                    $cur = $part;
+                    $one($part);
+
+                    continue;
+                }
+                if (preg_match('/^(.*?)\s*([0-9０-９]+)\s*号$/u', $part, $m)) {
+                    $cur = trim($m[1]) === '' ? $cur : trim($m[1]);
+                    $n = (int) mb_convert_kana($m[2], 'n');
+                    $g = $byLabel->get((string) $cur, collect())->first(fn ($x) => self::numberOf($x) === $n);
+                    if ($g) {
+                        $picked[(int) $g->id] = $g;
+                    }
+                }
+            }
+        }
+
+        return [$picked, $loose];
     }
 
     // ===== 月の一覧（/gear）・食い違い・アサイン表の印 =====

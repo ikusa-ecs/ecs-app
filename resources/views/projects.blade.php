@@ -1231,7 +1231,9 @@
       headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF },
       body: JSON.stringify(payload)
     })
-    .then(r => { if (!r.ok) throw new Error('save failed'); })
+    .then(r => { if (!r.ok) throw new Error('save failed'); return r.json().catch(() => null); })
+    // ② 移動・音響で号を書き換えたとき、カレンダーにも反映した／できなかった知らせ（12/3）
+    .then(res => { if (res && res.gear && res.gear.length) alert(res.gear.join('\n')); })
     .catch(() => alert('保存に失敗しました。もう一度お試しください。'));
   }
 

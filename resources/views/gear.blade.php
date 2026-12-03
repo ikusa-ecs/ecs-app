@@ -239,7 +239,11 @@
                   body: JSON.stringify(body)
                 })
                   .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
-                  .then(function () { location.reload(); })
+                  .then(function (res) {
+                    // ② カレンダーにも反映したとき・できなかったときの知らせ（12/3）
+                    if (res && res.gear && res.gear.length) alert(res.gear.join('\n'));
+                    location.reload();
+                  })
                   .catch(function (e) {
                     btn.disabled = false; btn.textContent = '決める';
                     alert('保存できませんでした（' + e + '）。案件編集から入れてください。');

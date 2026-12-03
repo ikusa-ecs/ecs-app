@@ -17,6 +17,7 @@ use App\Support\CsvText;
 use App\Support\DirectorSync;
 use App\Support\Headcount;
 use App\Support\ImportContents;
+use App\Support\GearCalendars;
 use App\Support\OfficeOptions;
 use App\Support\OfficeScope;
 use App\Support\RecentWindow;
@@ -883,8 +884,18 @@ class ProjectController extends Controller
 
         if ($editing) {
             // 上書き更新。公開状態（staff_published）は触らず維持する。
+            $gearOld = ['transport' => $editing->transport, 'audio_equipment' => $editing->audio_equipment];
             $editing->update($attributes);
             $message = "案件「{$projectName}」を更新しました。（ID: {$id}）";
+            // ② 移動・音響で号を書き換えたら、保存した人の名義で車・機材のカレンダーにも押さえ直す（12/3 小沼さん）。
+            // うまくいかなくても保存は済んでいる＝知らせだけ足す。
+            try {
+                foreach (GearCalendars::pushOnSave(Auth::user(), $editing, $gearOld) as $note) {
+                    $message .= ' '.$note;
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
         } else {
             // 新規作成。IDを発番し、登録直後は非公開（公開はボードで担当が行う）。
             $attributes['id'] = $id;
@@ -1261,9 +1272,19 @@ class ProjectController extends Controller
             }
         }
 
+        $gearOld = array_intersect_key($project->getOriginal(), array_flip(['transport', 'audio_equipment']));
         $project->save();
 
-        return response()->json(['ok' => true]);
+        // ② 移動・音響で号を書き換えたら、保存した人の名義でカレンダーにも押さえ直す（12/3 小沼さん）。
+        // 知らせ（gear）は空なら出さない。うまくいかなくても保存は済んでいる。
+        $gear = [];
+        try {
+            $gear = GearCalendars::pushOnSave(Auth::user(), $project, $gearOld);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return response()->json(['ok' => true, 'gear' => $gear]);
     }
 
     /**
