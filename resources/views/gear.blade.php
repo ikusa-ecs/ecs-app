@@ -40,9 +40,11 @@
   .gp-chip.unlinked, .gp-chip.unknown { background: var(--info-soft); color: var(--info-ink); }
   .gp-chip.none { background: var(--surface-2); color: var(--muted); font-weight: 400; }
   #gpTable.only-open tr.gp-done { display: none; }
+  .gp-sub { color: var(--muted); font-size: 11px; }
+  td.gp-short { color: var(--danger-ink); font-weight: 700; }   /* アサインが運営人数に足りない */
   .gp-pick { display: inline-flex; gap: 4px; align-items: center; margin-top: 2px; }
-  .gp-pick select { font-size: 12px; padding: 2px 4px; }
-  .gp-pick .btn { font-size: 12px; padding: 2px 10px; }
+  .gp-pick select { font-size: 12px; padding: 2px 4px; max-width: 130px; }
+  .gp-pick .btn { font-size: 12px; padding: 2px 10px; white-space: nowrap; }
 </style>
 @endpush
 
@@ -131,12 +133,20 @@
         <div class="gr-empty">この月の案件はありません。</div>
       @else
         <table class="gi only-open" id="gpTable">
-          <thead><tr><th>日</th><th>案件</th><th>🔊 音響機材</th><th>🚐 車</th></tr></thead>
+          <thead><tr><th>日</th><th>時間</th><th>案件</th><th>D</th><th>お客様</th><th>アサイン</th><th>🔊 音響機材</th><th>🚐 車</th></tr></thead>
           <tbody>
             @foreach ($projectRows as $r)
               <tr class="{{ $r['open'] ? '' : 'gp-done' }}">
                 <td style="white-space:nowrap;">{{ $r['dayText'] }}</td>
+                {{-- 時間＝スタッフの集合〜解散。下の小さい字＝イベントの開始〜終了（12/3） --}}
+                <td style="white-space:nowrap;">
+                  {{ $r['timeText'] !== '' ? $r['timeText'] : '—' }}
+                  @if ($r['eventTimeText'] !== '')<br><span class="gp-sub">イベント {{ $r['eventTimeText'] }}</span>@endif
+                </td>
                 <td><a href="/project-form?project={{ urlencode($r['id']) }}">{{ $r['name'] }}</a></td>
+                <td style="white-space:nowrap;">@if ($r['director'] !== ''){{ $r['director'] }}@else<span class="gp-sub">未定</span>@endif</td>
+                <td style="white-space:nowrap;">{{ $r['guestText'] }}</td>
+                <td style="white-space:nowrap;" class="{{ $r['assignShort'] ? 'gp-short' : '' }}">{{ $r['assignText'] }}</td>
                 @foreach (['audio', 'vehicle'] as $k)
                   <td>
                     @foreach ($r[$k] as $c)<span class="gp-chip {{ $c['cls'] }}" title="{{ $c['title'] }}">{{ $c['text'] }}</span>@endforeach

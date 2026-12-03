@@ -110,11 +110,26 @@ class GearController extends Controller
         $today = Carbon::now('Asia/Tokyo')->format('Y-m-d');
         $projectRows = [];
         if ($error === '' && $projects !== null) {
+            // アサインの人数（12/3）：アサイン表と同じ数え方＝入っている人（キャンセル除く）＋派遣の人数 ／ 運営人数
+            $ids = collect($projects)->pluck('id')->all();
+            $assigned = \App\Models\Assignment::whereIn('project_id', $ids)->where('status', '!=', 'キャンセル')
+                ->get(['project_id'])->countBy('project_id')->all();
+            $dispatched = \App\Support\DispatchRows::liveCountsFor($ids);
             foreach ($projects as $p) {
                 if ($p->start_date && $p->start_date->format('Y-m-d') < $today) {
                     continue;
                 }
                 $row = ['id' => (string) $p->id, 'dayText' => $p->start_date?->format('n/j') ?? '', 'name' => GearCalendars::nameOf($p)];
+                // 時間・お客様の人数・アサインの人数・D（12/3 小沼さん）。⚠ 画面（Blade）では組み立てない。
+                $row['timeText'] = $this->span($p->start_time, $p->end_time);
+                $ev = $this->span($p->event_start_time, $p->event_end_time);
+                $row['eventTimeText'] = $p->event_time_tbd ? '未定' : $ev;
+                $row['guestText'] = $p->guest_count !== null ? $p->guest_count.'名'.(trim((string) $p->guest_count_type) !== '' ? '（'.trim((string) $p->guest_count_type).'）' : '') : '—';
+                $filled = ($assigned[$p->id] ?? 0) + ($dispatched[$p->id] ?? 0);
+                $need = (int) ($p->required_count ?? 0);
+                $row['assignText'] = $filled.' / '.($need > 0 ? $need : '—').'名';
+                $row['assignShort'] = $need > 0 && $filled < $need;   // 足りない＝色を付ける
+                $row['director'] = $p->director?->name ?? '';
                 $open = false;
                 foreach (array_keys(GearCalendars::KINDS) as $kind) {
                     $row[$kind] = GearCalendars::chips($p, $kind, $marks[$kind] ?? []);
@@ -159,6 +174,17 @@ class GearController extends Controller
             'error' => $error,
             'gcal' => ['configured' => $configured, 'linked' => $linked],
         ]);
+    }
+
+    /** 「9:00〜18:00」の形（片方だけなら片方・どちらも無ければ空）。 */
+    private function span(?string $from, ?string $to): string
+    {
+        $f = trim((string) $from);
+        $t = trim((string) $to);
+        $f = preg_match('/^(\d{1,2}):(\d{2})/', $f, $m) ? (int) $m[1].':'.$m[2] : $f;
+        $t = preg_match('/^(\d{1,2}):(\d{2})/', $t, $m) ? (int) $m[1].':'.$m[2] : $t;
+
+        return ($f === '' && $t === '') ? '' : $f.'〜'.$t;
     }
 
     /**

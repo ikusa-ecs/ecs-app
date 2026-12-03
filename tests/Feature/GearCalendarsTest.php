@@ -391,6 +391,12 @@ class GearCalendarsTest extends TestCase
         // 未記入には選択肢が付き、この表から決められる（保存は /projects/cells）（12/3）
         $this->assertContains('IKUSAカー', $rows[$linked->id]['choices']['vehicle']);
         $this->assertSame([], $rows[$linked->id]['choices']['audio'], '未記入でないものには付けない');
+        // 時間・お客様の人数・アサインの人数・D（12/3）
+        $linked->forceFill(['start_time' => '09:00', 'end_time' => '18:00', 'event_start_time' => '13:00', 'event_end_time' => '15:00',
+            'guest_count' => 100, 'required_count' => 5, 'director_id' => $me->id])->save();
+        $r = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->original->getData()['projectRows'])->keyBy('id')[$linked->id];
+        $this->assertSame(['9:00〜18:00', '13:00〜15:00', '100名', '0 / 5名', true, $me->name],
+            [$r['timeText'], $r['eventTimeText'], $r['guestText'], $r['assignText'], $r['assignShort'], $r['director']]);
         $this->actingAsPerson($me)->postJson('/projects/cells', ['id' => $linked->id, 'transport' => '電車'])->assertOk();
         $rows = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->original->getData()['projectRows'])->keyBy('id');
         $this->assertSame(['none', '不要（電車）'], [$rows[$linked->id]['vehicle'][0]['cls'], $rows[$linked->id]['vehicle'][0]['text']]);
