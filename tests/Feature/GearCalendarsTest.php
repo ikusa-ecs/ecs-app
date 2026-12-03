@@ -465,6 +465,50 @@ class GearCalendarsTest extends TestCase
         $this->assertSame([self::CAR2], array_column($this->g['att']['E1'], 'email'));
     }
 
+    public function test_車は号ごとのチェック一覧・移動の保存値にかかわらず全号・埋まりと修理中は付けられない(): void
+    {
+        $me = $this->me();
+        // 保存されている移動は「電車」（画面で IKUSAカー に変えた直後でも選べるよう、号の一覧は出す）
+        $p = $this->project(['transport' => '電車', 'audio_equipment' => '会場音響']);
+        $car1 = $this->gear(self::CAR1);
+        $car2 = $this->gear(self::CAR2);
+        $cars = GearCalendar::where('office', '東京')->where('kind', 'vehicle')->orderBy('sort')->orderBy('id')->get();
+        $car3 = $cars[2];
+        $car4 = $cars[3];
+        $this->g['att']['E1'] = [['email' => self::CAR1, 'resource' => true, 'responseStatus' => 'accepted']];
+        $this->g['list'][self::CAR2] = [$this->ev('X1', '【確定東】ほかの案件', self::CAR2)];
+        $car3->update(['repair_status' => '修理中', 'repair_from' => '2027-01-10', 'repair_until' => '2027-01-20']);
+
+        $box = $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->assertOk()->json();
+        $this->assertSame([], $box['candidates'], '電車は押さえる候補ではない（今までどおり）');
+        $checks = collect($box['checks'])->keyBy('gear_id');
+        $this->assertCount(4, $checks);
+        // 1号＝押さえ済み（外せる）
+        $this->assertSame([true, true, 'accepted', '✅ 押さえ済み'], [$checks[$car1->id]['held'], $checks[$car1->id]['checkable'], $checks[$car1->id]['status'], $checks[$car1->id]['statusText']]);
+        // 2号＝埋まり（付けられない・案件名が出る）
+        $this->assertSame([false, false, ['【確定東】ほかの案件']], [$checks[$car2->id]['held'], $checks[$car2->id]['checkable'], $checks[$car2->id]['busy']]);
+        // 3号＝修理中（付けられない・期間つき）
+        $this->assertSame([false, '修理中（1/10〜1/20）'], [$checks[$car3->id]['checkable'], $checks[$car3->id]['repair']]);
+        // 4号＝空き
+        $this->assertSame([true, true, false], [$checks[$car4->id]['free'], $checks[$car4->id]['checkable'], $checks[$car4->id]['held']]);
+        $this->assertSame('【1号】東京IKUSAカー', $checks[$car1->id]['label']);
+
+        // 複数台：4号も押さえる → 2台押さえ済み。1号を外す → 4号だけ
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $car4->id, 'kind' => 'vehicle'])->assertOk();
+        $held = collect($this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->json('checks'))->where('held', true)->pluck('gear_id')->all();
+        $this->assertSame([$car1->id, $car4->id], $held);
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/release', ['gear_id' => $car1->id, 'kind' => 'vehicle'])->assertOk()->assertJson(['removed' => 1]);
+        $this->assertSame([$car4->id], collect($this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->json('checks'))->where('held', true)->pluck('gear_id')->values()->all());
+        $this->assertSame('電車', $p->fresh()->transport, '移動・車両の値は書き換えない');
+
+        // 埋まり・修理中は押さえられない（hold が断る）
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $car2->id, 'kind' => 'vehicle'])->assertStatus(422);
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $car3->id, 'kind' => 'vehicle'])->assertStatus(422);
+
+        // 音響の箱には号の一覧（checks）を付けない
+        $this->assertArrayNotHasKey('checks', $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id)->json());
+    }
+
     public function test_スタッフは使えない(): void
     {
         $p = $this->project();

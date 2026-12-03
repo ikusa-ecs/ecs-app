@@ -335,16 +335,17 @@ final class GearCalendars
             $out['preStay'] = true;
         }
 
-        foreach (self::need($project, $kind, $gears) as $opt => $n) {
-            $rows = [];
-            foreach ($gears->where('option_label', $opt) as $g) {
-                $row = ['gear_id' => $g->id, 'label' => $g->label, 'held' => in_array($g->id, $heldIds, true), 'free' => false, 'busy' => [], 'error' => ''];
-                if (($rep = self::repairBlock($g, $from, $to)) !== '') {
-                    $row['error'] = $rep.'のため使えません';   // その日が期間に入っていれば押さえる候補にしない（外すのはできる）
-                    $rows[] = $row;
-
-                    continue;
-                }
+        // 号ごとの空き（同じ号を2回読まないよう、1回読んだらとっておく）
+        $memo = [];
+        $rowOf = function (GearCalendar $g) use (&$memo, $heldIds, $token, $from, $to, $ours): array {
+            if (isset($memo[$g->id])) {
+                return $memo[$g->id];
+            }
+            $row = ['gear_id' => $g->id, 'label' => $g->label, 'held' => in_array($g->id, $heldIds, true), 'free' => false, 'busy' => [], 'error' => '', 'repair' => ''];
+            if (($rep = self::repairBlock($g, $from, $to)) !== '') {
+                $row['repair'] = $rep;   // 「修理中（12/5〜12/10）」（チェック一覧で🔧つきで出す）
+                $row['error'] = $rep.'のため使えません';   // その日が期間に入っていれば押さえる候補にしない（外すのはできる）
+            } else {
                 try {
                     $row['busy'] = array_column(self::busy($token, $g, $from, $to, $ours), 'summary');
                     $row['free'] = $row['busy'] === [];
@@ -352,10 +353,39 @@ final class GearCalendars
                     report($e);
                     $row['error'] = $e->getMessage();
                 }
-                $rows[] = $row;
+            }
+
+            return $memo[$g->id] = $row;
+        };
+
+        foreach (self::need($project, $kind, $gears) as $opt => $n) {
+            $rows = [];
+            foreach ($gears->where('option_label', $opt) as $g) {
+                $rows[] = $rowOf($g);
             }
             // need＝必要な台数（IKUSAカー2台なら2）／heldCount＝その種類で押さえている台数（断られたものも数える＝画面で❌が見える）
             $out['candidates'][] = ['option' => $opt, 'need' => $n, 'heldCount' => count(array_filter($rows, fn ($r) => $r['held'])), 'gears' => $rows];
+        }
+
+        // 車は「号」ごとのチェック一覧（12/3 小沼さん「号まで選択できるように」「複数台」）。
+        // 保存されている移動の値にかかわらず、その拠点の車を全部出す（画面で移動を IKUSAカー に変えた直後でも選べるように）。
+        // checkable＝チェックを付けられる（空いている）。押さえ済みは外せる。埋まり・故障/修理中・読めないものは付けられない。
+        if ($kind === self::KIND_VEHICLE) {
+            $status = collect($out['held'])->keyBy('gear_id');
+            $out['checks'] = [];
+            foreach ($gears as $g) {
+                try {
+                    $row = $rowOf($g);
+                    $h = $status->get($g->id);
+                    $row['option'] = (string) $g->option_label;
+                    $row['status'] = $h['status'] ?? '';
+                    $row['statusText'] = $h['statusText'] ?? '';
+                    $row['checkable'] = $row['held'] || ($row['free'] && $row['error'] === '');
+                    $out['checks'][] = $row;
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
         }
 
         return $out;

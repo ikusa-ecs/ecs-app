@@ -2519,6 +2519,10 @@
   .gear-box .gb-declined { color: var(--danger-ink); font-weight: 700; }
   .gear-box .gb-msg { color: var(--warn-ink); background: var(--warn-soft); border: 1px solid var(--warn-line); border-radius: 8px; padding: 6px 10px; }
   .gear-box button { padding: 2px 10px; font-size: 12px; }
+  /* 車の号ごとのチェック（12/3）。付けられない号はグレー */
+  .gear-box .gb-check { cursor: pointer; }
+  .gear-box .gb-check input { margin: 0 2px 0 0; }
+  .gear-box .gb-check.off { cursor: default; opacity: .55; }
 </style>
 <script>
   // 種類ごとに同じ形の箱を出す（2026-12-02 車両を足した）。T＝画面の言葉（音響／車両）。
@@ -2535,8 +2539,47 @@
     const T = cfg.T;
     const esc = function (s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
 
+    // ===== 車（vehicle）だけ：号ごとのチェック一覧（2026-12-03 小沼さん「号まで選択できるように」「複数台」） =====
+    const isCar = cfg.kind === 'vehicle';
+    let heldNow = 0;        // いま押さえている台数（外すために、移動が IKUSAカー でなくても一覧を出す）
+    // ⚠ 押さえた台数で「移動・車両」を自動で書き換えることはしない（12/3：号機名で持つ形にあとでまとめるため）。
+
+    // 移動・車両で、いまチェックしている選択肢（例：['電車','IKUSAカー']）
+    function transportChecked() {
+      const pick = document.getElementById('transportPick');
+      if (!pick) return [];
+      return Array.prototype.filter.call(pick.querySelectorAll('input[type="checkbox"]'), function (c) { return c.checked; });
+    }
+    // 移動が IKUSAカー を含むときだけ、号の一覧を出す（押さえている車があるときは、外せるように出す）
+    function applyVis() {
+      if (!isCar) { box.style.display = ''; return; }
+      const car = transportChecked().some(function (c) { return /IKUSAカー/.test(c.value); });
+      box.style.display = (car || heldNow > 0) ? '' : 'none';
+    }
+    function renderChecks(j) {
+      const checks = j.checks;
+      let h = '';
+      heldNow = checks.filter(function (g) { return g && g.held; }).length;
+      if (!checks.length) h += '<div class="gb-sub">この拠点の台帳に車がありません（設定画面の台帳で足せます）。</div>';
+      else h += '<div class="gb-sub">チェックを付けると、その号をカレンダーで押さえます（外すと外します）。何台でも選べます。' + (j.preStay ? '前泊の日の空きも見ています。' : '') + '</div>';
+      checks.forEach(function (g) {
+        try {
+          const can = !!(j.canTouch && g.checkable);
+          let st;
+          if (g.held) st = '<span class="' + (g.status === 'declined' ? 'gb-declined' : 'gb-sub') + '">' + esc(g.statusText || '押さえ済み') + '</span>';
+          else if (g.repair) st = '<span class="gb-busy">🔧' + esc(g.repair) + '</span>';
+          else if (g.error) st = '<span class="gb-busy">⚠ ' + esc(g.error) + '</span>';
+          else if (g.free) st = '<span class="gb-free">○ 空き</span>';
+          else st = '<span class="gb-busy">× 埋まり：' + esc((g.busy || []).join('／')) + '</span>';
+          h += '<label class="gb-row gb-check' + (can ? '' : ' off') + '"><input type="checkbox" data-gear-check="' + esc(g.gear_id) + '"'
+            + (g.held ? ' checked' : '') + (can ? '' : ' disabled') + '><b>' + esc(g.label) + '</b>' + st + '</label>';
+        } catch (e) { /* 1台の失敗で全体を止めない */ }
+      });
+      return h;
+    }
+
     function load() {
-      box.style.display = '';
+      applyVis();
       box.innerHTML = '<div class="gb-head">' + esc(T.head) + '</div><div class="gb-sub">カレンダーを読んでいます…</div>';
       fetch('/gear/project/' + encodeURIComponent(pid) + '?kind=' + encodeURIComponent(cfg.kind), { headers: { 'Accept': 'application/json' } })
         .then(function (r) { return r.json().catch(function () { return { ok: false, message: '読み込めませんでした（' + r.status + '）' }; }); })
@@ -2560,6 +2603,13 @@
             + '<span class="gb-sub">マイページの「📅 カレンダーに登録」からも登録できます</span></div>';
         }
         box.innerHTML = h;
+        return;
+      }
+      if (isCar && Array.isArray(j.checks)) {
+        h += renderChecks(j);
+        if (!j.canTouch) h += '<div class="gb-sub" style="margin-top:6px;">※ 押さえる・外すは、この案件を直せる人だけです。</div>';
+        box.innerHTML = h;
+        applyVis();
         return;
       }
       const held = Array.isArray(j.held) ? j.held : [];
@@ -2623,6 +2673,40 @@
       if (h) post('hold', h.getAttribute('data-gear-hold'), h);
       if (r) post('release', r.getAttribute('data-gear-release'), r);
     });
+
+    // 車のチェック：付けた瞬間に押さえる（hold）・外した瞬間に外す（release）。保存ボタンは待たない。
+    // 失敗したらチェックを元に戻して理由を出す。終わったらカレンダーを読み直す（カレンダー側の変更もここに出る）。
+    box.addEventListener('change', function (ev) {
+      const cb = ev.target.closest('[data-gear-check]');
+      if (!cb) return;
+      const want = cb.checked;
+      const gearId = cb.getAttribute('data-gear-check');
+      if (!want && !confirm(T.thing + 'をカレンダーの予定から外します。よろしいですか？')) { cb.checked = true; return; }
+      cb.disabled = true;
+      fetch('/gear/project/' + encodeURIComponent(pid) + '/' + (want ? 'hold' : 'release'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF },
+        body: JSON.stringify({ gear_id: gearId, kind: cfg.kind })
+      })
+        .then(function (r) { return r.json().catch(function () { return { ok: false, message: '失敗しました（' + r.status + '）' }; }); })
+        .then(function (j) {
+          if (!j || !j.ok) {
+            cb.checked = !want;   // 元に戻す
+            cb.disabled = false;
+            alert((j && j.message) || '失敗しました');
+            return;
+          }
+          if (want && j.status === 'declined') alert('押さえましたが、カレンダー側で断られました（ほかの予定と重なっています）。');
+          load();
+        })
+        .catch(function () { cb.checked = !want; cb.disabled = false; alert('通信に失敗しました。もう一度お試しください。'); });
+    });
+
+    // 移動・車両のチェックを変えたら、号の一覧を出す／隠す（IKUSAカー を含むときだけ出す）
+    if (isCar) {
+      const pick = document.getElementById('transportPick');
+      if (pick) pick.addEventListener('change', function () { try { applyVis(); } catch (e) { /* 画面を止めない */ } });
+    }
 
     load();
    } catch (e) { /* 片方の箱の失敗で、もう片方や画面を止めない */ }

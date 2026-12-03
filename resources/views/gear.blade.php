@@ -260,24 +260,44 @@
                             var st;
                             if (g.held) st = '<span class="free">✅ 押さえ中</span>';
                             else if (g.error) st = '<span class="busy">⚠ ' + esc(g.error) + '</span>';
-                            else if (g.free) st = '<span class="free">○ 空き</span>' + (j.canTouch ? ' <button type="button" class="btn primary" data-gear="' + esc(g.gear_id) + '">押さえる</button>' : '');
+                            else if (g.free) st = '<span class="free">○ 空き</span>';
                             else st = '<span class="busy">× ' + esc((g.busy || []).join('／')) + '</span>';
-                            h += '<div class="gp-g">' + esc(g.label) + ' ' + st + '</div>';
+                            // 空いている号機はチェックで何台でも選べる（12/3 小沼さん「複数台選択できるように」）
+                            var ck = (g.free && !g.held && !g.error && j.canTouch) ? '<input type="checkbox" data-gear="' + esc(g.gear_id) + '"> ' : '';
+                            h += '<label class="gp-g">' + ck + esc(g.label) + ' ' + st + '</label>';
                           } catch (e) { /* 1台の失敗で全体を止めない */ }
                         });
                       } catch (e) { /* 同上 */ }
                     });
                     if (!j.canTouch) h += '<div class="gp-sub">※ 押さえるのは、この案件を直せる人だけです。</div>';
+                    var any = /data-gear=/.test(h);
+                    if (any) h += '<div style="margin-top:4px;"><button type="button" class="btn primary gp-go" disabled>チェックした号機を押さえる</button></div>';
                     box.innerHTML = h || '押さえる候補がありません';
-                    box.querySelectorAll('[data-gear]').forEach(function (hb) {
-                      hb.addEventListener('click', function () {
-                        hb.disabled = true; hb.textContent = '押さえ中…';
-                        post('/gear/project/' + encodeURIComponent(id) + '/hold', { gear_id: Number(hb.dataset.gear), kind: kind })
-                          .then(function (r) {
-                            if (r && r.ok) { location.reload(); return; }
-                            alert((r && r.message) || '押さえられませんでした'); hb.disabled = false; hb.textContent = '押さえる';
-                          })
-                          .catch(function () { alert('押さえられませんでした（通信）'); hb.disabled = false; hb.textContent = '押さえる'; });
+                    var go = box.querySelector('.gp-go');
+                    if (!go) return;
+                    var checks = Array.prototype.slice.call(box.querySelectorAll('input[data-gear]'));
+                    checks.forEach(function (c) {
+                      c.addEventListener('change', function () {
+                        var n = checks.filter(function (x) { return x.checked; }).length;
+                        go.disabled = n === 0;
+                        go.textContent = n ? 'チェックした' + n + '台を押さえる' : 'チェックした号機を押さえる';
+                      });
+                    });
+                    // 1台ずつ順に押さえる（同時に送るとカレンダーの書き込みがぶつかるため）。失敗した号機は名前を出して残りは続ける
+                    go.addEventListener('click', function () {
+                      var ids = checks.filter(function (x) { return x.checked; }).map(function (x) { return Number(x.dataset.gear); });
+                      if (!ids.length) return;
+                      go.disabled = true; go.textContent = '押さえ中…';
+                      var errs = [];
+                      ids.reduce(function (p, gid) {
+                        return p.then(function () {
+                          return post('/gear/project/' + encodeURIComponent(id) + '/hold', { gear_id: gid, kind: kind })
+                            .then(function (r) { if (!(r && r.ok)) errs.push((r && r.message) || '押さえられませんでした'); })
+                            .catch(function () { errs.push('押さえられませんでした（通信）'); });
+                        });
+                      }, Promise.resolve()).then(function () {
+                        if (errs.length) alert(errs.join('\n'));
+                        location.reload();
                       });
                     });
                   })
