@@ -10,7 +10,9 @@ use App\Models\Project;
  * 【社内ルール】【{確度}{拠点字}】{略称}_{企業名}様{人数}名_{時間}_{営業担当}
  *   例）【確定東】捜査_OFS様100名_13-17_八重
  *       【A東】NEW運_OFS様100名_1230-17_八重
- *       【確定ARENA】場所貸し_BTS様_12-21_八重   ← ARENA案件は拠点字の代わりに「ARENA」
+ *   ARENA案件は形が別（2026-12-03 小沼さん）：【{確度}ARENA】{用途＝案件名}_{企業名}様_{人数}名_{16:00～21:00}_{営業担当}
+ *   例）【確定ARENA】TP_TP様_300名_16:00～21:00_小谷野
+ *       【確定ARENA】講演・登壇_株式会社カリテス様_200名_10:00～13:00_鈴木
  *
  * 【CalendarTitle（設定画面のテンプレート）と別にした理由】
  * ⚠ あちらは自分の予定（アサイン）向けの差し込み式で、時間の書き方（1540-1740）・営業担当（姓だけ）・
@@ -52,14 +54,29 @@ final class EventCalendarTitle
     /** その案件の題名。 */
     public static function for(Project $project): string
     {
+        $arena = self::isArena($project);
         $head = (self::YOMI[trim((string) $project->yomi)] ?? '')
-            .(self::isArena($project) ? self::ARENA : self::officeChar(self::office($project)));
+            .($arena ? self::ARENA : self::officeChar(self::office($project)));
 
         $client = trim((string) ($project->client ?? ''));
         if ($client !== '' && ! preg_match('/(様|御中)$/u', $client)) {
             $client .= '様';   // ECSは「様」を外して保存している。付いていれば重ねない。
         }
         $guest = (int) ($project->guest_count ?? 0);
+
+        if ($arena) {
+            // ARENAは別の形（2026-12-03 小沼さん）：【確定ARENA】TP_TP様_300名_16:00～21:00_小谷野
+            //   頭＝用途（案件名から・「場所貸し」は出さない）／企業名と人数は「_」で分ける／時間は「16:00～21:00」
+            $parts = [
+                self::arenaUse($project),
+                $client,
+                $guest > 0 ? $guest.'名' : '',
+                self::arenaTime($project),
+                trim((string) ((is_array($project->sales_owners) ? $project->sales_owners : [])[0] ?? '')),
+            ];
+
+            return '【'.$head.'】'.implode('_', array_values(array_filter($parts, fn ($p) => $p !== '')));
+        }
 
         $parts = [
             self::contents($project),
@@ -126,6 +143,49 @@ final class EventCalendarTitle
         }
 
         return $b === '' ? $a.'-' : $a.'-'.$b;
+    }
+
+    /**
+     * ARENAの用途（2026-12-03 小沼さん「ARENA場所貸しはいらない」）＝案件名。
+     * 昔の案件名「ARENA場所貸し(TP)」「ARENA貸し出し」は頭の「ARENA〇〇」を外し、かっこの中だけ残す。
+     * 案件名で分からなければ、ARENA以外のコンテンツの略称（例「オール社員感謝祭」）。それも無ければ出さない。
+     */
+    public static function arenaUse(Project $project): string
+    {
+        $name = trim((string) $project->project_name);
+        $name = trim((string) preg_replace('/^ARENA\s*(場所貸し|貸し出し|貸出し|貸出)?\s*/u', '', $name));
+        if (preg_match('/^[(（](.*)[)）]$/u', $name, $m)) {
+            $name = trim($m[1]);
+        }
+        if ($name !== '' && $name !== '用途記入') {
+            return $name;
+        }
+        $others = array_values(array_filter(ProjectContentName::names($project), fn ($n) => ! preg_match('/^\s*ARENA/iu', $n)));
+        if (! $others) {
+            return '';
+        }
+        $map = ContentShortName::map($others);
+
+        return implode(self::JOIN, array_map(fn ($n) => $map[$n] ?? $n, $others));
+    }
+
+    /** ARENAの時間＝「16:00～21:00」（終わりが無ければ「16:00～」・開始が分からなければ「未定」）。 */
+    private static function arenaTime(Project $project): string
+    {
+        if ($project->event_time_tbd) {
+            return self::TBD;
+        }
+        $hm = function (?string $time): string {
+            $t = str_replace('：', ':', mb_convert_kana((string) $time, 'n'));
+
+            return preg_match('/(\d{1,2})\s*:\s*(\d{2})/', $t, $m) ? (int) $m[1].':'.$m[2] : '';
+        };
+        $a = $hm($project->event_start_time);
+        if ($a === '') {
+            return self::TBD;
+        }
+
+        return $a.'～'.$hm($project->event_end_time);
     }
 
     /** 略称（コンテンツ台帳の short_name・空ならコンテンツ名）を「＋」でつなぐ。 */

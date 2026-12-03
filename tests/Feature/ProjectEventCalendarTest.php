@@ -113,7 +113,18 @@ class ProjectEventCalendarTest extends TestCase
         Content::create(['id' => 'CT-9003', 'content_name' => 'ARENA場所貸し(用途記入)', 'short_name' => '場所貸し', 'is_physical' => false, 'active' => true]);
         $p->update(['yomi' => '確定', 'content_names' => ['ARENA場所貸し(用途記入)'], 'client' => 'BTS様', 'guest_count' => null,
             'event_start_time' => '12:00', 'event_end_time' => '21:00']);
-        $this->assertSame('【確定ARENA】場所貸し_BTS様_12-21_八重', EventCalendarTitle::for($p->fresh()), 'ARENAは拠点字の代わり・様は重ねない・人数なしは省く');
+        $p->update(['project_name' => '']);
+        $this->assertSame('【確定ARENA】BTS様_12:00～21:00_八重', EventCalendarTitle::for($p->fresh()), 'ARENAは拠点字の代わり・「場所貸し」は出さない・様は重ねない・人数なしは省く');
+
+        // ARENAの形（12/3 小沼さん）：頭＝案件名（用途）・企業名と人数は「_」で分ける・時間は「16:00～21:00」
+        $p->update(['project_name' => 'TP', 'client' => 'TP', 'guest_count' => 300, 'event_start_time' => '16:00', 'event_end_time' => '21:00', 'sales_owners' => ['小谷野']]);
+        $this->assertSame('【確定ARENA】TP_TP様_300名_16:00～21:00_小谷野', EventCalendarTitle::for($p->fresh()));
+        $p->update(['project_name' => '講演・登壇', 'client' => '株式会社カリテス', 'guest_count' => 200, 'event_start_time' => '10:00', 'event_end_time' => '13:00', 'sales_owners' => ['鈴木']]);
+        $this->assertSame('【確定ARENA】講演・登壇_株式会社カリテス様_200名_10:00～13:00_鈴木', EventCalendarTitle::for($p->fresh()));
+        // 昔の案件名「ARENA場所貸し(TP)」はかっこの中だけ
+        $p->update(['project_name' => 'ARENA場所貸し(ライブリハ)']);
+        $this->assertStringStartsWith('【確定ARENA】ライブリハ_株式会社カリテス様', EventCalendarTitle::for($p->fresh()));
+        $p->update(['project_name' => 'BTS', 'client' => 'BTS様', 'guest_count' => null, 'event_start_time' => '12:00', 'event_end_time' => '21:00', 'sales_owners' => ['八重']]);
 
         // 複数コンテンツは「＋」・略称が無ければ名前・時間が無ければ「未定」・Bヨミ／Cヨミ
         $p->update(['content_names' => ['捜査型謎解き', '単発の何か'], 'yomi' => 'Bヨミ', 'event_start_time' => null, 'event_end_time' => null,
