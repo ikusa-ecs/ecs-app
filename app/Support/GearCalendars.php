@@ -76,6 +76,19 @@ final class GearCalendars
 
     private const TZ = 'Asia/Tokyo';
 
+    /** 機材の状態（gear_calendars.repair_status）。空＝使える。どれかなら空き一覧でグレー・押さえられない（12/3 小沼さん）。 */
+    public const REPAIR_STATUSES = ['故障中', '修理中'];
+
+    /** 状態を変える（空＝使えるに戻す）。 */
+    public static function setRepair(GearCalendar $gear, string $status): void
+    {
+        $status = trim($status);
+        if ($status !== '' && ! in_array($status, self::REPAIR_STATUSES, true)) {
+            throw new RuntimeException('状態は「故障中」「修理中」か空です');
+        }
+        $gear->update(['repair_status' => $status === '' ? null : $status]);
+    }
+
     // ===== 台帳 =====
 
     /** 台帳（拠点・種類で絞る。null＝絞らない）。並び＝拠点・sort・id。 */
@@ -271,6 +284,12 @@ final class GearCalendars
             $rows = [];
             foreach ($gears->where('option_label', $opt) as $g) {
                 $row = ['gear_id' => $g->id, 'label' => $g->label, 'held' => in_array($g->id, $heldIds, true), 'free' => false, 'busy' => [], 'error' => ''];
+                if ((string) $g->repair_status !== '') {
+                    $row['error'] = $g->repair_status.'のため使えません';   // 押さえる候補にしない（外すのはできる）
+                    $rows[] = $row;
+
+                    continue;
+                }
                 try {
                     $row['busy'] = array_column(self::busy($token, $g, $from, $to, $ours), 'summary');
                     $row['free'] = $row['busy'] === [];
@@ -352,6 +371,9 @@ final class GearCalendars
      */
     public static function hold(Person $me, Project $project, GearCalendar $gear): array
     {
+        if ((string) $gear->repair_status !== '') {
+            throw new RuntimeException('「'.$gear->label.'」は'.$gear->repair_status.'です。ほかの号機を選んでください');
+        }
         [$records, $target] = self::targetOrFail($project, $gear);
         $token = GoogleCalendarSync::tokenFor($me);
         [$from, $to] = self::dayRange($project);

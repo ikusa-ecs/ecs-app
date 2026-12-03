@@ -342,6 +342,29 @@ class GearCalendarsTest extends TestCase
         $this->actingAsPerson($me)->get('/assign-sheet?month=2027-01')->assertOk()->assertSee('transport-row', false);
     }
 
+    public function test_故障中・修理中はグレーで押さえられない(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['transport' => 'IKUSAカー', 'audio_equipment' => '会場音響']);
+        $car = $this->gear(self::CAR1);
+
+        $this->actingAsPerson($me)->postJson('/gear/'.$car->id.'/repair', ['status' => '壊れた'])->assertStatus(422);
+        $this->actingAsPerson($me)->postJson('/gear/'.$car->id.'/repair', ['status' => '故障中'])->assertOk()->assertJson(['status' => '故障中']);
+
+        $box = $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->json();
+        $row = collect($box['candidates'][0]['gears'])->firstWhere('gear_id', $car->id);
+        $this->assertSame(['free' => false, 'error' => '故障中のため使えません'], ['free' => $row['free'], 'error' => $row['error']]);
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $car->id, 'kind' => 'vehicle'])
+            ->assertStatus(422)->assertJson(['message' => '「'.$car->label.'」は故障中です。ほかの号機を選んでください']);
+
+        $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->assertSee('gr-repair', false)->assertSee('🔧故障中');
+
+        // 直ったら空に戻す
+        $this->actingAsPerson($me)->postJson('/gear/'.$car->id.'/repair', ['status' => ''])->assertOk();
+        $this->assertNull($car->fresh()->repair_status);
+        $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->assertDontSee('gr-repair"', false);
+    }
+
     public function test_車を押さえる・外す(): void
     {
         $me = $this->me();

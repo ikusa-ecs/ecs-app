@@ -26,6 +26,12 @@
   .gr-ev.declined { background: var(--danger-soft); border-color: var(--danger-line); color: var(--danger-ink); text-decoration: line-through; }
   .gr-ev.multi { background: var(--warn-soft); border-color: var(--warn-line); color: var(--warn-ink); }
   .gr-err { color: var(--danger-ink); font-size: 11px; }
+  /* 故障中・修理中の機材はグレー（12/3） */
+  table.gr tr.gr-repair td { background: repeating-linear-gradient(45deg, var(--surface-2) 0 6px, var(--line) 6px 8px); color: var(--muted); }
+  table.gr tr.gr-repair td.gr-name { text-decoration: line-through; text-decoration-color: var(--muted); }
+  table.gr tr.gr-repair .gr-ev { opacity: .5; }
+  .gr-rep { display: inline-block; margin-left: 4px; font-size: 10.5px; font-weight: 700; color: var(--danger-ink); text-decoration: none; }
+  .gr-st { font-size: 10.5px; padding: 0 2px; margin-top: 2px; max-width: 90px; }
   .gr-issues { margin: 18px 0 0; }
   table.gi { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--panel); color: var(--ink); }
   table.gi th, table.gi td { padding: 6px 9px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
@@ -109,8 +115,13 @@
               <tr><td class="gr-name" style="color:var(--muted);">（台帳になし）</td><td colspan="{{ count($days) }}"></td></tr>
             @endif
             @foreach ($sec['gears'] as $g)
-              <tr>
-                <td class="gr-name">{{ $g->label }}@if (! $officeScope)<br><span style="color:var(--muted); font-size:10.5px;">{{ $g->office }}</span>@endif
+              <tr class="{{ $g->repair_status ? 'gr-repair' : '' }}">
+                <td class="gr-name">{{ $g->label }}@if ($g->repair_status)<span class="gr-rep">🔧{{ $g->repair_status }}</span>@endif
+                  @if (! $officeScope)<br><span style="color:var(--muted); font-size:10.5px;">{{ $g->office }}</span>@endif
+                  <br><select class="gr-st" data-gid="{{ $g->id }}" title="故障中・修理中にすると、グレーになり押さえられなくなります">
+                    <option value="">使える</option>
+                    @foreach ($repairStatuses as $st)<option value="{{ $st }}" @selected($g->repair_status === $st)>🔧{{ $st }}</option>@endforeach
+                  </select>
                   @if (isset($sec['gearErrors'][$g->id]))<br><span class="gr-err" title="{{ $sec['gearErrors'][$g->id] }}">⚠ 読めませんでした</span>@endif
                 </td>
                 @foreach ($dayHeads as $dh)
@@ -130,7 +141,23 @@
         @endforeach
       </table>
     </div>
-    <p class="gr-intro" style="margin-top:6px;">緑＝押さえ済み／黄＝同じ日に2件以上／赤の取り消し線＝断られた（重なり）。マスにマウスを乗せると題名が全部出ます。押すと案件を開きます（ECSの案件とつながっている予定だけ）。</p>
+    <script>
+      // 機材の故障中・修理中を切り替える → 画面を読み直す（12/3）
+      document.querySelectorAll('.gr-st').forEach(function (sel) {
+        sel.addEventListener('change', function () {
+          sel.disabled = true;
+          fetch('/gear/' + encodeURIComponent(sel.dataset.gid) + '/repair', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' },
+            body: JSON.stringify({ status: sel.value })
+          }).then(function (r) { return r.json(); }).then(function (j) {
+            if (j && j.ok) { location.reload(); return; }
+            alert((j && j.message) || '保存できませんでした'); sel.disabled = false;
+          }).catch(function () { alert('保存できませんでした（通信）'); sel.disabled = false; });
+        });
+      });
+    </script>
+    <p class="gr-intro" style="margin-top:6px;">グレー＝🔧故障中・修理中（機材名の下で切り替え。押さえる候補に出ません）。緑＝押さえ済み／黄＝同じ日に2件以上／赤の取り消し線＝断られた（重なり）。マスにマウスを乗せると題名が全部出ます。押すと案件を開きます（ECSの案件とつながっている予定だけ）。</p>
   @endif
 
   @if ($gcal['configured'] && $gcal['linked'] && $error === '')

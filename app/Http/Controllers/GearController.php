@@ -180,6 +180,7 @@ class GearController extends Controller
             'issues' => $issues,
             'projectRows' => $projectRows,
             'gearFields' => GearCalendars::FIELDS,   // 未記入を決めるときに送る列名（audio_equipment／transport）
+            'repairStatuses' => GearCalendars::REPAIR_STATUSES,   // 機材の故障中・修理中の選択肢
             'error' => $error,
             'gcal' => ['configured' => $configured, 'linked' => $linked],
         ]);
@@ -343,6 +344,22 @@ class GearController extends Controller
      * 台帳の保存（POST /settings/gear-calendars・管理者以上）。
      * rows[ID][...]＝今ある行を直す（active を外す＝止める）／new[...]＝1行足す（名前が空なら足さない）。
      */
+    /** 機材を「故障中／修理中／使える」にする（空き一覧の機材名の横から・12/3 小沼さん）。社員なら誰でも。 */
+    public function repair(Request $request, int $gid)
+    {
+        $gear = GearCalendar::find($gid);
+        if (! $gear) {
+            return response()->json(['ok' => false, 'message' => '機材が見つかりません（ページを読み直してください）'], 404);
+        }
+        try {
+            GearCalendars::setRepair($gear, (string) $request->input('status', ''));
+        } catch (\Throwable $e) {
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['ok' => true, 'status' => (string) $gear->repair_status]);
+    }
+
     public function saveSettings(Request $request)
     {
         $rows = (array) $request->input('rows', []);
