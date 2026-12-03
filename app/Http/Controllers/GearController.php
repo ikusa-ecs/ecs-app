@@ -98,7 +98,7 @@ class GearController extends Controller
                 'kindText' => GearCalendars::KINDS[$kind],
                 'gearHead' => $kind === GearCalendars::KIND_VEHICLE ? '車' : '機材',
                 'gears' => $month['gears'] ?? GearCalendars::all($office, $kind),
-                'cells' => $this->cells($month['events'] ?? []),
+                'cells' => $this->cells($month['events'] ?? [], $month['viewDays'][0] ?? ''),
                 'gearErrors' => $month['errors'] ?? [],
             ];
             // 故障中・修理中：機材ID => {text, from, until, days[日付]=true}（期間の日のマスだけグレー・12/3）
@@ -228,28 +228,58 @@ class GearController extends Controller
     /**
      * 表のマス：機材ID => 日 => [{summary, status, project, cls, short, title}]
      * ⚠ 画面（Blade）では計算しない（このリポジトリのBladeの罠）。マスの色・短い題名もここで作る。
+     * 連日の予定はカレンダーのように1本の帯でつなぐ（12/3 小沼さん）：
+     *   join＝'l'（前の日とつながる）・'r'（次の日とつながる）・'lr'（両方）・''（1日だけ）。
+     *   題名は帯の頭（予定の初日か、表の左端の日）だけに出す。同じ予定が同じ段に並ぶよう、連日の予定を上に・始まりの早い順に並べる。
      */
-    private function cells(array $events): array
+    private function cells(array $events, string $firstDay = ''): array
     {
         $cells = [];
         // マスの短い題名は「案件名（企業名）」だけ（12/3 小沼さん「【確定東】いらない」）。案件とつながっていればECSの名前を使う。
         $pids = collect($events)->flatten(1)->map(fn ($ev) => $ev['projects'][0] ?? null)->filter()->unique()->values();
         $projects = $pids->isEmpty() ? collect() : Project::whereIn('id', $pids)->get()->keyBy(fn ($p) => (string) $p->id);
         foreach ($events as $gid => $list) {
-            foreach ($list as $ev) {
-                foreach ($ev['days'] as $d) {
-                    $cells[$gid][$d][] = ['summary' => $ev['summary'], 'status' => $ev['status'], 'project' => $ev['projects'][0] ?? null];
+            foreach ($list as $k => $ev) {
+                $evDays = array_values($ev['days']);
+                foreach ($evDays as $i => $d) {
+                    $prev = $i > 0 && $evDays[$i - 1] === date('Y-m-d', strtotime($d.' -1 day')) && $d !== $firstDay;
+                    $next = isset($evDays[$i + 1]) && $evDays[$i + 1] === date('Y-m-d', strtotime($d.' +1 day'));
+                    // 帯の頭から何日つづくか（題名をその幅まで出す）
+                    $span = 1;
+                    while (! $prev && isset($evDays[$i + $span]) && $evDays[$i + $span] === date('Y-m-d', strtotime($d.' +'.$span.' day'))) {
+                        $span++;
+                    }
+                    $cells[$gid][$d][] = [
+                        'summary' => $ev['summary'], 'status' => $ev['status'], 'project' => $ev['projects'][0] ?? null,
+                        'key' => $k,
+                        'join' => ($prev ? 'l' : '').($next ? 'r' : ''),
+                        'head' => ! $prev,   // 帯の頭だけ題名を出す
+                        'width' => 14 + 13 * ($span - 1),
+                        'sort' => (count($evDays) > 1 ? '0' : '1').($evDays[0] ?? '').$ev['summary'],
+                    ];
+                }
+            }
+        }
+        // 重なり（同じ日に2件以上）は、連日の帯なら全部の日を同じ色に（日ごとに色が変わると帯が切れて見える）
+        $multi = [];
+        foreach ($cells as $gid => $byDay) {
+            foreach ($byDay as $list) {
+                if (count(array_filter($list, fn ($c) => $c['status'] !== 'declined')) >= 2) {
+                    foreach ($list as $c) {
+                        $multi[$gid][$c['key']] = true;
+                    }
                 }
             }
         }
         foreach ($cells as $gid => $byDay) {
             foreach ($byDay as $d => $list) {
-                $live = count(array_filter($list, fn ($c) => $c['status'] !== 'declined'));
+                usort($list, fn ($a, $b) => strcmp($a['sort'], $b['sort']));
+                $cells[$gid][$d] = $list;
                 foreach ($list as $i => $c) {
                     $declined = $c['status'] === 'declined';
                     $cells[$gid][$d][$i] += [
-                        'cls' => $declined ? 'declined' : ($live >= 2 ? 'multi' : ''),
-                        'short' => mb_strimwidth(GearCalendars::shortTitle($c['summary'], $projects->get((string) $c['project'])), 0, 14, '…'),
+                        'cls' => ($declined ? 'declined' : (isset($multi[$gid][$c['key']]) ? 'multi' : '')).($c['join'] !== '' ? ' join-'.$c['join'] : ''),
+                        'short' => $c['head'] ? mb_strimwidth(GearCalendars::shortTitle($c['summary'], $projects->get((string) $c['project'])), 0, $c['width'], '…') : '',
                         'title' => $c['summary'].($declined ? '（断られた）' : ''),
                     ];
                 }

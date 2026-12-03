@@ -298,6 +298,32 @@ class GearCalendarsTest extends TestCase
         $this->assertSame([], $this->actingAsPerson($me)->get('/gear?ym=2027-01')->original->getData()['sections'][1]['full']);
     }
 
+    public function test_連日の予定は1本の帯につなぐ・題名は頭だけ(): void
+    {
+        $me = $this->me();
+        $car = GearCalendar::where('office', '東京')->where('kind', 'vehicle')->orderBy('sort')->first();
+        $long = $this->ev('L1', '連日の案件_B様_1-3_八重', $car->calendar_id);
+        $long['end'] = ['dateTime' => '2027-01-18T00:00:00+09:00'];   // 1/15〜1/17 の3日
+        $this->g['list'][$car->calendar_id] = [$this->ev('S1', '1日だけ_C様', $car->calendar_id, 'accepted', '2027-01-16'), $long];
+        $cells = $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()
+            ->original->getData()['sections'][1]['cells'][$car->id];
+
+        $this->assertSame(['join-r', 'join-lr', 'join-l'], [
+            trim(str_replace('multi', '', $cells['2027-01-15'][0]['cls'])),
+            trim(str_replace('multi', '', $cells['2027-01-16'][0]['cls'])),
+            trim(str_replace('multi', '', $cells['2027-01-17'][0]['cls'])),
+        ]);
+        $this->assertSame([true, false, false], [$cells['2027-01-15'][0]['head'], $cells['2027-01-16'][0]['head'], $cells['2027-01-17'][0]['head']]);
+        $this->assertSame('1日だけ（C）', $cells['2027-01-16'][1]['short'], '連日の帯が上・1日だけの予定は下に並ぶ');
+        // 16日だけ重なっていても、帯は3日とも同じ色（重なりの色）。題名は頭の日だけ・帯の長さぶん長く出せる
+        $this->assertSame([true, true, true], [
+            str_contains($cells['2027-01-15'][0]['cls'], 'multi'),
+            str_contains($cells['2027-01-16'][0]['cls'], 'multi'),
+            str_contains($cells['2027-01-17'][0]['cls'], 'multi'),
+        ]);
+        $this->assertSame(['連日の案件（B）', ''], [$cells['2027-01-15'][0]['short'], $cells['2027-01-16'][0]['short']]);
+    }
+
     public function test_車の台帳は東京のIKUSAカー4台・2回流しても増えない(): void
     {
         $cars = GearCalendar::where('office', '東京')->where('kind', 'vehicle')->orderBy('sort')->get();

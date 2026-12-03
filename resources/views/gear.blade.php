@@ -25,6 +25,13 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 86px; text-decoration: none; }
   .gr-ev.declined { background: var(--danger-soft); border-color: var(--danger-line); color: var(--danger-ink); text-decoration: line-through; }
   .gr-ev.multi { background: var(--warn-soft); border-color: var(--warn-line); color: var(--warn-ink); }
+  /* 連日の予定は隣の日のマスまで帯を伸ばして1本に見せる（12/3）。題名は帯の頭だけ */
+  .gr-ev.join-l, .gr-ev.join-lr { margin-left: -5px; border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .gr-ev.join-l, .gr-ev.join-lr { position: relative; z-index: 0; }
+  .gr-ev.join-r, .gr-ev.join-lr { margin-right: -5px; border-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  /* 帯の頭の題名は、つながる次の日の帯の上まではみ出して読めるように */
+  .gr-ev.join-r { max-width: none; overflow: visible; position: relative; z-index: 1; }
+  table.gr td.gr-name { z-index: 3; }
   .gr-err { color: var(--danger-ink); font-size: 11px; }
   /* 故障中・修理中の機材はグレー（12/3） */
   /* 期間の日のマスだけ斜線のグレー（12/3「何日から何日」） */
@@ -134,9 +141,9 @@
                   <td class="gr-cell {{ $dh['out'] ? 'out' : '' }} {{ isset($sec['full'][$dh['date']]) ? 'full' : '' }} {{ isset($sec['repair'][$g->id]['days'][$dh['date']]) ? 'rep' : '' }}" @if (isset($sec['repair'][$g->id]['days'][$dh['date']])) title="🔧{{ $sec['repair'][$g->id]['text'] }}" @endif>
                     @foreach ($sec['cells'][$g->id][$dh['date']] ?? [] as $c)
                       @if ($c['project'])
-                        <a class="gr-ev {{ $c['cls'] }}" href="/project-form?project={{ urlencode($c['project']) }}" title="{{ $c['title'] }}">{{ $c['short'] }}</a>
+                        <a class="gr-ev {{ $c['cls'] }}" href="/project-form?project={{ urlencode($c['project']) }}" title="{{ $c['title'] }}">{{ $c['head'] ? $c['short'] : "\u{00A0}" }}</a>
                       @else
-                        <span class="gr-ev {{ $c['cls'] }}" title="{{ $c['title'] }}">{{ $c['short'] }}</span>
+                        <span class="gr-ev {{ $c['cls'] }}" title="{{ $c['title'] }}">{{ $c['head'] ? $c['short'] : "\u{00A0}" }}</span>
                       @endif
                     @endforeach
                   </td>
