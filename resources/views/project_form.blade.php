@@ -1147,7 +1147,7 @@
         <div class="spacer"></div>
         <button type="button" class="btn" id="addNextBtn" style="display:none;" onclick="saveAndNext()">＋ 同じ内容で次の日程を追加</button>
         <button type="button" class="btn" onclick="saveDraft()">下書きとして保存</button>
-        <button type="button" class="btn primary" onclick="savePublish()">確定</button>
+        <button type="button" class="btn primary" onclick="savePublish(this)">確定</button>
       </div>
 @endverbatim
 </form>
@@ -1784,10 +1784,27 @@
   // （開催日だけ空。サーバー側 store() が ?copy= 付きで開き直す・2026-08-21 baba）
   function saveAndNext() { submitForm('next'); }
   function saveDraft() { submitForm('draft'); }
-  function savePublish() {
-    if (!check()) return;
-    if (!confirmDanger()) return;
-    if (!confirm('この案件を確定して保存しますか？')) return;
+  // 2026-12-03 小沼さん：確認の窓（confirm）は画面のいちばん上に出て目線が飛ぶので、
+  //   ボタンの所で「2度押し」にした。1回目＝入力チェックをしてボタンが赤い「もう一度押すと確定」に変わる。
+  //   3秒以内にもう1回押すと保存。押さなければ元の「確定」に戻る（押し間違いの保存は防ぐ）。
+  function savePublish(btn) {
+    if (btn && btn.dataset.armed !== '1') {
+      if (!check()) return;
+      if (!confirmDanger()) return;
+      btn.dataset.armed = '1';
+      btn.dataset.label = btn.textContent;
+      btn.textContent = 'もう一度押すと確定';
+      btn.style.background = '#d33';
+      btn.style.borderColor = '#d33';
+      btn.style.color = '#fff';
+      btn._disarm = setTimeout(function () {
+        btn.dataset.armed = '';
+        btn.textContent = btn.dataset.label || '確定';
+        btn.style.background = btn.style.borderColor = btn.style.color = '';
+      }, 3000);
+      return;
+    }
+    if (btn) { clearTimeout(btn._disarm); btn.disabled = true; btn.textContent = '保存しています…'; }
     document.getElementById('contentNamesField').value = selectedContents.join(',');
     // 「この案件だけで使う」を選んだ名前も一緒に送る（この名前は台帳に登録されない）
     document.getElementById('oneoffNamesField').value = oneOffContents.join(',');
