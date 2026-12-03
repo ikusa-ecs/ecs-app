@@ -436,10 +436,31 @@ class GearCalendarsTest extends TestCase
         $this->assertFalse($marks[$linked->id][0]['ok']);
     }
 
+    public function test_前泊ありの車は前泊の予定にも押さえる・音響は本番だけ(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['transport' => 'IKUSAカー', 'audio_equipment' => 'SANWA', 'lodging' => '前泊有']);
+        ProjectCalendarEvent::create(['project_id' => $p->id, 'kind' => 'pre_stay', 'calendar_id' => self::TOKYO, 'google_event_id' => 'PRE1']);
+
+        $this->assertTrue($this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->json('preStay'));
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $this->gear(self::CAR1)->id, 'kind' => 'vehicle'])->assertOk();
+        $this->assertSame([self::CAR1], array_column($this->g['att']['E1'], 'email'));
+        $this->assertSame([self::CAR1], array_column($this->g['att']['PRE1'], 'email'), '前泊の日の予定にも車');
+
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $this->gear(self::SANWA1)->id])->assertOk();
+        $this->assertSame([self::CAR1], array_column($this->g['att']['PRE1'], 'email'), '音響は前泊の予定に入れない');
+
+        // 外すと両方から外れる
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/release', ['gear_id' => $this->gear(self::CAR1)->id, 'kind' => 'vehicle'])
+            ->assertOk()->assertJson(['removed' => 2]);
+        $this->assertSame([], $this->g['att']['PRE1']);
+    }
+
     public function test_マスの名前は案件名と企業名だけ(): void
     {
         $this->assertSame('会議室（コニカミノルタジャパン）', GearCalendars::shortTitle('【確定東】会議室_コニカミノルタジャパン様45名_1540-1740_横山'));
         $this->assertSame('捜査（OFS）', GearCalendars::shortTitle('【Aヨミ東】捜査_OFS様_13-17'));
         $this->assertSame('機材メンテ', GearCalendars::shortTitle('機材メンテ'));
+        $this->assertSame('前泊 会議室（コニカ）', GearCalendars::shortTitle('【前泊】【確定東】会議室_コニカ様45名_1540-1740_横山'));
     }
 }

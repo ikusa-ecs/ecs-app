@@ -262,6 +262,10 @@ final class GearCalendars
         $heldIds = array_column($out['held'], 'gear_id');
         $ours = self::eventIds($records);
         [$from, $to] = self::dayRange($project);
+        if ($kind === self::KIND_VEHICLE && self::preStayRow($records)) {
+            $from = $from->copy()->subDay();   // 前泊の日も空いているか（hold と同じ）
+            $out['preStay'] = true;
+        }
 
         foreach (self::need($project, $kind, $gears) as $opt => $n) {
             $rows = [];
@@ -351,31 +355,57 @@ final class GearCalendars
         [$records, $target] = self::targetOrFail($project, $gear);
         $token = GoogleCalendarSync::tokenFor($me);
         [$from, $to] = self::dayRange($project);
+        // 車は前泊の日も要る（12/3 小沼さん）。前泊の予定があれば、前日も空きを確かめて、そちらにも招待する。
+        $pre = $gear->kind === self::KIND_VEHICLE ? self::preStayRow($records) : null;
+        if ($pre) {
+            $from = $from->copy()->subDay();
+        }
         $busy = self::busy($token, $gear, $from, $to, self::eventIds($records));
         if ($busy) {
             throw new RuntimeException('「'.$gear->label.'」は、もう埋まっています（'.implode('／', array_column($busy, 'summary')).'）。ほかの号機を選んでください');
         }
 
         $url = self::eventUrl($target);
-        $got = Http::withToken($token)->get($url);
-        if (! $got->successful()) {
-            throw new RuntimeException(self::errorText($got->status(), 'read'));
-        }
-        $now = (array) ($got->json('attendees') ?? []);
         $mail = mb_strtolower($gear->calendar_id);
-        $already = collect($now)->contains(fn ($a) => mb_strtolower((string) ($a['email'] ?? '')) === $mail);
+        $already = self::invite($token, $url, $gear);
+        if ($pre) {
+            self::invite($token, self::eventUrl($pre), $gear);
+        }
         if (! $already) {
-            $now[] = ['email' => $gear->calendar_id, 'resource' => true];
-            $res = Http::withToken($token)->patch($url.'?sendUpdates=none', ['attendees' => array_values($now)]);
-            if (! $res->successful()) {
-                throw new RuntimeException(self::errorText($res->status(), 'write'));
-            }
             self::history($project, null, $gear->label);
             self::forgetMonth($gear, $project);
         }
         $st = self::statusOn($token, $url, $mail);
 
         return ['ok' => true, 'status' => $st, 'statusText' => self::STATUS_TEXT[$st] ?? $st, 'already' => $already];
+    }
+
+    /** 予定に機材を招待する（もう入っていれば何もしない）。もう入っていたか を返す。 */
+    private static function invite(string $token, string $url, GearCalendar $gear): bool
+    {
+        $got = Http::withToken($token)->get($url);
+        if (! $got->successful()) {
+            throw new RuntimeException(self::errorText($got->status(), 'read'));
+        }
+        $now = (array) ($got->json('attendees') ?? []);
+        $mail = mb_strtolower($gear->calendar_id);
+        if (collect($now)->contains(fn ($a) => mb_strtolower((string) ($a['email'] ?? '')) === $mail)) {
+            return true;
+        }
+        $now[] = ['email' => $gear->calendar_id, 'resource' => true];
+        $res = Http::withToken($token)->patch($url.'?sendUpdates=none', ['attendees' => array_values($now)]);
+        if (! $res->successful()) {
+            throw new RuntimeException(self::errorText($res->status(), 'write'));
+        }
+
+        return false;
+    }
+
+    /** 前泊の日の予定の控え（予定IDのあるもの）。無ければ null。 */
+    public static function preStayRow(Collection $records): ?ProjectCalendarEvent
+    {
+        return $records->first(fn ($r) => $r->kind === ProjectEventCalendar::KIND_PRE_STAY
+            && (string) $r->google_event_id !== '' && (string) $r->calendar_id !== '');
     }
 
     /** 外す（指定の機材だけ。人や他の機材は消さない）。案件の予定のどれに入っていても外す。 */
@@ -848,17 +878,19 @@ final class GearCalendars
      */
     public static function shortTitle(string $summary, ?Project $p = null): string
     {
+        // 前泊の日の予定（【前泊】【確定東】…）は頭に「前泊 」を付けて、本番の日と見分ける
+        $head = str_starts_with(trim($summary), ProjectEventCalendar::PRE_STAY_MARK) ? '前泊 ' : '';
         if ($p) {
-            return self::nameOf($p);
+            return $head.self::nameOf($p);
         }
-        $s = trim(preg_replace('/^【[^】]*】\s*/u', '', trim($summary)));
+        $s = trim(preg_replace('/^(【[^】]*】\s*)+/u', '', trim($summary)));
         $parts = explode('_', $s);
         if (count($parts) < 2) {
-            return $s;
+            return $head.$s;
         }
         $client = trim(preg_replace(['/\s*\d+\s*名.*$/u', '/様$/u'], '', trim($parts[1])));
 
-        return trim($parts[0]).($client !== '' ? '（'.$client.'）' : '');
+        return $head.trim($parts[0]).($client !== '' ? '（'.$client.'）' : '');
     }
 
     private static function name(Project $p): string

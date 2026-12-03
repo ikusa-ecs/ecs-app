@@ -65,6 +65,10 @@ class ProjectEventCalendarTest extends TestCase
                 return Http::response(['id' => 'x'], $this->google['patch']);
             }
 
+            if ($r->method() === 'DELETE' && isset($this->google['del'][$eventId])) {
+                return Http::response(null, $this->google['del'][$eventId]);
+            }
+
             return Http::response(null, 204);
         });
     }
@@ -181,6 +185,25 @@ class ProjectEventCalendarTest extends TestCase
         $this->google['patch'] = 404;
         $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk()->assertJson(['created' => 1, 'updated' => 0]);
         $this->assertSame('new2', ProjectCalendarEvent::where('project_id', $p->id)->sole()->google_event_id);
+    }
+
+    public function test_前泊ありは前日に【前泊】の予定も作る(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['lodging' => '前後泊あり']);
+        $this->fakeGoogle();
+
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk()->assertJson(['created' => 2, 'state' => ['state' => 'done']]);
+        $pre = collect($this->posted())->first(fn ($r) => str_starts_with($r['summary'], '【前泊】'));
+        $this->assertSame('【前泊】【確定東】捜査_OFS様100名_13-17_八重', $pre['summary']);
+        $this->assertSame($p->start_date->copy()->subDay()->format('Y-m-d'), $pre['start']['date']);
+        $this->assertSame($p->start_date->format('Y-m-d'), $pre['end']['date']);
+        $this->assertSame(self::TOKYO, ProjectCalendarEvent::where('project_id', $p->id)->where('kind', 'pre_stay')->sole()->calendar_id);
+
+        // 前泊が無くなったら前泊の予定は片づける
+        $p->update(['lodging' => '無']);
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk()->assertJson(['updated' => 1, 'removed' => 1]);
+        $this->assertSame(['main'], ProjectCalendarEvent::pluck('kind')->all());
     }
 
     public function test_ARENAは3本・時刻が無ければ2本(): void
@@ -654,6 +677,43 @@ class ProjectEventCalendarTest extends TestCase
         $this->assertSame([], $this->posted(), '予定は作らない');
     }
 
+    public function test_作った予定を外す_Googleからも消す_手で消してあっても戻る(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $this->fakeGoogle();
+        $this->google['del'] = ['gone1' => 404, 'deny1' => 403];
+        ProjectCalendarEvent::create(['project_id' => $p->id, 'kind' => 'main', 'calendar_id' => self::TOKYO, 'google_event_id' => 'gone1', 'linked' => false]);
+        ProjectCalendarEvent::create(['project_id' => $p->id, 'kind' => 'setup', 'calendar_id' => self::TOKYO, 'google_event_id' => 'own1', 'linked' => true]);
+
+        // 登録済みに「外す」が出る
+        $this->actingAsPerson($me)->get('/calendar-registered')->assertOk()->assertSee('cu-remove', false);
+
+        // 手で消してあった予定（404）も外れる。つないだ手作りの予定は Google に DELETE しない
+        $this->actingAsPerson($me)->postJson('/calendar-registered/'.$p->id.'/remove')->assertOk()->assertJson(['ok' => true, 'deleted' => 1, 'kept' => 1]);
+        $this->assertSame(0, ProjectCalendarEvent::count());
+        $dels = collect(Http::recorded())->map(fn ($x) => $x[0])->filter(fn ($r) => $r->method() === 'DELETE')->map(fn ($r) => $r->url())->values()->all();
+        $this->assertCount(1, $dels);
+        $this->assertStringEndsWith('/gone1', $dels[0]);
+        $this->assertSame([$p->id], $this->actingAsPerson($me)->get('/calendar-unregistered')->original->getData()['rows']->pluck('id')->all());
+
+        // 消せなかった予定は記録を残す（二重に作らないため）
+        ProjectCalendarEvent::create(['project_id' => $p->id, 'kind' => 'main', 'calendar_id' => self::TOKYO, 'google_event_id' => 'deny1', 'linked' => false]);
+        $this->actingAsPerson($me)->postJson('/calendar-registered/'.$p->id.'/remove')->assertStatus(422);
+        $this->assertSame(1, ProjectCalendarEvent::count());
+
+        // 手で登録済みは「外す」の対象外。未連携は連携を求める。スタッフは押せない
+        ProjectCalendarEvent::query()->delete();
+        \App\Support\ProjectEventCalendar::markManual($me, $p);
+        $this->actingAsPerson($me)->postJson('/calendar-registered/'.$p->id.'/remove')->assertStatus(422);
+        $this->assertSame(1, ProjectCalendarEvent::count());
+        $other = $this->me(false);
+        $other->update(['name' => '別']);
+        $p->update(['sales_owners' => ['別']]);
+        $this->actingAsPerson($other)->postJson('/calendar-registered/'.$p->id.'/remove')->assertStatus(422)->assertJson(['needLink' => true]);
+        $s = PersonFactory::new()->staff()->create();
+        $this->actingAsPerson($s)->postJson('/calendar-registered/'.$p->id.'/remove')->assertRedirect();
+    }
     public function test_スタッフは使えない(): void
     {
         $p = $this->project();

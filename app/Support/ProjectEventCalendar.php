@@ -45,6 +45,15 @@ final class ProjectEventCalendar
     public const KIND_OFFICE_COPY = 'office_copy';
 
     /**
+     * 前泊ありの案件の、前日の終日の予定「【前泊】…」（2026-12-03 小沼さん「前泊ありのものはカレンダー必要」）。
+     * 本番の予定と同じカレンダー（ふつう＝拠点／ARENA＝ARENA）に作る。車はこちらにも押さえる（GearCalendars::hold）。
+     * 前泊の判定の正本＝Lodging::hasPreStay。
+     */
+    public const KIND_PRE_STAY = 'pre_stay';
+
+    public const PRE_STAY_MARK = '【前泊】';
+
+    /**
      * 人が「この案件はカレンダーに登録されている」と印を付けたもの（2026-12-01 小沼さん）。
      * 例：手で作った連日の予定（1本で何日かにまたがる）は2日目以降を探せないので、人が見て印を付ける。
      * ⚠ Googleには何もしない。calendar_id・google_event_id は空。
@@ -85,6 +94,49 @@ final class ProjectEventCalendar
         }
 
         return ProjectCalendarEvent::where('project_id', $project->id)->delete() > 0;
+    }
+
+    /**
+     * 「作った」「つないだ」予定を外して未登録に戻す（2026-12-03 小沼さん「作ったものを外すがない」）。
+     * ECSが作った予定は Google からも消す。つないだ手作りの予定は Google に残す（記録だけ消す）。
+     * ⚠ 消せなかった予定の記録は残す（記録だけ消えると、作り直したときに二重になるため）。もう無い予定（404・410）は消えたものとする。
+     * 手で登録済み・手でつないだは対象外（「未登録に戻す」で戻す）。
+     *
+     * @return array{deleted:int, kept:int, failed:int}
+     */
+    public static function removeRegistered(Person $me, Project $project): array
+    {
+        $rows = ProjectCalendarEvent::where('project_id', $project->id)->get();
+        if ($rows->isEmpty() || $rows->contains(fn ($r) => in_array($r->kind, [self::KIND_MANUAL, self::KIND_HAND_LINK], true))) {
+            throw new RuntimeException('この案件は外せません（手で付けた印・手でつないだ記録は「未登録に戻す」で戻してください）');
+        }
+        $token = GoogleCalendarSync::tokenFor($me);
+        $out = ['deleted' => 0, 'kept' => 0, 'failed' => 0];
+        foreach ($rows as $row) {
+            if ($row->linked) {
+                $row->delete();   // 手作りの予定は消さない
+                $out['kept']++;
+
+                continue;
+            }
+            try {
+                $res = Http::withToken($token)->delete(self::eventsUrl($row->calendar_id).'/'.rawurlencode($row->google_event_id));
+                $gone = in_array($res->status(), [404, 410], true);
+            } catch (\Throwable $e) {
+                report($e);
+                $out['failed']++;
+
+                continue;
+            }
+            if ($res->successful() || $gone) {
+                $row->delete();
+                $out['deleted']++;
+            } else {
+                $out['failed']++;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -266,6 +318,7 @@ final class ProjectEventCalendar
         self::KIND_ARENA_ALLDAY => 'ARENAイベント（終日）',
         self::KIND_ARENA_TIMED => 'ARENAイベント（時刻つき）',
         self::KIND_OFFICE_COPY => '拠点のイベントカレンダー（終日のコピー）',
+        self::KIND_PRE_STAY => '前泊の日（前日・終日）',
     ];
 
     private const TZ = 'Asia/Tokyo';
@@ -311,6 +364,10 @@ final class ProjectEventCalendar
                 $items[self::KIND_ARENA_TIMED] = ['calendar' => $arenaCal, 'body' => self::body($project, $title, $timed)];
             }
             $items[self::KIND_OFFICE_COPY] = ['calendar' => $officeCal, 'body' => $allDay];
+        }
+        if (Lodging::hasPreStay($project->lodging)) {
+            $items[self::KIND_PRE_STAY] = ['calendar' => $arena ? $arenaCal : $officeCal,
+                'body' => self::body($project, self::PRE_STAY_MARK.$title, null, $project->start_date->copy()->subDay())];
         }
 
         return ['ok' => true, 'reason' => '', 'office' => $office, 'items' => $items];
@@ -529,12 +586,14 @@ final class ProjectEventCalendar
                 $cals = array_merge($cals, array_values($takeover));
             }
             $list = [];
+            // 前泊の予定は前日を探す（予定の中身の日付で探す）
+            $on = (string) ($item['body']['start']['date'] ?? $date);
             foreach ($cals as $cal) {
-                foreach (self::dayEvents($token, $cal, $date, $cache) ?? [] as $c) {
+                foreach (self::dayEvents($token, $cal, $on, $cache) ?? [] as $c) {
                     if (isset($known[$c['id']]) || $c['ecs'] || mb_stripos(self::squash($c['summary']), $key) === false) {
                         continue;   // ECSが入れた予定・どこかの案件にもうつないだ予定・企業名が違う予定は出さない
                     }
-                    if (($kind === self::KIND_ARENA_ALLDAY && $c['timed']) || ($kind === self::KIND_ARENA_TIMED && ! $c['timed'])) {
+                    if ((in_array($kind, [self::KIND_ARENA_ALLDAY, self::KIND_PRE_STAY], true) && $c['timed']) || ($kind === self::KIND_ARENA_TIMED && ! $c['timed'])) {
                         continue;
                     }
                     $list[] = ['id' => $c['id'], 'summary' => $c['summary'], 'when' => $c['when'], 'calendar' => $cal];
@@ -700,12 +759,13 @@ final class ProjectEventCalendar
         return sha1($item['calendar'].'|'.json_encode($item['body'], JSON_UNESCAPED_UNICODE));
     }
 
-    /** 予定の中身。$span＝null なら終日、[開始, 終了] なら時刻つき。 */
-    private static function body(Project $project, string $title, ?array $span): array
+    /** 予定の中身。$span＝null なら終日、[開始, 終了] なら時刻つき。$on＝終日の日（省略＝開催日。前泊は前日）。 */
+    private static function body(Project $project, string $title, ?array $span, ?Carbon $on = null): array
     {
-        $day = $project->start_date->format('Y-m-d');
+        $on ??= $project->start_date;
+        $day = $on->format('Y-m-d');
         $when = $span === null
-            ? ['start' => ['date' => $day], 'end' => ['date' => $project->start_date->copy()->addDay()->format('Y-m-d')]]
+            ? ['start' => ['date' => $day], 'end' => ['date' => $on->copy()->addDay()->format('Y-m-d')]]
             : ['start' => ['dateTime' => $span[0]->format('Y-m-d\TH:i:sP'), 'timeZone' => self::TZ],
                 'end' => ['dateTime' => $span[1]->format('Y-m-d\TH:i:sP'), 'timeZone' => self::TZ]];
 
