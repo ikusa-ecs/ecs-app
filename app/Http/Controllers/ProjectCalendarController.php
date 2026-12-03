@@ -254,6 +254,30 @@ class ProjectCalendarController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    /**
+     * 「外す」（POST /calendar-registered/{id}/remove・2026-12-03 小沼さん）。作った・つないだ予定を外して未登録に戻す。
+     * ECSが作った予定は Google からも消す（押した人の Google 名義）。正本＝ProjectEventCalendar::removeRegistered。
+     */
+    public function remove(string $id)
+    {
+        $project = Project::find($id);
+        if ($bad = $this->handGate($project)) {
+            return $bad;
+        }
+        try {
+            $n = ProjectEventCalendar::removeRegistered(Auth::user(), $project);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+        if ($n['failed'] > 0) {
+            return response()->json(['ok' => false, 'message' => 'Googleの予定を消せなかった分があります（'.$n['failed'].'件）。カレンダーの権限を確かめて、もう一度押してください'] + $n, 422);
+        }
+
+        return response()->json(['ok' => true] + $n);
+    }
+
     /** 「🔗 手でつなぐ」の前段のチェック（mark と同じ門＋Google連携ずみ）。だめなら JSON の返事、よければ null。 */
     private function handGate(?Project $project)
     {

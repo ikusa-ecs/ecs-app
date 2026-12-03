@@ -28,7 +28,8 @@
   <p class="cu-intro">
     拠点のイベントカレンダーに<b>登録済み</b>の、今日から先の案件です（対象の拠点：<b>{{ implode('・', $targets) ?: 'なし' }}</b>）。<br>
     「作った」＝ECSが予定を作った／「つないだ」＝手で作ってあった予定につないだ／「手でつないだ」＝人が「🔗 手でつなぐ」で予定を選んでつないだ／「手で登録済み」＝人が見て印を付けた（Googleには何もしていません）。<br>
-    「手でつないだ」「手で登録済み」は<b>「未登録に戻す」</b>で取り消せます（Googleのカレンダーの予定は消えません・変わりません）。
+    「手でつないだ」「手で登録済み」は<b>「未登録に戻す」</b>で取り消せます（Googleのカレンダーの予定は消えません・変わりません）。<br>
+    「作った」「つないだ」は<b>「外す」</b>で未登録に戻せます（ECSが作った予定はGoogleからも消します・手で消してあっても大丈夫・Google連携が必要）。
     @if ($officeScope)
       <br>※ いまは <b>{{ $officeScope }}</b> の案件だけを出しています。
     @endif
@@ -56,6 +57,8 @@
               <td class="nw">
                 @if ($r['manual'] || ($r['hand'] ?? false))
                   <button type="button" class="cu-btn cu-unmark" data-id="{{ $r['id'] }}">未登録に戻す</button>
+                @else
+                  <button type="button" class="cu-btn cu-remove" data-id="{{ $r['id'] }}">外す</button>
                 @endif
               </td>
             </tr>
@@ -69,6 +72,33 @@
 @push('scripts')
 <script>
   window.ECS_CSRF = '{{ csrf_token() }}';
+  // 「外す」＝作った・つないだ予定を外して未登録に戻す（2026-12-03）。ECSが作った予定はGoogleからも消す。⚠ 1件ずつ守る。
+  document.querySelectorAll('.cu-remove').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      try {
+        if (!confirm('この案件のカレンダー登録を外して、未登録に戻しますか？\nECSが作った予定は、Googleカレンダーからも消します（手で作ってつないだ予定は消しません）。\nもう手で消してある予定は、そのまま記録だけ外します。')) return;
+        btn.disabled = true;
+        fetch('/calendar-registered/' + encodeURIComponent(btn.getAttribute('data-id')) + '/remove', {
+          method: 'POST',
+          headers: { 'X-CSRF-TOKEN': window.ECS_CSRF || '', 'Accept': 'application/json' }
+        })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+          .then(function (res) {
+            if (res.j && res.j.needLink) {
+              if (confirm((res.j.message || '') + '\n今から連携しますか？')) location.href = '/google-calendar/connect?back=' + encodeURIComponent(location.pathname + location.search);
+              btn.disabled = false;
+              return;
+            }
+            if (!res.ok || !res.j || !res.j.ok) throw new Error((res.j && res.j.message) || '外せませんでした');
+            var tr = btn.closest('tr');
+            if (tr) tr.parentNode.removeChild(tr);
+          })
+          .catch(function (e) { btn.disabled = false; alert('⚠ ' + (e && e.message ? e.message : '外せませんでした')); });
+      } catch (e) {
+        btn.disabled = false;
+      }
+    });
+  });
   // 「未登録に戻す」＝手で付けた印だけ消す。押したら行を消す。⚠ 1件ずつ守る。
   document.querySelectorAll('.cu-unmark').forEach(function (btn) {
     btn.addEventListener('click', function () {
