@@ -203,6 +203,9 @@ class GearController extends Controller
     private function cells(array $events): array
     {
         $cells = [];
+        // マスの短い題名は「案件名（企業名）」だけ（12/3 小沼さん「【確定東】いらない」）。案件とつながっていればECSの名前を使う。
+        $pids = collect($events)->flatten(1)->map(fn ($ev) => $ev['projects'][0] ?? null)->filter()->unique()->values();
+        $projects = $pids->isEmpty() ? collect() : Project::whereIn('id', $pids)->get()->keyBy(fn ($p) => (string) $p->id);
         foreach ($events as $gid => $list) {
             foreach ($list as $ev) {
                 foreach ($ev['days'] as $d) {
@@ -217,7 +220,7 @@ class GearController extends Controller
                     $declined = $c['status'] === 'declined';
                     $cells[$gid][$d][$i] += [
                         'cls' => $declined ? 'declined' : ($live >= 2 ? 'multi' : ''),
-                        'short' => mb_strimwidth($c['summary'], 0, 14, '…'),
+                        'short' => mb_strimwidth(GearCalendars::shortTitle($c['summary'], $projects->get((string) $c['project'])), 0, 14, '…'),
                         'title' => $c['summary'].($declined ? '（断られた）' : ''),
                     ];
                 }

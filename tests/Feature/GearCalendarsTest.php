@@ -7,6 +7,7 @@ use App\Models\GoogleCalendarLink;
 use App\Models\Person;
 use App\Models\Project;
 use App\Models\ProjectCalendarEvent;
+use App\Support\GearCalendars;
 use Database\Factories\PersonFactory;
 use Database\Factories\ProjectFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -433,5 +434,12 @@ class GearCalendarsTest extends TestCase
         $this->assertTrue($marks[$manual->id][0]['unlinked']);
         $this->assertArrayNotHasKey('unlinked', $marks[$linked->id][0]);
         $this->assertFalse($marks[$linked->id][0]['ok']);
+    }
+
+    public function test_マスの名前は案件名と企業名だけ(): void
+    {
+        $this->assertSame('会議室（コニカミノルタジャパン）', GearCalendars::shortTitle('【確定東】会議室_コニカミノルタジャパン様45名_1540-1740_横山'));
+        $this->assertSame('捜査（OFS）', GearCalendars::shortTitle('【Aヨミ東】捜査_OFS様_13-17'));
+        $this->assertSame('機材メンテ', GearCalendars::shortTitle('機材メンテ'));
     }
 }

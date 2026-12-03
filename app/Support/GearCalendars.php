@@ -842,6 +842,25 @@ final class GearCalendars
         return ProjectContentName::of($p).(trim((string) $p->client) !== '' ? '（'.trim((string) $p->client).'）' : '');
     }
 
+    /**
+     * カレンダーのマスに出す短い名前＝「案件名（企業名）」だけ（【確定東】や時間・担当は出さない）。
+     * 案件とつながっていればECSの名前。つながっていなければ予定名「【確定東】会議室_○○様45名_…」から読み取る。
+     */
+    public static function shortTitle(string $summary, ?Project $p = null): string
+    {
+        if ($p) {
+            return self::nameOf($p);
+        }
+        $s = trim(preg_replace('/^【[^】]*】\s*/u', '', trim($summary)));
+        $parts = explode('_', $s);
+        if (count($parts) < 2) {
+            return $s;
+        }
+        $client = trim(preg_replace(['/\s*\d+\s*名.*$/u', '/様$/u'], '', trim($parts[1])));
+
+        return trim($parts[0]).($client !== '' ? '（'.$client.'）' : '');
+    }
+
     private static function name(Project $p): string
     {
         return ($p->start_date ? $p->start_date->format('n/j').' ' : '').ProjectContentName::of($p)
