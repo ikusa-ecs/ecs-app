@@ -288,6 +288,26 @@ class AssignSlotTest extends TestCase
         $this->assertTrue(! empty($card['blockLines'][0]['s']['dAuto']), 'ヘルプを出すならD未定が出る');
     }
 
+    /**
+     * 運営人数が仮（取込で空だったので仮の5名）の案件は、決まった人数に見せない（2026-12-03 小沼さん）。
+     * 「0/仮5名」と出し、黄色い枠・人数不足にしない。アサイン表で人数を入れ直すと仮が外れる。
+     */
+    public function test_運営人数が仮なら仮と出して黄色くしない(): void
+    {
+        $p = $this->project();
+        $p->update(['required_count' => 5, 'count_tentative' => true]);
+
+        $html = $this->sheet($p)->assertOk()->getContent();
+        $this->assertStringContainsString('0/仮5名', $html);
+        $this->assertDoesNotMatchRegularExpression('/class="mrow mblk slot[^"]*need-empty/', $html, '黄色くしない');
+
+        $this->actingAsPerson($this->manager())->postJson('/assign-sheet/project', [
+            'project_id' => $p->id, 'field' => 'required_count', 'value' => '6',
+        ])->assertOk();
+        $this->assertFalse((bool) $p->fresh()->count_tentative, '人が入れ直したら仮ではない');
+        $this->assertStringContainsString('0/6名', $this->sheet($p)->getContent());
+    }
+
     /** イベプラ待ちのD枠は、日別ボードの「書いた枠」には出さない（今までどおり赤い「空き D」）。 */
     public function test_イベプラの枠は日別ボードの書いた枠に出さない(): void
     {

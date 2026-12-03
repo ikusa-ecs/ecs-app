@@ -839,6 +839,8 @@ class AssignBoardController extends Controller
                 // 運営人数の表示用（「6〜8」の形）と、IKUSAの添え書き（2026-09-18 baba要望）。
                 // ⚠ 添え書きの文言は App\Support\Headcount::ikusaNote が正本（画面ごとに書かない）。
                 'needLabel' => Headcount::label($p->required_count_min, $p->required_count),
+                // 運営人数が仮（取込で空だったので仮で入れた数）。画面で「仮」と出す（2026-12-03 小沼さん「あたかも正になってるのやめて」）。
+                'needTentative' => (bool) $p->count_tentative,
                 'needIkusaNote' => Headcount::ikusaNote($p->ikusa_count_min, $p->ikusa_count),
                 'mine' => $mine,
                 // 拠点間の関わりの札（例：「名古屋からヘルプ」「名古屋に巻き取り」）。2026-09-18 baba要望。

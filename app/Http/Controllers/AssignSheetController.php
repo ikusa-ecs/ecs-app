@@ -321,6 +321,8 @@ class AssignSheetController extends Controller
                 // ⚠ 規模が空の案件は小型あつかい（＝15行）。正本＝App\Support\ProjectScale。
                 'blockRows'   => ProjectScale::of($p->scale) === '大型' ? 30 : 15,
                 'need_i'      => (int) ($p->required_count ?? 0),
+                // 運営人数が仮（取込で空だったので仮で入れた数・count_tentative）。画面で「仮」と出し、黄色・不足にしない。
+                'countTentative' => (bool) $p->count_tentative,
                 // 運営人数のうちIKUSAが出す人数の添え書き（2026-09-18 baba要望）。
                 // ⚠ 文言は App\Support\Headcount::ikusaNote が正本（画面ごとに書かない）。
                 'needIkusaNote' => Headcount::ikusaNote($p->ikusa_count_min, $p->ikusa_count),
@@ -451,6 +453,8 @@ class AssignSheetController extends Controller
             $range = Headcount::parse($value);
             $project->required_count = $range['max'];
             $project->required_count_min = $range['min'];
+            // 人がここで数字を入れた＝もう仮ではない（AssignPublishController と同じ考え方・2026-12-03）。
+            $project->count_tentative = false;
         } elseif (in_array($field, self::INT_FIELDS, true)) {
             $project->{$field} = ($value === '') ? null : (int) $value;
         } elseif (in_array($field, self::BOOL_FIELDS, true)) {

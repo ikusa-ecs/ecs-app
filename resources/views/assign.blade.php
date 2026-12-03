@@ -869,6 +869,8 @@
       // 運営人数の表示（「6〜8」の形）と、IKUSAの添え書き「（IKUSA 10名）」（2026-09-18）。
       // ⚠ 詰め替えを忘れるとカードに出ない。
       needLabel:c.needLabel || '', needIkusaNote:c.needIkusaNote || '',
+      // 運営人数が仮（未定）か。⚠ 詰め替えを忘れると「仮」が出ず、決まった人数に見える（2026-12-03）。
+      needTentative:!!c.needTentative,
       // 案件規模（小型／中型／大型）。⚠ 2026-09-18 まで**ここに書き写していなかった**＝
       //   カードに大型の札が出ないだけでなく、**MCの規模上限の判定（scaleOf）も効いていなかった**。
       scale:c.scale || '',
@@ -3368,7 +3370,7 @@
       : '';
     const memCol =
       `<div class="cc-col">
-         <div class="col-h"><span class="cl-toggle" onclick="toggleCol(this)"><span class="cl-arrow">▾</span> メンバー（${filled}/${c.need}名）</span>${kariN ? `<span class="kari-warn" title="「仮」の人はスタッフの画面に出ません。名前の横の「仮」を押すと確定にできます。">仮 ${kariN}名</span>` : ''}${fixEmpBtn}</div>
+         <div class="col-h"><span class="cl-toggle" onclick="toggleCol(this)"><span class="cl-arrow">▾</span> メンバー（${filled}/${c.needTentative ? '仮' : ''}${c.need}名）</span>${kariN ? `<span class="kari-warn" title="「仮」の人はスタッフの画面に出ません。名前の横の「仮」を押すと確定にできます。">仮 ${kariN}名</span>` : ''}${fixEmpBtn}</div>
          <div class="col-list">${dSlotRowHtml(c, editMode)}${memRows || '<div class="mem-none">メンバー未割当</div>'}${dispatchRowsHtml(c)}${autoSlotRowsHtml(c, editMode)}</div>
          ${editMode ? `<div class="add-row">
              <button class="mini" onclick="openPicker('${c.id}','employee')" title="社員を名前でしぼって、チェックした人をまとめて入れます">＋社員を追加</button>
@@ -3507,7 +3509,7 @@
             <span><span class="ic">📍</span> <span class="venue" title="${c.place || ''}">${c.placeShort || c.place || '—'}</span></span>
             ${c.meetPlace ? `<span><span class="ic">🚩</span> 集合場所：${c.meetPlace}</span>` : ''}
             ${c.sales ? `<span><span class="ic">💼</span> 営業：${escHtml(c.sales)}</span>` : ''}
-            ${(c.needLabel || c.needIkusaNote) ? `<span><span class="ic">👥</span> 運営 ${c.needLabel ? c.needLabel + '名' : '—'}${c.needIkusaNote || ''}</span>` : ''}
+            ${(c.needLabel || c.needIkusaNote) ? `<span><span class="ic">👥</span> 運営 ${c.needLabel ? (c.needTentative ? '仮' : '') + c.needLabel + '名' : '—'}${c.needIkusaNote || ''}</span>` : ''}
             ${guestTeamHtml(c)}
           </div>
         </div>
@@ -3531,7 +3533,9 @@
         <div class="fbar"><i class="${barCls}" style="width:${Math.round(ratio*100)}%;"></i></div>
         <span class="fnum">${filled}${settled
           ? `<span class="need">名（この人数で確定・予定${c.need}名）</span>`
-          : `<span class="need"> / ${c.need}名</span>`}</span>
+          : (c.needTentative
+            ? `<span class="need" title="運営人数はまだ決まっていません（仮の${c.need}名）。「✎ 人数」で直すと仮が外れます"> / 仮${c.need}名（未定）</span>`
+            : `<span class="need"> / ${c.need}名</span>`)}</span>
         <button class="edit-btn need-edit" onclick="editNeed('${c.id}')"
                 title="運営人数（必要人数）を直します。案件登録・アサイン表・公開ボードと同じ欄に保存されます">✎ 人数</button>
       </div>

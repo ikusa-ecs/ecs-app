@@ -1532,11 +1532,11 @@
             </div>
             <div class="d-item">
               <span class="d-label">運営人数</span>
-              <span style="font-weight:600;">${p.need ? p.need + '名' : '<span style=\"color:var(--muted);font-weight:400;\">（未設定）</span>'}<span style="color:var(--muted);font-weight:400;font-size:11.5px;margin-left:4px;">${p.needIkusaNote}</span></span>
+              <span style="font-weight:600;">${p.need ? (p.tentative ? '仮' : '') + p.need + '名' + (p.tentative ? '（未定）' : '') : '<span style=\"color:var(--muted);font-weight:400;\">（未設定）</span>'}<span style="color:var(--muted);font-weight:400;font-size:11.5px;margin-left:4px;">${p.needIkusaNote}</span></span>
             </div>
             <div class="d-item">
               <span class="d-label">お客様人数・チーム数</span>
-              <span style="font-weight:600;">${p.guests}名${p.tentative ? '（仮）' : ''}<span style="color:var(--muted);margin:0 5px;">/</span>${p.teams}チーム</span>
+              <span style="font-weight:600;">${p.guests}名<span style="color:var(--muted);margin:0 5px;">/</span>${p.teams}チーム</span>
             </div>
             <div class="d-item">
               <span class="d-label">移動・音響</span>
@@ -1923,7 +1923,7 @@
           p.client  ? 'クライアント：' + p.client : '',
           p.place   ? '会場：' + p.place : '',
           (p.meet && p.meet !== '—') ? '集合' + p.meet + '〜解散' + (p.leave || '—') : '時間未定',
-          p.need    ? '運営' + p.need + '名' + (p.needIkusaNote || '') : '',
+          p.need    ? '運営' + (p.tentative ? '仮' : '') + p.need + '名' + (p.needIkusaNote || '') : '',
           p.director && p.director !== '未定' ? 'D：' + p.director : '',
           p.draft   ? '※下書き' : ''
         ].filter(Boolean).join('\n');

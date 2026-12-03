@@ -519,7 +519,8 @@
 @php
   // 未充足（メンバー数 < 必要人数）のカード数を数えて表示に使う。
   // ⚠ 人を出さない巻き取り案件（noStaffing）は数えない＝こちらが埋める案件ではない（2026-12-03）。
-  $shortCount = collect($cards)->filter(fn ($c) => empty($c['noStaffing']) && $c['need_i'] > 0 && $c['filled'] < $c['need_i'])->count();
+  //   運営人数が仮（countTentative）の案件も数えない＝決まっていない数で「不足」と言わない。
+  $shortCount = collect($cards)->filter(fn ($c) => empty($c['noStaffing']) && empty($c['countTentative']) && $c['need_i'] > 0 && $c['filled'] < $c['need_i'])->count();
 @endphp
 
 <div class="sheet-controls">
@@ -597,7 +598,7 @@
   <div class="sheet-row" id="sheetRow">
     @foreach ($cards as $c)
       @php
-        $short = empty($c['noStaffing']) && $c['need_i'] > 0 && $c['filled'] < $c['need_i'];
+        $short = empty($c['noStaffing']) && empty($c['countTentative']) && $c['need_i'] > 0 && $c['filled'] < $c['need_i'];
 
         // 各項目を積む。編集できる項目は 'edit'=>true＋'inputs'（欄の指定）を持つ＝編集モードで入力欄に切り替わる。
         // 空でも常に積み、非編集時は .pe-empty で隠す（上に詰まる）。営業・物品担当もここで直せる（2026-11-09）。Dは下のメンバーの行で入れ替える（2026-11-17）。
@@ -670,7 +671,8 @@
             'inputs' => [['f' => 'guest_count', 'v' => $c['guests'], 't' => 'number', 'w' => 'num', 'ph' => '人数', 'suf' => '名'], ['f' => 'team_count', 'v' => $c['teams'], 't' => 'number', 'w' => 'num', 'ph' => 'チーム', 'suf' => 'チーム']]],
           ['edit' => true, 'lbl' => '運営',
             // ⚠ 「（IKUSA ◯名）」は読むだけ（直すのは案件登録から）。文言＝Headcount::ikusaNote が正本。
-            'read' => ($c['need'] !== '' ? $c['need'] . '名' : '') . $c['needIkusaNote'],
+            // 運営人数が仮（取込で空だったので仮で入れた数）なら「仮」と出す（2026-12-03 小沼さん「あたかも正になってるのやめて」）。
+            'read' => ($c['need'] !== '' ? (! empty($c['countTentative']) ? '仮' : '') . $c['need'] . '名' . (! empty($c['countTentative']) ? '（未定）' : '') : '') . $c['needIkusaNote'],
             'empty' => ($c['need'] === '' && $c['needIkusaNote'] === ''),
             // ⚠ 「6〜8」のような範囲も入れられるので、数字だけの欄（number）にしないこと（2026-08-25 baba）。
             'inputs' => [['f' => 'required_count', 'v' => $c['need'], 't' => 'text', 'w' => 'num', 'ph' => '6〜8', 'suf' => '名']]],
@@ -760,7 +762,12 @@
             @if (($c['yomi'] ?? '') !== '' && $c['yomi'] !== '確定')<span class="htag yomi" title="ヨミ（受注の見込み）">{{ $c['yomi'] }}</span>@endif
             @if ($c['lodging'] !== '')<span class="htag">{{ $c['lodging'] }}</span>@endif
             @if ($c['need_i'] > 0)
+              @if (! empty($c['countTentative']))
+                {{-- 運営人数が仮（未定）。緑・オレンジにしない＝決まった人数に見せない（2026-12-03 小沼さん）。 --}}
+                <span class="htag" title="運営人数はまだ決まっていません（仮の{{ $c['need_i'] }}名）。案件登録かここの「運営」で直すと仮が外れます">{{ $c['filled'] }}/仮{{ $c['need_i'] }}名</span>
+              @else
               <span class="htag {{ $short ? 'fill-short' : 'fill-ok' }}">{{ $c['filled'] }}/{{ $c['need_i'] }}名</span>
+              @endif
             @else
               <span class="htag">{{ $c['filled'] }}名</span>
             @endif
