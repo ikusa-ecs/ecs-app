@@ -117,13 +117,17 @@ class StatsEntryScaleTest extends TestCase
             'name' => '集計担当', 'permission' => 'admin', 'office' => '東京', 'must_onboard' => false, 'role' => 'employee',
         ]);
         $act = PersonFactory::new()->create(['name' => 'よく出る', 'role' => 'staff', 'office' => '東京']);
-        PersonFactory::new()->create(['name' => '0件の人', 'role' => 'staff', 'office' => '東京']);
+        PersonFactory::new()->create(['name' => '0件の人', 'role' => 'staff', 'office' => '東京']);   // 3か月 出勤もエントリーも0＝数えない
+        $entryOnly = PersonFactory::new()->create(['name' => 'エントリーだけ', 'role' => 'staff', 'office' => '東京']);
         $noEntry = PersonFactory::new()->create(['name' => 'エントリーなし', 'role' => 'staff', 'office' => '東京']);
         PersonFactory::new()->create(['name' => '退職', 'role' => 'staff', 'office' => '東京', 'active' => false]);
         $nagoya = PersonFactory::new()->create(['name' => '名古屋の人', 'role' => 'staff', 'office' => '名古屋']);
 
         $p = ProjectFactory::new()->create(['start_date' => Carbon::today()->startOfMonth()->toDateString(), 'status' => '未着手', 'office' => '東京']);
         Application::create(['project_id' => $p->id, 'staff_id' => $act->id, 'intent' => '希望']);
+        // 2か月前の案件にエントリーだけ（選ばれていない）＝数える
+        $old = ProjectFactory::new()->create(['start_date' => Carbon::today()->startOfMonth()->subMonthsNoOverflow(2)->toDateString(), 'status' => '未着手', 'office' => '東京']);
+        Application::create(['project_id' => $old->id, 'staff_id' => $entryOnly->id, 'intent' => '希望']);
         foreach ([$act, $noEntry, $nagoya] as $who) {
             \App\Models\Assignment::create(['project_id' => $p->id, 'staff_id' => $who->id, 'role' => 'FC', 'status' => '確定', 'date' => $p->start_date]);
         }
@@ -133,7 +137,7 @@ class StatsEntryScaleTest extends TestCase
 
         $this->assertSame(1, $es['activeCount']);
         $this->assertSame(1, $es['activeAttend']);
-        // 0件の人・エントリーなしの人＝準アクティブ（退職・名古屋の人は入らない）
+        // エントリーなしで出勤した人・3か月以内にエントリーだけした人＝準アクティブ（0件が続く人・退職・名古屋の人は入らない）
         $this->assertSame(2, $es['semiCount']);
         // 参加数＝スタッフ3回−アクティブ1回（名古屋から来た人の出勤も準アクティブ側）
         $this->assertSame(3, $data['attendanceStaff']);

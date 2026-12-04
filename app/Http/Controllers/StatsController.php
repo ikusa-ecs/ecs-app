@@ -585,7 +585,9 @@ class StatsController extends Controller
             'attendanceDispatch' => $attendanceDispatch,
             'byDept'          => $byDept,
             'members'         => $members,
-            'entryScale'      => $this->entryScale($periodAll, $inPeriod, $scopeOffice, $countByStaff, $attendanceStaff),
+            'entryScale'      => $this->entryScale($periodAll, $inPeriod, $scopeOffice, $countByStaff, $attendanceStaff,
+                // 準アクティブから「3か月0件」を外すときの、見ている期間の終わりの日
+                self::periodStart($selected, $span)->addMonthsNoOverflow(['quarter' => 3, 'year' => 12][$span] ?? 1)->subDay()),
         ];
     }
 
@@ -625,7 +627,7 @@ class StatsController extends Controller
         return $group;
     }
 
-    private function entryScale(Collection $periodAll, Collection $inPeriod, string $scopeOffice, Collection $countByStaff, int $attendanceStaff = 0): array
+    private function entryScale(Collection $periodAll, Collection $inPeriod, string $scopeOffice, Collection $countByStaff, int $attendanceStaff = 0, ?Carbon $windowEnd = null): array
     {
         $scales = ProjectScale::all();
         $projects = array_fill_keys($scales, 0);
@@ -696,6 +698,19 @@ class StatsController extends Controller
         $registered = $this->withoutHidden(Person::staff()->inService())
             ->when($scopeOffice !== '', fn ($q) => $q->where('office', $scopeOffice))
             ->pluck('id');
+        // ⚠ ただし「3か月のあいだ、出勤もエントリーも0回」の人は数えない（2026-12-04 小沼さん）。
+        //   3か月＝見ている期間の終わりまでの3か月（11月なら9〜11月）。エントリーだけ出した人は数える。拠点は問わない。
+        if ($windowEnd !== null && $registered->isNotEmpty()) {
+            $winIds = Project::whereNotNull('start_date')
+                ->whereBetween('start_date', [$windowEnd->copy()->subMonthsNoOverflow(3)->addDay()->toDateString(), $windowEnd->toDateString()])
+                ->whereNotIn('status', ['下書き', 'キャンセル', '中止'])
+                ->pluck('id');
+            $alive = $winIds->isEmpty() ? collect() : Assignment::whereIn('project_id', $winIds)->where('status', '!=', 'キャンセル')
+                ->distinct()->pluck('staff_id')
+                ->merge(Application::whereIn('project_id', $winIds)->distinct()->pluck('staff_id'))
+                ->map(fn ($id) => (string) $id)->flip();
+            $registered = $registered->filter(fn ($id) => isset($alive[(string) $id]))->values();
+        }
         $activeAttend = array_sum(array_column(array_filter($rows, fn ($s) => $s['active']), 'attend'));
 
         return [
