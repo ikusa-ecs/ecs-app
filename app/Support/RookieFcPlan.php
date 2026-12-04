@@ -401,6 +401,43 @@ final class RookieFcPlan
 
     private const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 
+    /**
+     * 新人以外も入れた「コンテンツごとの経験の回数」（2026-12-04 小沼さん「新人社員の経験値表を全社員分見たい」）。
+     * 数え方は build() と同じ：キャンセル以外・開催済み（$doneBefore より前）・Dは本番日だけ・D以外はFC・手で直したぶんも当てる。
+     * 形：[ people.id => ['fc' => [content_id => 回数], 'd' => [...]] ]
+     */
+    public static function doneMap(Collection $people, Carbon $doneBefore): array
+    {
+        $rows = Assignment::whereIn('staff_id', $people->pluck('id')->all())
+            ->where('status', '!=', 'キャンセル')->where('date', '<', $doneBefore->toDateString())
+            ->onLiveProject()->get(['staff_id', 'project_id', 'role', 'date']);
+        $projects = Project::whereIn('id', $rows->pluck('project_id')->unique())->get(['id', 'content_ids', 'date_type'])->keyBy('id');
+        $out = [];
+        foreach ($people as $p) {
+            $fc = [];
+            $d = [];
+            foreach ($rows->where('staff_id', $p->id) as $a) {
+                $pr = $projects->get($a->project_id);
+                if (! $pr) {
+                    continue;
+                }
+                foreach (is_array($pr->content_ids) ? $pr->content_ids : [] as $cid) {
+                    if ($a->role === 'D') {
+                        if (EventCount::isMainDay($pr->date_type)) {
+                            $d[$cid] = ($d[$cid] ?? 0) + 1;
+                        }
+                    } else {
+                        $fc[$cid] = ($fc[$cid] ?? 0) + 1;
+                    }
+                }
+            }
+            $ov = is_array($p->rookie_overrides) ? $p->rookie_overrides : [];
+            $out[$p->id] = ['fc' => self::applyOverride($fc, $ov, 'fc'), 'd' => self::applyOverride($d, $ov, 'd')];
+        }
+
+        return $out;
+    }
+
     /** 手で直した印を当てる（done＝やった／none＝やっていない）。 */
     private static function applyOverride(array $done, array $ov, string $key): array
     {

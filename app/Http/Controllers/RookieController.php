@@ -70,6 +70,11 @@ class RookieController extends Controller
             'difficultyCategories' => $diffs->pluck('category')->filter()->unique()->values(),
             'contents' => Content::where('active', true)->orderBy('content_name')->get(['id', 'content_name']),
             'unlinked' => $plan['unlinked'],
+            // 難易度表と経験の「全社員」表示（2026-12-04 小沼さん）。新人以外の在籍中の社員（この拠点）と、その経験の回数。
+            'mxOthers' => $mxOthers = OfficeScope::applyToPeople(Person::employees()->where('active', true), $office)
+                ->orderBy('id')->get(['id', 'name', 'rookie_overrides'])
+                ->reject(fn ($p) => collect($plan['rookies'])->contains('id', $p->id))->values(),
+            'mxOtherDone' => RookieFcPlan::doneMap($mxOthers, Carbon::today()->max($month)),
             'canEdit' => true,   // 社員以上ならだれでも直せる（この画面に来られるのは社員以上だけ）
         ]);
     }

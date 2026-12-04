@@ -57,6 +57,8 @@
   table.rk-mx td.c .d { background: var(--brand-fill); color: #fff; font-weight: 700; border-radius: 3px; padding: 0 4px; }
   table.rk-mx tr.must td.nm { font-weight: 700; }
   table.rk-mx td.c.todo { background: var(--danger-soft); }
+  /* 全社員・コンテンツで絞る（2026-12-04）。 */
+  table.rk-mx.only-rookie .mx-other, table.rk-mx .mx-hide { display: none; }
   /* 新人ごとに見る（2026-10-14）。 */
   .rk-who-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .rk-who-bar .rk-btn.on { background: var(--brand-fill); color: #fff; border-color: var(--brand-fill); }
@@ -517,18 +519,33 @@
     数えるのは開催済みのアサインと、各人の「経験を見る・手で直す」・ECSより前の経験の取込です。</p>
   @if ($difficulties->isEmpty())
     <p class="rk-small">難易度表をまだ取り込んでいません（⚙ 設定から取り込めます）。</p>
-  @elseif (! $rookies)
-    <p class="rk-small">新人はいません。</p>
+  @elseif (! $rookies && $mxOthers->isEmpty())
+    <p class="rk-small">新人も社員もいません。</p>
   @else
+    {{-- 全社員の表示・コンテンツで絞る（2026-12-04 小沼さん「全社員分を見れるように」「コンテンツでしぼれるように」）。
+         はじめは新人だけ（今までどおり）。新人以外は薄い赤（まだ）を付けない＝必修・推奨は新人の目安なので。 --}}
+    <div id="rkMxBar" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:6px 0;">
+      <span class="rk-small">表示：</span>
+      <label class="rk-small"><input type="radio" name="rkMxWho" value="rookie" checked> 新人だけ</label>
+      <label class="rk-small"><input type="radio" name="rkMxWho" value="all"> 全社員（{{ count($rookies) + $mxOthers->count() }}人）</label>
+      <span class="rk-small" style="margin-left:8px;">コンテンツで絞る：</span>
+      <input id="rkMxQ" class="rk-in" type="search" list="rkMxNames" placeholder="名前の一部（例：謎解き）" style="width:200px;">
+      <datalist id="rkMxNames">@foreach ($difficulties->pluck('sheet_name')->unique() as $nm)<option value="{{ $nm }}">@endforeach</datalist>
+      <select id="rkMxCat" class="rk-in"><option value="">分類：すべて</option>@foreach ($difficultyCategories as $cat)<option value="{{ $cat }}">{{ $cat }}</option>@endforeach</select>
+      <label class="rk-small"><input type="checkbox" id="rkMxDid"> 経験した人だけ（絞ったコンテンツを1つでもやった人）</label>
+    </div>
     <div class="rk-mx-wrap">
-    <table class="rk rk-mx">
+    <table class="rk rk-mx only-rookie" id="rkMx">
       <tr><th class="nm">コンテンツ</th><th>種類</th><th>分類</th><th>難易度</th><th>必修</th><th>推奨</th>
         @foreach ($rookies as $r)
           <th class="who">{{ $r['name'] }}<div class="rk-small" title="必修の済み／全部">必修 {{ $r['progress']['must']['done'] }}/{{ $r['progress']['must']['total'] }}</div></th>
         @endforeach
+        @foreach ($mxOthers as $o)
+          <th class="who mx-other">{{ $o->name }}</th>
+        @endforeach
       </tr>
       @foreach ($difficulties as $d)
-        <tr class="{{ $d->must ? 'must' : '' }}">
+        <tr class="{{ $d->must ? 'must' : '' }}" data-name="{{ $d->sheet_name }}" data-cat="{{ $d->category }}">
           <td class="nm">{{ $d->sheet_name }}</td>
           <td class="rk-small">{{ $d->kind }}</td>
           <td class="rk-small">{{ $d->category }}</td>
@@ -542,6 +559,16 @@
               <td class="c {{ empty($r['fcDone'][$d->content_id]) && empty($r['dDone'][$d->content_id]) && ($d->must || $d->recommend) ? 'todo' : '' }}">
                 @if (! empty($r['dDone'][$d->content_id]))<span class="d">D{{ $r['dDone'][$d->content_id] > 1 ? $r['dDone'][$d->content_id] : '' }}</span>@endif
                 @if (! empty($r['fcDone'][$d->content_id]))<span class="fc">FC{{ $r['fcDone'][$d->content_id] > 1 ? $r['fcDone'][$d->content_id] : '' }}</span>@endif
+              </td>
+            @endif
+          @endforeach
+          @foreach ($mxOthers as $o)
+            @if (! $d->content_id)
+              <td class="c rk-small mx-other">—</td>
+            @else
+              <td class="c mx-other">
+                @if (($mxOtherDone[$o->id]['d'][$d->content_id] ?? 0) > 0)<span class="d">D{{ $mxOtherDone[$o->id]['d'][$d->content_id] > 1 ? $mxOtherDone[$o->id]['d'][$d->content_id] : '' }}</span>@endif
+                @if (($mxOtherDone[$o->id]['fc'][$d->content_id] ?? 0) > 0)<span class="fc">FC{{ $mxOtherDone[$o->id]['fc'][$d->content_id] > 1 ? $mxOtherDone[$o->id]['fc'][$d->content_id] : '' }}</span>@endif
               </td>
             @endif
           @endforeach
@@ -871,6 +898,37 @@
   })();
 
   // タブ（2026-10-14 baba「ページが長くて探しにくい」）。目次もいまのタブのブロックだけにする。
+  // 難易度表と経験：新人だけ／全社員・コンテンツで絞る・経験した人だけ（2026-12-04 小沼さん）。
+  (function rkMxFilter() {
+    var tbl = document.getElementById('rkMx');
+    if (!tbl) return;
+    var q = document.getElementById('rkMxQ'), cat = document.getElementById('rkMxCat'), did = document.getElementById('rkMxDid');
+    var norm = function (v) { return String(v || '').replace(/[\s　]+/g, '').toLowerCase(); };
+    var run = function () {
+      try {
+        var who = (document.querySelector('input[name="rkMxWho"]:checked') || {}).value;
+        tbl.classList.toggle('only-rookie', who !== 'all');
+        var key = norm(q.value), c = cat.value;
+        var rows = Array.from(tbl.rows).slice(1);
+        var shown = rows.filter(function (tr) {
+          var ok = (!key || norm(tr.dataset.name).indexOf(key) !== -1) && (!c || tr.dataset.cat === c);
+          tr.style.display = ok ? '' : 'none';
+          return ok;
+        });
+        // 列（7列目から＝人）。「経験した人だけ」なら、見えている行でDもFCも無い人の列を隠す。
+        var head = tbl.rows[0].cells;
+        for (var i = 6; i < head.length; i++) {
+          var hit = !did.checked || shown.some(function (tr) { return tr.cells[i] && tr.cells[i].querySelector('.d, .fc'); });
+          head[i].classList.toggle('mx-hide', !hit);
+          rows.forEach(function (tr) { if (tr.cells[i]) tr.cells[i].classList.toggle('mx-hide', !hit); });
+        }
+      } catch (e) { console.error(e); }
+    };
+    document.querySelectorAll('input[name="rkMxWho"]').forEach(function (r) { r.addEventListener('change', run); });
+    q.addEventListener('input', run);
+    cat.addEventListener('change', run);
+    did.addEventListener('change', run);
+  })();
   (function rkTabs() {
     var KEY = 'rk_tab';
     var bar = document.getElementById('rkTabs');

@@ -281,6 +281,30 @@ class RookieTest extends TestCase
         $this->assertGreaterThan(0, substr_count($html, '<td class="c rk-small">—</td>'), '台帳につながっていない行');
     }
 
+    /** 難易度表と経験を全社員ぶん（2026-12-04 小沼さん）。新人でない社員の列も出る（はじめは隠す）・まだの赤は付けない。 */
+    public function test_難易度表と経験_全社員(): void
+    {
+        Content::create(['id' => 'CT-1', 'content_name' => 'ある会議室からの脱出', 'active' => true]);
+        RookieDifficulty::import(self::REAL_CSV, RookieDifficulty::REAL);
+        $vet = PersonFactory::new()->create(['name' => 'ベテラン', 'role' => 'employee', 'department' => 'イベプラ',
+            'hire_date' => Carbon::today()->subYears(5), 'office' => '東京', 'must_onboard' => false]);
+        $past = ProjectFactory::new()->create(['office' => '東京', 'start_date' => Carbon::today()->subMonths(2)->format('Y-m-d'),
+            'content_ids' => ['CT-1'], 'status' => '調整中']);
+        Assignment::create(['project_id' => $past->id, 'staff_id' => $vet->id, 'role' => 'D', 'status' => '確定', 'date' => $past->start_date->format('Y-m-d')]);
+        $future = ProjectFactory::new()->create(['office' => '東京', 'start_date' => Carbon::today()->addMonths(2)->format('Y-m-d'),
+            'content_ids' => ['CT-1'], 'status' => '調整中']);
+        Assignment::create(['project_id' => $future->id, 'staff_id' => $vet->id, 'role' => 'FC', 'status' => '確定', 'date' => $future->start_date->format('Y-m-d')]);
+
+        $html = $this->actingAsPerson($vet)->get('/rookies?office=東京')->assertOk()->getContent();
+        $this->assertStringContainsString('<th class="who mx-other">ベテラン</th>', $html);
+        $this->assertStringContainsString('<table class="rk rk-mx only-rookie" id="rkMx">', $html);
+        $this->assertSame(1, substr_count($html, '<span class="d">D</span>'), '済んだD1回');
+        $this->assertSame(0, substr_count($html, '<span class="fc">FC</span>'), '先の予定は数えない');
+        $this->assertStringNotContainsString('<td class="c mx-other todo">', $html);
+        $this->assertStringContainsString('function rkMxFilter()', $html);
+        $this->assertStringContainsString('id="rkMxQ"', $html);
+    }
+
     /** 本人が参加したいイベントを優先（2026-10-17 baba「希望を優先に」・強さは「まだやっていない」と同じ）。 */
     public function test_参加したいイベントを優先して画面から入れられる(): void
     {
