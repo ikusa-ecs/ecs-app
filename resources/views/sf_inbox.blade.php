@@ -102,7 +102,8 @@
   @include('partials.office_switch')
 
   <div class="si-tabs">
-    @foreach (['waiting' => '取り込み待ち', 'registered' => '登録ずみ', 'skipped' => '見送り', 'all' => 'ぜんぶ'] as $key => $label)
+    {{-- 取り込み待ちは「確定・Aヨミ」と「B・Cヨミ」に分ける（2026-12-04 小沼さん）。ヨミが分からない商談は B・C のほうに出る。 --}}
+    @foreach (['waiting_a' => '取り込み待ち：確定・Aヨミ', 'waiting_bc' => '取り込み待ち：B・Cヨミ', 'registered' => '登録ずみ', 'skipped' => '見送り', 'all' => 'ぜんぶ'] as $key => $label)
       {{-- ⚠ タブを押しても見ている拠点が変わらないように office を付ける（全拠点は all）。 --}}
       <a class="{{ $show === $key ? 'on' : '' }}" href="/sf-inbox?show={{ $key }}&amp;office={{ urlencode($officeParam) }}">{{ $label }}（{{ $counts[$key] }}）</a>
     @endforeach

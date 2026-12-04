@@ -340,6 +340,24 @@ class SfPullTest extends TestCase
         $this->assertSame(50, $p['guest_count']);
     }
 
+    public function test_取り込み待ちは確定_AヨミとB_Cヨミのタブに分かれる_はじめは確定_A(): void
+    {
+        $this->configure();
+        $this->fakeSf([
+            $this->opp(self::ID1, '受注', ['Name' => '受注の商談']),
+            $this->opp(self::ID2, 'Bヨミ', ['Name' => 'Bヨミの商談']),
+            $this->opp('006AAAAAAAAAAAAAA3', 'Aヨミ', ['Name' => 'Aヨミの商談']),
+        ]);
+        SfPull::run();
+        $me = \Database\Factories\PersonFactory::new()->manager()->create(['office' => '東京', 'must_onboard' => false]);
+
+        $this->actingAsPerson($me)->get('/sf-inbox?office=all')->assertOk()
+            ->assertSee('受注の商談')->assertSee('Aヨミの商談')->assertDontSee('Bヨミの商談')
+            ->assertSee('取り込み待ち：確定・Aヨミ（2）', false)->assertSee('取り込み待ち：B・Cヨミ（1）', false);
+        $this->actingAsPerson($me)->get('/sf-inbox?office=all&show=waiting_bc')
+            ->assertSee('Bヨミの商談')->assertDontSee('受注の商談');
+    }
+
     public function test_並び順は開催日が近い順_空はいちばん下(): void
     {
         $rows = collect([

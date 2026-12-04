@@ -55,18 +55,19 @@ class SfInboxOfficeMypageTest extends TestCase
         SfInboxSample::seed();
         $me = $this->manager('東京');
 
-        $this->actingAsPerson($me)->get('/sf-inbox')
+        // はじめのタブは「確定・Aヨミ」になった（2026-12-04）ので、取り込み待ちぜんぶ（show=waiting）で拠点の分け方を見る。
+        $this->actingAsPerson($me)->get('/sf-inbox?show=waiting')
             ->assertOk()
             ->assertViewHas('officeScope', '東京')
             ->assertSee('表示する拠点')
             ->assertSee(self::TOKYO)->assertSee(self::UNKNOWN)->assertDontSee(self::OSAKA)
             ->assertSee('拠点が分からない商談');
 
-        $this->actingAsPerson($me)->get('/sf-inbox?office='.urlencode('大阪'))
+        $this->actingAsPerson($me)->get('/sf-inbox?show=waiting&office='.urlencode('大阪'))
             ->assertOk()
             ->assertSee(self::OSAKA)->assertSee(self::UNKNOWN)->assertDontSee(self::TOKYO);
 
-        $this->actingAsPerson($me)->get('/sf-inbox?office=all')
+        $this->actingAsPerson($me)->get('/sf-inbox?show=waiting&office=all')
             ->assertOk()
             ->assertViewHas('officeScope', null)
             ->assertSee(self::TOKYO)->assertSee(self::OSAKA)->assertSee(self::UNKNOWN);

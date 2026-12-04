@@ -30,11 +30,35 @@ use Illuminate\Support\Facades\Auth;
  */
 class SfInboxController extends Controller
 {
+    /** 取り込み待ちのうち「確定・Aヨミ」のタブ／「B・Cヨミ」のタブ（ヨミが分からないものもこちら）。2026-12-04 小沼さん */
+    public const WAITING_HI = 'waiting_a';
+
+    public const WAITING_LO = 'waiting_bc';
+
+    /** タブとして受け付ける値（waiting＝取り込み待ちぜんぶ・前からのリンク用） */
+    private const SHOWS = [self::WAITING_HI, self::WAITING_LO, SfInboxItem::WAITING, SfInboxItem::REGISTERED, SfInboxItem::SKIPPED, 'all'];
+
+    /** その商談が、そのタブに出るか。 */
+    private static function inTab(array $r, string $show): bool
+    {
+        $status = $r['item']->status;
+        $hi = in_array($r['p']['yomi'] ?? null, ['確定', 'Aヨミ'], true);
+
+        return match ($show) {
+            'all' => true,
+            self::WAITING_HI => $status === SfInboxItem::WAITING && $hi,
+            self::WAITING_LO => $status === SfInboxItem::WAITING && ! $hi,
+            default => $status === $show,
+        };
+    }
+
     public function index(Request $request)
     {
-        $show = (string) $request->query('show', SfInboxItem::WAITING);
-        if (! in_array($show, [SfInboxItem::WAITING, SfInboxItem::REGISTERED, SfInboxItem::SKIPPED, 'all'], true)) {
-            $show = SfInboxItem::WAITING;
+        // 取り込み待ちは「確定・Aヨミ」と「B・Cヨミ」の2つのタブに分ける（2026-12-04 小沼さん）。はじめは確定・Aヨミ。
+        // waiting（取り込み待ちぜんぶ）は前からのリンク用に残す。
+        $show = (string) $request->query('show', self::WAITING_HI);
+        if (! in_array($show, self::SHOWS, true)) {
+            $show = self::WAITING_HI;
         }
         // 絞る拠点（null＝全拠点）。はじめは自分の拠点。
         $officeScope = OfficeScope::filter($request);
@@ -65,7 +89,7 @@ class SfInboxController extends Controller
         // 選んだ拠点の商談＋拠点が分からない商談。全拠点なら全部。
         $scoped = $all->filter(fn ($r) => $officeScope === null || $r['office'] === null || $r['office'] === $officeScope)->values();
 
-        $shown = $show === 'all' ? $scoped : $scoped->filter(fn ($r) => $r['item']->status === $show)->values();
+        $shown = $scoped->filter(fn ($r) => self::inTab($r, $show))->values();
 
         $offices = OfficeScope::options();
         if ($offices === []) {
@@ -86,6 +110,8 @@ class SfInboxController extends Controller
             // タブ・ボタンのリンクに付ける拠点（「全拠点」は 'all'＝空文字にしない）。
             'officeParam' => OfficeScope::param($officeScope),
             'counts' => [
+                self::WAITING_HI => $scoped->filter(fn ($r) => self::inTab($r, self::WAITING_HI))->count(),
+                self::WAITING_LO => $scoped->filter(fn ($r) => self::inTab($r, self::WAITING_LO))->count(),
                 SfInboxItem::WAITING => $countOf(SfInboxItem::WAITING),
                 SfInboxItem::REGISTERED => $countOf(SfInboxItem::REGISTERED),
                 SfInboxItem::SKIPPED => $countOf(SfInboxItem::SKIPPED),
@@ -305,7 +331,7 @@ class SfInboxController extends Controller
     {
         $q = [];
         $show = (string) $request->input('show', $defaultShow ?? '');
-        if (in_array($show, [SfInboxItem::WAITING, SfInboxItem::REGISTERED, SfInboxItem::SKIPPED, 'all'], true)) {
+        if (in_array($show, self::SHOWS, true)) {
             $q['show'] = $show;
         }
         if (trim((string) $request->input('view_office', '')) !== '') {
