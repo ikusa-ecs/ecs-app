@@ -9,6 +9,7 @@ use App\Models\SfInboxItem;
 use App\Models\SfProduct;
 use App\Support\GoogleCalendarSync;
 use App\Support\OfficeScope;
+use App\Support\ProjectDriveFolder;
 use App\Support\ProjectEventCalendar;
 use App\Support\SfInboxOwner;
 use App\Support\SfInboxRegister;
@@ -89,6 +90,12 @@ class SfInboxController extends Controller
                 'all' => $scoped->count(),
             ],
             'pendingProducts' => SfProduct::where('handling', SfProduct::PENDING)->count(),
+            // 押す人のGoogle連携（2026-12-04）。calendar＝連携ずみ（📅を出す）／drive＝ドライブも許可ずみ（📁を出す）。
+            'gcal' => [
+                'configured' => GoogleCalendarSync::configured(),
+                'calendar' => GoogleCalendarSync::configured() && Auth::id() && GoogleCalendarLink::whereKey(Auth::id())->exists(),
+                'drive' => GoogleCalendarSync::hasDrive(Auth::user() instanceof Person ? Auth::user() : null),
+            ],
         ]);
     }
 
@@ -110,7 +117,20 @@ class SfInboxController extends Controller
         $item = SfInboxItem::findOrFail($id);
         $r = SfInboxRegister::register($item, $request->input('office'), Auth::id());
 
-        return redirect(self::backUrl($request))->with($r['ok'] ? 'status' : 'error', $r['message']);
+        // マイページと同じく、チェックがあれば押した人の名義でカレンダー・フォルダも作る（2026-12-04 小沼さん）。
+        // ⚠ どちらも失敗しても案件の登録は取り消さない（知らせに一文足すだけ）。
+        $folderUrl = null;
+        if ($r['ok'] && ! empty($r['project_id'])) {
+            if ($request->boolean('with_calendar')) {
+                $r['message'] .= self::calendarAfterRegister((string) $r['project_id']);
+            }
+            if ($request->boolean('with_folder')) {
+                $r['message'] .= self::folderAfterRegister((string) $r['project_id'], $folderUrl);
+            }
+        }
+
+        return redirect(self::backUrl($request))->with($r['ok'] ? 'status' : 'error', $r['message'])
+            ->with('folder_url', $folderUrl);
     }
 
     /** 見送り（消さずに残す）。取り込み待ちのものだけ。 */
@@ -152,10 +172,47 @@ class SfInboxController extends Controller
         if ($r['ok'] && $request->boolean('with_calendar') && ! empty($r['project_id'])) {
             $r['message'] .= self::calendarAfterRegister((string) $r['project_id']);
         }
+        // 「📁 ドライブのフォルダも作る」にチェックがあれば、続けてフォルダも作る（2026-12-04 小沼さん）。
+        $folderUrl = null;
+        if ($r['ok'] && $request->boolean('with_folder') && ! empty($r['project_id'])) {
+            $r['message'] .= self::folderAfterRegister((string) $r['project_id'], $folderUrl);
+        }
 
         // 登録できたら、知らせの横に「編集画面を開く」を出せるように案件のIDも渡す（2026-11-20 小沼さん）。
         return redirect('/mypage')->with($r['ok'] ? 'sf_status' : 'sf_error', $r['message'])
-            ->with('sf_project_id', $r['ok'] ? ($r['project_id'] ?? null) : null);
+            ->with('sf_project_id', $r['ok'] ? ($r['project_id'] ?? null) : null)
+            ->with('sf_folder_url', $folderUrl);
+    }
+
+    /**
+     * 登録した直後にドライブのフォルダも作る（2026-12-04 小沼さん）。知らせの後ろに足す一文を返す。中身の正本＝ProjectDriveFolder。
+     * ⚠ 失敗しても案件の登録は取り消さない（案件はもうできている）＝あとから案件の編集画面の「📁 ドライブのフォルダを作る」で作れる、と伝えるだけ。
+     * $url には作れたフォルダのURLを入れる（知らせの横に「フォルダを開く」を出す用）。
+     */
+    private static function folderAfterRegister(string $projectId, ?string &$url = null): string
+    {
+        $me = Auth::user();
+        $project = Project::find($projectId);
+        if (! $me instanceof Person || ! $project) {
+            return '';
+        }
+        $later = '（案件の編集画面の「📁 ドライブのフォルダを作る」から作れます）';
+        if (! ProjectDriveFolder::url($project) && ! GoogleCalendarSync::hasDrive($me)) {
+            return ' フォルダは作っていません：Googleと連携し直すと作れます'.$later;
+        }
+        try {
+            $res = ProjectDriveFolder::create($me, $project);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return ' フォルダは作れませんでした：'.$e->getMessage().$later;
+        }
+        if (! $res['ok']) {
+            return ' フォルダは作れませんでした：'.$res['message'].$later;
+        }
+        $url = $res['url'];
+
+        return ' '.$res['message'];
     }
 
     /**

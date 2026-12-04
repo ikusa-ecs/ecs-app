@@ -1,0 +1,300 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Person;
+use App\Models\Project;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * 案件のドライブのフォルダを作る（正本・2026-12-04 小沼さん）。
+ * もとはGAS（createFolderAndCopyTemplateFiles）でやっていたことを、ECSの案件から押せるようにしたもの。
+ *
+ * 流れ：①コンテンツの表（スプレッドシートの「データベース」タブ）をその場で読む（ECSには写さない＝表を直せばすぐ効く）
+ *       ②案件のコンテンツに合う行を探す（コンテンツ名＝「サービス」列、または略称＝「略称」列。最初に合ったコンテンツを使う）
+ *       ③その行の「運営ドライブ」（親フォルダ）の中に「{開催日yymmdd}_{サービス}_{企業名}様_{営業担当}」のフォルダを作る
+ *       ④運営シート・台本などのひな形を、そのフォルダにコピーする（空の列は飛ばす）
+ *       ⑤コピーした運営シートのURLを、案件の「運営シートURL」が空なら入れる（貼ってあるURLは変えない・fillOpsSheet）
+ * 決まり：・押した人のGoogle名義で作る（鍵は GoogleCalendarSync と同じ。ドライブを許可した連携だけ＝hasDrive）。
+ *         ・1つの案件（連日イベントは1つのイベント）にフォルダは1つ。もうあれば作らない＝何回押しても増えない。
+ *           連日イベントは根っこ（ProjectSeries::rootId）の案件にだけ覚える。2日目以降は根っこのフォルダを見る。
+ *         ・ひな形がフォルダのURLのときはコピーできない（GASと同じく飛ばして、知らせに書く）。
+ * ⚠ 表の場所（スプレッドシートID・タブ名）は config/services.php の drive_folder にだけ書く。
+ */
+final class ProjectDriveFolder
+{
+    private const SHEETS_URL = 'https://sheets.googleapis.com/v4/spreadsheets/';
+
+    private const FILES_URL = 'https://www.googleapis.com/drive/v3/files';
+
+    private const FOLDER_MIME = 'application/vnd.google-apps.folder';
+
+    /** 表の見出し（GASと同じ）。親フォルダの列と、コピーするひな形の列（この順にコピーする）。 */
+    public const COL_SERVICE = 'サービス';
+
+    public const COL_SHORT = '略称';
+
+    public const COL_PARENT = '運営ドライブ';
+
+    public const TEMPLATE_COLS = ['運営シート', '台本', '準備マニュアル', '運営マニュアル', 'ヒント集', '入力シート', '閲覧シート', 'その他'];
+
+    /** フォルダを覚えておく案件（連日イベントは根っこの案件。見つからなければその案件）。 */
+    public static function holder(Project $project): Project
+    {
+        $rootId = ProjectSeries::rootId($project);
+        if ((string) $rootId === (string) $project->id) {
+            return $project;
+        }
+
+        return Project::find($rootId) ?? $project;
+    }
+
+    /** もう作ってあるフォルダのURL（無ければ null）。連日イベントは根っこのフォルダ。 */
+    public static function url(Project $project): ?string
+    {
+        $h = self::holder($project);
+
+        return $h->drive_folder_id ? ((string) $h->drive_folder_url ?: self::folderUrl((string) $h->drive_folder_id)) : null;
+    }
+
+    /**
+     * フォルダを作って、ひな形をコピーする。
+     *
+     * @return array{ok:bool, message:string, url:?string, copied:int, skipped:list<string>, failed:list<string>, already?:bool}
+     */
+    public static function create(Person $me, Project $project): array
+    {
+        $out = ['ok' => false, 'message' => '', 'url' => null, 'copied' => 0, 'skipped' => [], 'failed' => []];
+        $holder = self::holder($project);
+
+        if ($holder->drive_folder_id) {
+            return ['ok' => true, 'already' => true, 'url' => self::url($holder),
+                'message' => 'この案件のドライブのフォルダはもうあります（新しくは作っていません）。'] + $out;
+        }
+        if (! GoogleCalendarSync::hasDrive($me)) {
+            return ['message' => 'ドライブのフォルダを作るには、マイページでGoogleと連携し直してください。'] + $out;
+        }
+        if (! $holder->start_date) {
+            return ['message' => '開催日が決まっていないので、フォルダは作れません（フォルダ名の頭に開催日を付けるため）。'] + $out;
+        }
+        $client = trim((string) $holder->client);
+        if ($client === '') {
+            return ['message' => 'クライアント（企業名）が空なので、フォルダは作れません。'] + $out;
+        }
+
+        // 2人がほぼ同時に押しても2つできないように、作っているあいだは同じ案件を止める。
+        $lock = Cache::lock('drive-folder:'.$holder->id, 120);
+        if (! $lock->get()) {
+            return ['message' => 'いま、ほかの人がこの案件のフォルダを作っています。少し待ってから開き直してください。'] + $out;
+        }
+        try {
+            $holder->refresh();
+            if ($holder->drive_folder_id) {
+                return ['ok' => true, 'already' => true, 'url' => self::url($holder),
+                    'message' => 'この案件のドライブのフォルダはもうあります（新しくは作っていません）。'] + $out;
+            }
+
+            return self::build($me, $holder, $client, $out);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private static function build(Person $me, Project $holder, string $client, array $out): array
+    {
+        $token = GoogleCalendarSync::tokenFor($me);
+
+        $rows = self::table($token);
+        if ($rows === null) {
+            return ['message' => 'コンテンツの表（データベースタブ）を読めませんでした。表を見る権限があるか確かめてください。'] + $out;
+        }
+        $row = self::match($holder, $rows);
+        if (! $row) {
+            return ['message' => 'データベースタブにこのコンテンツが無いので、フォルダは作れません。'] + $out;
+        }
+        $parentId = self::folderId((string) ($row[self::COL_PARENT] ?? ''));
+        if ($parentId === null) {
+            return ['message' => 'データベースタブの「'.$row[self::COL_SERVICE].'」の行に、運営ドライブ（親フォルダ）のURLが無いので、フォルダは作れません。'] + $out;
+        }
+
+        $service = $row[self::COL_SERVICE];
+        $sales = trim((string) (((array) ($holder->sales_owners ?? []))[0] ?? '')) ?: trim((string) $me->name);
+        $base = Carbon::parse($holder->start_date)->format('ymd').'_'.$service.'_'.$client.'様';
+
+        // ① フォルダを作る（親が共有ドライブでも作れるよう supportsAllDrives を付ける）
+        $res = Http::withToken($token)->post(self::FILES_URL.'?supportsAllDrives=true&fields=id,webViewLink', [
+            'name' => $base.'_'.$sales,
+            'mimeType' => self::FOLDER_MIME,
+            'parents' => [$parentId],
+        ]);
+        $folderId = (string) $res->json('id', '');
+        if (! $res->successful() || $folderId === '') {
+            return ['message' => 'ドライブのフォルダを作れませんでした（'.self::errorText($res->status()).'）。'] + $out;
+        }
+        $url = (string) $res->json('webViewLink', '') ?: self::folderUrl($folderId);
+
+        // 作ったらすぐ案件に覚える（このあとのコピーが途中で失敗しても、もう一度押してフォルダが2つにならないように）。
+        $holder->update(['drive_folder_id' => $folderId, 'drive_folder_url' => $url,
+            'drive_folder_by' => (string) $me->id, 'drive_folder_at' => Carbon::now()]);
+
+        // ② ひな形をコピーする。名前＝{yymmdd}_{サービス}_{企業名}様_{項目名}（運営シートだけ後ろに営業担当も付ける＝GASと同じ）
+        $copied = 0;
+        $skipped = [];
+        $failed = [];
+        $opsUrl = null;   // コピーした運営シートのURL（案件の「運営シートURL」に入れる用）
+        foreach (self::TEMPLATE_COLS as $col) {
+            $src = trim((string) ($row[$col] ?? ''));
+            if ($src === '') {
+                continue;
+            }
+            if (self::folderId($src) !== null) {
+                $skipped[] = $col.'（フォルダのURLなのでコピーできません）';
+
+                continue;
+            }
+            $fileId = self::fileId($src);
+            if ($fileId === null) {
+                $skipped[] = $col.'（URLからファイルが分かりません）';
+
+                continue;
+            }
+            $name = $base.'_'.$col.($col === '運営シート' ? '_'.$sales : '');
+            $r = Http::withToken($token)->post(self::FILES_URL.'/'.rawurlencode($fileId).'/copy?supportsAllDrives=true&fields=id', [
+                'name' => $name,
+                'parents' => [$folderId],
+            ]);
+            if ($r->successful() && $r->json('id')) {
+                $copied++;
+                if ($col === '運営シート') {
+                    $opsUrl = 'https://docs.google.com/spreadsheets/d/'.$r->json('id').'/edit';
+                }
+            } else {
+                $failed[] = $col.'（'.self::errorText($r->status()).'）';
+            }
+        }
+
+        $msg = '📁 ドライブのフォルダを作りました（ひな形'.$copied.'件をコピー）。';
+        if ($skipped) {
+            $msg .= ' コピーしなかったもの：'.implode('／', $skipped).'。';
+        }
+        if ($failed) {
+            $msg .= ' コピーできなかったもの：'.implode('／', $failed).'。フォルダに手で入れてください。';
+        }
+        if ($opsUrl !== null) {
+            $msg .= self::fillOpsSheet($holder, $opsUrl);
+        }
+
+        return ['ok' => true, 'message' => $msg, 'url' => $url, 'copied' => $copied, 'skipped' => $skipped, 'failed' => $failed] + $out;
+    }
+
+    /**
+     * コピーした運営シートのURLを、案件の「運営シートURL」（ops_sheet_url）に入れる（2026-12-04 小沼さん）。知らせに足す一文を返す。
+     * ⚠ 空の日だけ入れる＝だれかが貼ったURLは上書きしない。連日イベントは根っことその日たち（parent_project_id が根っこ）の空の日すべて。
+     * 1件ずつ update する＝編集履歴（ProjectHistoryRecorder）に押した人の名前で残る。
+     */
+    private static function fillOpsSheet(Project $holder, string $opsUrl): string
+    {
+        $days = Project::where('id', $holder->id)->orWhere('parent_project_id', $holder->id)->get();
+        $filled = 0;
+        $kept = 0;
+        foreach ($days as $p) {
+            if (trim((string) $p->ops_sheet_url) === '') {
+                $p->update(['ops_sheet_url' => $opsUrl]);
+                $filled++;
+            } else {
+                $kept++;
+            }
+        }
+        if ($filled === 0) {
+            return ' 運営シートURLはもう入っていたので変えていません。';
+        }
+
+        return ' 運営シートURLにも入れました'.($kept > 0 ? '（もう入っていた日は変えていません）' : '').'。';
+    }
+
+    /**
+     * 「データベース」タブを読んで、見出しを名前にした行の一覧にする。読めなければ null。
+     *
+     * @return list<array<string, string>>|null
+     */
+    public static function table(string $token): ?array
+    {
+        $id = (string) config('services.drive_folder.sheet_id');
+        $range = "'".str_replace("'", "''", (string) config('services.drive_folder.tab'))."'!".(string) config('services.drive_folder.range', 'B1:L');
+        $res = Http::withToken($token)->get(self::SHEETS_URL.rawurlencode($id).'/values/'.rawurlencode($range));
+        if (! $res->successful()) {
+            return null;
+        }
+        $values = (array) $res->json('values', []);
+        $head = array_map(fn ($v) => trim((string) $v), (array) array_shift($values));
+        $rows = [];
+        foreach ($values as $line) {
+            $r = [];
+            foreach ($head as $i => $h) {
+                if ($h !== '') {
+                    $r[$h] = trim((string) (((array) $line)[$i] ?? ''));
+                }
+            }
+            if (($r[self::COL_SERVICE] ?? '') !== '') {
+                $rows[] = $r;
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * 案件のコンテンツに合う行。コンテンツを並び順に見て、名前＝「サービス」か、略称（コンテンツ台帳）＝「略称」の最初の行。
+     *
+     * @param  list<array<string, string>>  $rows
+     * @return array<string, string>|null
+     */
+    public static function match(Project $project, array $rows): ?array
+    {
+        $names = ProjectContentName::names($project);
+        $shorts = ContentShortName::map($names);
+        foreach ($names as $n) {
+            $short = trim((string) ($shorts[$n] ?? ''));
+            foreach ($rows as $r) {
+                if ($r[self::COL_SERVICE] === trim($n) || ($short !== '' && ($r[self::COL_SHORT] ?? '') === $short)) {
+                    return $r;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** ファイルのURL（/d/{ID}/ か ?id={ID}）からIDを取り出す。 */
+    public static function fileId(string $url): ?string
+    {
+        if (preg_match('#/d/([A-Za-z0-9_-]{10,})#', $url, $m) || preg_match('#[?&]id=([A-Za-z0-9_-]{10,})#', $url, $m)) {
+            return $m[1];
+        }
+
+        return null;
+    }
+
+    /** フォルダのURL（/folders/{ID}）からIDを取り出す。フォルダでなければ null。 */
+    public static function folderId(string $url): ?string
+    {
+        return preg_match('#/folders/([A-Za-z0-9_-]{10,})#', $url, $m) ? $m[1] : null;
+    }
+
+    private static function folderUrl(string $id): string
+    {
+        return 'https://drive.google.com/drive/folders/'.$id;
+    }
+
+    private static function errorText(int $status): string
+    {
+        return match (true) {
+            $status === 401 => 'Googleとの連携が切れています',
+            $status === 403 => '権限がありません。親フォルダやひな形を見られるか確かめてください',
+            $status === 404 => '見つかりません。URLが合っているか、見る権限があるか確かめてください',
+            default => 'Googleの返事 '.$status,
+        };
+    }
+}

@@ -84,7 +84,7 @@
   @endif
 
   @if (session('status'))
-    <div class="si-flash ok">{{ session('status') }}</div>
+    <div class="si-flash ok">{{ session('status') }}@if (session('folder_url')) <a href="{{ session('folder_url') }}" target="_blank" rel="noopener noreferrer" style="font-weight:700; margin-left:6px;">📁 フォルダを開く</a>@endif</div>
   @endif
   @if (session('error'))
     <div class="si-flash err">{{ session('error') }}</div>
@@ -193,6 +193,16 @@
                 @endforeach
               </select>
             </label>
+            {{-- 登録と同時に、押した人の名義でカレンダー・ドライブのフォルダも作る（はじめからチェック・2026-12-04 小沼さん）。
+                 連携していない人には📅を、ドライブを許可していない人には📁を出さない（作れないため）。 --}}
+            @if ($gcal['calendar'] ?? false)
+              <label title="押した人のGoogle名義で、拠点のイベントカレンダーに予定を作ります"><input type="checkbox" name="with_calendar" value="1" checked> 📅 カレンダーにも入れる</label>
+            @endif
+            @if ($gcal['drive'] ?? false)
+              <label title="押した人のGoogle名義で、コンテンツの親フォルダの中に案件のフォルダを作り、運営シートなどのひな形をコピーします"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る</label>
+            @elseif ($gcal['configured'] ?? false)
+              <a class="si-dim" href="/google-calendar/connect?back={{ urlencode('/sf-inbox') }}">📁 フォルダも作るには、Googleと連携し直してください</a>
+            @endif
             <span class="sfx-confirm">
               <button class="btn sm primary" type="submit" data-sfx-ask>案件として登録</button>
               <span class="sfx-ask" hidden>登録しますか？ <button class="btn sm primary" type="submit" data-sfx-yes>はい</button><button class="btn sm" type="button" data-sfx-no>やめる</button></span>

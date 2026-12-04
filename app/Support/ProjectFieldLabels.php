@@ -104,6 +104,8 @@ class ProjectFieldLabels
         'sd_id'              => 'SD（サブディレクター）',
         'goods_owner_id'     => '物品担当',
         'ops_sheet_url'      => '運営シートURL',
+        // 案件のドライブのフォルダ（2026-12-04・正本＝ProjectDriveFolder）。IDと作った人・日時は履歴に出さない（URLだけで足りる）。
+        'drive_folder_url'   => 'ドライブのフォルダ',
         'event_time_tbd'     => 'イベント時間未定',
         'prep_line_sent'     => '準備：LINE概要送付',
         'prep_line_created'  => '準備：LINE作成',

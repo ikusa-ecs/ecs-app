@@ -335,6 +335,30 @@
       <span>この案件はSalesforceの商談『{{ $sfOpportunity['name'] ?? '（商談名なし）' }}』から登録しました</span>
     </div>
   @endif
+  {{-- 案件のドライブのフォルダ（2026-12-04 小沼さん・もとはGAS）。正本＝App\Support\ProjectDriveFolder。
+       もう作ってあれば「開く」だけ（2つ作らない）。まだなら、押してよい人・ドライブを許可ずみの人にだけ「作る」を出す。
+       ドライブを足す前にGoogleと連携した人には、連携し直す入口を出す（連携が済むとこの画面に戻る）。 --}}
+  @if (!empty($driveFolder))
+    <div style="margin-top:8px; display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+      @if (!empty($driveFolder['url']))
+        <a href="{{ $driveFolder['url'] }}" target="_blank" rel="noopener noreferrer" style="display:inline-block; padding:6px 14px; border:2px solid #15803d; border-radius:8px; background:#fff; color:#15803d; font-weight:700; text-decoration:none;">📁 ドライブのフォルダを開く</a>
+      @elseif (!empty($driveFolder['allowed']) && !empty($driveFolder['canCreate']))
+        <form method="POST" action="/project-drive-folder/{{ urlencode($driveFolder['id']) }}/create" style="margin:0;" onsubmit="return confirm('ドライブにこの案件のフォルダを作り、運営シートなどのひな形をコピーします。よろしいですか？');">
+          @csrf
+          <button type="submit" class="btn" style="padding:6px 14px; border:2px solid #15803d; color:#15803d; font-weight:700;">📁 ドライブのフォルダを作る</button>
+        </form>
+        <span style="font-size:12px;">あなたのGoogle名義で作ります（コンテンツの親フォルダの中に作り、ひな形をコピー）</span>
+      @elseif (!empty($driveFolder['allowed']) && !empty($driveFolder['configured']))
+        <a href="/google-calendar/connect?back={{ urlencode('/project-form?project='.$driveFolder['id']) }}" style="font-size:12px;">📁 フォルダも作るには、Googleと連携し直してください</a>
+      @endif
+      @if (session('drive_status'))
+        <span style="color:#15803d; font-weight:700;">{{ session('drive_status') }}</span>
+      @endif
+      @if (session('drive_error'))
+        <span style="color:#dc2626; font-weight:700;">{{ session('drive_error') }}</span>
+      @endif
+    </div>
+  @endif
   {{-- 案件のキャンセル（2026-11-11 小沼さん要望）。ほかの画面から案件を開くとここに来るので、ここで完結させる。
        保存先は案件一覧の「✖ キャンセル」と同じ POST /projects/cancel（拠点チェック・編集履歴もそちらと同じ）。 --}}
   <div style="margin-top:6px;">

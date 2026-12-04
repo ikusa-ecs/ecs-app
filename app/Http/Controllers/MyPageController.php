@@ -58,6 +58,8 @@ class MyPageController extends Controller
                 'linked' => $me ? GoogleCalendarLink::whereKey($me->id)->exists() : false,
                 'email' => $me ? (string) (GoogleCalendarLink::find($me->id)->google_email ?? '') : '',
                 'syncedAt' => $me ? optional(GoogleCalendarLink::find($me->id)?->synced_at)->format('n/j H:i') : null,
+                // ドライブも許可ずみか（2026-12-04）＝SF商談の登録で「📁 ドライブのフォルダも作る」を出すか。
+                'drive' => GoogleCalendarSync::hasDrive($me),
             ],
             // 自分が担当営業の、SFから届いた「取り込み待ち」の商談（2026-11-20）。本人が見て登録／見送りを押す。
             'sfMine' => $this->sfMine($me),

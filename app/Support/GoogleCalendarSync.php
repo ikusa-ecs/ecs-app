@@ -23,6 +23,12 @@ final class GoogleCalendarSync
 {
     public const SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 
+    // 案件のドライブのフォルダを作る用（2026-12-04 小沼さん）。フォルダ作り・ひな形のコピー＝drive／コンテンツの表を読む＝spreadsheets.readonly。
+    // ⚠ これを足す前に連携した人の鍵にはカレンダーしか入っていない＝フォルダを作るには一度「連携し直す」が要る（hasDrive）。
+    public const SCOPE_DRIVE = 'https://www.googleapis.com/auth/drive';
+
+    public const SCOPE_SHEETS = 'https://www.googleapis.com/auth/spreadsheets.readonly';
+
     private const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 
     private const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -47,7 +53,8 @@ final class GoogleCalendarSync
             'client_id' => config('services.google_calendar.client_id'),
             'redirect_uri' => self::redirectUri(),
             'response_type' => 'code',
-            'scope' => 'openid email '.self::SCOPE,   // email＝どのGoogleアカウントにつないだかを画面に出す用
+            // email＝どのGoogleアカウントにつないだかを画面に出す用／ドライブ・スプレッドシート＝案件のフォルダを作る用（2026-12-04）
+            'scope' => 'openid email '.self::SCOPE.' '.self::SCOPE_DRIVE.' '.self::SCOPE_SHEETS,
             'access_type' => 'offline',   // 鍵（refresh_token）をもらう＝次から「許可」を押さなくてよい
             'prompt' => 'consent',
             'include_granted_scopes' => 'true',
@@ -74,7 +81,23 @@ final class GoogleCalendarSync
         return GoogleCalendarLink::updateOrCreate(['person_id' => $me->id], [
             'refresh_token' => $refresh,
             'google_email' => self::emailOf((string) $res->json('id_token', '')) ?: null,
+            // 本人が「許可」した範囲（空白区切り）。ドライブを外して許可した人もいるので、ここで覚えて hasDrive で見る（2026-12-04）。
+            'scopes' => (string) $res->json('scope', '') ?: null,
         ]);
+    }
+
+    /**
+     * 案件のドライブのフォルダを作れる鍵か（2026-12-04 小沼さん）。
+     * ドライブとスプレッドシートの両方を「許可」した連携だけ true。ドライブを足す前に連携した人（scopes が空）は false＝連携し直してもらう。
+     */
+    public static function hasDrive(?Person $me): bool
+    {
+        if (! $me || ! self::configured()) {
+            return false;
+        }
+        $scopes = preg_split('/\s+/', (string) (GoogleCalendarLink::whereKey($me->id)->value('scopes') ?? ''), -1, PREG_SPLIT_NO_EMPTY);
+
+        return in_array(self::SCOPE_DRIVE, $scopes, true) && in_array(self::SCOPE_SHEETS, $scopes, true);
     }
 
     /** 連携をやめる（鍵をGoogleに返して、ECSからも消す）。登録した予定はカレンダーに残す。 */

@@ -35,7 +35,7 @@
   <p class="sfm-lead">あなたが担当営業の商談です（月の切替に関係なく出ます）。中身を見て、ECSの案件にするなら<b>「案件として登録」</b>、登録しないなら<b>「見送り」</b>を押してください。押すまでECSの案件は変わりません。見送った商談は消えずに下に残り、あとで戻せます。</p>
 
   @if (session('sf_status'))
-    <div class="sfm-flash ok">{{ session('sf_status') }}@if (session('sf_project_id')) <a href="/project-form?project={{ urlencode(session('sf_project_id')) }}" style="font-weight:700; margin-left:6px;">→ 編集画面を開く</a>@endif</div>
+    <div class="sfm-flash ok">{{ session('sf_status') }}@if (session('sf_project_id')) <a href="/project-form?project={{ urlencode(session('sf_project_id')) }}" style="font-weight:700; margin-left:6px;">→ 編集画面を開く</a>@endif @if (session('sf_folder_url')) <a href="{{ session('sf_folder_url') }}" target="_blank" rel="noopener noreferrer" style="font-weight:700; margin-left:6px;">📁 フォルダを開く</a>@endif</div>
   @endif
   @if (session('sf_error'))
     <div class="sfm-flash err">{{ session('sf_error') }}</div>
@@ -94,6 +94,13 @@
                Googleカレンダーと連携していない人には出さない（作れないため）。 --}}
           @if (($googleCal['configured'] ?? false) && ($googleCal['linked'] ?? false))
             <label title="押した人のGoogle名義で、拠点のイベントカレンダーに予定を作ります"><input type="checkbox" name="with_calendar" value="1" checked> 📅 カレンダーにも入れる</label>
+          @endif
+          {{-- 登録と同時にドライブのフォルダも作る（はじめからチェック・2026-12-04 小沼さん）。ドライブを許可した連携の人だけ。
+               ドライブを足す前に連携した人には、連携し直す入口を出す（押すとGoogleの「許可」→ マイページに戻る）。 --}}
+          @if ($googleCal['drive'] ?? false)
+            <label title="押した人のGoogle名義で、コンテンツの親フォルダの中に案件のフォルダを作り、運営シートなどのひな形をコピーします"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る</label>
+          @elseif ($googleCal['configured'] ?? false)
+            <a href="/google-calendar/connect?back={{ urlencode('/mypage') }}" style="font-size:12px;">📁 フォルダも作るには、Googleと連携し直してください</a>
           @endif
           <span class="sfx-confirm">
             <button class="btn sm primary" type="submit" data-sfx-ask>案件として登録</button>

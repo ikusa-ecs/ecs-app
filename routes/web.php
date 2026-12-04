@@ -462,6 +462,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     // 案件を拠点のイベントカレンダーに登録（2026-12-01 小沼さん・FB No.33）。正本＝App\Support\ProjectEventCalendar。
     // 押した人の鍵（上の連携と同じ）で書く。未登録の一覧はアサイン担当向け（拠点の切替あり）。
     Route::post('/project-calendar/{id}/register', [\App\Http\Controllers\ProjectCalendarController::class, 'register']);
+    // 案件のドライブのフォルダを作る（2026-12-04 小沼さん・もとはGAS）。正本＝App\Support\ProjectDriveFolder。押した人の鍵（上の連携と同じ）で作る。
+    Route::post('/project-drive-folder/{id}/create', [\App\Http\Controllers\ProjectDriveFolderController::class, 'create']);
     Route::get('/calendar-unregistered', [\App\Http\Controllers\ProjectCalendarController::class, 'unregistered']);
     // 「まとめてつなぐ」＝手作りの予定がちょうど1件見つかった案件だけ、まとめてつなぐ（2026-12-01 小沼さん）。
     Route::post('/calendar-unregistered/link-all', [\App\Http\Controllers\ProjectCalendarController::class, 'linkAll']);

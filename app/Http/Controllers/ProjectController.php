@@ -597,6 +597,9 @@ class ProjectController extends Controller
             // url はつなぎ先未設定なら null＝ボタンだけ出さない（「…から登録しました」の一文は出す）。
             // ⚠ 複製で開いたとき（新しい案件になる）は出さない。
             'sfOpportunity' => ($editProject && ! $copyFrom) ? \App\Support\SfOpportunityLink::forProjectInfo($editProject['id'] ?? null) : null,
+            // ドライブのフォルダ（2026-12-04 小沼さん・正本＝App\Support\ProjectDriveFolder）。編集で開いたときだけ。
+            //  url＝もう作ってある（連日イベントは根っこの案件のフォルダ）→「開く」だけ出す／canCreate＝押した人がドライブを許可ずみ。
+            'driveFolder' => $this->driveFolderInfo(($editProject && ! $copyFrom) ? ($editProject['id'] ?? null) : null),
             'dayLoad' => $dayLoad,
             'histories' => $histories,
             'historyTotal' => $historyTotal,
@@ -620,6 +623,28 @@ class ProjectController extends Controller
             //   画面で登録拠点を選び直すと、その拠点の基準日で判定し直す。
             'assignMtgByOffice' => AssignMtg::currentByOffice($offices),
         ]);
+    }
+
+    /**
+     * 編集画面の「📁 ドライブのフォルダ」の欄に出すもの（2026-12-04 小沼さん）。編集でないときは null＝欄を出さない。
+     *  url＝もう作ってあるフォルダ（連日イベントは根っこの案件のもの）／configured＝Google連携の準備ずみ
+     *  canCreate＝押した人がドライブを許可ずみ／allowed＝押してよい人（カレンダー登録と同じ＝営業担当か、案件を直せる人）
+     */
+    private function driveFolderInfo(?string $projectId): ?array
+    {
+        $project = $projectId ? Project::find($projectId) : null;
+        if (! $project) {
+            return null;
+        }
+        $me = Auth::user();
+
+        return [
+            'id' => (string) $project->id,
+            'url' => \App\Support\ProjectDriveFolder::url($project),
+            'configured' => \App\Support\GoogleCalendarSync::configured(),
+            'canCreate' => \App\Support\GoogleCalendarSync::hasDrive($me instanceof Person ? $me : null),
+            'allowed' => $me instanceof Person && \App\Http\Controllers\ProjectDriveFolderController::allowed($project, $me),
+        ];
     }
 
     /**

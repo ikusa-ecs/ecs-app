@@ -29,6 +29,7 @@ class Project extends Model
             'arena_options' => 'array',
             'start_date' => 'date',
             'extra_published_at' => 'date',
+            'drive_folder_at' => 'datetime',   // ドライブのフォルダを作った日時（2026-12-04・ProjectDriveFolder）
             'is_recruiting' => 'boolean',
             'is_multi' => 'boolean',
             'is_outdoor' => 'boolean',

@@ -43,6 +43,15 @@ return [
         'client_secret' => env('GOOGLE_CALENDAR_CLIENT_SECRET'),
     ],
 
+    // 案件のドライブのフォルダを作る（2026-12-04 小沼さん・もとはGAS）。正本＝App\Support\ProjectDriveFolder。
+    // 「どのコンテンツは、どの親フォルダに、どのひな形をコピーするか」の表は、ECSに写さずこのスプレッドシートのタブをその場で読む。
+    //  sheet_id … 表のスプレッドシート／tab … タブの名前／range … 読む範囲（1行目が見出し：サービス・略称・運営ドライブ・運営シート…）
+    'drive_folder' => [
+        'sheet_id' => env('DRIVE_FOLDER_SHEET_ID', '1FajgrYWj0F6duk0DAmymiZL_GONotEH8_JXKKHqwpww'),
+        'tab' => env('DRIVE_FOLDER_SHEET_TAB', 'データベース'),
+        'range' => env('DRIVE_FOLDER_SHEET_RANGE', 'B1:L'),
+    ],
+
     // Salesforce（SF）の商談を読む（2026-11-20）。鍵はコードに書かず .env に置く。正本＝App\Support\SfClient / SfPull。
     //  url           … 会社のSFのURL（https://〜.my.salesforce.com）。「SFの商談を開く」リンクにも使う。
     //  client_id / client_secret … SFの外部クライアントアプリ（接続アプリ）が出す鍵。連携専用ユーザー（見るだけ）で動く。
