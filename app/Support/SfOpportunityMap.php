@@ -60,6 +60,18 @@ final class SfOpportunityMap
     public const F_LEAVE = 'Leave_Time__c';            // 未確定：解散時間（テキスト）
     public const F_EVENT_START = 'Event_Start_Time__c'; // 未確定：イベント開始（テキスト）
     public const F_EVENT_END = 'Event_End_Time__c';    // 未確定：イベント終了（テキスト）
+    // 申込情報（お客様がWebフォームで送った申込書・moushikomijoho__c）。商談の apply_info__c からたどる（2026-12-04 あつしさん回答）。
+    // 商談の時間・会場・人数はまだ入力ルールが無く空が多いので、商談が空のときだけここから埋める（商談に入っていれば商談が優先）。
+    // ⚠ 連携ユーザーに申込情報の権限が無いと検索全体がエラーになる＝SfPull は失敗したら申込情報なしで読み直す。
+    public const F_APPLY_START = 'apply_info__r.event_start_time__c';      // 開始時間
+    public const F_APPLY_END = 'apply_info__r.event_finish_time__c';       // 終了時間
+    public const F_APPLY_PLACE = 'apply_info__r.event_place_name__c';      // 実施場所名
+    public const F_APPLY_ADDRESS = 'apply_info__r.event_place_address__c'; // 実施場所住所
+    public const F_APPLY_GUEST = 'apply_info__r.participants_number__c';   // 参加人数
+
+    /** 申込情報から読む項目（SfPull が検索文に足す）。 */
+    public const APPLY_FIELDS = [self::F_APPLY_START, self::F_APPLY_END, self::F_APPLY_PLACE, self::F_APPLY_ADDRESS, self::F_APPLY_GUEST];
+
     public const F_LODGING = 'Lodging__c';             // 未確定：宿泊（無/前泊有/一部前泊有/後泊あり/前後泊あり＝ECSと同じ文字）
     public const F_INOUT = 'Indoor_Outdoor__c';        // 未確定：屋内・屋外
     public const F_NOTE = 'ECS_Note__c';               // 未確定：備考（ECSへ渡す）
@@ -133,6 +145,23 @@ final class SfOpportunityMap
         }
 
         return (int) round((float) $v);   // 数値型は小数が来うる＝整数にそろえる
+    }
+
+    /**
+     * 申込情報の時刻を「13:00」の形にそろえる。SFの時刻型は「13:00:00.000Z」、文字なら「13:00」「13時」などが来うる。
+     * 読めない形はそのまま返す（捨てずに人が見て直せるように）。
+     */
+    private static function clock(?string $s): ?string
+    {
+        if ($s === null) {
+            return null;
+        }
+        $t = mb_convert_kana($s, 'n');
+        if (preg_match('/\A(\d{1,2})(?::|時)(\d{2})?/u', $t, $m)) {
+            return sprintf('%02d:%02d', (int) $m[1], (int) ($m[2] ?? 0));
+        }
+
+        return $s;
     }
 
     /**
@@ -298,6 +327,33 @@ final class SfOpportunityMap
             $lodging = null;
         }
 
+        // 商談が空なら申込情報から埋める（2026-12-04 小沼さん・あつしさん）。どれを申込情報から入れたかは注意書きに出す。
+        $fromApply = [];
+        $guest = self::int($payload, self::F_GUEST);
+        if ($guest === null && ($g = self::int($payload, self::F_APPLY_GUEST)) !== null) {
+            $guest = $g;
+            $fromApply[] = '参加人数';
+        }
+        $location = implode('　', array_filter([self::text($payload, self::F_VENUE_NAME), self::text($payload, self::F_VENUE)])) ?: null;
+        if ($location === null
+            && ($l = implode('　', array_filter([self::text($payload, self::F_APPLY_PLACE), self::text($payload, self::F_APPLY_ADDRESS)]))) !== '') {
+            $location = $l;
+            $fromApply[] = '会場';
+        }
+        $evStart = self::text($payload, self::F_EVENT_START);
+        $evEnd = self::text($payload, self::F_EVENT_END);
+        if ($evStart === null && ($t = self::clock(self::text($payload, self::F_APPLY_START))) !== null) {
+            $evStart = $t;
+            $fromApply[] = 'イベント開始';
+        }
+        if ($evEnd === null && ($t = self::clock(self::text($payload, self::F_APPLY_END))) !== null) {
+            $evEnd = $t;
+            $fromApply[] = 'イベント終了';
+        }
+        if ($fromApply) {
+            $warnings[] = implode('・', $fromApply).'は、商談が空だったので申込情報から入れました。';
+        }
+
         $inout = self::text($payload, self::F_INOUT);
         $stage = self::text($payload, self::F_STAGE);
         $ownerEmail = self::text($payload, self::F_OWNER_EMAIL);
@@ -316,7 +372,7 @@ final class SfOpportunityMap
             'agency' => self::text($payload, self::F_AGENCY),
             'office_raw' => $officeRaw,
             'office' => $office,               // null＝要確認
-            'guest_count' => self::int($payload, self::F_GUEST),
+            'guest_count' => $guest,
             'staff_count' => self::int($payload, self::F_STAFF),
             'scale' => in_array(self::text($payload, self::F_SCALE), ['小型', '中型', '大型'], true) ? self::text($payload, self::F_SCALE) : null,
             'format' => $format,
@@ -325,12 +381,12 @@ final class SfOpportunityMap
             // 案件に実際に入れるオンラインツール（実施形態がオンラインのときだけ）。下見と登録で同じ値を使う。
             'online_tool_entered' => ($format !== null && str_contains($format, 'オンライン')) ? $tool : null,
             // 会場＝「会場名　住所」（片方しか無ければ、ある方だけ・両方空なら null）
-            'location' => implode('　', array_filter([self::text($payload, self::F_VENUE_NAME), self::text($payload, self::F_VENUE)])) ?: null,
+            'location' => $location,
             'team_count' => self::int($payload, self::F_TEAMS),
             'start_time' => self::text($payload, self::F_MEET),
             'end_time' => self::text($payload, self::F_LEAVE),
-            'event_start_time' => self::text($payload, self::F_EVENT_START),
-            'event_end_time' => self::text($payload, self::F_EVENT_END),
+            'event_start_time' => $evStart,
+            'event_end_time' => $evEnd,
             'lodging' => $lodging,
             'is_outdoor' => $inout === '屋外' ? true : ($inout === '屋内' ? false : null),
             'note' => self::text($payload, self::F_NOTE),

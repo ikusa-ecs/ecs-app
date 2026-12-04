@@ -43,9 +43,11 @@ final class SfPull
      * ⚠ 屋内・屋外（F_INOUT）はSFに作らないことになったので読まない
      *   （SFに無い項目を1つでも書くと、検索全体がエラーになる）。
      */
-    private static function fields(): array
+    private static function fields(bool $withApply = true): array
     {
-        return [
+        $apply = $withApply ? SfOpportunityMap::APPLY_FIELDS : [];
+
+        return [...$apply, 
             SfOpportunityMap::F_ID, SfOpportunityMap::F_NAME, SfOpportunityMap::F_STAGE, SfOpportunityMap::F_AMOUNT,
             'LastModifiedDate',
             SfOpportunityMap::F_ACCOUNT, SfOpportunityMap::F_OWNER_EMAIL,
@@ -60,7 +62,7 @@ final class SfPull
     }
 
     /** SFに投げる検索文。$sinceUtc が null なら「変わった時刻」で絞らず全部読む。 */
-    public static function soql(?Carbon $sinceUtc): string
+    public static function soql(?Carbon $sinceUtc, bool $withApply = true): string
     {
         // 商品の明細は、商品の18桁の番号（Product2Id）も一緒に取る＝ECSの対応表はこの番号で引く。
         $lines = 'SELECT Quantity, '.SfOpportunityMap::F_LINE_PRODUCT_ID.', '
@@ -78,7 +80,7 @@ final class SfPull
             $where .= ' AND LastModifiedDate >= '.$sinceUtc->copy()->utc()->format('Y-m-d\TH:i:s\Z');
         }
 
-        return 'SELECT '.implode(', ', self::fields()).', ('.$lines.') FROM Opportunity WHERE '.$where
+        return 'SELECT '.implode(', ', self::fields($withApply)).', ('.$lines.') FROM Opportunity WHERE '.$where
             .' ORDER BY LastModifiedDate';
     }
 
@@ -111,7 +113,16 @@ final class SfPull
         }
 
         try {
-            $records = SfClient::query(self::soql($since));
+            $applyNote = '';
+            try {
+                $records = SfClient::query(self::soql($since));
+            } catch (\Throwable $e) {
+                // 申込情報の権限がまだ無い（または項目名が違う）と検索全体がエラーになる＝申込情報なしで読み直す（2026-12-04）。
+                // 読み直しても失敗するなら、申込情報のせいではないので外の catch で赤く出す。
+                $records = SfClient::query(self::soql($since, false));
+                $applyNote = '申込情報は読めませんでした（連携ユーザーの権限待ちかも）：'.$e->getMessage();
+                report($e);
+            }
         } catch (\Throwable $e) {
             report($e);
             $error = ['status' => 'error', 'read' => 0, 'created' => 0, 'updated' => 0, 'message' => $e->getMessage()];
@@ -120,7 +131,7 @@ final class SfPull
             return $error;
         }
 
-        $result = ['status' => 'ok', 'read' => count($records), 'created' => 0, 'updated' => 0, 'message' => ''];
+        $result = ['status' => 'ok', 'read' => count($records), 'created' => 0, 'updated' => 0, 'message' => $applyNote];
         foreach ($records as $record) {
             // 1件おかしくても、ほかの商談は入れる
             try {
@@ -134,7 +145,8 @@ final class SfPull
         }
 
         Cache::forever(self::LAST_OK_KEY, $startedUtc->toIso8601String());
-        $result['message'] = "SFから{$result['read']}件読みました（新しく受信箱へ {$result['created']}件・中身を更新 {$result['updated']}件）。";
+        $result['message'] = "SFから{$result['read']}件読みました（新しく受信箱へ {$result['created']}件・中身を更新 {$result['updated']}件）。"
+            .($applyNote !== '' ? ' ⚠'.$applyNote : '');
         self::rememberRun($result);
 
         return $result;

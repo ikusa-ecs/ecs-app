@@ -319,4 +319,45 @@ class SfPullTest extends TestCase
         $this->actingAsPerson($me)->post('/sf-inbox/check-fields')->assertRedirect('/sf-inbox');
         $this->actingAsPerson($me)->get('/sf-inbox')->assertSee('読めない項目：2件')->assertSee('dairiten__r.Name');
     }
+
+    public function test_商談が空なら申込情報から時間_会場_参加人数を埋める_商談にあれば商談が優先(): void
+    {
+        $apply = ['apply_info__r' => [
+            'event_start_time__c' => '13:00:00.000Z', 'event_finish_time__c' => '17時',
+            'event_place_name__c' => '大崎ホール', 'event_place_address__c' => '東京都品川区大崎1-1',
+            'participants_number__c' => 80,
+        ]];
+        $p = \App\Support\SfOpportunityMap::preview($this->opp(self::ID1, 'Aヨミ', $apply + ['ninzu__c' => null]));
+        $this->assertSame('13:00', $p['event_start_time']);
+        $this->assertSame('17:00', $p['event_end_time']);
+        $this->assertSame('大崎ホール　東京都品川区大崎1-1', $p['location']);
+        $this->assertSame(80, $p['guest_count']);
+        $this->assertTrue(collect($p['warnings'])->contains(fn ($w) => str_contains($w, '申込情報から入れました')));
+
+        // 商談に入っていれば商談のまま
+        $p = \App\Support\SfOpportunityMap::preview($this->opp(self::ID1, 'Aヨミ', $apply + ['Event_Start_Time__c' => '10:00']));
+        $this->assertSame('10:00', $p['event_start_time']);
+        $this->assertSame(50, $p['guest_count']);
+    }
+
+    public function test_検索文に申込情報を入れる_権限が無くて失敗したら申込情報なしで読み直す(): void
+    {
+        $this->assertStringContainsString('apply_info__r.event_start_time__c', SfPull::soql(null));
+        $this->assertStringNotContainsString('apply_info__r', SfPull::soql(null, false));
+
+        $this->configure();
+        Http::fake([
+            '*/services/oauth2/token' => Http::response(['access_token' => 'tok', 'instance_url' => 'https://example.my.salesforce.com']),
+            '*/services/data/*' => function ($req) {
+                return str_contains(urldecode($req->url()), 'apply_info__r')
+                    ? Http::response([['errorCode' => 'INVALID_FIELD', 'message' => "Didn't understand relationship 'apply_info__r'"]], 400)
+                    : Http::response(['done' => true, 'totalSize' => 1, 'records' => [$this->opp(self::ID1)]]);
+            },
+        ]);
+
+        $r = SfPull::run();
+        $this->assertSame('ok', $r['status']);
+        $this->assertSame(1, $r['created']);
+        $this->assertStringContainsString('申込情報は読めませんでした', $r['message']);
+    }
 }
