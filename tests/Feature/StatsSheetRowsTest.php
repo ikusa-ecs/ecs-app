@@ -45,4 +45,27 @@ class StatsSheetRowsTest extends TestCase
         );
         $this->assertSame(3, $rows['イベントのべスタッフ数']);
     }
+
+    /** 東京の数＝東京の人だけ。他拠点から来た社員・スタッフは入れない（2026-12-04 小沼さん）。 */
+    public function test_helpers_from_other_offices_are_left_out(): void
+    {
+        $admin = PersonFactory::new()->create([
+            'name' => '集計担当', 'permission' => 'admin', 'office' => '東京', 'must_onboard' => false, 'role' => 'employee', 'department' => 'イベプラ',
+        ]);
+        $staff = PersonFactory::new()->create(['name' => '東京のスタッフ', 'role' => 'staff', 'office' => '東京']);
+        $nStaff = PersonFactory::new()->create(['name' => '名古屋のスタッフ', 'role' => 'staff', 'office' => '名古屋']);
+        $nEmp = PersonFactory::new()->create(['name' => '名古屋の社員', 'role' => 'employee', 'office' => '名古屋', 'department' => 'イベプラ']);
+
+        $p = ProjectFactory::new()->create(['start_date' => Carbon::today()->startOfMonth()->toDateString(), 'status' => '未着手', 'office' => '東京']);
+        foreach ([$admin, $staff, $nStaff, $nEmp] as $who) {
+            Assignment::create(['project_id' => $p->id, 'staff_id' => $who->id, 'role' => 'FC', 'status' => '確定', 'date' => $p->start_date]);
+        }
+
+        $data = $this->actingAsPerson($admin)->get('/stats?office=東京')->assertOk()->original->getData();
+        $rows = array_column($data['sheetRows'], 1, 0);
+
+        $this->assertSame(4, $data['totalAttendance'], 'のべ出勤数（東京の案件に出た全員）は変わらない');
+        $this->assertSame(2, $rows['イベントのべスタッフ数'], '他拠点から来た人が東京の数に入っています。');
+        $this->assertSame(1, $rows['準アクティブスタッフのべ イベント数']);
+    }
 }

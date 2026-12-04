@@ -479,6 +479,7 @@ class StatsController extends Controller
         // ⚠ 派遣は名簿に入らない＝assignmentsに出てこないので、project_dispatches から人数ぶん足す（正本＝DispatchRows）。
         // ⚠ のべ出勤数（上の数・昨対比）には派遣を混ぜない＝これまでの数字が変わらないように、内訳で別に出す。
         $attendanceStaff = 0;
+        $attendanceStaffOwn = 0;
         $attendanceEmployee = 0;
         foreach ($countByStaff as $sid => $n) {
             if (isset($people[$sid]) && self::isEmployee($people[$sid])) {
@@ -486,6 +487,13 @@ class StatsController extends Controller
             } else {
                 // 名簿に無いIDもスタッフ側に数える（黙って落とさない）。
                 $attendanceStaff += $n;
+                // 準アクティブのべ用＝その拠点のスタッフの出勤だけ（他拠点から来た人は外す・2026-12-04 小沼さん
+                // 「東京で出した数だから、他拠点から出してもらった人はマイナス」）。拠点が分からない人は数える。
+                $otherOffice = $scopeOffice !== '' && isset($people[$sid])
+                    && (string) ($people[$sid]->office ?? '') !== '' && (string) $people[$sid]->office !== $scopeOffice;
+                if (! $otherOffice) {
+                    $attendanceStaffOwn += $n;
+                }
             }
         }
         $attendanceDispatch = array_sum(DispatchRows::liveCountsFor($projectIds));
@@ -528,7 +536,7 @@ class StatsController extends Controller
         $query = ['span' => $span, 'period' => $selected, 'office' => $scopeOffice === '' ? OfficeScope::ALL : $scopeOffice,
             'dept' => $deptCode, 'sort' => $sort];
 
-        $entryScale = $this->entryScale($periodAll, $inPeriod, $scopeOffice, $countByStaff, $attendanceStaff,
+        $entryScale = $this->entryScale($periodAll, $inPeriod, $scopeOffice, $countByStaff, $attendanceStaffOwn,
             // 準アクティブから「3か月0件」を外すときの、見ている期間の終わりの日
             self::periodStart($selected, $span)->addMonthsNoOverflow(['quarter' => 3, 'year' => 12][$span] ?? 1)->subDay());
 
@@ -746,7 +754,8 @@ class StatsController extends Controller
         // 準アクティブの合計（2026-12-04 小沼さん。スプシ「2026イベント出陣数予測＆実数」と同じ数え方に）：
         //   人数＝登録しているスタッフ（在籍・拠点で絞ったらその拠点）のうちアクティブ以外の全員＝**この期間0件の人も数える**。
         //   参加数＝スタッフの出勤（のべ出勤数の内訳「スタッフ」）−アクティブの参加数
-        //   ＝アクティブ＋準アクティブが、内訳の「スタッフ」とぴったり合う（エントリーせずに出勤した人・他拠点から来た人も準アクティブ側）。
+        //   ＝アクティブ＋準アクティブが、内訳の「スタッフ」とぴったり合う（エントリーせずに出勤した人も準アクティブ側）。
+        //   ⚠ 拠点で絞ったときは、他拠点から来たスタッフの出勤は外す（2026-12-04 小沼さん・その拠点で出した数にするため）。
         //   ⚠ それまでは「1日以上エントリーした人」だけで、合計が内訳のスタッフと合わなかった。表の行（エントリーした人）の色分けは変えていない。
         $activeIds = collect($rows)->filter(fn ($s) => $s['active'])->pluck('id')->all();
         $registered = $this->withoutHidden(Person::staff()->inService())

@@ -139,9 +139,9 @@ class StatsEntryScaleTest extends TestCase
         $this->assertSame(1, $es['activeAttend']);
         // エントリーなしで出勤した人・3か月以内にエントリーだけした人＝準アクティブ（0件が続く人・退職・名古屋の人は入らない）
         $this->assertSame(2, $es['semiCount']);
-        // 参加数＝スタッフ3回−アクティブ1回（名古屋から来た人の出勤も準アクティブ側）
+        // 参加数＝東京のスタッフ2回−アクティブ1回（名古屋から来た人の出勤は外す・2026-12-04 小沼さん）。内訳のスタッフは3回のまま
         $this->assertSame(3, $data['attendanceStaff']);
-        $this->assertSame(2, $es['semiAttend']);
+        $this->assertSame(1, $es['semiAttend']);
     }
 
     /** 外部D＝スタッフでDをしている人の欄（2026-11-09 小沼さん）。 */
