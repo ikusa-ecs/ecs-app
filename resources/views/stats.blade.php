@@ -264,11 +264,22 @@
     を選ぶ
   </span>
   <select name="period" onchange="document.getElementById('stForm').submit()">
-    @forelse ($spanOptions as $o)
-      <option value="{{ $o['value'] }}" @selected($o['value'] === $selected)>{{ $o['label'] }}</option>
-    @empty
+    {{-- 月・四半期は年ごとにまとめる（新しい年が上・年の中は古い順。2026-12-04 小沼さん「過去のはまとまっててほしい」）。年は1列のまま。 --}}
+    @if (empty($spanOptions))
       <option value="">案件なし</option>
-    @endforelse
+    @elseif ($span === 'year')
+      @foreach (array_reverse($spanOptions) as $o)
+        <option value="{{ $o['value'] }}" @selected($o['value'] === $selected)>{{ $o['label'] }}</option>
+      @endforeach
+    @else
+      @foreach (collect($spanOptions)->groupBy(fn ($o) => substr($o['value'], 0, 4))->sortKeysDesc() as $yr => $opts)
+        <optgroup label="{{ $yr }}年">
+          @foreach ($opts as $o)
+            <option value="{{ $o['value'] }}" @selected($o['value'] === $selected)>{{ $o['label'] }}</option>
+          @endforeach
+        </optgroup>
+      @endforeach
+    @endif
   </select>
 
   <span class="spacer"></span>
