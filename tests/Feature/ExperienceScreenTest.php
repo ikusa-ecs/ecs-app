@@ -72,7 +72,11 @@ class ExperienceScreenTest extends TestCase
             //   画面は真っ白にならないので気づけない＝見張る。
             ->assertSee('function exRender', false)
             ->assertSee('function renderPick', false)
-            ->assertSee('id="tblPeople"', false);
+            ->assertSee('id="tblPeople"', false)
+            // 表で見る（コンテンツ×人）と、コンテンツから探すの候補（2026-12-04 小沼さん）。
+            ->assertSee('function renderMatrix', false)
+            ->assertSee('id="tblMatrix"', false)
+            ->assertSee('list="fContentList"', false);
     }
 
     /**

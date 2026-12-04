@@ -59,6 +59,16 @@
     table.ex-inner td.num { text-align: right; white-space: nowrap; font-weight: 700; }
     table.ex-inner td.muted2 { color: #8a7a66; white-space: nowrap; }
 
+    /* 表で見る（コンテンツ×人・2026-12-04 小沼さん）。見出しと左端のコンテンツ名はスクロールしても残す。 */
+    .ex-mx-wrap { overflow: auto; max-height: 75vh; }
+    table.ex-mx { border-collapse: collapse; font-size: 12px; }
+    table.ex-mx th, table.ex-mx td { border-bottom: 1px solid var(--line); padding: 4px 6px; white-space: nowrap; }
+    table.ex-mx th { position: sticky; top: 0; z-index: 2; background: var(--panel); box-shadow: 0 1px 0 var(--line); font-size: 11.5px; }
+    table.ex-mx td.nm, table.ex-mx th.nm { position: sticky; left: 0; z-index: 1; background: var(--panel); text-align: left; }
+    table.ex-mx th.nm { z-index: 3; }
+    table.ex-mx td.c { text-align: center; }
+    table.ex-mx td.c b { background: var(--ok-soft); color: var(--ink); border-radius: 3px; padding: 0 4px; }
+    table.ex-mx td.c .d { background: var(--brand-fill); color: #fff; font-weight: 700; border-radius: 3px; padding: 0 4px; margin-left: 2px; }
     .ex-empty { padding: 26px 10px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.8; }
     .ex-dl { font-size: 12.5px; }
     .ex-dl a { color: #6b5544; }
@@ -108,6 +118,7 @@
         <button class="ex-tab active" data-pane="people" onclick="exTab('people')">🧑 人ごと</button>
         <button class="ex-tab" data-pane="content" onclick="exTab('content')">🎯 コンテンツから探す</button>
         <button class="ex-tab" data-pane="role" onclick="exTab('role')">🎬 ポジションから探す</button>
+        <button class="ex-tab" data-pane="matrix" onclick="exTab('matrix')">📚 表で見る</button>
       </div>
 
 @endverbatim
@@ -156,7 +167,9 @@
         <div class="ex-card">
           <h3>🎯 コンテンツから探す</h3>
           <p class="sub">コンテンツを選ぶと、<b>そのコンテンツをやったことがある人</b>を回数の多い順に並べます。</p>
-          <div class="ex-filters"><select id="fContent" onchange="exRender()"></select></div>
+          <!-- 少し打つと候補が出る（2026-12-04 小沼さん）。途中までの文字でも、名前にその文字を含む最初のコンテンツで探す。 -->
+          <div class="ex-filters"><input type="search" id="fContent" list="fContentList" placeholder="コンテンツ名を少し入力（例：謎解き）" style="min-width:260px;" oninput="exRender()"><datalist id="fContentList"></datalist>
+            <span class="ex-hint" id="fContentHit"></span></div>
           <div class="ex-wrap"><table class="ex-tbl" id="tblContent"></table></div>
         </div>
       </div>
@@ -168,6 +181,20 @@
           <p class="sub">ポジションを選ぶと、<b>そのポジションをやったことがある人</b>を回数の多い順に並べます。</p>
           <div class="ex-filters"><select id="fRole" onchange="exRender()"></select></div>
           <div class="ex-wrap"><table class="ex-tbl" id="tblRole"></table></div>
+        </div>
+      </div>
+
+      <!-- ===== タブ④：表で見る（2026-12-04 小沼さん「経験回数の画面に表を足す」）===== -->
+      <div class="ex-pane" id="pane-matrix">
+        <div class="ex-card">
+          <h3>📚 表で見る（コンテンツ × 人）</h3>
+          <p class="sub">行＝コンテンツ、列＝人です。数字はやった回数、<span style="background:var(--brand-fill); color:#fff; border-radius:3px; padding:0 4px; font-weight:700;">D</span> はそのうちDでやった回数。
+            上の「区分」で<b>社員だけ</b>にすると社員の表になります。</p>
+          <div class="ex-filters">
+            <input type="search" id="fMxQ" placeholder="コンテンツ名でしぼる（例：謎解き）" oninput="exRender()">
+            <label><input type="checkbox" id="fMxDid" checked onchange="exRender()"> やった人だけ（しぼったコンテンツを1つでもやった人）</label>
+          </div>
+          <div class="ex-mx-wrap"><table class="ex-mx" id="tblMatrix"></table></div>
         </div>
       </div>
 @endverbatim
@@ -202,10 +229,12 @@
   //   サーバー側（OfficeScope）で絞ってから渡ってくる。
   function buildFilters(){
     let ch = '';
-    (window.ECS_CONTENTS || []).forEach(function(c, i){
-      ch += '<option value="' + esc(c) + '"' + (i === 0 ? ' selected' : '') + '>' + esc(c) + '</option>';
+    (window.ECS_CONTENTS || []).forEach(function(c){
+      ch += '<option value="' + esc(c) + '"></option>';
     });
-    document.getElementById('fContent').innerHTML = ch || '<option value="">（まだ実績がありません）</option>';
+    document.getElementById('fContentList').innerHTML = ch;
+    // はじめは今までどおり最初のコンテンツを入れておく。
+    document.getElementById('fContent').value = (window.ECS_CONTENTS || [])[0] || '';
 
     let rh = '';
     (window.ECS_ROLES || []).forEach(function(r, i){
@@ -364,13 +393,59 @@
     tbl.innerHTML = html + '</tbody>';
   }
 
+  // ===== タブ④：表で見る（コンテンツ × 人）=====
+  // 数はサーバーで数えた byContent / byContentRole をそのまま使う（ここでは数え直さない）。
+  function renderMatrix(list){
+    const tbl = document.getElementById('tblMatrix');
+    const norm = function(v){ return String(v || '').replace(/[\s　]+/g, '').toLowerCase(); };
+    const key = norm(document.getElementById('fMxQ').value);
+    const did = document.getElementById('fMxDid').checked;
+    const cnt = function(p, name){
+      const c = expOf(p.id).byContent.find(function(x){ return x.name === name; });
+      return c ? c.count : 0;
+    };
+    // 行＝名前に合い、いまの人の中でだれかがやったコンテンツ。
+    const rows = (window.ECS_CONTENTS || []).filter(function(name){
+      return (!key || norm(name).indexOf(key) !== -1) && list.some(function(p){ return cnt(p, name) > 0; });
+    });
+    const cols = list.filter(function(p){
+      return !did || rows.some(function(name){ return cnt(p, name) > 0; });
+    });
+    if (rows.length === 0 || cols.length === 0){
+      tbl.innerHTML = '<tbody><tr><td class="ex-empty">いまの条件では、やった人が見つかりませんでした。</td></tr></tbody>';
+      return;
+    }
+    let html = '<thead><tr><th class="nm">コンテンツ（' + rows.length + '）</th>';
+    cols.forEach(function(p){
+      html += '<th title="' + esc(p.id + ' ' + (p.roleLabel || '') + ' ' + (p.office || '')) + '">' + esc(p.name) + '</th>';
+    });
+    html += '</tr></thead><tbody>';
+    rows.forEach(function(name){
+      html += '<tr><td class="nm">' + esc(name) + '</td>';
+      cols.forEach(function(p){
+        const n = cnt(p, name);
+        const d = ((expOf(p.id).byContentRole || {})[name] || {}).D || 0;
+        html += '<td class="c">' + (n > 0 ? '<b>' + n + '</b>' : '') + (d > 0 ? '<span class="d">D' + (d > 1 ? d : '') + '</span>' : '') + '</td>';
+      });
+      html += '</tr>';
+    });
+    tbl.innerHTML = html + '</tbody>';
+  }
+
   // ===== まとめて描き直す =====
   function exRender(){
     const list = filtered();
     hint(list);
     renderPeople(list);
+    try { renderMatrix(list); } catch (e) { console.error(e); }
 
-    const cName = document.getElementById('fContent').value;
+    // 打った文字と同じ名前があればそれ、なければ名前にその文字を含む最初のコンテンツ（空白・大文字小文字は見ない）。
+    const cNorm = function(v){ return String(v || '').replace(/[\s　]+/g, '').toLowerCase(); };
+    const typed = cNorm(document.getElementById('fContent').value);
+    const allC = window.ECS_CONTENTS || [];
+    const cName = typed === '' ? '' : (allC.find(function(c){ return cNorm(c) === typed; })
+      || allC.find(function(c){ return cNorm(c).indexOf(typed) !== -1; }) || '');
+    document.getElementById('fContentHit').textContent = typed === '' ? '' : (cName ? '→ ' + cName : '→ 合うコンテンツがありません');
     renderPick('tblContent', list, function(e){
       const c = e.byContent.find(function(x){ return x.name === cName; });
       if (!c) return null;
@@ -388,7 +463,7 @@
 
   function exTab(pane){
     document.querySelectorAll('.ex-tab').forEach(function(t){ t.classList.toggle('active', t.dataset.pane === pane); });
-    ['people','content','role'].forEach(function(n){
+    ['people','content','role','matrix'].forEach(function(n){
       document.getElementById('pane-' + n).classList.toggle('show', n === pane);
     });
   }
