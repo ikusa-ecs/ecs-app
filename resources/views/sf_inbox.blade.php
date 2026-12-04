@@ -153,7 +153,11 @@
           <tr><th>お客様名</th><td>{!! $p['client'] ? e($p['client']) : '<span class="si-dim">空欄</span>' !!}@if ($p['agency'])<span class="si-sub">（代理店：{{ $p['agency'] }}）</span>@endif</td></tr>
           <tr><th>拠点</th><td>
             @if ($p['office'])
-              {{ $p['office'] }} <span class="si-sub">（Salesforce：{{ $p['office_raw'] }}）</span>
+              @if (! empty($p['office_from_sales']))
+                {{ $p['office'] }} <span class="si-sub">（Salesforceの担当拠点が{{ $p['office_raw'] ? '「'.$p['office_raw'].'」で読めない' : '空欄' }}なので、営業担当の拠点にしました。登録するときに選び直せます）</span>
+              @else
+                {{ $p['office'] }} <span class="si-sub">（Salesforce：{{ $p['office_raw'] }}）</span>
+              @endif
             @else
               <span class="si-red">要確認</span> <span class="si-sub">（Salesforce：{{ $p['office_raw'] ?? '空欄' }}）登録するときに拠点を選んでください。</span>
             @endif

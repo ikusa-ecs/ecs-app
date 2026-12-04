@@ -243,6 +243,19 @@ final class SfOpportunityMap
         return $hits->count() === 1 ? $hits->first() : null;
     }
 
+    /** 担当営業のメール → 名簿で1人に決まればその人の拠点（ECSの拠点名のときだけ）。決まらなければ null。 */
+    public static function salesOwnerOffice(?string $email): ?string
+    {
+        $email = trim((string) $email);
+        if ($email === '') {
+            return null;
+        }
+        $hits = Person::whereRaw('LOWER(email) = ?', [mb_strtolower($email)])->pluck('office');
+        $office = $hits->count() === 1 ? trim((string) $hits->first()) : '';
+
+        return in_array($office, SfOffice::ECS_OFFICES, true) ? $office : null;
+    }
+
     /**
      * 受信箱の下見（ECSに入れるとこうなる）。画面と登録の両方がこれを使う。
      *
@@ -260,6 +273,12 @@ final class SfOpportunityMap
 
         $officeRaw = self::text($payload, self::F_OFFICE);
         $office = SfOffice::toEcs($officeRaw);
+        // SFの担当拠点が空・読めないときは、営業担当（メールで名簿の1人に決まる人）の拠点を使う（2026-12-04 小沼さん）。
+        $officeFromSales = null;
+        if ($office === null) {
+            $officeFromSales = self::salesOwnerOffice(self::text($payload, self::F_OWNER_EMAIL));
+            $office = $officeFromSales;
+        }
 
         $days = self::int($payload, self::F_DAYS);
         // 登録すると何日ぶんの案件を作るか（2026-11-20 小沼さん：複数日の商談は連日イベントとしてまとめて作る）。
@@ -372,6 +391,7 @@ final class SfOpportunityMap
             'agency' => self::text($payload, self::F_AGENCY),
             'office_raw' => $officeRaw,
             'office' => $office,               // null＝要確認
+            'office_from_sales' => $officeFromSales !== null,  // true＝SFの担当拠点が読めず、営業担当の拠点を使った
             'guest_count' => $guest,
             'staff_count' => self::int($payload, self::F_STAFF),
             'scale' => in_array(self::text($payload, self::F_SCALE), ['小型', '中型', '大型'], true) ? self::text($payload, self::F_SCALE) : null,

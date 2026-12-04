@@ -340,6 +340,23 @@ class SfPullTest extends TestCase
         $this->assertSame(50, $p['guest_count']);
     }
 
+    public function test_SFの担当拠点が空なら営業担当の拠点を使う_担当拠点があればそちら(): void
+    {
+        \Database\Factories\PersonFactory::new()->create(['email' => 'sales@example.com', 'office' => '名古屋', 'must_onboard' => false]);
+
+        $p = \App\Support\SfOpportunityMap::preview($this->opp(self::ID1));
+        $this->assertSame('名古屋', $p['office']);
+        $this->assertTrue($p['office_from_sales']);
+
+        $p = \App\Support\SfOpportunityMap::preview($this->opp(self::ID1, 'Aヨミ', ['tantokyoten__c' => '東京オフィス']));
+        $this->assertSame('東京', $p['office']);
+        $this->assertFalse($p['office_from_sales']);
+
+        // 名簿に無い営業なら今までどおり要確認
+        $p = \App\Support\SfOpportunityMap::preview($this->opp(self::ID1, 'Aヨミ', ['Owner' => ['Email' => 'nobody@example.com']]));
+        $this->assertNull($p['office']);
+    }
+
     public function test_検索文に申込情報を入れる_権限が無くて失敗したら申込情報なしで読み直す(): void
     {
         $this->assertStringContainsString('apply_info__r.event_start_time__c', SfPull::soql(null));

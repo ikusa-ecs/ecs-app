@@ -61,7 +61,7 @@
           <tr><th>お客様名</th><td>{{ $p['client'] ?? '空欄' }}@if ($p['agency'])<span class="sfm-sub">（代理店：{{ $p['agency'] }}）</span>@endif</td></tr>
           <tr><th>拠点</th><td>
             @if ($p['office'])
-              {{ $p['office'] }} <span class="sfm-sub">（Salesforceの担当拠点・参考）</span>
+              {{ $p['office'] }} <span class="sfm-sub">（{{ ! empty($p['office_from_sales']) ? 'Salesforceの担当拠点が無いので営業担当の拠点・参考' : 'Salesforceの担当拠点・参考' }}）</span>
             @else
               <span class="sfm-red">要確認</span> <span class="sfm-sub">（Salesforce：{{ $p['office_raw'] ?? '空欄' }}）</span>
             @endif
