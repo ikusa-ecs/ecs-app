@@ -32,7 +32,9 @@ class ProjectDriveFolderTest extends TestCase
     private const PARENT = 'https://drive.google.com/drive/folders/PARENTabc1234567';
 
     /** にせのGoogle。rows＝データベースタブの行（見出しの下）／sheet・folder＝返事の番号／calls＝送られた中身。 */
-    private array $g = ['rows' => [], 'sheet' => 200, 'folder' => 200, 'calls' => []];
+    private array $g = ['rows' => [], 'sheet' => 200, 'folder' => 200, 'calls' => [],
+        // コピーした運営シート（IDは C+番号）の中身：タブ名 => [values, merges]／write＝書き込みの返事の番号
+        'ops' => [], 'write' => 200];
 
     private function fakeGoogle(): void
     {
@@ -40,6 +42,9 @@ class ProjectDriveFolderTest extends TestCase
             $url = $r->url();
             if (str_contains($url, 'oauth2.googleapis.com/token')) {
                 return Http::response(['access_token' => 'AT']);
+            }
+            if (preg_match('#sheets\.googleapis\.com/v4/spreadsheets/(C\d+)#', $url)) {
+                return $this->fakeOpsSheet($r);
             }
             if (str_contains($url, 'sheets.googleapis.com')) {
                 $this->g['calls'][] = ['sheet', $url];
@@ -65,6 +70,39 @@ class ProjectDriveFolderTest extends TestCase
 
             return Http::response([], 500);
         });
+    }
+
+    /** コピーした運営シートへの読み書き（タブ一覧と結合／中身の一括読み／一括書き込み）。 */
+    private function fakeOpsSheet(HttpRequest $r)
+    {
+        $url = rawurldecode($r->url());
+        $this->g['prefill'][] = [$r->method(), $url, $r->method() === 'POST' ? $r->data() : null];
+        if ($r->method() === 'POST') {
+            return Http::response([], $this->g['write']);
+        }
+        if (str_contains($url, 'values:batchGet')) {
+            preg_match_all("#ranges='(.+?)'!#u", $url, $m);
+
+            return Http::response(['valueRanges' => array_map(fn ($t) => ['values' => $this->g['ops'][$t][0] ?? []], $m[1])]);
+        }
+        $sheets = [];
+        foreach ($this->g['ops'] as $t => [$v, $mg]) {
+            $sheets[] = ['properties' => ['title' => $t], 'merges' => $mg];
+        }
+
+        return Http::response(['sheets' => $sheets]);
+    }
+
+    /** 運営シートに送った一括書き込み（無ければ null）。 */
+    private function written(): ?array
+    {
+        foreach ($this->g['prefill'] ?? [] as $c) {
+            if ($c[0] === 'POST') {
+                return $c[2];
+            }
+        }
+
+        return null;
     }
 
     private function calls(string $kind): array
@@ -335,5 +373,123 @@ class ProjectDriveFolderTest extends TestCase
             ->assertSessionHas('status', fn ($m) => ! str_contains($m, 'フォルダ'));
         Http::assertNothingSent();
         $this->assertSame(1, Project::count());
+    }
+
+    /** 運営シートのひな形（【新概要】＝見出しA列・値B列／概要マスト確認＝見出しがA:Bの結合で値はC列）。 */
+    private function opsTemplate(): void
+    {
+        $this->g['ops'] = [
+            '【新概要】' => [[
+                [], ['概要', '', '', '', '環境'], ['基本情報', '', '', '', '会場'],
+                ['日程'], ['集合～解散時間'], ['イベント開催時間', ''], ['参加人数'], ['チーム数', '◯チーム （チーム内○名）'],
+                ['場所（都道府県）'], ['施設名'], ['施設（URL）'], ['クライアント名', '=A1'], ['ご担当者氏名'],
+            ], []],
+            '概要マスト確認' => [[
+                [], ['項目', '', '値'], [' 日程 '], ['クライアント名'],
+            ], [['startRowIndex' => 2, 'endRowIndex' => 3, 'startColumnIndex' => 0, 'endColumnIndex' => 2],
+                ['startRowIndex' => 3, 'endRowIndex' => 4, 'startColumnIndex' => 0, 'endColumnIndex' => 2]]],
+            '振り返り' => [[['日程']], []],
+        ];
+    }
+
+    private function opsProject(array $over = []): Project
+    {
+        return $this->project($over + ['start_time' => '09:00', 'end_time' => '18:00', 'event_start_time' => '10:00',
+            'event_end_time' => '12:30', 'event_time_tbd' => false, 'guest_count' => 30, 'team_count' => 5, 'team_tentative' => false,
+            'location' => '東京都千代田区丸の内1-1 ○○ホール', 'date_type' => '本番', 'is_cancelled' => false]);
+    }
+
+    /** 送った書き込みを「タブ!セル => 値」にする。 */
+    private function writtenMap(): array
+    {
+        $w = $this->written();
+        $this->assertNotNull($w);
+        $this->assertSame('RAW', $w['valueInputOption']);   // 文字のまま（会社名が「=」で始まっても式にしない）
+
+        return collect($w['data'])->mapWithKeys(fn ($d) => [$d['range'] => $d['values'][0][0]])->all();
+    }
+
+    public function test_運営シート_見出しの右の空のセルに会社名や日程を入れる_入っているセルは変えない_結合も見る(): void
+    {
+        $me = $this->me();
+        $p = $this->opsProject();
+        $this->g['rows'] = [$this->row()];
+        $this->opsTemplate();
+        $this->fakeGoogle();
+
+        $this->actingAsPerson($me)->post("/project-drive-folder/{$p->id}/create")
+            ->assertSessionHas('drive_status', fn ($m) => str_contains($m, '運営シートに 日程・') && str_contains($m, 'の8か所を入れました'));
+
+        $map = $this->writtenMap();
+        $this->assertSame([
+            "'【新概要】'!B4" => '2027/01/29（金）',
+            "'【新概要】'!B5" => '9:00〜18:00',
+            "'【新概要】'!B6" => '10:00〜12:30',
+            "'【新概要】'!B7" => '30名',
+            "'【新概要】'!B9" => '東京都',
+            "'【新概要】'!B10" => '東京都千代田区丸の内1-1 ○○ホール',
+            "'概要マスト確認'!C3" => '2027/01/29（金）',
+            "'概要マスト確認'!C4" => 'OFS',
+        ], $map);   // ちょうどこの8か所（↓のセルは書かない）
+        $this->assertArrayNotHasKey("'【新概要】'!B8", $map);    // チーム数はひな形の文字が入っている＝変えない
+        $this->assertArrayNotHasKey("'【新概要】'!B12", $map);   // クライアント名は式が入っている＝変えない
+        $this->assertArrayNotHasKey("'振り返り'!B1", $map);      // 概要のタブ以外には書かない
+    }
+
+    public function test_運営シート_連日イベントは初日から最終日まで_空の項目は書かない(): void
+    {
+        $me = $this->me();
+        $parent = $this->opsProject(['guest_count' => null, 'team_count' => null]);
+        $this->opsProject(['start_date' => '2027-01-31', 'parent_project_id' => $parent->id]);
+        $this->opsProject(['start_date' => '2027-01-28', 'parent_project_id' => $parent->id, 'date_type' => '前日設営']);
+        $this->g['rows'] = [$this->row()];
+        $this->opsTemplate();
+        $this->fakeGoogle();
+
+        $this->actingAsPerson($me)->post("/project-drive-folder/{$parent->id}/create");
+        $map = $this->writtenMap();
+        $this->assertSame('2027/01/29（金）〜2027/01/31（日）', $map["'【新概要】'!B4"]);
+        $this->assertArrayNotHasKey("'【新概要】'!B7", $map);   // 参加人数が空
+    }
+
+    public function test_運営シート_見出しのタブが無ければ何も書かず_フォルダはできる(): void
+    {
+        $me = $this->me();
+        $p = $this->opsProject();
+        $this->g['rows'] = [$this->row()];
+        $this->g['ops'] = ['振り返り' => [[['日程']], []]];
+        $this->fakeGoogle();
+
+        $this->actingAsPerson($me)->post("/project-drive-folder/{$p->id}/create")
+            ->assertSessionHas('drive_status', fn ($m) => str_contains($m, 'フォルダを作りました') && ! str_contains($m, '運営シートに'));
+        $this->assertNull($this->written());
+        $this->assertSame('NEWFOLDER1', $p->fresh()->drive_folder_id);
+    }
+
+    public function test_運営シート_書き込みに失敗してもフォルダはでき_知らせに書く(): void
+    {
+        $me = $this->me();
+        $p = $this->opsProject();
+        $this->g['rows'] = [$this->row()];
+        $this->opsTemplate();
+        $this->g['write'] = 403;
+        $this->fakeGoogle();
+
+        $this->actingAsPerson($me)->post("/project-drive-folder/{$p->id}/create")
+            ->assertSessionHas('drive_status', fn ($m) => str_contains($m, 'フォルダを作りました') && str_contains($m, '運営シートには書き込めませんでした'));
+        $this->assertSame('NEWFOLDER1', $p->fresh()->drive_folder_id);
+        $this->assertNotNull($p->fresh()->ops_sheet_url);
+    }
+
+    public function test_運営シート_古いひな形は概要タブに書く(): void
+    {
+        $me = $this->me();
+        $p = $this->opsProject();
+        $this->g['rows'] = [$this->row()];
+        $this->g['ops'] = ['概要' => [[[], [], [], ['日程', '']], []], '【旧概要】' => [[['日程']], []]];
+        $this->fakeGoogle();
+
+        $this->actingAsPerson($me)->post("/project-drive-folder/{$p->id}/create");
+        $this->assertSame(["'概要'!B4" => '2027/01/29（金）'], $this->writtenMap());
     }
 }

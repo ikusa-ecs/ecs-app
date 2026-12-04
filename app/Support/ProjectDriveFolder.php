@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Http;
  *       ③その行の「運営ドライブ」（親フォルダ）の中に「{開催日yymmdd}_{サービス}_{企業名}様_{営業担当}」のフォルダを作る
  *       ④運営シート・台本などのひな形を、そのフォルダにコピーする（空の列は飛ばす）
  *       ⑤コピーした運営シートのURLを、案件の「運営シートURL」が空なら入れる（貼ってあるURLは変えない・fillOpsSheet）
+ *       ⑥コピーした運営シートの空のセルに、会社名・日程などECSで分かることを書く（上書きしない・OpsSheetPrefill）
  * 決まり：・押した人のGoogle名義で作る（鍵は GoogleCalendarSync と同じ。ドライブを許可した連携だけ＝hasDrive）。
  *         ・1つの案件（連日イベントは1つのイベント）にフォルダは1つ。もうあれば作らない＝何回押しても増えない。
  *           連日イベントは根っこ（ProjectSeries::rootId）の案件にだけ覚える。2日目以降は根っこのフォルダを見る。
@@ -144,6 +145,7 @@ final class ProjectDriveFolder
         $skipped = [];
         $failed = [];
         $opsUrl = null;   // コピーした運営シートのURL（案件の「運営シートURL」に入れる用）
+        $opsId = null;    // コピーした運営シートのID（会社名・日程などを書き込む用＝OpsSheetPrefill）
         foreach (self::TEMPLATE_COLS as $col) {
             $src = trim((string) ($row[$col] ?? ''));
             if ($src === '') {
@@ -168,7 +170,8 @@ final class ProjectDriveFolder
             if ($r->successful() && $r->json('id')) {
                 $copied++;
                 if ($col === '運営シート') {
-                    $opsUrl = 'https://docs.google.com/spreadsheets/d/'.$r->json('id').'/edit';
+                    $opsId = (string) $r->json('id');
+                    $opsUrl = 'https://docs.google.com/spreadsheets/d/'.$opsId.'/edit';
                 }
             } else {
                 $failed[] = $col.'（'.self::errorText($r->status()).'）';
@@ -184,6 +187,13 @@ final class ProjectDriveFolder
         }
         if ($opsUrl !== null) {
             $msg .= self::fillOpsSheet($holder, $opsUrl);
+            // コピーした運営シートの空のところに、会社名・日程などを入れる（失敗してもフォルダ作りは止めない）
+            try {
+                $msg .= OpsSheetPrefill::message(OpsSheetPrefill::fill($token, (string) $opsId, $holder));
+            } catch (\Throwable $e) {
+                report($e);
+                $msg .= ' 運営シートには書き込めませんでした（途中で止まりました）。';
+            }
         }
 
         return ['ok' => true, 'message' => $msg, 'url' => $url, 'copied' => $copied, 'skipped' => $skipped, 'failed' => $failed] + $out;
