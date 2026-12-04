@@ -585,7 +585,7 @@ class StatsController extends Controller
             'attendanceDispatch' => $attendanceDispatch,
             'byDept'          => $byDept,
             'members'         => $members,
-            'entryScale'      => $this->entryScale($periodAll, $inPeriod, $scopeOffice, $countByStaff),
+            'entryScale'      => $this->entryScale($periodAll, $inPeriod, $scopeOffice, $countByStaff, $attendanceStaff),
         ];
     }
 
@@ -625,7 +625,7 @@ class StatsController extends Controller
         return $group;
     }
 
-    private function entryScale(Collection $periodAll, Collection $inPeriod, string $scopeOffice, Collection $countByStaff): array
+    private function entryScale(Collection $periodAll, Collection $inPeriod, string $scopeOffice, Collection $countByStaff, int $attendanceStaff = 0): array
     {
         $scales = ProjectScale::all();
         $projects = array_fill_keys($scales, 0);
@@ -671,6 +671,7 @@ class StatsController extends Controller
         }
 
         $rows = collect($staff)->map(function (array $s, $sid) use ($daysByStaff, $eventDays, $activeLine, $countByStaff) {
+            $s['id'] = (string) $sid;
             $s['total'] = $s['小型'] + $s['中型'] + $s['大型'];
             $s['ratio'] = $s['total'] > 0 ? $s['大型'] / $s['total'] : 0;
             $s['days'] = count($daysByStaff[$sid] ?? []);
@@ -686,13 +687,24 @@ class StatsController extends Controller
             ->sort(fn (array $x, array $y) => [$y['total'], $x['name']] <=> [$x['total'], $y['name']])
             ->values()->all();
 
+        // 準アクティブの合計（2026-12-04 小沼さん。スプシ「2026イベント出陣数予測＆実数」と同じ数え方に）：
+        //   人数＝登録しているスタッフ（在籍・拠点で絞ったらその拠点）のうちアクティブ以外の全員＝**この期間0件の人も数える**。
+        //   参加数＝スタッフの出勤（のべ出勤数の内訳「スタッフ」）−アクティブの参加数
+        //   ＝アクティブ＋準アクティブが、内訳の「スタッフ」とぴったり合う（エントリーせずに出勤した人・他拠点から来た人も準アクティブ側）。
+        //   ⚠ それまでは「1日以上エントリーした人」だけで、合計が内訳のスタッフと合わなかった。表の行（エントリーした人）の色分けは変えていない。
+        $activeIds = collect($rows)->filter(fn ($s) => $s['active'])->pluck('id')->all();
+        $registered = $this->withoutHidden(Person::staff()->inService())
+            ->when($scopeOffice !== '', fn ($q) => $q->where('office', $scopeOffice))
+            ->pluck('id');
+        $activeAttend = array_sum(array_column(array_filter($rows, fn ($s) => $s['active']), 'attend'));
+
         return [
             'eventDays'   => $eventDays,
             'activeLine'  => $activeLine,
-            'activeCount' => count(array_filter($rows, fn ($s) => $s['active'])),
-            'activeAttend' => array_sum(array_column(array_filter($rows, fn ($s) => $s['active']), 'attend')),
-            'semiCount'   => count(array_filter($rows, fn ($s) => $s['semi'])),
-            'semiAttend'  => array_sum(array_column(array_filter($rows, fn ($s) => $s['semi']), 'attend')),
+            'activeCount' => count($activeIds),
+            'activeAttend' => $activeAttend,
+            'semiCount'   => $registered->reject(fn ($id) => in_array($id, $activeIds, true))->count(),
+            'semiAttend'  => max($attendanceStaff - $activeAttend, 0),
             'projects' => $projects,
             'entries'  => $entries,
             'unset'    => $unset,

@@ -107,6 +107,39 @@ class StatsEntryScaleTest extends TestCase
         $this->assertSame(1, $es['semiAttend']);
     }
 
+    /**
+     * 準アクティブ＝アクティブ以外の登録スタッフ全員（0件の人も）・参加数＝内訳のスタッフ−アクティブ（2026-12-04 小沼さん）。
+     * ⚠ アクティブ＋準アクティブの参加数が、のべ出勤数の内訳「スタッフ」とぴったり合うこと。
+     */
+    public function test_semi_active_counts_all_registered_staff(): void
+    {
+        $admin = PersonFactory::new()->create([
+            'name' => '集計担当', 'permission' => 'admin', 'office' => '東京', 'must_onboard' => false, 'role' => 'employee',
+        ]);
+        $act = PersonFactory::new()->create(['name' => 'よく出る', 'role' => 'staff', 'office' => '東京']);
+        PersonFactory::new()->create(['name' => '0件の人', 'role' => 'staff', 'office' => '東京']);
+        $noEntry = PersonFactory::new()->create(['name' => 'エントリーなし', 'role' => 'staff', 'office' => '東京']);
+        PersonFactory::new()->create(['name' => '退職', 'role' => 'staff', 'office' => '東京', 'active' => false]);
+        $nagoya = PersonFactory::new()->create(['name' => '名古屋の人', 'role' => 'staff', 'office' => '名古屋']);
+
+        $p = ProjectFactory::new()->create(['start_date' => Carbon::today()->startOfMonth()->toDateString(), 'status' => '未着手', 'office' => '東京']);
+        Application::create(['project_id' => $p->id, 'staff_id' => $act->id, 'intent' => '希望']);
+        foreach ([$act, $noEntry, $nagoya] as $who) {
+            \App\Models\Assignment::create(['project_id' => $p->id, 'staff_id' => $who->id, 'role' => 'FC', 'status' => '確定', 'date' => $p->start_date]);
+        }
+
+        $data = $this->actingAsPerson($admin)->get('/stats?office=東京')->assertOk()->original->getData();
+        $es = $data['entryScale'];
+
+        $this->assertSame(1, $es['activeCount']);
+        $this->assertSame(1, $es['activeAttend']);
+        // 0件の人・エントリーなしの人＝準アクティブ（退職・名古屋の人は入らない）
+        $this->assertSame(2, $es['semiCount']);
+        // 参加数＝スタッフ3回−アクティブ1回（名古屋から来た人の出勤も準アクティブ側）
+        $this->assertSame(3, $data['attendanceStaff']);
+        $this->assertSame(2, $es['semiAttend']);
+    }
+
     /** 外部D＝スタッフでDをしている人の欄（2026-11-09 小沼さん）。 */
     public function test_staff_directors_are_listed(): void
     {

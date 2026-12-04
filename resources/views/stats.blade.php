@@ -522,7 +522,8 @@
       <div class="es-label">イベント参加数 合計 {{ $es['activeAttend'] }} 回</div>
     </div>
     <div class="es-card">
-      <div class="es-label">準アクティブスタッフ（1〜{{ max($es['activeLine'] - 1, 1) }}日エントリー）</div>
+      {{-- 2026-12-04 小沼さん：アクティブ以外の登録スタッフ全員（0件の人も）。参加数＝内訳のスタッフ−アクティブ。 --}}
+      <div class="es-label" title="登録しているスタッフのうち、アクティブ以外の全員（この期間0件の人も数えます）。イベント参加数＝のべ出勤数の内訳「スタッフ」からアクティブの分を引いた数（エントリーせずに出勤した人・他拠点から来た人も入ります）。">準アクティブスタッフ（アクティブ以外の登録スタッフ・0件の人も）</div>
       <div class="es-num">{{ $es['semiCount'] }} 人</div>
       <div class="es-label">イベント参加数 合計 {{ $es['semiAttend'] }} 回</div>
     </div>
