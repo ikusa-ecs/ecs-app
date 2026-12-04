@@ -30,11 +30,14 @@ class StatsOfficeByDirectorTest extends TestCase
         ProjectFactory::new()->create($base + ['director_id' => $tokyoD->id]);    // 東京が運営
         ProjectFactory::new()->create($base + ['director_id' => $nagoyaD->id]);   // 東→名古屋の巻き取り
         ProjectFactory::new()->create($base + ['director_id' => null]);           // D未定＝登録拠点（東京）
+        // D未定でも、名古屋が巻き取っていれば名古屋（他拠点のDはECSに入っていないことが多い）
+        $taken = ProjectFactory::new()->create($base + ['director_id' => null]);
+        \App\Models\ProjectShare::create(['project_id' => $taken->id, 'office' => '名古屋', 'kind' => '巻き取り']);
 
         $tokyo = $this->actingAsPerson($admin)->get('/stats?office=東京')->assertOk()->original->getData();
         $nagoya = $this->actingAsPerson($admin)->get('/stats?office=名古屋')->assertOk()->original->getData();
 
-        $this->assertSame(2, $tokyo['totalEvents'], '名古屋のDが運営した案件が東京に数えられています。');
-        $this->assertSame(1, $nagoya['totalEvents']);
+        $this->assertSame(2, $tokyo['totalEvents'], '他拠点が運営した案件が東京に数えられています。');
+        $this->assertSame(2, $nagoya['totalEvents']);
     }
 }

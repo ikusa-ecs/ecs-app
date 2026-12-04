@@ -890,24 +890,34 @@ class StatsController extends Controller
     }
 
     /**
-     * 案件 → 拠点（事務所）＝Dの拠点（運営している拠点）→ 無ければ登録拠点（office列）。全拠点運用・設計書19.2。
+     * 案件 → 拠点（事務所）＝Dの拠点（運営している拠点）→ 巻き取った拠点 → 無ければ登録拠点（office列）。全拠点運用・設計書19.2。
      * これがイベント数の「全社合計＝登録拠点のみ」の基準。
      * 旧データ互換：office が空なら対象拠点(base_locations)→なければ東京扱い。
      */
     /** D（director_id）→ その人の拠点。officeOf で何度も引かないように1回だけ読む。 */
     private ?array $directorOffice = null;
 
+    /** 案件ID → 巻き取った拠点（1回だけ読む）。 */
+    private ?array $takeoverOffice = null;
+
     private function officeOf(Project $p): string
     {
         // ⚠ 2026-12-04 小沼さん：**Dがいる拠点＝運営している拠点**で数える。
         //   巻き取りで他拠点が運営した案件（東→他拠点）は東京に数えない＝運営した拠点の数字になる。
-        //   Dが未定・Dの拠点が空のときだけ、今までどおり登録拠点（office列）。
+        //   Dが未定 → 巻き取った拠点 → 無ければ今までどおり登録拠点（office列）。
+        //   ⚠ 2026-09-16 baba決定「巻き取られた案件を集計から消さない」は、運営した拠点に数える形で小沼さんが上書き（12/4）。
         if (! empty($p->director_id)) {
             $this->directorOffice ??= Person::whereNotNull('office')->where('office', '!=', '')->pluck('office', 'id')->all();
             $o = (string) ($this->directorOffice[$p->director_id] ?? '');
             if ($o !== '') {
                 return $o;
             }
+        }
+
+        // Dが未定（他拠点のDがECSに入っていないことが多い）→ 巻き取りがあれば巻き取った拠点（運営を引き取った拠点）。
+        $this->takeoverOffice ??= ProjectShare::where('kind', '巻き取り')->pluck('office', 'project_id')->all();
+        if (! empty($this->takeoverOffice[$p->id] ?? '')) {
+            return (string) $this->takeoverOffice[$p->id];
         }
 
         if (! empty($p->office)) {
