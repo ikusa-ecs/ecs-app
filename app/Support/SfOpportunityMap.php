@@ -243,6 +243,17 @@ final class SfOpportunityMap
         return $hits->count() === 1 ? $hits->first() : null;
     }
 
+    /**
+     * 受信箱・マイページの商談の並び順＝開催日が近い順（2026-12-04 小沼さん）。開催日が空・読めないものはいちばん下。
+     * 同じ開催日どうしは、渡された順（＝受け取りが新しい順）のまま。
+     *
+     * @param  \Illuminate\Support\Collection<int, array{p: ?array}>  $rows
+     */
+    public static function sortByEventDate(\Illuminate\Support\Collection $rows): \Illuminate\Support\Collection
+    {
+        return $rows->sortBy(fn ($r) => (string) ($r['p']['date'] ?? '') !== '' ? '0'.$r['p']['date'] : '1')->values();
+    }
+
     /** 担当営業のメール → 名簿で1人に決まればその人の拠点（ECSの拠点名のときだけ）。決まらなければ null。 */
     public static function salesOwnerOffice(?string $email): ?string
     {

@@ -340,6 +340,17 @@ class SfPullTest extends TestCase
         $this->assertSame(50, $p['guest_count']);
     }
 
+    public function test_並び順は開催日が近い順_空はいちばん下(): void
+    {
+        $rows = collect([
+            ['p' => ['date' => null], 'k' => 'none'],
+            ['p' => ['date' => '2027-03-01'], 'k' => 'mar'],
+            ['p' => null, 'k' => 'broken'],
+            ['p' => ['date' => '2027-02-05'], 'k' => 'feb'],
+        ]);
+        $this->assertSame(['feb', 'mar', 'none', 'broken'], \App\Support\SfOpportunityMap::sortByEventDate($rows)->pluck('k')->all());
+    }
+
     public function test_SFの担当拠点が空なら営業担当の拠点を使う_担当拠点があればそちら(): void
     {
         \Database\Factories\PersonFactory::new()->create(['email' => 'sales@example.com', 'office' => '名古屋', 'must_onboard' => false]);

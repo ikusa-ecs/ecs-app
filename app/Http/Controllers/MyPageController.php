@@ -100,7 +100,7 @@ class MyPageController extends Controller
             }
 
             return ['item' => $item, 'p' => $p];
-        })->all();
+        })->pipe(fn ($rows) => SfOpportunityMap::sortByEventDate($rows))->all();   // 開催日が近い順（2026-12-04）
     }
 
     /**

@@ -59,6 +59,8 @@ class SfInboxController extends Controller
 
             return ['item' => $item, 'p' => $preview, 'office' => $office];
         });
+        // 開催日が近い順（空はいちばん下・2026-12-04 小沼さん）
+        $all = SfOpportunityMap::sortByEventDate($all);
 
         // 選んだ拠点の商談＋拠点が分からない商談。全拠点なら全部。
         $scoped = $all->filter(fn ($r) => $officeScope === null || $r['office'] === null || $r['office'] === $officeScope)->values();
