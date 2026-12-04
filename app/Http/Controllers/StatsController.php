@@ -528,6 +528,10 @@ class StatsController extends Controller
         $query = ['span' => $span, 'period' => $selected, 'office' => $scopeOffice === '' ? OfficeScope::ALL : $scopeOffice,
             'dept' => $deptCode, 'sort' => $sort];
 
+        $entryScale = $this->entryScale($periodAll, $inPeriod, $scopeOffice, $countByStaff, $attendanceStaff,
+            // 準アクティブから「3か月0件」を外すときの、見ている期間の終わりの日
+            self::periodStart($selected, $span)->addMonthsNoOverflow(['quarter' => 3, 'year' => 12][$span] ?? 1)->subDay());
+
         return [
             'span'            => $span,
             'spanOptions'     => $options,
@@ -587,9 +591,8 @@ class StatsController extends Controller
             'attendanceDispatch' => $attendanceDispatch,
             'byDept'          => $byDept,
             'members'         => $members,
-            'entryScale'      => $this->entryScale($periodAll, $inPeriod, $scopeOffice, $countByStaff, $attendanceStaff,
-                // 準アクティブから「3か月0件」を外すときの、見ている期間の終わりの日
-                self::periodStart($selected, $span)->addMonthsNoOverflow(['quarter' => 3, 'year' => 12][$span] ?? 1)->subDay()),
+            'entryScale'      => $entryScale,
+            'sheetRows'       => $this->sheetRows($totalEvents, $byDept, $allMembers, $entryScale),
         ];
     }
 
@@ -608,6 +611,46 @@ class StatsController extends Controller
      *
      * @return array{projects: array<string,int>, entries: array<string,int>, unset: int, rows: array<int, array<string,mixed>>, zero: int}
      */
+    /**
+     * スプシ「2026イベント出陣数予測＆実数」の拠点の表に、上から順に貼る数字（2026-12-04 小沼さん）。
+     * 行の並び＝スプシの「今期イベント数実績」〜「準アクティブスタッフ」の15行と同じ。
+     * ⚠ のべスタッフ数＝下の5つ（セールス・イベプラ・その他社員・アクティブ・準アクティブ）の合計＝スプシの決まり。
+     *   画面の「のべ出勤数」とは、他拠点の社員が入ったぶんだけ違うことがある（部署別はその拠点の社員だけのため）。
+     * ⚠ その他社員＝その他＋クリエイティブ（スプシにクリエイティブの行が無い）。人数＝社員別の表と同じ数え方（その拠点の社員）。
+     *
+     * @return list<array{0:string,1:int}>
+     */
+    private function sheetRows(int $totalEvents, Collection $byDept, Collection $allMembers, array $es): array
+    {
+        $dept = fn (string $d, string $k) => (int) ($byDept->firstWhere('dept', $d)[$k] ?? 0);
+        $emp = $allMembers->where('kind', '社員');
+        $head = fn (array $groups) => $emp->filter(fn ($m) => in_array($m['deptGroup'] ?? '', $groups, true))
+            ->reject(fn ($m) => $m['retired'] && $m['count'] === 0)->count();
+        $other = [Departments::OTHER, 'クリエイティブ'];
+        $otherEvents = $dept(Departments::OTHER, 'count') + $dept('クリエイティブ', 'count');
+        $extD = $allMembers->where('kind', 'スタッフ')->sum('d');
+
+        $five = $dept('セールス', 'count') + $dept('イベプラ', 'count') + $otherEvents + $es['activeAttend'] + $es['semiAttend'];
+
+        return [
+            ['今期イベント数実績', $totalEvents],
+            ['イベントのべスタッフ数', $five],
+            ['セールスのべD数', $dept('セールス', 'director')],
+            ['イベプラのべD数', $dept('イベプラ', 'director')],
+            ['外部のべD数', (int) $extD],
+            ['セールスのべ イベント数', $dept('セールス', 'count')],
+            ['イベプラのべ イベント数', $dept('イベプラ', 'count')],
+            ['その他社員のべ イベント数', $otherEvents],
+            ['アクティブスタッフのべ イベント数', $es['activeAttend']],
+            ['準アクティブスタッフのべ イベント数', $es['semiAttend']],
+            ['セールス人数', $head(['セールス'])],
+            ['イベプラ人数', $head(['イベプラ'])],
+            ['その他社員人数 ※新人含む', $head($other)],
+            ['アクティブスタッフ', $es['activeCount']],
+            ['準アクティブスタッフ', $es['semiCount']],
+        ];
+    }
+
     /**
      * この集計で「社員」に数えるか＝社員（role=employee）で、「社員ではない」印が無い人（2026-12-04 小沼さん）。
      * 印の人は、社員側のID・パスワードを持っていてもスタッフ側に数える（社員別の表・部署の人数と平均から外れ、Dは外部Dに出る）。

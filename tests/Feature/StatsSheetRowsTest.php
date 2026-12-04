@@ -1,0 +1,48 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Assignment;
+use Database\Factories\PersonFactory;
+use Database\Factories\ProjectFactory;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Tests\TestCase;
+
+/**
+ * スプシ「2026イベント出陣数予測＆実数」に貼る15行（2026-12-04 小沼さん）。
+ * ⚠ 並びはスプシと同じ15行／のべスタッフ数＝セールス・イベプラ・その他社員・アクティブ・準アクティブの合計。
+ */
+class StatsSheetRowsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_rows_follow_sheet_order_and_sum(): void
+    {
+        $admin = PersonFactory::new()->create([
+            'name' => '集計担当', 'permission' => 'admin', 'office' => '東京', 'must_onboard' => false, 'role' => 'employee', 'department' => 'イベプラ',
+        ]);
+        $staff = PersonFactory::new()->create(['name' => 'スタッフ', 'role' => 'staff', 'office' => '東京']);
+        $creative = PersonFactory::new()->create(['name' => 'デザイナー', 'role' => 'employee', 'office' => '東京', 'department' => 'クリエイティブ']);
+
+        $p = ProjectFactory::new()->create(['start_date' => Carbon::today()->startOfMonth()->toDateString(), 'status' => '未着手', 'office' => '東京']);
+        foreach ([$admin, $staff, $creative] as $who) {
+            Assignment::create(['project_id' => $p->id, 'staff_id' => $who->id, 'role' => 'FC', 'status' => '確定', 'date' => $p->start_date]);
+        }
+
+        $res = $this->actingAsPerson($admin)->get('/stats?office=東京')->assertOk()->assertSee('スプシ貼り付け用');
+        $rows = array_column($res->original->getData()['sheetRows'], 1, 0);
+
+        $this->assertCount(15, $rows);
+        $this->assertSame('今期イベント数実績', array_key_first($rows));
+        $this->assertSame(1, $rows['今期イベント数実績']);
+        $this->assertSame(1, $rows['イベプラのべ イベント数']);
+        $this->assertSame(1, $rows['その他社員のべ イベント数'], 'クリエイティブは「その他社員」に入れる');
+        $this->assertSame(
+            $rows['セールスのべ イベント数'] + $rows['イベプラのべ イベント数'] + $rows['その他社員のべ イベント数']
+                + $rows['アクティブスタッフのべ イベント数'] + $rows['準アクティブスタッフのべ イベント数'],
+            $rows['イベントのべスタッフ数']
+        );
+        $this->assertSame(3, $rows['イベントのべスタッフ数']);
+    }
+}

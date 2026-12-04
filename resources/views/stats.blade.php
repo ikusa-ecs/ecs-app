@@ -453,6 +453,31 @@
               'bigD' => '大型D', 'bigSD' => '大型SD', 'onlineD' => 'オンラインD'];
 @endphp
 
+{{-- スプシ「2026イベント出陣数予測＆実数」に貼る15行（2026-12-04 小沼さん）。並びはスプシと同じ。
+     「数字だけコピー」→スプシの「今期イベント数実績」の月のマスを選んで貼ると、下へ15行入る。所属で絞っているときは出さない（社員だけの数字になるため）。 --}}
+@if (!empty($sheetRows) && $scopeDept === '')
+<details class="st-panel" style="margin:14px 0;">
+  <summary style="cursor:pointer; font-weight:bold;">📋 スプシ貼り付け用（イベント出陣数予測＆実数・{{ $scopeOffice !== '' ? $scopeOffice : '全拠点' }}）</summary>
+  <table style="margin-top:8px; border-collapse:collapse; font-size:13px;">
+    @foreach ($sheetRows as [$label, $num])
+      <tr><td style="padding:2px 14px 2px 0;">{{ $label }}</td><td style="text-align:right; font-weight:bold;">{{ $num }}</td></tr>
+    @endforeach
+  </table>
+  <button type="button" class="btn" style="margin-top:8px;" onclick="copySheetRows(this)">数字だけコピー（15行）</button>
+  <p class="st-note">スプシの「今期イベント数実績」の、その月のマスを1つ選んで貼ると、下へ15行入ります。のべスタッフ数＝下の5つの合計（スプシの決まり）。その他社員＝その他＋クリエイティブ。</p>
+  <textarea id="sheetRowsText" readonly style="position:absolute; left:-9999px;">{{ implode("\n", array_column($sheetRows, 1)) }}</textarea>
+</details>
+<script>
+  function copySheetRows(btn){
+    const t = document.getElementById('sheetRowsText');
+    const done = () => { const o = btn.textContent; btn.textContent = '✓ コピーしました'; setTimeout(() => { btn.textContent = o; }, 1500); };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(t.value).then(done).catch(() => { t.select(); document.execCommand('copy'); done(); });
+    } else { t.select(); document.execCommand('copy'); done(); }
+  }
+</script>
+@endif
+
 {{-- 社員別 出勤数＋ディレクター内訳（全拠点=拠点ごと／拠点や所属で絞ると部署ごと・
      各グループ内の並びは上の「並び替え」で決める＝既定は社歴順）。
      列は「社員・ディレクター集計」と同じ：出勤／D＋SD合計／D／リアルD／大型D／大型SD／オンラインD。 --}}
