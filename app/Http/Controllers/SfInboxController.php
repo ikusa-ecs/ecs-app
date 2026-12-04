@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\GoogleCalendarLink;
 use App\Models\Person;
 use App\Models\Project;
 use App\Models\SfInboxItem;
 use App\Models\SfProduct;
+use App\Support\GoogleCalendarSync;
 use App\Support\OfficeScope;
+use App\Support\ProjectEventCalendar;
 use App\Support\SfInboxOwner;
 use App\Support\SfInboxRegister;
 use App\Support\SfOffice;
@@ -145,9 +148,47 @@ class SfInboxController extends Controller
         // 営業担当には必ず本人が入るように、メールで名前が決まらないときは押した本人の名前を渡す（2026-11-20 小沼さん）。
         $r = SfInboxRegister::register($item, $request->input('office'), Auth::id(), (string) (Auth::user()->name ?? ''));
 
+        // 「📅 カレンダーにも入れる」にチェックがあれば、続けてカレンダーにも予定を作る（2026-12-04 小沼さん）。
+        if ($r['ok'] && $request->boolean('with_calendar') && ! empty($r['project_id'])) {
+            $r['message'] .= self::calendarAfterRegister((string) $r['project_id']);
+        }
+
         // 登録できたら、知らせの横に「編集画面を開く」を出せるように案件のIDも渡す（2026-11-20 小沼さん）。
         return redirect('/mypage')->with($r['ok'] ? 'sf_status' : 'sf_error', $r['message'])
             ->with('sf_project_id', $r['ok'] ? ($r['project_id'] ?? null) : null);
+    }
+
+    /**
+     * 登録した直後にカレンダーにも予定を作る（2026-12-04 小沼さん）。知らせの後ろに足す一文を返す。
+     * ⚠ 失敗しても案件の登録は取り消さない（案件はもうできている）＝あとからマイページの📅で入れ直せる、と伝えるだけ。
+     * ⚠ 同じ日に企業名が同じ予定がもうある（手で作ってあった）ときは、勝手に作らない＝二重にしないため。本人に📅で選んでもらう。
+     */
+    private static function calendarAfterRegister(string $projectId): string
+    {
+        $me = Auth::user();
+        $project = Project::find($projectId);
+        if (! $me instanceof Person || ! $project) {
+            return '';
+        }
+        $later = '（マイページの「営業担当の案件」の📅から入れ直せます）';
+        if (! GoogleCalendarSync::configured() || ! GoogleCalendarLink::whereKey($me->id)->exists()) {
+            return ' カレンダーには入れていません：Googleカレンダーと連携していません'.$later;
+        }
+        try {
+            $res = ProjectEventCalendar::register($me, $project);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return ' カレンダーには入れられませんでした：'.$e->getMessage().$later;
+        }
+        if (! empty($res['ask'])) {
+            return ' カレンダーに同じ日・同じ企業名の予定がもうあったので、新しくは作っていません。つなぐか新しく作るかを📅から選んでください'.$later;
+        }
+        if (($res['failed'] ?? 0) > 0) {
+            return ' カレンダーに入れきれなかった分があります：'.implode('／', $res['errors'] ?? []).$later;
+        }
+
+        return ' 📅 カレンダーにも入れました。';
     }
 
     /** マイページから「見送り」（本人あての商談だけ・2026-11-20）。 */

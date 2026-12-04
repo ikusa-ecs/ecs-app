@@ -90,6 +90,11 @@
               @endforeach
             </select>
           </label>
+          {{-- 登録と同時にカレンダーにも予定を作る（はじめからチェック・外せば作らない＝2026-12-04 小沼さん）。
+               Googleカレンダーと連携していない人には出さない（作れないため）。 --}}
+          @if (($googleCal['configured'] ?? false) && ($googleCal['linked'] ?? false))
+            <label title="押した人のGoogle名義で、拠点のイベントカレンダーに予定を作ります"><input type="checkbox" name="with_calendar" value="1" checked> 📅 カレンダーにも入れる</label>
+          @endif
           <span class="sfx-confirm">
             <button class="btn sm primary" type="submit" data-sfx-ask>案件として登録</button>
             <span class="sfx-ask" hidden>登録しますか？ <button class="btn sm primary" type="submit" data-sfx-yes>はい</button><button class="btn sm" type="button" data-sfx-no>やめる</button></span>

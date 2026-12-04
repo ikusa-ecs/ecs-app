@@ -167,6 +167,50 @@ class SfInboxOfficeMypageTest extends TestCase
         $this->assertSame(1, Project::count());
     }
 
+    public function test_カレンダーにも入れるは_連携していなければ案件だけ登録して理由を知らせる(): void
+    {
+        SfInboxSample::seed();
+        config(['services.google_calendar.client_id' => 'cid', 'services.google_calendar.client_secret' => 'sec']);
+        $item = $this->item(1);
+
+        $this->actingAsPerson($this->owner())->post("/mypage/sf-inbox/{$item->id}/register", ['office' => '東京', 'with_calendar' => '1'])
+            ->assertRedirect('/mypage')->assertSessionHas('sf_status', fn ($m) => str_contains($m, 'Googleカレンダーと連携していません'));
+        $this->assertSame(1, Project::count());
+    }
+
+    public function test_チェックが無ければカレンダーには触らない(): void
+    {
+        SfInboxSample::seed();
+        $item = $this->item(1);
+
+        $this->actingAsPerson($this->owner())->post("/mypage/sf-inbox/{$item->id}/register", ['office' => '東京'])
+            ->assertSessionHas('sf_status', fn ($m) => ! str_contains($m, 'カレンダー'));
+    }
+
+    public function test_連携ずみならチェックボックスが出る_登録するとカレンダーに予定を作る(): void
+    {
+        SfInboxSample::seed();
+        config(['services.google_calendar.client_id' => 'cid', 'services.google_calendar.client_secret' => 'sec']);
+        \App\Models\Setting::updateOrCreate(['key' => 'event_calendar:東京'], ['value' => 'ikusa@ikusa.co.jp']);
+        $owner = $this->owner();
+        \App\Models\GoogleCalendarLink::create(['person_id' => $owner->id, 'refresh_token' => 'RT']);
+        \Illuminate\Support\Facades\Http::fake(function ($r) {
+            if (str_contains($r->url(), 'oauth2.googleapis.com/token')) {
+                return \Illuminate\Support\Facades\Http::response(['access_token' => 'AT']);
+            }
+
+            return $r->method() === 'GET'
+                ? \Illuminate\Support\Facades\Http::response(['items' => []])
+                : \Illuminate\Support\Facades\Http::response(['id' => 'ev1']);
+        });
+        $item = $this->item(1);
+
+        $this->actingAsPerson($owner)->get('/mypage')->assertSee('カレンダーにも入れる');
+        $this->actingAsPerson($owner)->post("/mypage/sf-inbox/{$item->id}/register", ['office' => '東京', 'with_calendar' => '1'])
+            ->assertSessionHas('sf_status', fn ($m) => str_contains($m, 'カレンダーにも入れました'));
+        $this->assertTrue(\App\Models\ProjectCalendarEvent::where('google_event_id', 'ev1')->exists());
+    }
+
     public function test_本人でも拠点が分からない商談は拠点を選ぶまで登録しない(): void
     {
         SfInboxSample::seed();
