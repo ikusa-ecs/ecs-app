@@ -75,7 +75,8 @@ class ExperienceScreenTest extends TestCase
             ->assertSee('id="tblPeople"', false)
             // 表で見る（コンテンツ×人）と、コンテンツから探すの候補（2026-12-04 小沼さん）。
             ->assertSee('function renderMatrix', false)
-            ->assertSee('id="tblMatrix"', false)
+            ->assertSee('id="mxBox"', false)
+            ->assertSee('社員（イベプラ）', false)
             ->assertSee('list="fContentList"', false);
     }
 

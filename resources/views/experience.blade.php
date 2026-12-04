@@ -189,12 +189,12 @@
         <div class="ex-card">
           <h3>📚 表で見る（コンテンツ × 人）</h3>
           <p class="sub">行＝コンテンツ、列＝人です。数字はやった回数、<span style="background:var(--brand-fill); color:#fff; border-radius:3px; padding:0 4px; font-weight:700;">D</span> はそのうちDでやった回数。
-            上の「区分」で<b>社員だけ</b>にすると社員の表になります。</p>
+            表は<b>社員（イベプラ）・社員（セールス）・社員（そのほか）・スタッフ</b>に分かれていて、人は<b>入社の古い順</b>に並びます。</p>
           <div class="ex-filters">
             <input type="search" id="fMxQ" placeholder="コンテンツ名でしぼる（例：謎解き）" oninput="exRender()">
             <label><input type="checkbox" id="fMxDid" checked onchange="exRender()"> やった人だけ（しぼったコンテンツを1つでもやった人）</label>
           </div>
-          <div class="ex-mx-wrap"><table class="ex-mx" id="tblMatrix"></table></div>
+          <div id="mxBox"></div>
         </div>
       </div>
 @endverbatim
@@ -395,8 +395,15 @@
 
   // ===== タブ④：表で見る（コンテンツ × 人）=====
   // 数はサーバーで数えた byContent / byContentRole をそのまま使う（ここでは数え直さない）。
+  // 表は 社員（イベプラ）・社員（セールス）・社員（そのほか）・スタッフ に分け、列は入社順（2026-12-04 小沼さん）。
+  const MX_GROUPS = [
+    { label: '社員（イベプラ）', hit: function(p){ return p.role !== 'staff' && (p.dept || '').indexOf('イベプラ') !== -1; } },
+    { label: '社員（セールス）', hit: function(p){ return p.role !== 'staff' && (p.dept || '').indexOf('セールス') !== -1 && (p.dept || '').indexOf('イベプラ') === -1; } },
+    { label: '社員（そのほか）', hit: function(p){ return p.role !== 'staff' && (p.dept || '').indexOf('イベプラ') === -1 && (p.dept || '').indexOf('セールス') === -1; } },
+    { label: 'スタッフ', hit: function(p){ return p.role === 'staff'; } },
+  ];
   function renderMatrix(list){
-    const tbl = document.getElementById('tblMatrix');
+    const box = document.getElementById('mxBox');
     const norm = function(v){ return String(v || '').replace(/[\s　]+/g, '').toLowerCase(); };
     const key = norm(document.getElementById('fMxQ').value);
     const did = document.getElementById('fMxDid').checked;
@@ -404,32 +411,45 @@
       const c = expOf(p.id).byContent.find(function(x){ return x.name === name; });
       return c ? c.count : 0;
     };
-    // 行＝名前に合い、いまの人の中でだれかがやったコンテンツ。
-    const rows = (window.ECS_CONTENTS || []).filter(function(name){
-      return (!key || norm(name).indexOf(key) !== -1) && list.some(function(p){ return cnt(p, name) > 0; });
-    });
-    const cols = list.filter(function(p){
-      return !did || rows.some(function(name){ return cnt(p, name) > 0; });
-    });
-    if (rows.length === 0 || cols.length === 0){
-      tbl.innerHTML = '<tbody><tr><td class="ex-empty">いまの条件では、やった人が見つかりませんでした。</td></tr></tbody>';
-      return;
-    }
-    let html = '<thead><tr><th class="nm">コンテンツ（' + rows.length + '）</th>';
-    cols.forEach(function(p){
-      html += '<th title="' + esc(p.id + ' ' + (p.roleLabel || '') + ' ' + (p.office || '')) + '">' + esc(p.name) + '</th>';
-    });
-    html += '</tr></thead><tbody>';
-    rows.forEach(function(name){
-      html += '<tr><td class="nm">' + esc(name) + '</td>';
-      cols.forEach(function(p){
-        const n = cnt(p, name);
-        const d = ((expOf(p.id).byContentRole || {})[name] || {}).D || 0;
-        html += '<td class="c">' + (n > 0 ? '<b>' + n + '</b>' : '') + (d > 0 ? '<span class="d">D' + (d > 1 ? d : '') + '</span>' : '') + '</td>';
+    // 入社日の古い順（入社日が無い人は最後・同じなら名前順）。
+    const byHire = function(a, b){
+      return ((a.hire || '9999') < (b.hire || '9999') ? -1 : (a.hire || '9999') > (b.hire || '9999') ? 1 : 0)
+        || String(a.name).localeCompare(String(b.name), 'ja');
+    };
+    let html = '';
+    MX_GROUPS.forEach(function(g){
+      const people = list.filter(g.hit).sort(byHire);
+      if (people.length === 0) return;
+      // 行＝名前に合い、このグループのだれかがやったコンテンツ。
+      const rows = (window.ECS_CONTENTS || []).filter(function(name){
+        return (!key || norm(name).indexOf(key) !== -1) && people.some(function(p){ return cnt(p, name) > 0; });
       });
-      html += '</tr>';
+      const cols = people.filter(function(p){
+        return !did || rows.some(function(name){ return cnt(p, name) > 0; });
+      });
+      html += '<h4 style="margin:14px 0 6px;">' + esc(g.label) + '（' + cols.length + '人）</h4>';
+      if (rows.length === 0 || cols.length === 0){
+        html += '<p class="ex-sub">いまの条件では、やった人が見つかりませんでした。</p>';
+        return;
+      }
+      html += '<div class="ex-mx-wrap"><table class="ex-mx"><thead><tr><th class="nm">コンテンツ（' + rows.length + '）</th>';
+      cols.forEach(function(p){
+        html += '<th title="' + esc(p.id + ' ' + (p.dept || p.roleLabel || '') + ' ' + (p.office || '')) + '">' + esc(p.name)
+          + '<div class="ex-sub" style="font-weight:400;">' + esc(p.hire ? p.hire.slice(0, 7).replace('-', '/') + '入社' : '') + '</div></th>';
+      });
+      html += '</tr></thead><tbody>';
+      rows.forEach(function(name){
+        html += '<tr><td class="nm">' + esc(name) + '</td>';
+        cols.forEach(function(p){
+          const n = cnt(p, name);
+          const d = ((expOf(p.id).byContentRole || {})[name] || {}).D || 0;
+          html += '<td class="c">' + (n > 0 ? '<b>' + n + '</b>' : '') + (d > 0 ? '<span class="d">D' + (d > 1 ? d : '') + '</span>' : '') + '</td>';
+        });
+        html += '</tr>';
+      });
+      html += '</tbody></table></div>';
     });
-    tbl.innerHTML = html + '</tbody>';
+    box.innerHTML = html || '<p class="ex-empty">いまの条件では、やった人が見つかりませんでした。</p>';
   }
 
   // ===== まとめて描き直す =====

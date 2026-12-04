@@ -124,7 +124,7 @@ class ExperienceController extends Controller
         // 退職・停止の人も残す＝過去に誰がやったかを追えるように。画面側で切り替えられる。
         $people = OfficeScope::applyToPeople(Person::query(), $office)
             ->orderBy('name')
-            ->get(['id', 'name', 'name_kana', 'role', 'office', 'active'])
+            ->get(['id', 'name', 'name_kana', 'role', 'office', 'active', 'department', 'hire_date'])
             ->map(fn (Person $p) => [
                 'id' => $p->id,
                 'name' => $p->name,
@@ -134,6 +134,9 @@ class ExperienceController extends Controller
                 // ⚠ 拠点が空の人は「東京」として扱う（名簿・案件と同じ決まり）。
                 'office' => trim((string) $p->office) !== '' ? $p->office : OfficeScope::DEFAULT_OFFICE,
                 'active' => (bool) $p->active,
+                // 「表で見る」で社員をイベプラ・セールスに分け、入社順に並べる（2026-12-04 小沼さん）。
+                'dept' => (string) ($p->department ?? ''),
+                'hire' => $p->hire_date ? \Illuminate\Support\Carbon::parse($p->hire_date)->toDateString() : '',
             ])
             ->values();
 
