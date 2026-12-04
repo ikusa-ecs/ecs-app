@@ -37,7 +37,7 @@ class StatsController extends Controller
     private const OFFICE_ORDER = ['東京', '名古屋', '大阪', '福岡', '札幌', '東北'];
 
     /** 集計に出さない確認用アカウント（2026-10-22 baba「Claude確認用は集計ダッシュボードに出さなくていい」）。 */
-    private const HIDDEN_EMAILS = ['onuma+claude@ikusa.co.jp'];
+    private const HIDDEN_EMAILS = ['onuma+claude@ikusa.co.jp', 'onuma+claude-share@ikusa.co.jp'];
 
     /**
      * 並び順の一覧（URLの sort=… → 画面・CSVに出す名前）。

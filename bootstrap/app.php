@@ -51,6 +51,8 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\LogoutRetired::class,
             // アサインの変更を、保存が終わったところでまとめて編集履歴に書く（2026-11-25 小沼さん）。
             \App\Http\Middleware\RecordAssignmentHistory::class,
+            // 見るだけ専用の共有アカウント（Claude用）の書き込みを全部ことわる（2026-12-04 小沼さん・案A）。
+            \App\Http\Middleware\BlockReadOnlyWrites::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

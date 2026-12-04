@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\ReadOnlyAccounts;
 use App\Support\TestAccounts;
 use App\Support\TwoFactorDevice;
 use Closure;
@@ -27,6 +28,8 @@ class EnsureTwoFactor
 
         if ($user
             && ! TestAccounts::isTest($user)
+            // 見るだけ専用の共有アカウントは確認コードを聞かない（書き込みは BlockReadOnlyWrites が全部ことわる・2026-12-04）。
+            && ! ReadOnlyAccounts::isReadOnly($user)
             && ! $request->session()->get('twofa_ok')) {
             // 「この端末では次回からコードを省略する」でおぼえた端末なら、コード入力をとばして通す。
             // ⚠ 必ず**いまログインしている本人**と突き合わせる（TwoFactorDevice::matches の中で照合）。
