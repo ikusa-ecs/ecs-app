@@ -624,7 +624,7 @@ class StatsController extends Controller
      * 行の並び＝スプシの「今期イベント数実績」〜「準アクティブスタッフ」の15行と同じ。
      * ⚠ のべスタッフ数＝下の5つ（セールス・イベプラ・その他社員・アクティブ・準アクティブ）の合計＝スプシの決まり。
      *   画面の「のべ出勤数」とは、他拠点の社員が入ったぶんだけ違うことがある（部署別はその拠点の社員だけのため）。
-     * ⚠ その他社員＝その他＋クリエイティブ（スプシにクリエイティブの行が無い）。人数＝社員別の表と同じ数え方（その拠点の社員）。
+     * ⚠ その他社員＝その他＋クリエイティブ（スプシにクリエイティブの行が無い）。人数＝社員別の表と同じ数え方（その拠点の在籍の社員・退職した人は出勤があっても数えない）。
      *
      * @return list<array{0:string,1:int}>
      */
@@ -633,7 +633,9 @@ class StatsController extends Controller
         $dept = fn (string $d, string $k) => (int) ($byDept->firstWhere('dept', $d)[$k] ?? 0);
         $emp = $allMembers->where('kind', '社員');
         $head = fn (array $groups) => $emp->filter(fn ($m) => in_array($m['deptGroup'] ?? '', $groups, true))
-            ->reject(fn ($m) => $m['retired'] && $m['count'] === 0)->count();
+            // ⚠ 退職した人は、その月に出勤していても数えない＝社員別の表の「○名」と同じ（2026-12-04 小沼さん「11で」）。
+            //   退職した人の出勤は、のべ イベント数にはこれまでどおり入る。
+            ->reject(fn ($m) => $m['retired'])->count();
         $other = [Departments::OTHER, 'クリエイティブ'];
         $otherEvents = $dept(Departments::OTHER, 'count') + $dept('クリエイティブ', 'count');
         $extD = $allMembers->where('kind', 'スタッフ')->sum('d');

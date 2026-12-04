@@ -46,6 +46,26 @@ class StatsSheetRowsTest extends TestCase
         $this->assertSame(3, $rows['イベントのべスタッフ数']);
     }
 
+    /** 人数＝社員別の表の「○名」と同じ。退職した人は出勤があっても数えない（出勤はのべに入る・2026-12-04 小沼さん）。 */
+    public function test_retired_worker_not_in_headcount(): void
+    {
+        $admin = PersonFactory::new()->create([
+            'name' => '集計担当', 'permission' => 'admin', 'office' => '東京', 'must_onboard' => false, 'role' => 'employee', 'department' => 'イベプラ',
+        ]);
+        $sales = PersonFactory::new()->create(['name' => '在籍', 'role' => 'employee', 'office' => '東京', 'department' => 'セールス']);
+        $gone = PersonFactory::new()->create(['name' => '退職した人', 'role' => 'employee', 'office' => '東京', 'department' => 'セールス', 'active' => false]);
+
+        $p = ProjectFactory::new()->create(['start_date' => Carbon::today()->startOfMonth()->toDateString(), 'status' => '未着手', 'office' => '東京']);
+        foreach ([$sales, $gone] as $who) {
+            Assignment::create(['project_id' => $p->id, 'staff_id' => $who->id, 'role' => 'FC', 'status' => '確定', 'date' => $p->start_date]);
+        }
+
+        $rows = array_column($this->actingAsPerson($admin)->get('/stats?office=東京')->assertOk()->original->getData()['sheetRows'], 1, 0);
+
+        $this->assertSame(1, $rows['セールス人数']);
+        $this->assertSame(2, $rows['セールスのべ イベント数']);
+    }
+
     /** 東京の数＝東京の人だけ。他拠点から来た社員・スタッフは入れない（2026-12-04 小沼さん）。 */
     public function test_helpers_from_other_offices_are_left_out(): void
     {
