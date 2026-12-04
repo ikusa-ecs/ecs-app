@@ -320,6 +320,7 @@
             </div>
 
             ${assignPoolHtml(p, idx)}
+            ${notEmployeeHtml(p, idx)}
 
             ${selfProfileHtml(p)}
 
@@ -817,6 +818,55 @@
     .catch(e => {
       el.checked = !want;   // 保存できなかったら元に戻す（画面と中身がずれないように）
       alert(e.message || '保存できませんでした。');
+    })
+    .finally(() => { el.disabled = false; });
+  }
+
+  // ===== 社員ではない（2026-12-04 小沼さん）=====
+  // 社員側のID・パスワードを持っているが、実は社員ではない人（業務委託など）に付ける。
+  // ⚠ 効くのは集計ダッシュボードだけ（社員別の表・部署の人数と平均から外し、スタッフ側に数える）。
+  function notEmployeeHtml(p, idx){
+    const on = p.notEmployee === true;
+    if (!window.ECS_CAN_ASSIGN_POOL) {
+      return on ? `<h4 style="margin-top:16px;">集計での扱い</h4><div class="muted" style="font-size:12px;">集計では<b>社員ではない人</b>として数えます。切り替えられるのは管理者以上です。</div>` : "";
+    }
+    return `<h4 style="margin-top:16px;">集計での扱い</h4>
+      <label style="display:flex; align-items:flex-start; gap:8px; font-size:12.5px; line-height:1.7;">
+        <input type="checkbox" id="notemp-${idx}" ${on ? "checked" : ""}
+               onchange="saveNotEmployee(${idx}, this)" style="margin-top:3px;">
+        <span>社員ではない（業務委託など）<br>
+          <span class="muted" style="font-size:11.5px;">
+            付けると<b>集計ダッシュボード</b>で社員別の表・部署の人数と平均から外れ、スタッフ側に数えます（Dは「外部D」に出ます）。
+            ログイン・名簿・D決めの候補などは今までどおりです。
+          </span>
+        </span>
+      </label>
+      <div class="save-row" style="margin-top:6px;">
+        <span class="save-ok" id="notempSaved-${idx}" style="display:none;">✓ 保存しました</span>
+      </div>`;
+  }
+
+  function saveNotEmployee(idx, el){
+    const p = employees[idx];
+    const want = !!el.checked;
+    el.disabled = true;
+    const body = new URLSearchParams();
+    body.append("not_employee", want ? "1" : "0");
+    fetch(`/employees/${encodeURIComponent(p.id)}/profile`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json", "X-CSRF-TOKEN": window.ECS_CSRF },
+      body: body.toString()
+    })
+    .then(r => r.json().then(j => ({ ok: r.ok, j })))
+    .then(({ ok, j }) => {
+      if (!ok || !j.ok) { throw new Error(j && j.message ? j.message : "save failed"); }
+      p.notEmployee = want;
+      const s = document.getElementById(`notempSaved-${idx}`);
+      if (s) { s.style.display = "inline"; setTimeout(() => { s.style.display = "none"; }, 1600); }
+    })
+    .catch(e => {
+      el.checked = !want;   // 保存できなかったら元に戻す
+      alert(e.message || "保存できませんでした。");
     })
     .finally(() => { el.disabled = false; });
   }

@@ -402,12 +402,13 @@ class StatsController extends Controller
         // スタッフは人数が多いので、この期間に出勤した人だけ。氏名・部署・拠点をまとめて引く。
         // ⚠ 退職した社員は外す。ただしこの期間に出勤・D/SDがある人は残す（2026-10-16 baba決定・正本＝Person::inService）。
         $workedIds = $countByStaff->keys()->merge(array_keys($dirStats))->map(fn ($v) => (string) $v)->unique()->values()->all();
-        $neededIds = Person::where('role', 'employee')->inService($workedIds)->pluck('id')
+        // ⚠ 「社員ではない」印の人（2026-12-04）は社員の全員表示に入れない（出勤があればスタッフ側で出る）。
+        $neededIds = Person::where('role', 'employee')->where('not_employee', false)->inService($workedIds)->pluck('id')
             ->merge($countByStaff->keys())->unique()->values();
         // セールス新人の判定の基準日＝見ている期間のはじまり（statsGroup・2026-11-09 小沼さん）。
         $groupBase = self::periodStart($selected, $span);
         $people = $this->withoutHidden(Person::whereIn('id', $neededIds->all()))
-            ->get(['id', 'name', 'role', 'department', 'office', 'hire_date', 'active'])
+            ->get(['id', 'name', 'role', 'department', 'office', 'hire_date', 'active', 'not_employee'])
             ->keyBy('id');
 
         // メンバー一覧（社員＝全員／スタッフ＝出勤ありのみ・拠点別のときは社員はその拠点だけ）。
@@ -426,12 +427,13 @@ class StatsController extends Controller
                     'name'     => $person->name ?? $id,
                     'dept'     => $person->department ?? '',
                     // 色分け・絞り込み・集計の単位（イベプラ／セールス／クリエイティブ／その他）。正本＝Departments。
-                    'deptGroup' => self::statsGroup($person, $groupBase),
+                    // ⚠ 「社員ではない」印の人は部署別の合計に混ぜない（部署が入っていても空として扱う・2026-12-04）。
+                    'deptGroup' => self::isEmployee($person) ? self::statsGroup($person, $groupBase) : '',
                     // 社歴の並び替えに使う入社年月日（'Y-m-d'／未入力は空）と、画面に出す言い方。
                     'hire'      => $hire,
                     'hireLabel' => $hireLabel,
                     'office'   => $person->office ?? '',
-                    'kind'     => $person->role === 'employee' ? '社員' : 'スタッフ',
+                    'kind'     => self::isEmployee($person) ? '社員' : 'スタッフ',
                     'count'    => (int) ($countByStaff[$id] ?? 0),
                     'big'      => (int) ($bigCountByStaff[$id] ?? 0),
                     'd'        => $ds['d'],
@@ -479,7 +481,7 @@ class StatsController extends Controller
         $attendanceStaff = 0;
         $attendanceEmployee = 0;
         foreach ($countByStaff as $sid => $n) {
-            if (($people[$sid]->role ?? null) === 'employee') {
+            if (isset($people[$sid]) && self::isEmployee($people[$sid])) {
                 $attendanceEmployee += $n;
             } else {
                 // 名簿に無いIDもスタッフ側に数える（黙って落とさない）。
@@ -493,7 +495,7 @@ class StatsController extends Controller
         // 所属で絞っているときは、その所属のカードだけ出す（他は0名0件になり、絞ったのか0なのか分からないため）。
         $deptDefs = $scopeDept !== '' ? [$scopeDept] : Departments::GROUPS;
         // ⚠ 退職した社員は分母に数えない（この期間に出勤した人は数える・2026-10-16）。
-        $headByDept = $this->withoutHidden(Person::where('role', 'employee'))
+        $headByDept = $this->withoutHidden(Person::where('role', 'employee')->where('not_employee', false))
             ->inService($workedIds)
             ->get(['id', 'department', 'hire_date'])
             // ⚠ 「経営管理」など、まとめ先が「その他」になる所属の人も数に入れる（Departments::group が正本）。
@@ -606,6 +608,15 @@ class StatsController extends Controller
      *
      * @return array{projects: array<string,int>, entries: array<string,int>, unset: int, rows: array<int, array<string,mixed>>, zero: int}
      */
+    /**
+     * この集計で「社員」に数えるか＝社員（role=employee）で、「社員ではない」印が無い人（2026-12-04 小沼さん）。
+     * 印の人は、社員側のID・パスワードを持っていてもスタッフ側に数える（社員別の表・部署の人数と平均から外れ、Dは外部Dに出る）。
+     */
+    public static function isEmployee(Person $p): bool
+    {
+        return $p->role === 'employee' && ! $p->not_employee;
+    }
+
     /** セールスの新人＝入社して半年以内（今日から見て）。この集計では「その他」に数える。 */
     public const SALES_ROOKIE_MONTHS = 6;
 
@@ -804,7 +815,7 @@ class StatsController extends Controller
 
         // 所属で絞っているとき＝その所属の社員のぶんだけ数える（スタッフに所属は無いので入らない）。
         $ids = Person::whereIn('id', $rows->pluck('staff_id')->unique()->all())
-            ->where('role', 'employee')
+            ->where('role', 'employee')->where('not_employee', false)
             ->get(['id', 'department', 'hire_date'])
             ->filter(fn (Person $p) => self::statsGroup($p, $groupBase) === $scopeDept)
             ->pluck('id')

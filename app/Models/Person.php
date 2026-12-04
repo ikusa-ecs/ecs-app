@@ -60,6 +60,7 @@ class Person extends Model implements AuthenticatableContract
             'rookie_skips' => 'array',   // 新人のFC案で外した案件ID（連日は1日目）。正本＝App\Support\RookieFcPlan（2026-11-11）   // 新人の研修先（期間 [{from,to,office}]）。正本＝App\Support\Rookies::trainingPeriods（2026-11-11）
             'rookie_since' => 'date',   // 新人の「何ヶ月目」を数える起点（空なら入社日）。正本＝App\Support\Rookies
             'active' => 'boolean',
+            'not_employee' => 'boolean',   // 社員ではない（集計だけスタッフ側に数える・2026-12-04）
             'experienced_contents' => 'array',
             'director_contents' => 'array',
             'departments' => 'array',   // 兼務も含めた所属すべて（主な所属＝department）

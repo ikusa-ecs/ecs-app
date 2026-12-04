@@ -83,6 +83,8 @@ class PersonController extends Controller
                     // アサインの候補に出すか（2026-08-26 baba要望）。false＝出勤可能日の一覧・
                     // D決め・D/SD/物品担当のプルダウンに出さない。名簿には今までどおり出る。
                     'inAssignPool' => (bool) $p->in_assign_pool,
+                    // 社員ではない（2026-12-04 小沼さん）。集計ダッシュボードでスタッフ側に数えるだけ。
+                    'notEmployee' => (bool) $p->not_employee,
                     // 本人がマイプロフィールで入れた申告（2026-08-31 baba要望）。ここでは直せない＝
                     // 本人が書くものなので、名簿では「見るだけ」（サイズ等の管理項目とは性格が違う）。
                     'selfProfile' => [
@@ -203,6 +205,8 @@ class PersonController extends Controller
             'departments.*' => ['string', 'max:50'],
             // アサインの候補に出すか（'1'/'0'）。
             'in_assign_pool' => ['nullable', 'boolean'],
+            // 社員ではない（'1'/'0'）。集計だけに効く。
+            'not_employee' => ['nullable', 'boolean'],
             // 拠点（事務所）。2026-08-27 baba要望＝これまで画面から直せなかった。
             'office' => ['nullable', 'string', 'max:50'],
             // 入社年月日。2026-08-28 baba要望＝これまで画面のどこにも出ておらず、
@@ -235,6 +239,14 @@ class PersonController extends Controller
                 ], 403);
             }
             $person->in_assign_pool = (bool) $data['in_assign_pool'];
+        }
+
+        // 「社員ではない」印（2026-12-04 小沼さん）＝集計の数え方が変わるので管理者以上。
+        if ($request->has('not_employee')) {
+            if (! in_array(optional(Auth::user())->permission, ['manager', 'admin'], true)) {
+                return response()->json(['ok' => false, 'message' => '「社員ではない」を切り替えられるのは管理者以上です。'], 403);
+            }
+            $person->not_employee = (bool) $data['not_employee'];
         }
 
         // 拠点（事務所）の付け替え＝管理者以上（2026-08-27 baba選択）。
