@@ -122,7 +122,9 @@ final class ProjectDriveFolder
 
         $service = $row[self::COL_SERVICE];
         $sales = trim((string) (((array) ($holder->sales_owners ?? []))[0] ?? '')) ?: trim((string) $me->name);
-        $base = Carbon::parse($holder->start_date)->format('ymd').'_'.$service.'_'.$client.'様';
+        // お客様名には必ず「様」を1つだけ付ける（もとから「様」「御中」が付いていたら外してから付け直す＝「様様」にしない）
+        $customer = preg_replace('/[\s　]*(様|御中)$/u', '', $client) ?: $client;
+        $base = Carbon::parse($holder->start_date)->format('ymd').'_'.$service.'_'.$customer.'様';
 
         // ① フォルダを作る（親が共有ドライブでも作れるよう supportsAllDrives を付ける）
         $res = Http::withToken($token)->post(self::FILES_URL.'?supportsAllDrives=true&fields=id,webViewLink', [

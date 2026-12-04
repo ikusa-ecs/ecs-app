@@ -246,6 +246,18 @@ class ProjectDriveFolderTest extends TestCase
         $this->assertSame('OLD1234567890', $p->fresh()->drive_folder_id);
     }
 
+    public function test_お客様名にはかならず様が1つだけ付く_もとから様や御中があっても様様にしない(): void
+    {
+        $me = $this->me();
+        $this->g['rows'] = [$this->row()];
+        $this->fakeGoogle();
+        foreach (['OFS 様', 'OFS御中'] as $i => $client) {
+            $p = $this->project(['client' => $client]);
+            $this->actingAsPerson($me)->post("/project-drive-folder/{$p->id}/create");
+            $this->assertSame('270129_捜査型謎解き_OFS様_八重', $this->calls('folder')[$i][1]);
+        }
+    }
+
     public function test_連日イベントは根っこの案件に1つだけ_2日目は根っこのフォルダを見る(): void
     {
         $me = $this->me();
