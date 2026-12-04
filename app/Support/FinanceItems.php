@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\ProjectFinance;
+
 /**
  * 収支の「経費の費目」の正本（single source of truth）。
  *
@@ -154,9 +156,25 @@ class FinanceItems
         return (int) ($revenue ?? 0) - self::costTotal($items);
     }
 
-    /** 入力済みか（売上か経費のどちらかが入っていれば「入力済み」とみなす）。 */
-    public static function isFilled(?int $revenue, ?array $items): bool
+    /**
+     * 入力済みか（売上か経費のどちらかが入っていれば「入力済み」とみなす）。
+     * $revenueIsSfProvisional＝売上がSFから仮に入れたままのとき true。
+     *   その売上は「入力済み」に数えない（経費が入るまでは未入力あつかい＝2026-12-04 小沼さん）。
+     */
+    public static function isFilled(?int $revenue, ?array $items, bool $revenueIsSfProvisional = false): bool
     {
-        return ($revenue !== null && $revenue > 0) || self::costTotal($items) > 0;
+        $hasRevenue = ! $revenueIsSfProvisional && $revenue !== null && $revenue > 0;
+
+        return $hasRevenue || self::costTotal($items) > 0;
+    }
+
+    /** 収支1行（無ければ null）で入力済みかを見る。SFから仮に入れた売上の印もここで見る。 */
+    public static function isFilledFinance(?ProjectFinance $fin): bool
+    {
+        if (! $fin) {
+            return false;
+        }
+
+        return self::isFilled($fin->revenue, $fin->items ?? [], $fin->isSfProvisional());
     }
 }

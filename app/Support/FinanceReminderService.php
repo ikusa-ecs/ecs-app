@@ -85,8 +85,8 @@ class FinanceReminderService
             }
 
             $fin = $finances->get($p->id);
-            if (FinanceItems::isFilled($fin->revenue ?? null, $fin->items ?? [])) {
-                continue;   // すでに入力済み
+            if (FinanceItems::isFilledFinance($fin)) {
+                continue;   // すでに入力済み（SFから仮に入れた売上だけでは入力済みにしない）
             }
 
             // 知らせに出すコンテンツ名。複数選んであれば「A・B」と全部つなぐ（正本＝ProjectContentName）。

@@ -34,6 +34,8 @@
   table.fl td.nm { font-weight: 600; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
   table.fl tfoot td { font-weight: 800; background: var(--brand-soft); color: var(--brand-dark); border-top: 2px solid #e3d3b6; }
   table.fl tr.unfilled td { background: #fffaf2; }
+  /* 売上がSFから仮に入れたままの印（2026-12-04） */
+  .fl-sf-tag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 700; color: #8a5a00; background: #fff1cc; border: 1px solid #f0d28a; vertical-align: middle; }
   table.fl td.minus { color: #b91c1c; }
 
   .pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
@@ -149,7 +151,7 @@
                 <td>{{ $r['client'] !== '' ? $r['client'] : '—' }}</td>
                 <td>{{ $r['director'] !== '' ? $r['director'] : '—' }}</td>
                 <td>{{ $r['sales'] !== '' ? $r['sales'] : '—' }}</td>
-                <td class="num">{{ $r['hasRevenue'] ? '¥' . number_format($r['revenue']) : '—' }}</td>
+                <td class="num">{{ $r['hasRevenue'] ? '¥' . number_format($r['revenue']) : '—' }}@if (! empty($r['revenueSf']))<span class="fl-sf-tag" title="Salesforceの金額（税込）から税抜きで仮に入れた売上です。収支入力で確かめて保存すると消えます">仮(SF)</span>@endif</td>
                 <td class="num">{{ $r['cost'] > 0 ? '¥' . number_format($r['cost']) : '—' }}</td>
                 <td class="num {{ $r['profit'] < 0 ? 'minus' : '' }}">{{ $r['filled'] ? '¥' . number_format($r['profit']) : '—' }}</td>
                 <td>

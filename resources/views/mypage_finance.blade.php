@@ -241,6 +241,8 @@
           <input class="yen-input" type="number" min="0" step="1000" id="revInput" oninput="recalc()" placeholder="0">
           <span class="note-cell">※雛型の収支シートには無い項目です。利益を出すために追加しています（不要なら外せます）。</span>
         </div>
+        <!-- 売上がSFの金額から仮に入ったままのときだけ出す（2026-12-04 小沼さん）。保存すると消える -->
+        <p class="auto-legend" id="revSfNote" style="display:none;"></p>
 
         <p class="auto-legend" id="autoLegend" style="display:none;"><span class="chip">黄色</span> の数量は、ECSがアサインから自動で入れた<b>仮の数字</b>です。実際と違うときは直してください（自分で直すと白に戻ります。保存したあとは色は付きません）。</p>
         <table class="tbl">
@@ -513,6 +515,13 @@
       : (loadStore()[id] || {});
     document.getElementById('revInput').value = f.rev || '';
     document.getElementById('memoInput').value = f.memo || '';
+    // 売上がSFから仮に入ったままなら注意書きを出す（サーバーの印がある案件だけ。保存すると消える）
+    const sfNote = document.getElementById('revSfNote');
+    const sfAmount = srv && srv.sfAmount ? Number(srv.sfAmount) : 0;
+    sfNote.textContent = sfAmount > 0
+      ? 'Salesforceの金額（税込 ' + sfAmount.toLocaleString() + '円）から税抜きで仮に入れました。確かめて保存してください。'
+      : '';
+    sfNote.style.display = sfAmount > 0 ? '' : 'none';
     // 当日スタッフ費の「仮の数量」。まだ保存が無い案件だけ自動で入れる（手で変更可）。
     // 実施形態に合う行に入れる（オンライン→staff_online／リアルロング→staff_long／それ以外→staff_real）。
     const staffKey = c.fmt === 'online' ? 'staff_online' : (c.fmt === 'long' ? 'staff_long' : 'staff_real');
@@ -689,7 +698,8 @@
       if (!res.ok) throw new Error('save failed: ' + res.status);
       // 保存できたら、画面が持っている「保存済み収支」も最新に更新しておく。
       if (!window.ECS_FINANCES) window.ECS_FINANCES = {};
-      window.ECS_FINANCES[id] = { revenue, items, memo };
+      window.ECS_FINANCES[id] = { revenue, items, memo };   // sfAmount は付けない＝人が保存したので「SFから仮」の印は消える
+      document.getElementById('revSfNote').style.display = 'none';
       const ping = document.getElementById('savedPing');
       ping.classList.add('show');
       setTimeout(() => ping.classList.remove('show'), 2000);

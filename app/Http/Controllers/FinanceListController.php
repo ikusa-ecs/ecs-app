@@ -180,7 +180,8 @@ class FinanceListController extends Controller
             $revenue = $fin->revenue ?? null;
             $items = $fin->items ?? [];
             $cost = FinanceItems::costTotal($items);
-            $filled = FinanceItems::isFilled($revenue, $items);
+            // SFから仮に入れた売上だけでは「入力済み」にしない（経費が入るまでは未入力あつかい＝2026-12-04 小沼さん）
+            $filled = FinanceItems::isFilledFinance($fin);
 
             $deadline = FinanceAccess::deadline($p);
             // 「遅れ」＝締切を過ぎているのに未入力（締切当日はまだ遅れにしない）。
@@ -206,6 +207,7 @@ class FinanceListController extends Controller
                 'sales' => $sales,
                 'revenue' => (int) ($revenue ?? 0),
                 'hasRevenue' => $revenue !== null,
+                'revenueSf' => (bool) $fin?->isSfProvisional(),   // 売上がSFから仮に入れたまま＝「仮(SF)」の札を出す
                 'cost' => $cost,
                 'profit' => FinanceItems::profit($revenue, $items),
                 'filled' => $filled,

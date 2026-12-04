@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Office;
 use App\Models\Project;
+use App\Models\ProjectFinance;
 use App\Models\SfInboxItem;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\DB;
  *   ・営業担当（sales_owners）：担当営業のメールから名簿で1人に決まればその人。
  *     マイページから本人が登録したときは、決まらなくても押した本人を入れる（$fallbackSalesOwner）。
  *     ⚠ 受信箱（管理者）からの登録では押した人を入れない（押した管理者が営業とは限らないため）。
+ *   ・収支の売上：SFの金額（税込）を税抜きにして、初日の案件に「仮」で入れる（prefillRevenue。2026-12-04 小沼さん）。
  */
 final class SfInboxRegister
 {
@@ -87,6 +89,8 @@ final class SfInboxRegister
                 $lastDate = $date;
             }
 
+            $prefilled = self::prefillRevenue($project->id, $p['amount'] ?? null);
+
             $fresh->update([
                 'status' => SfInboxItem::REGISTERED,
                 'project_id' => $project->id,   // 初日（親）の案件
@@ -98,9 +102,46 @@ final class SfInboxRegister
             if ($seriesDays >= 2) {
                 $message .= "連日イベントとして{$seriesDays}日ぶん（{$p['date']}〜{$lastDate}）作りました。日付や参加人数が違う日は、案件を開いて直してください。";
             }
+            if ($prefilled !== null) {
+                $message .= '収支の売上に、SFの金額から税抜きで '.number_format($prefilled).'円 を仮に入れました（収支入力で確かめて保存してください）。';
+            }
 
             return ['ok' => true, 'message' => $message, 'project_id' => $project->id];
         });
+    }
+
+    /**
+     * 収支の売上に、SFの商談金額（税込）から税抜き（÷1.1・円未満切り捨て）を仮に入れる（2026-12-04 小沼さん）。
+     *   ・入れるのは初日（親）の案件だけ（商談の金額は連日ぶんまとめての額のため）。
+     *   ・金額が空・0以下なら何もしない。
+     *   ・すでに人が売上を入れている（収支の行があって売上が空でない）ときは上書きしない。
+     *   ・revenue_source='sf' の印を付ける＝人が収支入力で保存するまで「仮」。経費が入るまでは未入力あつかい。
+     *
+     * @return int|null  入れた売上（税抜き）。入れなかったら null
+     */
+    private static function prefillRevenue(string $projectId, $amount): ?int
+    {
+        $amount = is_numeric($amount) ? (int) $amount : 0;
+        if ($amount <= 0) {
+            return null;
+        }
+        $fin = ProjectFinance::where('project_id', $projectId)->first();
+        if ($fin && $fin->revenue !== null) {
+            return null;   // 人が入れた売上は触らない
+        }
+        // 税込→税抜き。intdiv で割る＝小数の誤差で1円ずれないように（110000→100000）
+        $revenue = intdiv($amount * 10, 11);
+
+        ProjectFinance::updateOrCreate(
+            ['project_id' => $projectId],
+            [
+                'revenue' => $revenue,
+                'revenue_source' => ProjectFinance::SOURCE_SF,
+                'revenue_sf_amount' => $amount,
+            ]
+        );
+
+        return $revenue;
     }
 
     /** ECSの拠点か（拠点マスタに有効な名前があればそれを正とし、無ければ6拠点で見る）。 */

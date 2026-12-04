@@ -57,6 +57,8 @@ class MyPageFinanceController extends Controller
                 'revenue' => $f->revenue,
                 'items' => $f->items ?? [],
                 'memo' => $f->memo ?? '',
+                // 売上がSFから仮に入れたままなら、そのときのSFの金額（税込）。画面に注意書きを出す（2026-12-04）。null＝人が入れた
+                'sfAmount' => $f->isSfProvisional() ? $f->revenue_sf_amount : null,
             ]);
 
         return view('mypage_finance', [
@@ -212,6 +214,8 @@ class MyPageFinanceController extends Controller
                 'items' => $this->cleanItems($request->input('items', [])),
                 'memo' => $data['memo'] ?? null,
                 'updated_by' => $me->id ?? null,   // 誰が入れたか（一覧で「最後に入力した人」を出す）
+                // 人が保存した＝売上を確かめた。SFから仮に入れた印は外す（2026-12-04 小沼さん）
+                'revenue_source' => null,
             ]
         );
 

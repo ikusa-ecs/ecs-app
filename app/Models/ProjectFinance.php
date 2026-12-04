@@ -18,7 +18,17 @@ class ProjectFinance extends Model
         return [
             'items' => 'array',
             'revenue' => 'integer',
+            'revenue_sf_amount' => 'integer',
         ];
+    }
+
+    /** revenue_source の値：SFの商談金額（税込）から税抜きで仮に入れた売上（2026-12-04 小沼さん）。人が保存したら null に戻す。 */
+    public const SOURCE_SF = 'sf';
+
+    /** 売上が「SFから仮に入れたまま」か（人がまだ確かめていない）。 */
+    public function isSfProvisional(): bool
+    {
+        return $this->revenue_source === self::SOURCE_SF;
     }
 
     public function project(): BelongsTo

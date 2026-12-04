@@ -36,7 +36,7 @@ final class SfOpportunityMap
     public const F_ID = 'Id';                          // 商談Id（18桁）
     public const F_NAME = 'Name';                      // 商談名
     public const F_STAGE = 'StageName';                // フェーズ（Aヨミ・受注 など）
-    public const F_AMOUNT = 'Amount';                  // 金額（税込）※ECSには入れない（参考表示だけ）
+    public const F_AMOUNT = 'Amount';                  // 金額（税込）※登録時に税抜きにして収支の売上へ「仮」で入れる（SfInboxRegister::prefillRevenue。2026-12-04）
     public const F_ACCOUNT = 'Account.Name';           // お客様名（null のことがある）
     public const F_OWNER_EMAIL = 'Owner.Email';        // 担当営業のメール
     public const F_DATE = 'kaisaibi__c';               // 開催日（YYYY-MM-DD・複数日は初日・空のことがある）
