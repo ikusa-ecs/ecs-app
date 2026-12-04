@@ -113,6 +113,31 @@
     <div class="si-card"><p class="si-empty">ここに出す商談はありません。</p></div>
   @endif
 
+  {{-- 選んだ商談をまとめて登録（2026-12-04 小沼さん）。カードの左のチェックがこのフォームに入る（form="sfBulk"）。
+       1件ずつ「案件として登録」と同じ道を通す。拠点は各カードで選んでいる拠点をJSで付けて送る（partials/sf_inbox_js）。 --}}
+  @if ($rows->concat($unknownRows)->contains(fn ($r) => $r['item']->status === 'waiting' && $r['p']))
+    <form method="POST" action="/sf-inbox/bulk-register" id="sfBulk" class="sfx-bulk" data-sfx-keep-scroll data-sfx-bulk>
+      @csrf
+      <input type="hidden" name="show" value="{{ $show }}"><input type="hidden" name="view_office" value="{{ $officeParam }}">
+      <span class="sfx-confirm">
+        <button class="btn sm primary" type="submit" data-sfx-ask data-sfx-bulk-btn>選んだものを案件として登録（<span data-sfx-bulk-count>0</span>件）</button>
+        <span class="sfx-ask" hidden>選んだ商談を登録しますか？ <button class="btn sm primary" type="submit" data-sfx-yes>はい</button><button class="btn sm" type="button" data-sfx-no>やめる</button></span>
+      </span>
+      {{-- 選んだものをまとめて見送り（控えめな見た目・その場で確認。送り先だけ formaction で変える）。 --}}
+      <span class="sfx-confirm">
+        <button class="btn sm sfx-skip" type="submit" formaction="/sf-inbox/bulk-skip" data-sfx-ask>選んだものを見送り（<span data-sfx-bulk-count>0</span>件）</button>
+        <span class="sfx-ask" hidden>選んだ商談を見送りますか？ <button class="btn sm" type="submit" formaction="/sf-inbox/bulk-skip" data-sfx-yes>はい</button><button class="btn sm" type="button" data-sfx-no>やめる</button></span>
+      </span>
+      @if ($gcal['calendar'] ?? false)
+        <label><input type="checkbox" name="with_calendar" value="1" checked> 📅 カレンダーにも入れる</label>
+      @endif
+      @if ($gcal['drive'] ?? false)
+        <label><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る</label>
+      @endif
+      <span class="si-sub">各カードの左のチェックで選びます。拠点は各カードで選んでいる拠点です（拠点が要確認の商談はできません）。</span>
+    </form>
+  @endif
+
   {{-- 拠点が分からない商談を先に、そのあと選んだ拠点の商談。 --}}
   @foreach ([['rows' => $unknownRows, 'unknown' => true], ['rows' => $rows, 'unknown' => false]] as $group)
   @if ($group['rows']->isNotEmpty())
@@ -125,13 +150,18 @@
   @foreach ($group['rows'] as $row)
     @php($item = $row['item'])
     @php($p = $row['p'])
-    <div class="si-card">
+    <div class="si-card" id="sf-item-{{ $item->id }}">
       <div class="si-head">
+        {{-- まとめて登録のチェック（取り込み待ちだけ・上の「選んだものを案件として登録」のフォームに入る）。 --}}
+        @if ($item->status === 'waiting' && $p)
+          <input type="checkbox" class="sfx-pick" name="ids[]" value="{{ $item->id }}" form="sfBulk" title="まとめて登録するときにチェック" aria-label="まとめて登録に入れる">
+        @endif
         <span class="si-badge {{ $item->status }}">{{ \App\Models\SfInboxItem::LABELS[$item->status] ?? $item->status }}</span>
         {{-- 仕組みが見送りにした商談（商品がアサインのいらないものだけ・2026-11-30）。人が押した見送りと見分ける。 --}}
         @if ($item->isAutoSkipped())<span class="si-badge" title="商品が「無視」のものだけなので、はじめから見送りに入れました。ちがっていたら「取り込み待ちに戻す」を押してください。">自動：アサイン不要の商品だけ</span>@endif
         @if ($item->is_sample)<span class="si-badge sample">見本</span>@endif
         @include('partials.sf_yomi_badge', ['yomi' => $p['yomi'] ?? null])
+        @if (! empty($p['has_edits']))<span class="sfx-edited" title="「✏ 編集」で直した内容をとっておいてあります。登録するとこの内容で案件ができます。">✏ 直しあり</span>@endif
         <span class="si-title">{{ $p['sf_name'] ?? '（商談名なし）' }}</span>
         <span class="si-sub">商談Id {{ $item->sf_opportunity_id }}／受け取り {{ optional($item->received_at)->format('Y-m-d H:i') ?? '—' }}@if ($p && $p['stage'])／フェーズ {{ $p['stage'] }}@endif</span>
       </div>
@@ -148,6 +178,9 @@
             </ul>
           </div>
         @endif
+
+        {{-- 直した欄の一覧（SFの値 → 直した値）と「直しを取り消す」（2026-12-04）。 --}}
+        @include('partials.sf_edits_info', ['p' => $p, 'item' => $item, 'clearUrl' => '/sf-inbox/'.$item->id.'/clear-edits', 'hidden' => ['show' => $show, 'view_office' => $officeParam]])
 
         <table class="si-table">
           <tr><th>開催日</th><td>{!! $p['date'] ? e($p['date']) : '<span class="si-red">空欄（未定）</span>' !!}@if ($p['days'] && $p['days'] >= 2) <span class="si-red">（{{ $p['days'] }}日間）</span>@endif</td></tr>
@@ -210,16 +243,23 @@
             @elseif ($gcal['configured'] ?? false)
               <a class="si-dim" href="/google-calendar/connect?back={{ urlencode('/sf-inbox') }}">📁 フォルダも作るには、Googleと連携し直してください</a>
             @endif
-            <span class="sfx-confirm">
-              <button class="btn sm primary" type="submit" data-sfx-ask>案件として登録</button>
-              <span class="sfx-ask" hidden>登録しますか？ <button class="btn sm primary" type="submit" data-sfx-yes>はい</button><button class="btn sm" type="button" data-sfx-no>やめる</button></span>
+            {{-- ボタン3つ（案件として登録／✏ 編集／見送り）を同じ行に並べる（2026-12-04 小沼さん）。
+                 見送りは押し間違えないよう、少し離して控えめな見た目にする。見送りのボタンは下の別フォームを form= で押す。 --}}
+            <span class="sfx-btns">
+              <span class="sfx-confirm">
+                <button class="btn sm primary" type="submit" data-sfx-ask>案件として登録</button>
+                <span class="sfx-ask" hidden>登録しますか？ <button class="btn sm primary" type="submit" data-sfx-yes>はい</button><button class="btn sm" type="button" data-sfx-no>やめる</button></span>
+              </span>
+              {{-- 登録の前に、案件の編集画面で全部の欄を直す（2026-12-04 小沼さん）。保存しても案件はできず、直した内容をこの商談にとっておく
+                   （正本＝App\Support\SfInboxDraft）。上で選んでいる拠点はJSで付けて渡す。 --}}
+              <a class="btn sm" href="/project-form?sf_item={{ $item->id }}&amp;from=inbox" data-sfx-edit-link title="案件の編集画面で全部の欄を直します（保存しても案件はまだできません。登録は「案件として登録」で）">✏ 編集</a>
+              <button class="btn sm sfx-skip" type="submit" form="sfSkip{{ $item->id }}">見送り</button>
             </span>
           </form>
-          <form method="POST" action="/sf-inbox/{{ $item->id }}/skip" data-sfx-keep-scroll>
+          <form method="POST" action="/sf-inbox/{{ $item->id }}/skip" id="sfSkip{{ $item->id }}" data-sfx-keep-scroll hidden>
             @csrf
             {{-- 押したあと、見ていたタブと拠点に戻すため（拠点の値はサーバー側で確かめ直す）。 --}}
             <input type="hidden" name="show" value="{{ $show }}"><input type="hidden" name="view_office" value="{{ $officeParam }}">
-            <button class="btn sm" type="submit">見送り</button>
           </form>
         @elseif ($item->status === 'skipped')
           <form method="POST" action="/sf-inbox/{{ $item->id }}/reopen" data-sfx-keep-scroll>

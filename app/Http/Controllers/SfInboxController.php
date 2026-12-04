@@ -72,7 +72,8 @@ class SfInboxController extends Controller
         $all = $items->map(function (SfInboxItem $item) use ($projectOffices) {
             // ⚠ 1件の中身が壊れていても、画面全体は止めない
             try {
-                $preview = SfOpportunityMap::preview($item->payload ?? []);
+                // 「✏ 編集」で直していれば、直したあとの値（2026-12-04 小沼さん）
+                $preview = \App\Support\SfInboxDraft::previewFor($item);
             } catch (\Throwable $e) {
                 $preview = null;
             }
@@ -161,6 +162,191 @@ class SfInboxController extends Controller
             ->with('folder_url', $folderUrl);
     }
 
+    /** 選んだ商談をまとめて「案件として登録」（受信箱・管理者以上・2026-12-04 小沼さん）。 */
+    public function bulkRegister(Request $request)
+    {
+        $r = self::bulk($request, false);
+
+        return redirect(self::backUrl($request))->with($r['ok'] ? 'status' : 'error', $r['message']);
+    }
+
+    /** 選んだ商談をまとめて「案件として登録」（マイページ・本人あての商談だけ・2026-12-04 小沼さん）。 */
+    public function bulkRegisterMine(Request $request)
+    {
+        $r = self::bulk($request, true);
+
+        return redirect('/mypage')->with($r['ok'] ? 'sf_status' : 'sf_error', $r['message']);
+    }
+
+    /**
+     * まとめて登録の中身。1件ずつ「案件として登録」と同じ道（SfInboxRegister::register）を通す。
+     * 1件うまくいかなくても残りは続け、「N件登録・M件できなかった（理由）」をまとめて返す。
+     *   ・拠点：カードで選んでいた拠点（office[ID]）。送られて来なければ、マイページは本人の拠点、受信箱は直し・SFの拠点。
+     *     それでも決まらない（要確認の）商談は登録しないで理由を出す（推測で東京などに入れない）。
+     *   ・マイページからは本人あての商談だけ（他人の商談が混ざっていたら、その件は断る）。
+     *   ・カレンダー・フォルダは、チェックがあれば1件ずつ作る（1件のときと同じ）。
+     *
+     * @return array{ok: bool, message: string}
+     */
+    private static function bulk(Request $request, bool $mine): array
+    {
+        $me = Auth::user();
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        if ($ids === []) {
+            return ['ok' => false, 'message' => '登録する商談を選んでください（カードの左のチェック）。'];
+        }
+        if (count($ids) > 50) {
+            return ['ok' => false, 'message' => '一度に登録できるのは50件までです。'];
+        }
+        $offices = (array) $request->input('office', []);
+        $myOffice = $me instanceof Person ? trim((string) $me->office) : '';
+        $done = [];
+        $failed = [];
+        foreach ($ids as $id) {
+            $item = SfInboxItem::find($id);
+            $label = '商談ID '.$id;
+            try {
+                if (! $item) {
+                    $failed[] = $label.'：見つかりません';
+
+                    continue;
+                }
+                $label = (string) (SfOpportunityMap::get($item->payload ?? [], SfOpportunityMap::F_NAME) ?? $label);
+                if ($mine && ! ($me instanceof Person && SfInboxOwner::isOwner($item, $me))) {
+                    $failed[] = $label.'：あなたが担当営業の商談ではありません';
+
+                    continue;
+                }
+                $office = trim((string) ($offices[$id] ?? ''));
+                if ($office === '' && $mine && SfInboxRegister::isOffice($myOffice)) {
+                    $office = $myOffice;
+                }
+                $r = $mine
+                    ? SfInboxRegister::register($item, $office, Auth::id(), (string) ($me->name ?? ''))
+                    : SfInboxRegister::register($item, $office, Auth::id());
+                if (! $r['ok']) {
+                    $failed[] = $label.'：'.$r['message'];
+
+                    continue;
+                }
+                $extra = '';
+                if (! empty($r['project_id'])) {
+                    $url = null;
+                    if ($request->boolean('with_calendar')) {
+                        $extra .= self::calendarAfterRegister((string) $r['project_id']);
+                    }
+                    if ($request->boolean('with_folder')) {
+                        $extra .= self::folderAfterRegister((string) $r['project_id'], $url);
+                    }
+                }
+                $done[] = $label.'（'.($r['project_id'] ?? '').'）'.$extra;
+            } catch (\Throwable $e) {
+                report($e);
+                $failed[] = $label.'：うまく登録できませんでした（'.$e->getMessage().'）';
+            }
+        }
+
+        $msg = count($done).'件登録しました';
+        $msg .= $failed ? '・'.count($failed).'件できませんでした。' : '。';
+        if ($done) {
+            $msg .= ' 【登録】'.implode('／', $done);
+        }
+        if ($failed) {
+            $msg .= ' 【できなかった】'.implode('／', $failed);
+        }
+
+        return ['ok' => $done !== [], 'message' => $msg];
+    }
+
+    /** 選んだ商談をまとめて「見送り」（受信箱・管理者以上・2026-12-04 小沼さん）。 */
+    public function bulkSkip(Request $request)
+    {
+        $r = self::bulkSkipRun($request, false);
+
+        return redirect(self::backUrl($request))->with($r['ok'] ? 'status' : 'error', $r['message']);
+    }
+
+    /** 選んだ商談をまとめて「見送り」（マイページ・本人あての商談だけ）。 */
+    public function bulkSkipMine(Request $request)
+    {
+        $r = self::bulkSkipRun($request, true);
+
+        return redirect('/mypage')->with($r['ok'] ? 'sf_status' : 'sf_error', $r['message']);
+    }
+
+    /**
+     * まとめて見送りの中身。1件ずつ「見送り」と同じ道（doSkip）を通す＝取り込み待ちだけ見送れる（登録ずみは見送れない）。
+     * マイページからは本人あての商談だけ（他人の商談が混ざっていたら、その件は断る）。見送った商談は消えずに残り、戻せる。
+     *
+     * @return array{ok: bool, message: string}
+     */
+    private static function bulkSkipRun(Request $request, bool $mine): array
+    {
+        $me = Auth::user();
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        if ($ids === []) {
+            return ['ok' => false, 'message' => '見送る商談を選んでください（カードの左のチェック）。'];
+        }
+        if (count($ids) > 50) {
+            return ['ok' => false, 'message' => '一度に見送れるのは50件までです。'];
+        }
+        $done = 0;
+        $failed = [];
+        foreach ($ids as $id) {
+            $item = SfInboxItem::find($id);
+            $label = '商談ID '.$id;
+            try {
+                if (! $item) {
+                    $failed[] = $label.'：見つかりません';
+
+                    continue;
+                }
+                $label = (string) (SfOpportunityMap::get($item->payload ?? [], SfOpportunityMap::F_NAME) ?? $label);
+                if ($mine && ! ($me instanceof Person && SfInboxOwner::isOwner($item, $me))) {
+                    $failed[] = $label.'：あなたが担当営業の商談ではありません';
+
+                    continue;
+                }
+                $r = self::doSkip($item);
+                if ($r['ok']) {
+                    $done++;
+                } else {
+                    $failed[] = $label.'：'.$r['message'];
+                }
+            } catch (\Throwable $e) {
+                report($e);
+                $failed[] = $label.'：うまく見送れませんでした（'.$e->getMessage().'）';
+            }
+        }
+        $msg = $done.'件見送りました'.($failed ? '・'.count($failed).'件できませんでした。 【できなかった】'.implode('／', $failed) : '。見送った商談は「見送り」に残り、戻せます。');
+
+        return ['ok' => $done > 0, 'message' => $msg];
+    }
+
+    /** 「✏ 編集」でとっておいた直しを捨てて、SFの値に戻す（受信箱・管理者以上）。 */
+    public function clearEdits(Request $request, int $id)
+    {
+        $item = SfInboxItem::findOrFail($id);
+        if (! \App\Support\SfInboxDraft::isOpen($item)) {
+            return redirect(self::backUrl($request))->with('error', '取り込み待ちの商談だけ直しを取り消せます。');
+        }
+        \App\Support\SfInboxDraft::clearEdits($item);
+
+        return redirect(self::backUrl($request))->with('status', '直しを取り消しました（Salesforceの値に戻りました）。');
+    }
+
+    /** 「✏ 編集」でとっておいた直しを捨てる（マイページ・本人あての商談だけ）。 */
+    public function clearEditsMine(int $id)
+    {
+        $item = $this->mineOrAbort($id);
+        if (! \App\Support\SfInboxDraft::isOpen($item)) {
+            return redirect('/mypage')->with('sf_error', '取り込み待ちの商談だけ直しを取り消せます。')->with('sf_open_item', $item->id);
+        }
+        \App\Support\SfInboxDraft::clearEdits($item);
+
+        return redirect('/mypage')->with('sf_status', '直しを取り消しました（Salesforceの値に戻りました）。')->with('sf_open_item', $item->id);
+    }
+
     /** 見送り（消さずに残す）。取り込み待ちのものだけ。 */
     public function skip(Request $request, int $id)
     {
@@ -209,7 +395,9 @@ class SfInboxController extends Controller
         // 登録できたら、知らせの横に「編集画面を開く」を出せるように案件のIDも渡す（2026-11-20 小沼さん）。
         return redirect('/mypage')->with($r['ok'] ? 'sf_status' : 'sf_error', $r['message'])
             ->with('sf_project_id', $r['ok'] ? ($r['project_id'] ?? null) : null)
-            ->with('sf_folder_url', $folderUrl);
+            ->with('sf_folder_url', $folderUrl)
+            // うまくいかなかったときは、その商談のカードを開いた状態で出す（マイページのカードは最初は閉じているため）。
+            ->with('sf_open_item', $r['ok'] ? null : $item->id);
     }
 
     /**
@@ -282,7 +470,8 @@ class SfInboxController extends Controller
         $item = $this->mineOrAbort($id);
         $r = self::doSkip($item);
 
-        return redirect('/mypage')->with($r['ok'] ? 'sf_status' : 'sf_error', $r['message']);
+        return redirect('/mypage')->with($r['ok'] ? 'sf_status' : 'sf_error', $r['message'])
+            ->with('sf_open_item', $r['ok'] ? null : $item->id);
     }
 
     /**

@@ -94,7 +94,7 @@ class MyPageController extends Controller
 
         return SfInboxOwner::waitingFor($me)->map(function ($item) {
             try {
-                $p = SfOpportunityMap::preview($item->payload ?? []);
+                $p = \App\Support\SfInboxDraft::previewFor($item);   // 「✏ 編集」で直していれば直したあとの値（2026-12-04）
             } catch (\Throwable $e) {
                 $p = null;
             }

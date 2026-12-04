@@ -16,7 +16,15 @@
   .sfm-box h3 { font-size: 14.5px; margin: 0 14px 4px; color: var(--ink); }
   .sfm-lead { font-size: 12px; color: var(--muted); margin: 0 14px 8px; line-height: 1.7; }
   .sfm-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 14px 10px; background: var(--panel); color: var(--ink); }
-  .sfm-title { font-weight: 700; font-size: 14px; }
+  .sfm-title { font-weight: 700; font-size: 14px; margin-top: 8px; }
+  /* 閉じたときの1行（2026-12-04） */
+  .sfm-sum { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 13px; list-style: none; }
+  .sfm-sum::-webkit-details-marker { display: none; }
+  .sfm-sum::before { content: '▶'; font-size: 10px; color: var(--muted); }
+  details.sfm-card[open] > .sfm-sum::before { content: '▼'; }
+  .sfm-sum-date { font-weight: 700; }
+  .sfm-sum-ct { color: var(--ok-ink); font-weight: 700; }
+  details.sfm-card[open] > .sfm-sum { border-bottom: 1px dashed var(--line); padding-bottom: 6px; }
   .sfm-sub { font-size: 11.5px; color: var(--muted); }
   .sfm-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 6px 0; }
   .sfm-tbl th, .sfm-tbl td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
@@ -32,7 +40,7 @@
 </style>
 <div class="sfm-box" id="sfMine">
   <h3>Salesforceから届いた商談（{{ count($__sfRows) }}件）</h3>
-  <p class="sfm-lead">あなたが担当営業の商談です（月の切替に関係なく出ます）。中身を見て、ECSの案件にするなら<b>「案件として登録」</b>、登録しないなら<b>「見送り」</b>を押してください。押すまでECSの案件は変わりません。見送った商談は消えずに下に残り、あとで戻せます。</p>
+  <p class="sfm-lead">あなたが担当営業の商談です（月の切替に関係なく出ます）。中身を見て、ECSの案件にするなら<b>「案件として登録」</b>、登録しないなら<b>「見送り」</b>を押してください。押すまでECSの案件は変わりません。見送った商談は消えずに下に残り、あとで戻せます。<br>商談は1行ずつ閉じてあります。<b>押すと開いて</b>、中身とボタンが出ます。中身を直したいときは<b>「✏ 編集」</b>（案件の編集画面で直して保存すると、直した内容がここにとっておかれ「✏ 直しあり」になります。案件ができるのは「案件として登録」を押したとき）。左のチェックで選んで、まとめて登録もできます。</p>
 
   @if (session('sf_status'))
     <div class="sfm-flash ok">{{ session('sf_status') }}@if (session('sf_project_id')) <a href="/project-form?project={{ urlencode(session('sf_project_id')) }}" style="font-weight:700; margin-left:6px;">→ 編集画面を開く</a>@endif @if (session('sf_folder_url')) <a href="{{ session('sf_folder_url') }}" target="_blank" rel="noopener noreferrer" style="font-weight:700; margin-left:6px;">📁 フォルダを開く</a>@endif</div>
@@ -41,10 +49,46 @@
     <div class="sfm-flash err">{{ session('sf_error') }}</div>
   @endif
 
+  {{-- カードは最初は閉じておく（たくさん並ぶと邪魔なため・2026-12-04 小沼さん）。閉じていても1行で「開催日・お客様名・商談名・コンテンツ」が見える。
+       押すと開いて、下見・直す欄・登録／見送りが出る。<details> なのでJSが動かなくても開ける。
+       登録・見送りがうまくいかずに戻ってきたときは、その商談（sf_open_item）だけ開いた状態で出す。 --}}
+  {{-- 選んだ商談をまとめて登録（2026-12-04 小沼さん）。カードの1行目のチェックがこのフォームに入る（form="sfmBulk"）。
+       1件ずつ「案件として登録」と同じ道を通す（本人あてかもサーバーで1件ずつ確かめる）。拠点は各カードで選んでいる拠点をJSで付けて送る。 --}}
+  @if (count($__sfRows) > 0)
+    <form method="POST" action="/mypage/sf-inbox/bulk-register" id="sfmBulk" class="sfx-bulk" style="margin:0 14px 10px;" data-sfx-keep-scroll data-sfx-bulk>
+      @csrf
+      <span class="sfx-confirm">
+        <button class="btn sm primary" type="submit" data-sfx-ask data-sfx-bulk-btn>選んだものを案件として登録（<span data-sfx-bulk-count>0</span>件）</button>
+        <span class="sfx-ask" hidden>選んだ商談を登録しますか？ <button class="btn sm primary" type="submit" data-sfx-yes>はい</button><button class="btn sm" type="button" data-sfx-no>やめる</button></span>
+      </span>
+      {{-- 選んだものをまとめて見送り（控えめな見た目・その場で確認。送り先だけ formaction で変える）。 --}}
+      <span class="sfx-confirm">
+        <button class="btn sm sfx-skip" type="submit" formaction="/mypage/sf-inbox/bulk-skip" data-sfx-ask>選んだものを見送り（<span data-sfx-bulk-count>0</span>件）</button>
+        <span class="sfx-ask" hidden>選んだ商談を見送りますか？ <button class="btn sm" type="submit" formaction="/mypage/sf-inbox/bulk-skip" data-sfx-yes>はい</button><button class="btn sm" type="button" data-sfx-no>やめる</button></span>
+      </span>
+      @if (($googleCal['configured'] ?? false) && ($googleCal['linked'] ?? false))
+        <label style="font-size:12.5px;"><input type="checkbox" name="with_calendar" value="1" checked> 📅 カレンダーにも入れる</label>
+      @endif
+      @if ($googleCal['drive'] ?? false)
+        <label style="font-size:12.5px;"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る</label>
+      @endif
+    </form>
+  @endif
+
   @foreach ($__sfRows as $row)
     @php($item = $row['item'])
     @php($p = $row['p'])
-    <div class="sfm-card">
+    <details class="sfm-card" id="sf-item-{{ $item->id }}" data-sf-item="{{ $item->id }}" @if ((string) session('sf_open_item') === (string) $item->id) open @endif>
+      <summary class="sfm-sum">
+        @if ($p)<input type="checkbox" class="sfx-pick" name="ids[]" value="{{ $item->id }}" form="sfmBulk" title="まとめて登録するときにチェック" aria-label="まとめて登録に入れる">@endif
+        <span class="sfm-sum-date">{{ $p['date'] ?? '開催日未定' }}</span>
+        {{-- ヨミ（確度）の札。カードの中・受信箱と同じ部品（値が無ければ何も出さない）。 --}}
+        @if (! empty($p['yomi']))<span class="sfm-sum-yomi">@include('partials.sf_yomi_badge', ['yomi' => $p['yomi']])</span>@endif
+        @if (! empty($p['has_edits']))<span class="sfx-edited" title="「✏ 編集」で直した内容をとっておいてあります">✏ 直しあり</span>@endif
+        <span>{{ $p['client'] ?? 'お客様名なし' }}</span>
+        <span class="sfm-sub">{{ $p['sf_name'] ?? '（商談名なし）' }}</span>
+        <span class="sfm-sum-ct">@if ($p){{ collect($p['contents'] ?? [])->pluck('content_name')->unique()->merge(collect($p['unmatched'] ?? [])->pluck('name'))->implode('・') ?: 'コンテンツなし' }}@endif</span>
+      </summary>
       <div class="sfm-title">@include('partials.sf_yomi_badge', ['yomi' => $p['yomi'] ?? null]) {{ $p['sf_name'] ?? '（商談名なし）' }}</div>
       <div class="sfm-sub">商談Id {{ $item->sf_opportunity_id }}／受け取り {{ optional($item->received_at)->format('Y-m-d H:i') ?? '—' }}@if ($p && $p['stage'])／フェーズ {{ $p['stage'] }}@endif @if ($p && $p['yomi'])／確度 {{ $p['yomi'] }}@endif</div>
 
@@ -56,6 +100,8 @@
             @foreach ($p['warnings'] as $w)<li>{{ $w }}</li>@endforeach
           </ul></div>
         @endif
+        {{-- 直した欄の一覧（SFの値 → 直した値）と「直しを取り消す」（2026-12-04）。 --}}
+        @include('partials.sf_edits_info', ['p' => $p, 'item' => $item, 'clearUrl' => '/mypage/sf-inbox/'.$item->id.'/clear-edits'])
         <table class="sfm-tbl">
           <tr><th>開催日</th><td>{!! $p['date'] ? e($p['date']) : '<span class="sfm-red">空欄（未定）</span>' !!}@if ($p['days'] && $p['days'] >= 2) <span class="sfm-red">（{{ $p['days'] }}日間）</span>@endif</td></tr>
           <tr><th>お客様名</th><td>{{ $p['client'] ?? '空欄' }}@if ($p['agency'])<span class="sfm-sub">（代理店：{{ $p['agency'] }}）</span>@endif</td></tr>
@@ -102,17 +148,24 @@
           @elseif ($googleCal['configured'] ?? false)
             <a href="/google-calendar/connect?back={{ urlencode('/mypage') }}" style="font-size:12px;">📁 フォルダも作るには、Googleと連携し直してください</a>
           @endif
-          <span class="sfx-confirm">
-            <button class="btn sm primary" type="submit" data-sfx-ask>案件として登録</button>
-            <span class="sfx-ask" hidden>登録しますか？ <button class="btn sm primary" type="submit" data-sfx-yes>はい</button><button class="btn sm" type="button" data-sfx-no>やめる</button></span>
+          {{-- ボタン3つ（案件として登録／✏ 編集／見送り）を同じ行に並べる（2026-12-04 小沼さん）。
+               見送りは押し間違えないよう、少し離して控えめな見た目にする。見送りのボタンは下の別フォームを form= で押す。 --}}
+          <span class="sfx-btns">
+            <span class="sfx-confirm">
+              <button class="btn sm primary" type="submit" data-sfx-ask>案件として登録</button>
+              <span class="sfx-ask" hidden>登録しますか？ <button class="btn sm primary" type="submit" data-sfx-yes>はい</button><button class="btn sm" type="button" data-sfx-no>やめる</button></span>
+            </span>
+            {{-- 登録の前に、案件の編集画面で全部の欄を直す（2026-12-04 小沼さん）。保存しても案件はできず、直した内容をこの商談にとっておく
+                 （正本＝App\Support\SfInboxDraft）。上で選んでいる拠点はJSで付けて渡す。 --}}
+            <a class="btn sm" href="/project-form?sf_item={{ $item->id }}&amp;from=mypage" data-sfx-edit-link title="案件の編集画面で全部の欄を直します（保存しても案件はまだできません。登録は「案件として登録」で）">✏ 編集</a>
+            <button class="btn sm sfx-skip" type="submit" form="sfmSkip{{ $item->id }}">見送り</button>
           </span>
         </form>
-        <form method="POST" action="/mypage/sf-inbox/{{ $item->id }}/skip" data-sfx-keep-scroll>
+        <form method="POST" action="/mypage/sf-inbox/{{ $item->id }}/skip" id="sfmSkip{{ $item->id }}" data-sfx-keep-scroll hidden>
           @csrf
-          <button class="btn sm" type="submit">見送り</button>
         </form>
       </div>
-    </div>
+    </details>
   @endforeach
 
   {{-- 本人が見送った商談（2026-11-20 小沼さん）。ふだんは畳んでおき、開くと「戻す」が押せる。

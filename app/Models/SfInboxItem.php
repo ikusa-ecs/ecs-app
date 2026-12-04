@@ -46,6 +46,8 @@ class SfInboxItem extends Model
     {
         return [
             'payload' => 'array',
+            // 受信箱の「✏ 編集」で直した内容（2026-12-04）。null＝直しなし。中身の形は App\Support\SfInboxDraft。
+            'edits' => 'array',
             'received_at' => 'datetime',
             'decided_at' => 'datetime',
             'is_sample' => 'boolean',

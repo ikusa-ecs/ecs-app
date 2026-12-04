@@ -48,8 +48,11 @@ final class SfInboxRegister
             }
 
             $p = SfOpportunityMap::preview($fresh->payload ?? []);
+            // 受信箱の「✏ 編集」でとっておいた直し（2026-12-04 小沼さん）。無ければ null＝今までどおりSFの値。
+            $edits = SfInboxDraft::editsOf($fresh);
 
-            $office = $p['office'];
+            // 拠点：押したときに選んでいた拠点 → 直しの拠点 → SFの拠点
+            $office = $edits['attributes']['office'] ?? $p['office'];
             $chosen = trim((string) $chosenOffice);
             if ($chosen !== '') {
                 if (! self::isOffice($chosen)) {
@@ -57,35 +60,53 @@ final class SfInboxRegister
                 }
                 $office = $chosen;
             }
-            if ($office === null) {
+            if ($office === null || $office === '') {
                 return ['ok' => false, 'message' => '拠点が読み取れませんでした（SFの値：'.($p['office_raw'] ?? '空欄').'）。拠点を選んでから登録してください。'];
             }
 
-            $attrs = SfOpportunityMap::toProjectAttributes($p) + [
-                'office' => $office,
-                'date_type' => '本番',
-                'is_recruiting' => true,
-                'status' => '未着手',
-                'staff_published' => false,
-            ];
+            $attrs = self::attributes($p, $edits);
+            $attrs['office'] = $office;
             $fallback = trim((string) $fallbackSalesOwner);
             if (empty($attrs['sales_owners']) && $fallback !== '') {
                 $attrs['sales_owners'] = [$fallback];
             }
-            $attrs['id'] = self::nextProjectId($p['date']);
+            $firstDate = $attrs['start_date'] ?? null;
+            $firstDate = $firstDate ? Carbon::parse($firstDate)->toDateString() : null;
+            $attrs['id'] = self::nextProjectId($firstDate);
 
             $project = Project::create($attrs);
 
             // 2日目から（連日イベント）。⚠ 同じトランザクションの中で作る＝途中で失敗したら初日ごと取り消される。
-            $seriesDays = max(1, (int) ($p['series_days'] ?? 1));
-            $lastDate = $p['date'];
-            for ($i = 1; $i < $seriesDays && $p['date'] !== null; $i++) {
-                $date = Carbon::parse($p['date'])->addDays($i)->toDateString();
+            $made = 0;
+            $lastDate = $firstDate;
+            $seen = [(string) $firstDate => true];
+            foreach (self::seriesRows($p, $edits, $firstDate) as $row) {
+                $date = (string) ($row['date'] ?? '');
+                if (! preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $date) || isset($seen[$date])) {
+                    continue;
+                }
+                $seen[$date] = true;
                 $day = $attrs;
                 $day['id'] = self::nextProjectId($date);
                 $day['start_date'] = $date;
+                $type = (string) ($row['type'] ?? '本番');
+                $day['date_type'] = SubDateProject::isType($type) ? $type : '本番';
+                // 行ごとの集合・解散・人数（空なら1日目と同じ）＝案件登録の連日イベント（ProjectController::createSeriesDays）と同じ決まり
+                if (preg_match('/^\d{1,2}:\d{2}$/', (string) ($row['start'] ?? ''))) {
+                    $day['start_time'] = $row['start'];
+                    $day['staff_meet_time'] = null;
+                }
+                if (preg_match('/^\d{1,2}:\d{2}$/', (string) ($row['end'] ?? ''))) {
+                    $day['end_time'] = $row['end'];
+                    $day['staff_leave_time'] = null;
+                }
+                if (ctype_digit((string) ($row['count'] ?? ''))) {
+                    $day['required_count'] = (int) $row['count'];
+                    $day['required_count_min'] = null;
+                }
                 $day['parent_project_id'] = $project->id;
                 Project::create($day);
+                $made++;
                 $lastDate = $date;
             }
 
@@ -99,8 +120,11 @@ final class SfInboxRegister
             ]);
 
             $message = "案件「{$project->project_name}」を登録しました（ID: {$project->id}）。";
-            if ($seriesDays >= 2) {
-                $message .= "連日イベントとして{$seriesDays}日ぶん（{$p['date']}〜{$lastDate}）作りました。日付や参加人数が違う日は、案件を開いて直してください。";
+            if ($edits !== null) {
+                $message .= '「✏ 編集」で直した内容で作りました。';
+            }
+            if ($made > 0) {
+                $message .= '連日イベントとして'.($made + 1)."日ぶん（{$firstDate}〜{$lastDate}）作りました。日付や参加人数が違う日は、案件を開いて直してください。";
             }
             if ($prefilled !== null) {
                 $message .= '収支の売上に、SFの金額から税抜きで '.number_format($prefilled).'円 を仮に入れました（収支入力で確かめて保存してください）。';
@@ -108,6 +132,55 @@ final class SfInboxRegister
 
             return ['ok' => true, 'message' => $message, 'project_id' => $project->id];
         });
+    }
+
+    /**
+     * 案件に入れる中身（ID・拠点を除く）＝SFの値に、受信箱の「✏ 編集」でとっておいた直しを重ねたもの。
+     * ⚠ 直しを案件に当てるのはここ1か所（1件の登録・一括登録・受信箱の下見がみなここを通る）。2026-12-04 小沼さん。
+     *
+     * @param  array<string, mixed>  $p  SfOpportunityMap::preview の結果
+     * @param  array<string, mixed>|null  $edits  SfInboxDraft::editsOf の結果（null＝直しなし）
+     * @return array<string, mixed>
+     */
+    public static function attributes(array $p, ?array $edits): array
+    {
+        $attrs = SfOpportunityMap::toProjectAttributes($p) + [
+            'office' => $p['office'],
+            'date_type' => '本番',
+            'is_recruiting' => true,
+            'status' => '未着手',
+            'staff_published' => false,
+        ];
+        if ($edits !== null) {
+            // 直しは案件の編集画面で保存した値そのもの（空欄も「空にした」として当てる）。状態・公開は登録のときの決まりのまま。
+            foreach ($edits['attributes'] as $k => $v) {
+                if (in_array($k, ['id', 'status', 'staff_published'], true)) {
+                    continue;
+                }
+                $attrs[$k] = $v;
+            }
+        }
+
+        return $attrs;
+    }
+
+    /**
+     * 2日目からの日程（連日イベント）。直しがあれば編集画面の「連日イベント」の行、無ければSFの開催日数（連続した日付）。
+     *
+     * @return list<array{date: string, type?: string, start?: ?string, end?: ?string, count?: ?string}>
+     */
+    public static function seriesRows(array $p, ?array $edits, ?string $firstDate): array
+    {
+        if ($edits !== null) {
+            return array_values(array_filter((array) ($edits['series'] ?? []), 'is_array'));
+        }
+        $rows = [];
+        $days = max(1, (int) ($p['series_days'] ?? 1));
+        for ($i = 1; $i < $days && $firstDate !== null; $i++) {
+            $rows[] = ['date' => Carbon::parse($firstDate)->addDays($i)->toDateString(), 'type' => '本番'];
+        }
+
+        return $rows;
     }
 
     /**
@@ -119,7 +192,7 @@ final class SfInboxRegister
      *
      * @return int|null  入れた売上（税抜き）。入れなかったら null
      */
-    private static function prefillRevenue(string $projectId, $amount): ?int
+    public static function prefillRevenue(string $projectId, $amount): ?int
     {
         $amount = is_numeric($amount) ? (int) $amount : 0;
         if ($amount <= 0) {

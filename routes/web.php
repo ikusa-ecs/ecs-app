@@ -452,6 +452,10 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/mypage/sf-inbox/{id}/skip', [\App\Http\Controllers\SfInboxController::class, 'skipMine'])->whereNumber('id');
     // 見送った商談を本人が取り込み待ちに戻す（本人あてだけ・コントローラで確かめる）。
     Route::post('/mypage/sf-inbox/{id}/reopen', [\App\Http\Controllers\SfInboxController::class, 'reopenMine'])->whereNumber('id');
+    // 「✏ 編集」でとっておいた直しを取り消す・選んだ商談をまとめて登録（本人あてだけ・コントローラで確かめる。2026-12-04）。
+    Route::post('/mypage/sf-inbox/{id}/clear-edits', [\App\Http\Controllers\SfInboxController::class, 'clearEditsMine'])->whereNumber('id');
+    Route::post('/mypage/sf-inbox/bulk-register', [\App\Http\Controllers\SfInboxController::class, 'bulkRegisterMine']);
+    Route::post('/mypage/sf-inbox/bulk-skip', [\App\Http\Controllers\SfInboxController::class, 'bulkSkipMine']);
     // Googleカレンダーに直接登録（2026-11-02 baba決定）。正本＝App\Support\GoogleCalendarSync。
     Route::get('/google-calendar/connect', [\App\Http\Controllers\GoogleCalendarController::class, 'connect']);
     Route::get('/google-calendar/callback', [\App\Http\Controllers\GoogleCalendarController::class, 'callback']);
@@ -559,5 +563,9 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/sf-inbox/{id}/register', [\App\Http\Controllers\SfInboxController::class, 'register'])->whereNumber('id')->middleware('tier:manager');
     Route::post('/sf-inbox/{id}/skip', [\App\Http\Controllers\SfInboxController::class, 'skip'])->whereNumber('id')->middleware('tier:manager');
     Route::post('/sf-inbox/{id}/reopen', [\App\Http\Controllers\SfInboxController::class, 'reopen'])->whereNumber('id')->middleware('tier:manager');
+    // 「✏ 編集」でとっておいた直しを取り消す・選んだ商談をまとめて登録（2026-12-04 小沼さん）。
+    Route::post('/sf-inbox/{id}/clear-edits', [\App\Http\Controllers\SfInboxController::class, 'clearEdits'])->whereNumber('id')->middleware('tier:manager');
+    Route::post('/sf-inbox/bulk-register', [\App\Http\Controllers\SfInboxController::class, 'bulkRegister'])->middleware('tier:manager');
+    Route::post('/sf-inbox/bulk-skip', [\App\Http\Controllers\SfInboxController::class, 'bulkSkip'])->middleware('tier:manager');
 
 }); // ← ログイン必須グループ ここまで

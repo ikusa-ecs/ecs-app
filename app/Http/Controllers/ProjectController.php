@@ -21,6 +21,8 @@ use App\Support\GearCalendars;
 use App\Support\OfficeOptions;
 use App\Support\OfficeScope;
 use App\Support\RecentWindow;
+use App\Models\SfInboxItem;
+use App\Support\SfInboxDraft;
 use App\Support\ProjectAccess;
 use App\Support\ProjectContentName;
 use App\Support\ProjectFormats;
@@ -372,8 +374,28 @@ class ProjectController extends Controller
         // 編集と複製で読む先は同じ。?project= が優先（両方来ることは想定しない）。
         $sourceId = $projectId ?: $copyId;
 
-        if ($sourceId) {
-            $p = Project::find($sourceId);
+        // SFの受信箱の「✏ 編集」（?sf_item=・2026-12-04 小沼さん）。SFの値（前に直していればその値）を入れて開く。
+        // ⚠ 保存（store）しても案件は作らない。直した内容を受信箱の商談にとっておくだけ。正本＝App\Support\SfInboxDraft。
+        $sfDraft = null;
+        $sfDraftProject = null;
+        if (! $sourceId && $request->filled('sf_item')) {
+            $sfItem = SfInboxItem::find((int) $request->query('sf_item'));
+            abort_unless($sfItem !== null, 404);
+            abort_unless(SfInboxDraft::canUse($sfItem, Auth::user()), 403, 'あなたが担当営業の商談ではありません。');
+            $sfFrom = $request->query('from') === 'inbox' ? 'inbox' : 'mypage';
+            if (! SfInboxDraft::isOpen($sfItem)) {
+                return $sfFrom === 'inbox'
+                    ? redirect('/sf-inbox')->with('error', 'この商談は取り込み待ちではないので登録できません（すでに登録ずみか、見送りになっています）。')
+                    : redirect('/mypage')->with('sf_error', 'この商談は取り込み待ちではないので登録できません（すでに登録ずみか、見送りになっています）。');
+            }
+            $d = SfInboxDraft::formDraft($sfItem, (string) $request->query('office', ''), Auth::user());
+            $sfDraftProject = $d['project'];
+            $sfDraft = ['item_id' => $sfItem->id, 'from' => $sfFrom, 'name' => $d['sf_name'], 'warnings' => $d['has_edits'] ? [] : $d['warnings'],
+                'series' => $d['series'], 'has_edits' => $d['has_edits']];
+        }
+
+        if ($sourceId || $sfDraftProject) {
+            $p = $sfDraftProject ?? Project::find($sourceId);
             if ($p) {
                 // タグ入力に戻す案件名（コンテンツ）。
                 // 入力された名前をそのまま持っていればそれを使う（単発コンテンツもここに入っている）。
@@ -475,7 +497,11 @@ class ProjectController extends Controller
                 //   ・開催日 … 同じ日で二重に登録する事故を防ぐため、必ず入れ直してもらう
                 //   ・運営シートURL … 元の案件のシートを指したままにしない
                 // ※ ステータスは持ち回らなくてよい。新規は「下書き保存」か「確定」かで store() が決めるため。
-                if (! $projectId) {
+                if ($sfDraft) {
+                    // SFの下書き（IDは空）。複数日の商談・直しの連日イベントは「連日イベント」の行に入れておく。
+                    $editProject['id'] = null;
+                    $editProject['sf_series'] = $sfDraft['series'];
+                } elseif (! $projectId) {
                     $copyFrom = [
                         'id' => $p->id,
                         'name' => $p->project_name ?: '（名称未定）',
@@ -593,6 +619,8 @@ class ProjectController extends Controller
 
         return view('project_form', [
             'editProject' => $editProject,
+            // SFの受信箱の「✏ 編集」で開いたときだけ中身が入る（2026-12-04）。画面の上の目印と、保存先へ渡す受信箱のID。
+            'sfDraft' => $sfDraft,
             // SFから登録した案件なら、SFの商談の名前とURL（2026-11-20）。それ以外は null＝何も出さない。
             // url はつなぎ先未設定なら null＝ボタンだけ出さない（「…から登録しました」の一文は出す）。
             // ⚠ 複製で開いたとき（新しい案件になる）は出さない。
@@ -710,6 +738,25 @@ class ProjectController extends Controller
             'start_date' => ['nullable', 'date'],
         ]);
 
+        // SFの受信箱の「✏ 編集」から来た保存（2026-12-04 小沼さん・正本＝App\Support\SfInboxDraft）。
+        // ⚠ 案件は作らない（直した内容を受信箱の商談にとっておくだけ）。下の検証・中身の作り方は通常の保存と同じものを使う。
+        // ⚠ 開くときだけでなく、保存するときも使ってよい人か確かめ直す（社員は担当営業の商談だけ）。
+        $sfItem = null;
+        if ($request->filled('sf_item_id')) {
+            $sfItem = SfInboxItem::find((int) $request->input('sf_item_id'));
+            abort_unless($sfItem !== null, 404);
+            abort_unless(SfInboxDraft::canUse($sfItem, Auth::user()), 403, 'あなたが担当営業の商談ではありません。');
+            if (! SfInboxDraft::isOpen($sfItem)) {
+                $err = 'この商談は取り込み待ちではないので、直した内容は保存できません（すでに登録ずみか、見送りになっています）。';
+
+                return $request->input('sf_from') === 'inbox'
+                    ? redirect('/sf-inbox')->with('error', $err)
+                    : redirect('/mypage')->with('sf_error', $err);
+            }
+            // 検証は「確定」と同じ決まり（必須欄など）で行う＝登録したときに足りない案件ができないように。
+            $request->merge(['intent' => 'publish']);
+        }
+
         // intent: 'draft'＝下書き／'publish'＝確定／'next'＝確定して「同じ内容で次の日程」へ続ける。
         $intent = (string) $request->input('intent');
         $publish = in_array($intent, ['publish', 'next'], true);
@@ -743,7 +790,8 @@ class ProjectController extends Controller
         }
 
         // 編集モード：project_id が来ていれば、その案件を上書き更新する（無ければ新規）。
-        $editing = $request->filled('project_id')
+        // ⚠ SFからの保存はいつも新規（ほかの案件を上書きしない）。
+        $editing = ($request->filled('project_id') && ! $sfItem)
             ? Project::find($request->input('project_id'))
             : null;
 
@@ -906,6 +954,16 @@ class ProjectController extends Controller
             // status はアサインの進み具合（上で編集／新規を考慮して決めた値）。
             'status' => $status,
         ];
+
+        // SFの受信箱の「✏ 編集」からの保存：案件は作らず、直した内容を受信箱の商談にとっておいて、来た画面に戻す（その商談のカードを開いて）。
+        if ($sfItem) {
+            SfInboxDraft::saveEdits($sfItem, $attributes, SfInboxDraft::seriesRowsFrom($request), Auth::id());
+            $done = '直した内容を保存しました（まだ案件はできていません）。「案件として登録」を押すと、この内容で案件ができます。';
+
+            return $request->input('sf_from') === 'inbox'
+                ? redirect('/sf-inbox?show=waiting&office=all#sf-item-'.$sfItem->id)->with('status', $done)
+                : redirect('/mypage#sf-item-'.$sfItem->id)->with('sf_status', $done)->with('sf_open_item', $sfItem->id);
+        }
 
         if ($editing) {
             // 上書き更新。公開状態（staff_published）は触らず維持する。

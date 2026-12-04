@@ -306,7 +306,23 @@
 <input type="hidden" name="intent" id="intentField">
 {{-- 編集モードのとき、対象の案件IDを一緒に送る（来ていれば store() は上書き更新する） --}}
 <input type="hidden" name="project_id" id="projectIdField" value="{{ $editProject['id'] ?? '' }}">
-@if(!empty($copyFrom) && !empty($copyFrom['subType']))
+@if(!empty($sfDraft))
+{{-- SFの受信箱の「✏ 編集」で開いたとき（2026-12-04 小沼さん・正本＝App\Support\SfInboxDraft）。
+     「保存」しても案件は作らない。直した内容を受信箱の商談にとっておくだけ（受信箱は「取り込み待ち」のまま）。
+     案件ができるのは、受信箱で「案件として登録」を押したとき。やめて戻れば何も変わらない。 --}}
+<input type="hidden" name="sf_item_id" value="{{ $sfDraft['item_id'] }}">
+<input type="hidden" name="sf_from" value="{{ $sfDraft['from'] }}">
+<div class="mock-note" id="sfDraftNote" style="background:#eef2ff;border-color:#c7d2fe;color:#3730a3;">
+  📨 <b>Salesforceの商談『{{ $sfDraft['name'] !== '' ? $sfDraft['name'] : '（商談名なし）' }}』の下書きを直しています</b>（<b>保存しても案件はまだできません</b>）。<br>
+  {{ !empty($sfDraft['has_edits']) ? '前に直して保存した内容' : 'Salesforceの値' }}が入っています。どの欄も直せます。「保存」を押すと直した内容を受信箱にとっておき、受信箱に戻ります。<br>
+  そのあと受信箱で<b>「案件として登録」</b>を押すと、この内容で案件ができます（カレンダー・ドライブのフォルダも、チェックがあればこの内容で作ります）。保存せずに戻れば、何も変わりません。
+  @if (!empty($sfDraft['warnings']))
+    <ul style="margin:6px 0 0; padding-left:18px; font-size:12.5px;">
+      @foreach ($sfDraft['warnings'] as $w)<li>{{ $w }}</li>@endforeach
+    </ul>
+  @endif
+</div>
+@elseif(!empty($copyFrom) && !empty($copyFrom['subType']))
 {{-- 本番案件から「予備日・リハ日・前日設営」を作るとき（2026-09-28 baba要望）。
      何を引き継いで何を空にするかは App\Support\SubDateProject が正本。ここは案内文だけ。 --}}
 <div class="mock-note" style="background:#fff7e6;border-color:#f0d9a8;color:#92400e;">
@@ -1181,7 +1197,7 @@
      ねらい＝9月から複数人で同じ案件を触るので「集合時間を変えたのは誰？」をここで追えるようにする。
      ※ 上のフォーム本体は「Bladeを解釈しない区間」なので、この履歴欄はその外側に置くこと
         （区間の中に入れると Blade の @if が動かない）。 --}}
-@if (! empty($editProject) && empty($copyFrom))
+@if (! empty($editProject) && empty($copyFrom) && empty($sfDraft))
   <div class="panel hist-panel">
     <div class="sec-title">編集履歴</div>
 
@@ -1229,6 +1245,28 @@
 @push('scripts')
 {{-- 編集モードの値（Bladeが直接埋め込む生出力。新規登録のときは null）。 --}}
 <script>window.ECS_EDIT = @json($editProject ?? null);</script>
+{{-- SFの受信箱の「✏ 編集」で開いたとき（2026-12-04）。下のボタンを「保存」1つにして、戻る先を受信箱にする。
+     ⚠ ボタンの欄は Blade を解釈しない区間なので、ここ（区間の外）からJSで変える。 --}}
+<script>
+  window.ECS_SF_DRAFT = @json(!empty($sfDraft) ? ['from' => $sfDraft['from']] : null);
+  document.addEventListener('DOMContentLoaded', function () {
+    try {
+      if (!window.ECS_SF_DRAFT) return;
+      var box = document.querySelector('.form-actions');
+      if (!box) return;
+      var back = box.querySelector('a.btn');
+      if (back) {
+        back.href = window.ECS_SF_DRAFT.from === 'inbox' ? '/sf-inbox' : '/mypage';
+        back.textContent = '← 保存せずに' + (window.ECS_SF_DRAFT.from === 'inbox' ? '受信箱' : 'マイページ') + 'へ戻る';
+      }
+      box.querySelectorAll('button').forEach(function (b) {
+        var on = b.getAttribute('onclick') || '';
+        if (on.indexOf('savePublish') >= 0) { b.textContent = '保存（直した内容をとっておく）'; }
+        else { b.style.display = 'none'; }   // 下書き保存・次の日程は使わない
+      });
+    } catch (e) { console.error(e); }
+  });
+</script>
 {{-- CSV取込のエラー行「クリックで直して登録」から来たとき（?fromcsv=1）：
      取込画面が localStorage に置いた行データを、編集用データ(window.ECS_EDIT)として流し込む。
      ＝新規登録扱い（project_id は空のまま）なので「確定」で新しい案件として登録される。
@@ -1822,7 +1860,7 @@
       if (isDanger) { btn.dataset.armed = '1'; return savePublish(btn); }
       btn.dataset.armed = '1';
       btn.dataset.label = btn.textContent;
-      btn.textContent = 'もう一度押すと確定';
+      btn.textContent = window.ECS_SF_DRAFT ? 'もう一度押すと保存' : 'もう一度押すと確定';
       btn.style.background = '#d33';
       btn.style.borderColor = '#d33';
       btn.style.color = '#fff';
@@ -2203,6 +2241,27 @@
       setByName('parent_project_id', E.parent_project_id); // 紐づく本番案件（選択肢は下で先に作る）
     }
 
+    // --- SFの受信箱の「✏ 編集」（2026-12-04）：2日目からの日程（SFの複数日・前に直した連日イベント）を「連日イベント」の行に入れておく ---
+    // 登録すると、この行のぶんの案件が連日イベントとしてできる（行を消せば作らない）。
+    try {
+      if (Array.isArray(E.sf_series) && E.sf_series.length) {
+        const hs = document.getElementById('hasSeries');
+        if (hs && !hs.checked) { hs.checked = true; toggleSeries(); }   // 1行目はここで足される
+        E.sf_series.forEach(function (r, i) {
+          if (i > 0) addSeriesDate();
+          const row = document.querySelectorAll('#seriesDates .series-row')[i];
+          if (!row || !r) return;
+          const put = function (sel, v) { const el = row.querySelector(sel); if (el && v != null && v !== '') el.value = v; };
+          put('input[name="series_dates[]"]', r.date);
+          put('select[name="series_types[]"]', r.type);
+          put('input[name="series_start[]"]', (r.start || '').replace(/^(\d):/, '0$1:'));
+          put('input[name="series_end[]"]', (r.end || '').replace(/^(\d):/, '0$1:'));
+          put('input[name="series_count[]"]', r.count);
+        });
+        if (typeof renumberSeries === 'function') renumberSeries();
+      }
+    } catch (e) { console.error(e); }
+
     // --- 表示の追従処理を呼び直す（展開ボックス・色・拘束時間・危険日ヒント）---
     manualAddtl = true;                                        // 編集時は保存済みの区分を尊重（自動判定で上書きしない）
     if (typeof updateAddtlNote === 'function') updateAddtlNote();
@@ -2512,6 +2571,33 @@
   })();
 
   applyEdit(); // 編集モードなら値を流し込む（新規は素通り）
+  // Salesforceの下書きで開いたとき：SFで空の欄に、画面のはじめの値（屋外・宿泊「無」・リアル・小型）を入れない。
+  //   入れると、何も触らずに保存しても「直しあり」になってしまうため（2026-12-04 小沼さん）。1欄ずつ守る。
+  (function clearSfDraftDefaults() {
+    const E = window.ECS_EDIT;
+    if (!window.ECS_SF_DRAFT || !E) return;
+    const empty = function (v) { return v == null || v === ''; };
+    try {
+      if (E.is_outdoor == null) document.querySelectorAll('input[name="outdoor"]').forEach(function (r) { r.checked = false; });
+    } catch (e) { console.error(e); }
+    try {
+      if (empty(E.scale)) document.querySelectorAll('input[name="scale"]').forEach(function (r) { r.checked = false; });
+    } catch (e) { console.error(e); }
+    try {
+      const lod = document.getElementById('lodgingSel');
+      if (lod && empty(E.lodging)) { lod.value = ''; toggleStayPre(); }
+    } catch (e) { console.error(e); }
+    try {
+      const fmt = document.getElementById('format');
+      if (fmt && empty(E.format)) {
+        const o = document.createElement('option');
+        o.value = ''; o.textContent = '（未選択）';
+        fmt.insertBefore(o, fmt.firstChild);
+        fmt.value = '';
+        if (typeof onFormatChange === 'function') onFormatChange();
+      }
+    } catch (e) { console.error(e); }
+  })();
   updateDow(); // 流し込んだ開催日の曜日を出す（編集・複製で開いたとき）
   if (window._checkClientRepeat) window._checkClientRepeat(); // 編集で既存クライアントが入っていれば履歴を表示
 
