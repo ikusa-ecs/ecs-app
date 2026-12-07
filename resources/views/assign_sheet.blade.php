@@ -111,6 +111,11 @@
   .mblk .c-p  { flex: 0 0 40px; }
   .mblk .c-jn { flex: 0 0 54px; }
   .mblk .c-rm { flex: 1 1 74px; }
+  /* 巡回の合計の行（2026-12-07）。スプシと同じくメンバー欄の一番下。 */
+  .mblk.patrol-sum { border-top: 2px solid var(--line); background: #faf7f2; font-weight: 700; color: var(--ink); }
+  .mblk.patrol-sum .ps-rest.under { color: #c0392b; }
+  .mblk.patrol-sum .ps-rest.ok { color: #2e7d32; }
+  html[data-theme="dark"] .mblk.patrol-sum { background: var(--panel); }
   .mblk-head { font-weight: 800; color: #a89680; font-size: 9.5px; background: #faf7f2;
     border-top: 2px solid var(--line); border-bottom: 1px solid var(--line); }
   /* ⚠ .mrow の既定（padding・font-size・align-items）を上書きする。
@@ -982,6 +987,21 @@
           @for ($n = $used; $n < $c['blockRows']; $n++)
             @include('partials.sheet_slot_row', ['c' => $c, 'no' => $n + 1, 's' => null])
           @endfor
+          {{-- 巡回の合計（2026-12-07 小沼さん「スプシのアサイン表みたいに」）。
+               スプシと同じく、メンバー欄のすぐ下の行・巡回の列に合計を出す。チーム数があれば「/20 あと12不足」。
+               数えるのは人が入っている行だけ（枠だけの行は入れない＝まだ誰も回っていないため）。巡回を直すとJSで数え直す。 --}}
+          @php
+            $pSum = 0;
+            foreach ($c['blockLines'] as $line) {
+                if ($line['kind'] === 'member') { $pSum += (int) ($line['m']['patrol'] ?? 0); }
+            }
+            $pTeams = (int) ($c['teams'] !== '' ? $c['teams'] : 0);
+          @endphp
+          <div class="mblk patrol-sum" data-teams="{{ $pTeams }}">
+            <span class="c-no"></span><span class="c-nm">巡回 合計</span><span class="c-p"></span>
+            <span class="c-jn"><b class="ps-num">{{ $pSum }}</b></span>
+            <span class="c-rm ps-rest {{ $pTeams > 0 ? ($pSum < $pTeams ? 'under' : 'ok') : '' }}">@if ($pTeams > 0)/ {{ $pTeams }}チーム{{ $pSum < $pTeams ? '（あと'.($pTeams - $pSum).'不足）' : ($pSum > $pTeams ? '（'.($pSum - $pTeams).'多い）' : '（ちょうど）') }}@endif</span>
+          </div>
         </div>
 
       </div>
@@ -1346,6 +1366,25 @@
     ];
   }
   // カードの「💬 コピー」：その案件1件を、詳しい版＋メンバーの文章にしてコピーする。
+  // 巡回の合計を数え直す（2026-12-07）。人の入っている行（data-staff あり）の巡回欄だけ足す。
+  function ecsPatrolSum(card) {
+    var row = card && card.querySelector('.patrol-sum');
+    if (!row) return;
+    var sum = 0;
+    card.querySelectorAll('.mrow[data-staff] .m-patrol').forEach(function (inp) { sum += parseInt(inp.value, 10) || 0; });
+    row.querySelector('.ps-num').textContent = sum;
+    var teams = parseInt(row.dataset.teams || '0', 10) || 0;
+    var rest = row.querySelector('.ps-rest');
+    rest.classList.remove('under', 'ok');
+    if (teams > 0) {
+      rest.textContent = '/ ' + teams + 'チーム' + (sum < teams ? '（あと' + (teams - sum) + '不足）' : (sum > teams ? '（' + (sum - teams) + '多い）' : '（ちょうど）'));
+      rest.classList.add(sum < teams ? 'under' : 'ok');
+    }
+  }
+  document.addEventListener('change', function (e) {
+    if (e.target.matches && e.target.matches('.mrow[data-staff] .m-patrol')) ecsPatrolSum(e.target.closest('.acard'));
+  });
+
   function ecsCardCopy(btn) {
     var card = btn.closest('.acard');
     var text = '';

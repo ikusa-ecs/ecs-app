@@ -316,13 +316,13 @@
   @else
     {{-- data-dispatch＝派遣で埋まっている人数（依頼中＋確定・派遣10名＝10名・2026-09-29）。
          選ぶ人数は「必要人数 − 派遣」で数える。数はコントローラで作る（正本＝App\Support\DispatchRows::liveCount）。 --}}
-    <form method="POST" action="/project-assign/save" id="asgForm" data-need="{{ $project->required_count ?? '' }}" data-dispatch="{{ $dspLive ?? 0 }}">
+    <form method="POST" action="/project-assign/save" id="asgForm" data-need="{{ $project->required_count ?? '' }}" data-dispatch="{{ $dspLive ?? 0 }}" data-emp="{{ count($employeeRows ?? []) }}">
       @csrf
       <input type="hidden" name="project_id" value="{{ $project->id }}">
 
       <div class="asg-bar">
         {{-- 範囲で入っているときは「6〜8名」と出す。数え合わせは多いほう（data-need）で行う。 --}}
-        <span class="selnum" id="selnumWrap">選択 <b id="selCount">0</b> <span class="need">/ 必要 {{ ($needLabel ?? '') !== '' ? $needLabel : '—' }}名{{ ($dspLive ?? 0) > 0 ? '（うち派遣 '.$dspLive.'名＝選ぶのは残り）' : '' }}</span></span>
+        <span class="selnum" id="selnumWrap">選択 <b id="selCount">0</b> <span class="need">/ 必要 {{ ($needLabel ?? '') !== '' ? $needLabel : '—' }}名{{ ($needOutNote ?? '') !== '' ? '（うち'.$needOutNote.'＝選ぶのは残り）' : '' }}</span></span>
         {{-- 巡回数の合計（2026-12-07 小沼さん：20チームなら、4チーム×2か所＝8 で「あと12チーム不足」と分かるように）。
              数えるのはチェックの入った人の巡回欄＋社員の巡回数（data-base）。チーム数が未入力なら合計だけ出す。 --}}
         <span class="selnum" id="patrolWrap" data-teams="{{ (int) ($project->team_count ?? 0) }}" data-base="{{ (int) ($employeePatrol ?? 0) }}">巡回 合計 <b id="patrolSum">0</b><span class="need" id="patrolNeed"></span></span>
@@ -548,7 +548,9 @@
   // 選ぶ人数の目安＝必要人数 − 派遣（依頼中＋確定）。派遣10名で頼んでいれば、その10名は選ばなくてよい（2026-09-29）。
   var DSP = asgForm ? (parseInt(asgForm.dataset.dispatch || '0', 10) || 0) : 0;
   var NEED = asgForm ? parseInt(asgForm.dataset.need || '', 10) : NaN;
-  if (!isNaN(NEED)) NEED = Math.max(0, NEED - DSP);
+  // 社員（D・SDなど）もこの案件の人数に入る（2026-12-07 小沼さん）。社員は下の一覧に出ないので、派遣と同じく必要人数から引く。
+  var EMP = asgForm ? (parseInt(asgForm.dataset.emp || '0', 10) || 0) : 0;
+  if (!isNaN(NEED)) NEED = Math.max(0, NEED - DSP - EMP);
 
   function checkedRows() {
     return Array.from(document.querySelectorAll('input[name="staff_ids[]"]:checked'))
@@ -840,7 +842,7 @@
       const n = selectedCount();
       const warns = [];
       if (!isNaN(NEED) && n !== NEED) {
-        warns.push('・必要 ' + NEED + '名' + (DSP > 0 ? '（派遣 ' + DSP + '名を除く）' : '') + ' に対して選択は ' + n + '名です'
+        warns.push('・必要 ' + NEED + '名' + ((DSP > 0 || EMP > 0) ? '（' + [DSP > 0 ? '派遣 ' + DSP + '名' : '', EMP > 0 ? '社員 ' + EMP + '名' : ''].filter(Boolean).join('・') + 'を除く）' : '') + ' に対して選択は ' + n + '名です'
           + (n < NEED ? '（' + (NEED - n) + '名 不足）' : '（' + (n - NEED) + '名 超過）'));
       }
       const pairs = ngPairs();

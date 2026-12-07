@@ -30,5 +30,8 @@ class ProjectAssignEmployeesTest extends TestCase
         $res->assertOk();
         $res->assertSee('社員花子(D)', false);
         $res->assertSee('id="patrolWrap" data-teams="20" data-base="4"', false);
+        // 社員も人数に入る＝必要人数から引く（派遣と同じ）。
+        $res->assertSee('data-emp="1"', false);
+        $res->assertSee('うち社員 1名＝選ぶのは残り', false);
     }
 }

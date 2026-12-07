@@ -316,7 +316,12 @@ class AssignmentController extends Controller
             // ⚠ ここは見るだけ。頼む・直すのは日別ボードの「＋派遣」と「派遣一覧」。
             'dispatches' => $dispatchRows = DispatchRows::forProject($project->id),
             // 派遣で埋まっている人数（依頼中＋確定・派遣10名＝10名・2026-09-29）。選ぶ人数はこれを引いて数える。
-            'dspLive' => DispatchRows::liveCount($dispatchRows),
+            'dspLive' => $dspLive = DispatchRows::liveCount($dispatchRows),
+            // 必要人数のうち、この画面で選ばなくてよい人数の内訳（派遣・社員。2026-12-07 社員も人数に入れる）。
+            'needOutNote' => implode('・', array_filter([
+                $dspLive > 0 ? '派遣 '.$dspLive.'名' : '',
+                count($employeeRows) > 0 ? '社員 '.count($employeeRows).'名' : '',
+            ])),
         ]);
     }
 
