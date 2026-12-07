@@ -474,6 +474,24 @@
      ベタ塗りの茶・淡い橙は「仮」ではないのでグレーにする。自拠点・ヘルプの緑は残す。 */
   html[data-theme="orange"] .of-badge { background: #6b7280; }
   html[data-theme="orange"] .of-share { background: #f3f4f6; color: #4b5563; border-color: #e5e7eb; }
+  /* ===== チャットワーク用に書き出し モーダル（案件一覧と同じ見た目・2026-12-07 小沼さん） ===== */
+  .exp-bg { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.5); z-index: 70; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow: auto; }
+  .exp-bg.show { display: flex; }
+  .exp-modal { background: var(--panel, #fff); border-radius: 14px; width: 780px; max-width: 96vw; box-shadow: 0 24px 60px rgba(0,0,0,.4); }
+  .exp-head { display: flex; align-items: center; gap: 12px; padding: 16px 22px; border-bottom: 1px solid var(--line); }
+  .exp-head h2 { margin: 0; font-size: 17px; }
+  .exp-head .spacer { flex: 1; }
+  .exp-close { border: 1px solid var(--line); background: var(--surface-3, #f3f4f6); color: var(--ink); border-radius: 8px; width: 34px; height: 34px; font-size: 18px; cursor: pointer; font-family: inherit; }
+  .exp-body { padding: 16px 22px 22px; }
+  .exp-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .exp-row label { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .exp-row select { padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; font-size: 13.5px; font-family: inherit; background: var(--panel, #fff); color: var(--ink); }
+  .exp-count { font-size: 13px; color: var(--muted); }
+  .exp-count b { color: var(--ink); }
+  .exp-ta { width: 100%; height: 260px; box-sizing: border-box; font-family: inherit; font-size: 12.5px; border: 1px solid var(--line); border-radius: 8px; padding: 10px; white-space: pre; overflow: auto; background: var(--surface-2, #faf6ee); color: var(--ink); }
+  .exp-steps { font-size: 12.5px; color: var(--ink); line-height: 1.8; background: var(--surface-2, #f3ece0); border-radius: 8px; padding: 11px 14px; margin-top: 12px; }
+  .copied-msg { color: var(--ok, #15803d); font-weight: 700; font-size: 13px; margin-left: 8px; display: none; }
+  .copied-msg.show { display: inline; }
 </style>
 @endpush
 
@@ -561,6 +579,7 @@
   <label class="chk"><input type="checkbox" id="sheetShort" onchange="ecsSheetFilter()"> 人数が足りない案件だけ（{{ $shortCount }}）</label>
 
   <span class="spacer"></span>
+  @if (count($cards) > 0)<button class="btn" type="button" onclick="ecsChatOpen()" title="いま出ている案件を、チャットワークにそのまま貼れる文章にします">💬 チャットワーク用に書き出し</button>@endif
   <span class="count"><b id="sheetShown">{{ count($cards) }}</b> / {{ count($cards) }} 件</span>
 </div>
 
@@ -742,7 +761,17 @@
            data-project="{{ $c['id'] }}"
            {{-- 人の名前でも探せる（2026-11-09）＝メンバー・営業・物品も入れる。空白は抜く（「西本 蓮太郎」も「西本蓮太郎」で当たるように）。 --}}
            data-search="{{ preg_replace('/[\s　]+/u', '', mb_strtolower($c['content'] . '|' . ($c['contentTags'] ?? '') . '|' . $c['client'] . '|' . $c['agency'] . '|' . $c['sales'] . '|' . $c['goods'] . '|' . implode('|', array_column($c['members'], 'name')))) }}"
-           data-short="{{ $short ? '1' : '0' }}">
+           data-short="{{ $short ? '1' : '0' }}"
+           {{-- チャットワーク用の書き出しで使う中身（開いた時点の内容・2026-12-07）。 --}}
+           data-chat="{{ json_encode([
+               'date' => $c['date'], 'content' => $c['content'], 'office' => $c['office'],
+               'client' => $c['client'], 'agency' => $c['agency'],
+               'place' => $c['operationPlace'] !== '' ? $c['operationPlace'] : $c['location'],
+               'meet' => $c['meet'], 'leave' => $c['leave'],
+               'need' => $c['need'] !== '' ? ((! empty($c['countTentative']) ? '仮' : '') . $c['need'] . '名' . $c['needIkusaNote']) : '',
+               'sales' => $c['sales'], 'note' => $c['note'],
+               'members' => array_map(fn ($m) => ['name' => $m['name'], 'pos' => $m['pos'] === '—' ? '' : $m['pos'], 'kari' => $m['status'] === '仮'], $c['members']),
+           ], JSON_UNESCAPED_UNICODE) }}">
 
         {{-- 頭＋案件名は sticky でスクロール枠の上端に残す（下のメンバーを見ても案件名が消えない）。 --}}
         <div class="acard-sticky">
@@ -969,6 +998,39 @@
   </div>
 </div>
 @endif
+
+{{-- ===== チャットワーク用に書き出し モーダル（案件一覧と同じ形・2026-12-07 小沼さん）=====
+     いま出ている（絞り込みを通った）カードだけを、そのまま貼れる文章にする。表・罫線の記号は使わない。 --}}
+<div class="exp-bg" id="chatBg" onclick="if(event.target===this) ecsChatClose()">
+  <div class="exp-modal">
+    <div class="exp-head">
+      <h2>💬 チャットワーク用に書き出し</h2>
+      <div class="spacer"></div>
+      <button class="exp-close" type="button" onclick="ecsChatClose()">×</button>
+    </div>
+    <div class="exp-body">
+      <div class="exp-row">
+        <label>書き方</label>
+        <select id="chatStyle" onchange="ecsChatRender()">
+          <option value="short">短い版（1案件1行）</option>
+          <option value="long">詳しい版（1案件2〜4行）</option>
+        </select>
+        <label class="chk" style="font-weight:400;"><input type="checkbox" id="chatMembers" checked onchange="ecsChatRender()"> メンバーも入れる</label>
+        <span class="exp-count">いま出ている案件：<b id="chatCount">0</b> 件</span>
+        <div class="spacer" style="flex:1;"></div>
+        <button class="btn primary" type="button" onclick="ecsChatCopy()">全選択してコピー</button>
+        <span class="copied-msg" id="chatCopied">✓ コピーしました</span>
+      </div>
+      <textarea class="exp-ta" id="chatTa" readonly onclick="this.select()"></textarea>
+      <div class="exp-steps">
+        <b>使い方：</b><br>
+        ① 先に上の「🔍 絞り込み」や「人数が足りない案件だけ」で絞る。<b>いま出ている案件だけ</b>が文章になります<br>
+        ② 「全選択してコピー」を押して、チャットワークの入力欄に貼り付け（Ctrl+V）<br>
+        ※ 未定・空欄の項目は出しません。この画面で直した内容は、画面を開き直すと文章に入ります。
+      </div>
+    </div>
+  </div>
+</div>
 
 {{-- 担当メモ入力の候補（軍師/サポ 等）。編集モードの入力欄が参照する。 --}}
 <datalist id="sheetNoteOpts">
@@ -1300,6 +1362,75 @@
     var on = !el.classList.contains('on');
     el.classList.toggle('on', on);
     ecsSheetSaveProject(el, field, on ? '1' : '0');
+  }
+
+  // ===== チャットワーク用に書き出し（案件一覧の書き出しと同じ書き方・2026-12-07 小沼さん）=====
+  // いま出ているカードの data-chat（開いた時点の内容）から文章を作る。空・未定の項目は出さない。
+  // 月は下の ECS_GEAR_MARKS.month を使う（この script は @verbatim の中＝@json が効かない）。
+  function ecsChatLines(p, style, withMembers) {
+    var lines = [];
+    var mem = (p.members || []).map(function (m) { return m.name + (m.pos ? '(' + m.pos + ')' : '') + (m.kari ? '[仮]' : ''); });
+    var dir = (p.members || []).filter(function (m) { return m.pos === 'D'; }).map(function (m) { return m.name; }).join('・');
+    var date = p.date || '日付未定';
+    if (style === 'short') {
+      var parts = [date + ' ' + (p.content || '（案件名なし）')];
+      if (p.place) parts.push(p.place);
+      if (dir) parts.push('D:' + dir);
+      if (p.need) parts.push('運営' + p.need);
+      if (withMembers && mem.length) parts.push('メンバー:' + mem.join('、'));
+      return [parts.join(' ／ ')];
+    }
+    lines.push('【' + date + '】' + (p.content || '（案件名なし）'));
+    var l2 = [];
+    if (p.place) l2.push('会場：' + p.place);
+    if (p.client || p.agency) l2.push('クライアント：' + (p.client || '') + (p.agency ? '（' + p.agency + '）' : ''));
+    if (l2.length) lines.push('　' + l2.join('／'));
+    var l3 = [];
+    if (p.meet && p.leave) l3.push('集合' + p.meet + '〜解散' + p.leave);
+    if (p.need) l3.push('運営' + p.need);
+    if (dir) l3.push('D:' + dir);
+    if (p.sales) l3.push('営業:' + p.sales);
+    if (l3.length) lines.push('　' + l3.join('／'));
+    if (withMembers && mem.length) lines.push('　メンバー（' + mem.length + '名）：' + mem.join('、'));
+    if (p.note) lines.push('　備考：' + String(p.note).replace(/\s*\n\s*/g, ' '));
+    return lines;
+  }
+  function ecsChatBuild() {
+    var style = document.getElementById('chatStyle').value;
+    var withMembers = document.getElementById('chatMembers').checked;
+    var body = [];
+    document.querySelectorAll('#sheetRow .acard').forEach(function (el) {
+      if (el.style.display === 'none') return;
+      try { body.push(ecsChatLines(JSON.parse(el.getAttribute('data-chat') || '{}'), style, withMembers).join('\n')); } catch (e) {}
+    });
+    var ym = String((window.ECS_GEAR_MARKS && window.ECS_GEAR_MARKS.month) || '').split('-');
+    var head = ym.length === 2 ? Number(ym[0]) + '年' + Number(ym[1]) + '月' : 'アサイン表';
+    var q = (document.getElementById('sheetSearch').value || '').trim();
+    if (q) head += ' 「' + q + '」';
+    if (document.getElementById('sheetShort').checked) head += ' 人数が足りない案件';
+    var text = '■ ' + head + '（' + body.length + '件）\n\n'
+      + (body.length ? body.join(style === 'long' ? '\n\n' : '\n') : '（該当する案件がありません）');
+    return { text: text, n: body.length };
+  }
+  function ecsChatRender() {
+    var r = ecsChatBuild();
+    document.getElementById('chatTa').value = r.text;
+    document.getElementById('chatCount').textContent = r.n;
+    document.getElementById('chatCopied').classList.remove('show');
+  }
+  function ecsChatOpen() { ecsChatRender(); document.getElementById('chatBg').classList.add('show'); }
+  function ecsChatClose() { document.getElementById('chatBg').classList.remove('show'); }
+  function ecsChatCopy() {
+    var ta = document.getElementById('chatTa');
+    ta.focus(); ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    if (navigator.clipboard) { navigator.clipboard.writeText(ta.value).then(function () {}, function () {}); ok = true; }
+    if (ok) {
+      var m = document.getElementById('chatCopied');
+      m.classList.add('show');
+      setTimeout(function () { m.classList.remove('show'); }, 2500);
+    }
   }
 
   // 検索ボックス（コンテンツ・顧客）と「人数が足りない案件だけ」で、カードを出し分ける。
