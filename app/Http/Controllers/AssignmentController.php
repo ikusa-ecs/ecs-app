@@ -256,8 +256,32 @@ class AssignmentController extends Controller
             }
         }
 
+        // この案件に入っている社員（D/SD/FC など・2026-12-07 小沼さん「社員も表示してほしい」）。
+        // 下の一覧はスタッフだけなので、社員は見出しに「見るだけ」で並べる。
+        // ⚠ 保存は社員の行を消さない（save() の案A）ので、ここに出しても保存で外れることはない。
+        $employeeRows = [];
+        $employeePatrol = 0;   // 社員の巡回数の合計（下の「巡回 合計」に足す・2026-12-07）
+        $nonStaffIds = array_diff(array_keys($existing), $staff->pluck('id')->map(fn ($v) => (string) $v)->all());
+        if ($nonStaffIds) {
+            $emps = Person::employees()->whereIn('id', $nonStaffIds)->pluck('name', 'id');
+            foreach ($existing as $sid => $info) {
+                if (! isset($emps[$sid]) || ($info['status'] ?? '') === 'キャンセル') {
+                    continue;
+                }
+                $roles = array_filter([$info['role'] ?? '', $info['role2'] ?? '']);
+                $employeePatrol += (int) ($info['patrol'] ?? 0);
+                $employeeRows[] = [
+                    'name' => $emps[$sid],
+                    'role' => implode('兼', $roles),   // 「D」「SD兼OP」のように短い記号のまま（アサイン表のコピーと同じ）
+                    'kari' => ($info['status'] ?? '') === '仮',
+                ];
+            }
+        }
+
         return view('assignment', [
             'project' => $project,
+            'employeeRows' => $employeeRows,
+            'employeePatrol' => $employeePatrol,
             'contentName' => $contentName,
             'date' => $date,
             'staff' => $staff,

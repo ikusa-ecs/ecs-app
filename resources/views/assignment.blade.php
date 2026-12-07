@@ -285,6 +285,18 @@
              ⚠ 派遣の方は名簿（people）に入らないので、下のスタッフ一覧には出てこない。
              ここに出さないと「何名を派遣で埋めたか」が分からず、必要人数を二重に埋めてしまう。
              ⚠ 頼む・直すのは日別ボードの「＋派遣」と「派遣一覧」。ここは見るだけ。 --}}
+        {{-- この案件に入っている社員（2026-12-07 小沼さん）。下の一覧はスタッフだけなので、ここに見るだけで出す。
+             ⚠ 社員を入れる・外すのは D決め／日別ボード。この画面で保存しても社員は消えない。 --}}
+        <div class="meta">
+          <span>社員：<b>
+            @forelse ($employeeRows ?? [] as $e)
+              {{ $e['name'] }}{{ $e['role'] !== '' ? '('.$e['role'].')' : '' }}{{ $e['kari'] ? '[仮]' : '' }}{{ $loop->last ? '' : '、' }}
+            @empty
+              なし
+            @endforelse
+          </b></span>
+        </div>
+
         @if (! empty($dispatches))
           <div class="meta">
             <span>派遣：</span>
@@ -311,6 +323,9 @@
       <div class="asg-bar">
         {{-- 範囲で入っているときは「6〜8名」と出す。数え合わせは多いほう（data-need）で行う。 --}}
         <span class="selnum" id="selnumWrap">選択 <b id="selCount">0</b> <span class="need">/ 必要 {{ ($needLabel ?? '') !== '' ? $needLabel : '—' }}名{{ ($dspLive ?? 0) > 0 ? '（うち派遣 '.$dspLive.'名＝選ぶのは残り）' : '' }}</span></span>
+        {{-- 巡回数の合計（2026-12-07 小沼さん：20チームなら、4チーム×2か所＝8 で「あと12チーム不足」と分かるように）。
+             数えるのはチェックの入った人の巡回欄＋社員の巡回数（data-base）。チーム数が未入力なら合計だけ出す。 --}}
+        <span class="selnum" id="patrolWrap" data-teams="{{ (int) ($project->team_count ?? 0) }}" data-base="{{ (int) ($employeePatrol ?? 0) }}">巡回 合計 <b id="patrolSum">0</b><span class="need" id="patrolNeed"></span></span>
         <label style="font-size:13px; display:inline-flex; align-items:center; gap:6px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="onlyAvail" checked onchange="filterStaff()" style="width:16px; height:16px; accent-color:var(--brand); cursor:pointer;"> エントリー・この日 希望/稼働可 の人だけ</label>
         <label style="font-size:13px; display:inline-flex; align-items:center; gap:6px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="sortByScore" checked onchange="sortRows()" style="width:16px; height:16px; accent-color:var(--brand); cursor:pointer;"> おすすめ順に並べる</label>
         <button type="button" class="btn primary" id="autoPlaceBtn" onclick="autoPlace()" title="空いている必要人数ぶん、おすすめ上位を自動でチェックします（保存はしません）">✨ おすすめを自動で仮置き</button>
@@ -596,7 +611,30 @@
     }
     ngPairs();          // NGペアの警告も更新
     updatePositions();  // ポジション枠の現在数も更新
+    updatePatrol();     // 巡回数の合計も更新
   }
+  // 巡回数の合計（チェックの入った人の巡回欄＋社員の巡回数）。チーム数があれば「あと○チーム不足」。
+  function updatePatrol() {
+    const wrap = document.getElementById('patrolWrap');
+    if (!wrap) return;
+    let sum = parseInt(wrap.dataset.base || '0', 10) || 0;
+    document.querySelectorAll('input[name="staff_ids[]"]:checked').forEach(cb => {
+      const inp = cb.closest('.staff-row')?.querySelector('input.patrol-in');
+      sum += inp ? (parseInt(inp.value, 10) || 0) : 0;
+    });
+    document.getElementById('patrolSum').textContent = sum;
+    const teams = parseInt(wrap.dataset.teams || '0', 10) || 0;
+    const need = document.getElementById('patrolNeed');
+    wrap.classList.remove('under', 'exact', 'over');
+    if (teams > 0) {
+      const rest = teams - sum;
+      need.textContent = ' / ' + teams + 'チーム' + (rest > 0 ? '（あと' + rest + 'チーム不足）' : (rest < 0 ? '（' + (-rest) + 'チーム多い）' : '（ちょうど）'));
+      wrap.classList.add(rest > 0 ? 'under' : (rest < 0 ? 'over' : 'exact'));
+    } else {
+      need.textContent = '（チーム数 未入力）';
+    }
+  }
+  document.querySelectorAll('input.patrol-in').forEach(inp => inp.addEventListener('input', updatePatrol));
   // 役割を選んだら＝その人を自動でアサイン（チェックを付ける）。「役割＝アサイン」で1アクション化。
   // ※役割なしでアサインしたいとき（ポジション枠の無い案件・役割未定で先に押さえる等）は、
   //   従来どおりチェックだけでOK。役割を「—」に戻してもチェックは自動では外さない（誤操作防止）。
