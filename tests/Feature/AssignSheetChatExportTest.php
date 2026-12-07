@@ -9,14 +9,14 @@ use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 /**
- * アサイン表にも「💬 チャットワーク用に書き出し」（案件一覧と同じ形・2026-12-07 小沼さん）。
- * カードごとに data-chat（文章のもと）を持たせ、画面の JS で文章にする。
+ * アサイン表のカードごとに「💬 コピー」（その案件をチャットワーク用の文章でコピー・2026-12-07 小沼さん）。
+ * カードに data-chat（文章のもと）を持たせ、画面の JS で文章にする。
  */
 class AssignSheetChatExportTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_書き出しボタンとカードの文章のもとが出る(): void
+    public function test_カードごとのコピーボタンと文章のもとが出る(): void
     {
         $date = Carbon::today()->addDays(10)->format('Y-m-d');
         $me = PersonFactory::new()->create(['permission' => 'manager', 'office' => '東京', 'must_onboard' => false]);
@@ -26,8 +26,7 @@ class AssignSheetChatExportTest extends TestCase
             ->get('/assign-sheet?month='.Carbon::parse($date)->format('Y-m'))
             ->assertOk()->getContent();
 
-        $this->assertStringContainsString('onclick="ecsChatOpen()"', $html);
-        $this->assertStringContainsString('id="chatTa"', $html);
+        $this->assertSame(1, substr_count($html, 'onclick="ecsCardCopy(this)"'), 'カードごとにコピーのボタンが無い');
         $this->assertMatchesRegularExpression('/data-chat="\{[^"]*テスト商事[^"]*駐車場なし[^"]*\}"/u', $html);
     }
 }
