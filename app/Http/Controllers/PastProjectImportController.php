@@ -516,6 +516,34 @@ class PastProjectImportController extends Controller
     }
 
     /**
+     * シートの1件が「ECSのどの案件につながるか」（下見と ecsOnly の共通部分・2026-12-07 に preview から切り出し）。
+     *
+     * 中身の読み取り（inspect）→ つなぐID（下見で手で入れたID＞100行目のID＞前回の「列→ID」対応表）→
+     * 名前での照合（findExisting）、の順。どれも preview がしていたことをそのまま1か所にまとめただけ。
+     * ⚠ ここを2つに分けて書かない。「下見ではつながるのに、表に無い案件の一覧にも出る」と、
+     *   朝チェックが同じ案件を表に二重に書いてしまう。
+     *
+     * @return array{get: callable, info: array, found: array{exact: ?Project, similar: ?Project, similarCount: int}}
+     */
+    private function matchEntry(?array $period, array $entry, array $edit = []): array
+    {
+        $get = $this->cellReader($entry['header'], $entry['row']);
+        $info = $this->inspect($period, $get, $edit, $entry);
+
+        // すでに入っている案件をさがすのは、この1回だけ（重なりの表示と差分の両方で使う）。
+        // 手でつなぐ先のECSの案件ID（下見で入れたもの）があれば、シートのIDより優先（2026-09-29）。
+        [$useId, $linkError] = $this->linkIdFor($entry, $edit);
+        if ($linkError !== null) {
+            $info['errors'][] = $linkError;
+        }
+        $found = $info['errors']
+            ? ['exact' => null, 'similar' => null, 'similarCount' => 0]
+            : $this->findExisting($info['date'], $info['name'], $info['client'], $info['meetTime'] ?? null, $useId);
+
+        return ['get' => $get, 'info' => $info, 'found' => $found];
+    }
+
+    /**
      * 下見（画面でファイルを選んだ瞬間に出す一覧）。登録はしない。
      *
      * なぜサーバーに投げるか＝読み取りの決まりを1か所にするため。
@@ -560,8 +588,9 @@ class PastProjectImportController extends Controller
 
         foreach ($read['entries'] as $i => $entry) {
             $edit = $edits[$i] ?? [];
-            $get = $this->cellReader($entry['header'], $entry['row']);
-            $info = $this->inspect($read['period'], $get, $edit, $entry);
+            // どのECSの案件につながるか（中身の読み取り＋IDと名前での照合）。
+            // ⚠ つなぎ方は matchEntry の1か所＝「ECSにあるのに表に無い案件」（ecsOnly）とも同じ答えにする。
+            ['get' => $get, 'info' => $info, 'found' => $found] = $this->matchEntry($read['period'], $entry, $edit);
 
             // 誰が入るかも先に見せる（登録してから「名簿に無い」と分かると直すのに時間がかかるため）。
             $miss = [];
@@ -580,16 +609,6 @@ class PastProjectImportController extends Controller
             foreach ($unknown as $r) {
                 $unknownRoles[$r] = true;
             }
-
-            // すでに入っている案件をさがすのは、この1回だけ（重なりの表示と差分の両方で使う）。
-            // 手でつなぐ先のECSの案件ID（下見で入れたもの）があれば、シートのIDより優先（2026-09-29）。
-            [$useId, $linkError] = $this->linkIdFor($entry, $edit);
-            if ($linkError !== null) {
-                $info['errors'][] = $linkError;
-            }
-            $found = $info['errors']
-                ? ['exact' => null, 'similar' => null, 'similarCount' => 0]
-                : $this->findExisting($info['date'], $info['name'], $info['client'], $info['meetTime'] ?? null, $useId);
 
             // 取込を押したら「ECSの中身が実際にどう変わるか」（2026-09-10 baba要望）。
             //
@@ -712,6 +731,276 @@ class PastProjectImportController extends Controller
             'ambiguous' => array_keys($ambiguousNames),
             'unknownRoles' => array_keys($unknownRoles),
         ]);
+    }
+
+    /**
+     * 「ECSにあるのに、アサイン表のどこにも無い案件」（GET /past-import/ecs-only・2026-12-07 小沼さん）。
+     *
+     * 【なぜ要るか】毎朝の差分は「表→ECS」の向きしか見ていない。ECSで先に登録した案件（Salesforceから等）が
+     *   アサイン表に書かれないままだと、表だけ見て動く人が案件に気づけない。朝チェックのスクリプトがこれを読んで、
+     *   表の空き箱に書き込む。登録はしない（読むだけ）。
+     *
+     * 【「表にある」の決め方】その月の受信箱の最新の中身を、**下見とまったく同じつなぎ方（matchEntry）**で照らす。
+     *   どれかのブロックにつながった案件は「ある」。
+     * ⚠ 名前が違うだけで表にある案件（8月の「ARENA貸し出し」と「ARENA場所貸し(用途記入)」）を二重に書くのが一番の事故。
+     *   そこで次のものは items（書いてよい）ではなく similar（人が見る）に回す：
+     *     ・同じ日に、同じ顧客名（株式会社・様などの書き方違いは無視）のブロックが表にある
+     *     ・表の100行目に、その案件のIDがもう書いてある（日付やコンテンツが合わず、つながらなかったもの）
+     *
+     * 対象：その拠点で登録した案件（拠点が空は東京あつかい）・今日以降・キャンセルでない・
+     *   他の拠点に巻き取られていない（巻き取られた案件は相手の拠点が運営する＝この表に書く案件ではない）。
+     *   リハ・前日設営・予備日・連日イベントの2日目などは、表でも1日＝1ブロックで書くので、ほかの案件と同じに扱う。
+     */
+    public function ecsOnly(Request $request)
+    {
+        $request->validate([
+            'office' => ['nullable', 'string', 'max:20'],
+            'from' => ['nullable', 'regex:/^\d{4}-\d{2}$/'],
+            'to' => ['nullable', 'regex:/^\d{4}-\d{2}$/'],
+        ]);
+
+        $office = trim((string) $request->query('office', '')) ?: OfficeScope::DEFAULT_OFFICE;
+        if (! in_array($office, OfficeScope::options(), true)) {
+            return response()->json(['ok' => false, 'message' => '知らない拠点名です：'.$office], 422);
+        }
+
+        // 範囲（既定＝今月から3か月先まで）。⚠ 1回に見るのは12か月まで（受信箱の中身を毎月読み直すので重い）。
+        $from = Carbon::createFromFormat('Y-m-d', ($request->query('from') ?: Carbon::today()->format('Y-m')).'-01')->startOfDay();
+        $to = Carbon::createFromFormat('Y-m-d', ($request->query('to') ?: $from->copy()->addMonths(3)->format('Y-m')).'-01')->startOfDay();
+        if ($to->lessThan($from)) {
+            return response()->json(['ok' => false, 'message' => 'to が from より前です。'], 422);
+        }
+        $months = [];
+        for ($m = $from->copy(); $m->lessThanOrEqualTo($to) && count($months) < 12; $m->addMonth()) {
+            $months[] = $m->format('Y-m');
+        }
+
+        $syncs = SheetSync::where('office', $office)->whereIn('period', $months)->get()->keyBy('period');
+
+        // ── 表の側：その月の全ブロックを、下見と同じつなぎ方で照らす ──
+        $linked = [];     // つながった案件ID => true
+        $onIdRow = [];    // 100行目に書いてあるID => [月, 列]（つながらなかったものを similar に回すため）
+        $blocks = [];     // 日付 => list<[顧客のキー, 列, 月]>
+        foreach ($syncs as $ym => $sync) {
+            // ⚠ 下見と同じ入口（readCsv）を通す＝受信箱の番号を渡すだけ。読み方を別に持たない。
+            $read = $this->readCsv(new Request(['sync' => $sync->id]));
+            if ($read['error'] !== null || ! $read['isMonthly']) {
+                continue;
+            }
+            foreach ($read['entries'] as $entry) {
+                ['info' => $info, 'found' => $found] = $this->matchEntry($read['period'], $entry);
+                $t = SheetDiff::target($found);
+                if ($t !== null) {
+                    $linked[(string) $t->id] = true;
+                }
+                if (($entry['sheetId'] ?? null) !== null) {
+                    $onIdRow[(string) $entry['sheetId']] = [$ym, $entry['col'] ?? null];
+                }
+                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $info['date'])) {
+                    $blocks[$info['date']][] = [ImportContents::clientKey($info['client']), $entry['col'] ?? null, $ym];
+                }
+            }
+        }
+
+        // ── ECSの側 ──
+        $today = Carbon::today()->format('Y-m-d');
+        $start = max($today, $from->format('Y-m-d'));
+        $end = $to->copy()->endOfMonth()->format('Y-m-d');
+        $query = Project::query()->notCancelled()
+            ->whereDate('start_date', '>=', $start)
+            ->whereDate('start_date', '<=', $end)
+            ->where(function ($q) use ($office) {
+                $q->where('office', $office);
+                if ($office === OfficeScope::DEFAULT_OFFICE) {
+                    $q->orWhereNull('office')->orWhere('office', '');
+                }
+            });
+        OfficeScope::hideTakenOver($query, $office);
+        $projects = $query->orderBy('start_date')->orderBy('start_time')->orderBy('id')->get();
+
+        $out = [];
+        foreach ($months as $ym) {
+            if (! isset($syncs[$ym])) {
+                continue;
+            }
+            $sync = $syncs[$ym];
+            $out[$ym] = [
+                'sync' => $sync->id,
+                'tab' => (string) $sync->tab,
+                // ⚠ 受信箱は元のスプレッドシートのIDを持っていない（GASが送ってこない）。ファイル名（book）だけ返す。
+                'spreadsheetId' => null,
+                'book' => (string) ($sync->book ?? ''),
+                'receivedAt' => optional($sync->received_at)->toIso8601String(),
+                'items' => [],
+                'similar' => [],
+            ];
+        }
+
+        $people = [];   // people.id => 氏名（何度も引かないための控え）
+        foreach ($projects as $p) {
+            $date = optional($p->start_date)->format('Y-m-d');
+            $ym = substr((string) $date, 0, 7);
+            if (! isset($out[$ym]) || isset($linked[(string) $p->id])) {
+                continue;   // 受信箱にその月が無い（missing で知らせる）／表にある
+            }
+            $label = $p->id.'『'.$p->project_name.'』'
+                .(trim((string) $p->client) !== '' ? $p->client : '顧客名なし')
+                .'・'.(trim((string) $p->office) ?: OfficeScope::DEFAULT_OFFICE);
+
+            // 名前違いで表にある「かもしれない」もの＝書かずに人に見せる。
+            if (isset($onIdRow[(string) $p->id])) {
+                [$idYm, $idCol] = $onIdRow[(string) $p->id];
+                $out[$ym]['similar'][] = ['id' => $p->id, 'date' => $date, 'label' => $label, 'col' => $idCol,
+                    'tab' => $idYm, 'reason' => '表の100行目にこの案件のIDがある（日付かコンテンツが違うブロック）'];
+
+                continue;
+            }
+            $key = ImportContents::clientKey($p->client);
+            $sameClient = $key === '' ? null : collect($blocks[$date] ?? [])->first(fn ($b) => $b[0] === $key);
+            if ($sameClient !== null) {
+                $out[$ym]['similar'][] = ['id' => $p->id, 'date' => $date, 'label' => $label, 'col' => $sameClient[1],
+                    'tab' => $sameClient[2], 'reason' => '同じ日に同じ顧客名のブロックが表にある（名前違いの同じ案件かもしれない）'];
+
+                continue;
+            }
+
+            $out[$ym]['items'][] = [
+                'id' => $p->id,
+                'date' => $date,
+                'label' => $label,
+                'fields' => $this->sheetFieldsFor($p),
+                'members' => $this->sheetMembersFor($p, $people),
+            ];
+        }
+
+        return response()->json([
+            'ok' => true,
+            'office' => $office,
+            'months' => (object) $out,
+            // 範囲内なのに受信箱にタブが届いていない月（＝照らせないので何も出していない）。
+            'missing' => array_values(array_filter($months, fn ($ym) => ! isset($syncs[$ym]))),
+        ]);
+    }
+
+    /**
+     * ECSの案件 → アサイン表に書く値（見出しは MonthlySheetReader の項目名に合わせる）。
+     *
+     * ⚠ 書いたものを翌朝そのまま取り込んでも差分が出ない形にする（＝取込の読み方の逆）。
+     *   ・運営人数が「仮」の案件は空にする（数字を書くと、次の取込で「仮」が外れてしまう）。
+     *   ・リハ・前日設営・予備日は、コンテンツ名に印を付ける（取込は日程種別をコンテンツ名の印から読む）。
+     *   ・備考の先頭は必ず「ECSから作成」。取込はこの印を外してから比べる（stripEcsMark）。
+     *
+     * @return array<string, string>
+     */
+    private function sheetFieldsFor(Project $p): array
+    {
+        $name = (string) $p->project_name;
+        $kind = (string) ($p->date_type ?? '本番');
+        $markOf = ['リハ日' => 'リハ', '前日設営' => '前日設営', '予備日' => '予備日'];
+        if (isset($markOf[$kind]) && ScheduleMark::detect($name) === null) {
+            $name .= '('.$markOf[$kind].')';
+        }
+
+        $start = ProjectImportColumns::normalizeTime((string) $p->start_time) ?: '';
+        $end = ProjectImportColumns::normalizeTime((string) $p->end_time) ?: '';
+        // 拘束＝集合から解散まで（取込では読まない欄。表を見る人のため）。日をまたぐときは24時間足す。
+        $bound = '';
+        if ($start !== '' && $end !== '') {
+            [$sh, $sm] = array_map('intval', explode(':', $start));
+            [$eh, $em] = array_map('intval', explode(':', $end));
+            $min = ($eh * 60 + $em) - ($sh * 60 + $sm);
+            if ($min < 0) {
+                $min += 24 * 60;
+            }
+            $bound = intdiv($min, 60).':'.str_pad((string) ($min % 60), 2, '0', STR_PAD_LEFT);
+        }
+
+        $count = $p->count_tentative ? '' : Headcount::label(
+            $p->required_count_min !== null ? (int) $p->required_count_min : null,
+            $p->required_count !== null ? (int) $p->required_count : null
+        );
+        $note = trim((string) $p->note);
+
+        return [
+            '日程' => optional($p->start_date)->format('Y/m/d') ?? '',
+            'コンテンツ' => $name,
+            '案件規模' => (string) ($p->scale ?? ''),
+            '営業担当' => implode('、', array_filter((array) ($p->sales_owners ?? []), fn ($s) => trim((string) $s) !== '')),
+            '顧客名(代理店名)' => (string) ($p->client ?? ''),
+            '運営場所' => (string) ($p->operation_place ?? ''),
+            '集合' => $start,
+            '解散' => $end,
+            '拘束' => $bound,
+            '入場' => ProjectImportColumns::normalizeTime((string) $p->event_enter_time) ?: '',
+            '開始' => ProjectImportColumns::normalizeTime((string) $p->event_start_time) ?: '',
+            '終了' => ProjectImportColumns::normalizeTime((string) $p->event_end_time) ?: '',
+            // ECSに「顧客の担当者名」の欄は無い。
+            '顧客(代理店)担当名' => '',
+            '人数' => $p->guest_count !== null ? $p->guest_count.'名' : '',
+            'チーム数' => $p->team_count !== null ? (string) $p->team_count : '',
+            '運営人数' => $count !== '' ? $count.'名' : '',
+            '会場住所(〒なし)' => (string) ($p->location ?? ''),
+            '備考' => self::ECS_MADE_MARK.($note !== '' ? '／'.$note : ''),
+        ];
+    }
+
+    /**
+     * 案件の日にアサインされている人 → 表に書く「氏名＋P列」。
+     *
+     * ・氏名は名簿の名前そのまま（★などの飾りは付けない）。取込は空白を落とした名簿の名前で照合する
+     *   （PersonLookup）ので、これがいちばん確実に当たる。「【社】」のような頭書きは取込が読まないので付けない。
+     * ・P列は役割コード（D・SD・MC・OP・FC・CK・SP・RP）。取込（AssignmentRole::fromLabel）はコードをそのまま読む。
+     *   コードとして読めない役割の人は出さない（表に書くと、取込で別の役割に読み替わる）。
+     * ・取り消し（キャンセル）の行は出さない。
+     *
+     * @param  array<string, string>  $people  people.id => 氏名（呼ぶ側で使い回す控え）
+     * @return list<array{name: string, role: string}>
+     */
+    private function sheetMembersFor(Project $p, array &$people): array
+    {
+        $date = optional($p->start_date)->format('Y-m-d');
+        if ($date === null) {
+            return [];
+        }
+        $rows = Assignment::where('project_id', $p->id)
+            ->whereDate('date', $date)
+            ->where(fn ($q) => $q->where('status', '!=', 'キャンセル')->orWhereNull('status'))
+            ->orderBy('id')
+            ->get(['staff_id', 'role']);
+
+        $order = array_flip([AssignmentRole::D, AssignmentRole::SD, AssignmentRole::MC, AssignmentRole::OP,
+            AssignmentRole::FC, AssignmentRole::CK, AssignmentRole::SP, AssignmentRole::RP]);
+        $out = [];
+        foreach ($rows as $a) {
+            $role = (string) $a->role;
+            if (! AssignmentRole::isValid($role) || AssignmentRole::fromLabel($role) !== $role) {
+                continue;
+            }
+            $id = (string) $a->staff_id;
+            if (! array_key_exists($id, $people)) {
+                $people[$id] = PersonLookup::displayName((string) (\App\Models\Person::whereKey($id)->value('name') ?? ''));
+            }
+            if ($people[$id] === '') {
+                continue;
+            }
+            $out[] = ['name' => $people[$id], 'role' => $role, 'o' => $order[$role] ?? 99];
+        }
+        usort($out, fn ($x, $y) => $x['o'] <=> $y['o']);
+
+        return array_map(fn ($m) => ['name' => $m['name'], 'role' => $m['role']], $out);
+    }
+
+    /**
+     * ECSが表に書いた案件の、備考の先頭の印（2026-12-07）。
+     * ⚠ 取込・差分では外してから比べる（stripEcsMark）。外さないと、ECSの備考に「ECSから作成」が入り、
+     *   毎朝「備考が変わります」の差分が出続ける。
+     */
+    public const ECS_MADE_MARK = 'ECSから作成';
+
+    /** 備考の先頭の「ECSから作成」（と直後の「／」）を外す。印が無ければそのまま。 */
+    public static function stripEcsMark(string $note): string
+    {
+        return (string) preg_replace('/^\s*'.preg_quote(self::ECS_MADE_MARK, '/').'\s*[／\/]?\s*/u', '', $note);
     }
 
     /**
@@ -1475,8 +1764,10 @@ class PastProjectImportController extends Controller
             $marks[] = '営業案件（イベント数に数えない）';
         }
 
-        $note = $get('備考');
-        $head = $marks ? '【'.implode('・', $marks).'】' : '';
+        // ECSが表に書いた案件の印「ECSから作成／」は外す（2026-12-07）。
+        // ⚠ 外さないとECSの備考に印が入り、翌朝から毎日「備考が変わります」の差分が出る。
+        $note = trim(self::stripEcsMark($get('備考')));
+        $head =$marks ? '【'.implode('・', $marks).'】' : '';
 
         return ($head.$note) ?: null;
     }

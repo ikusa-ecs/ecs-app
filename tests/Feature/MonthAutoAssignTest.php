@@ -577,12 +577,16 @@ class MonthAutoAssignTest extends TestCase
         $this->assertSame(1, $expected['okDays']);
         $this->assertSame(1, $expected['entries']);
 
-        // 月まとめの下見も同じ数を使っている。
+        // 出られる日数＝〇の日とエントリーの日を合わせて1日（2026-12-07 小沼さん）。
+        $this->assertSame(1, $expected['days']);
+
+        // 月まとめの下見は「出られる日数」を充足率の分母に使う（1日に入れるのは1件なので・2026-12-07 小沼さん）。
+        // 〇・応募の内訳はスタッフ一覧と同じ正本から出す。
         $data = $this->actingAsPerson($me)
             ->get('/auto-assign-month?period=' . $month->format('Y-m'))
             ->assertOk()->original->getData();
         $row = collect($data['plan']['staff'])->firstWhere('name', '数え方さん');
-        $this->assertSame(3, $row['wishDays']);
+        $this->assertSame(1, $row['wishDays']);
         $this->assertSame(1, $row['okDays']);
         $this->assertSame(1, $row['entries']);
 
@@ -593,6 +597,48 @@ class MonthAutoAssignTest extends TestCase
         $wlRow = collect($wl['people'])->firstWhere('name', '数え方さん');
         $this->assertSame(3, $wlRow['wish']);
         $this->assertSame(1, $wlRow['entries']);
+    }
+
+    /**
+     * まず全員30％（2026-12-07 小沼さん「できるだけ30％は確保できたらうれしい」）。
+     *
+     * エントリーの多い人が、0件を抜けたあと経験のある人に負け続けて1件で止まっていた。
+     * 30％に届いていない人には大きく加点する＝経験のある人より先に入る。
+     */
+    public function test_people_below_30_percent_come_first(): void
+    {
+        $me = PersonFactory::new()->create(['permission' => 'admin', 'office' => '東京']);
+        $month = Carbon::today()->startOfMonth()->addMonth();
+
+        // 3日・各1人の案件。2人とも3日ともエントリー。
+        $days = [3, 10, 17];
+        $projects = [];
+        foreach ($days as $n) {
+            $projects[] = ProjectFactory::new()->published()->create([
+                'start_date' => $month->copy()->addDays($n)->format('Y-m-d'),
+                'required_count' => 1, 'office' => '東京', 'project_name' => '案件'.$n,
+            ]);
+        }
+        $a = PersonFactory::new()->staff()->create(['name' => 'あさん', 'office' => '東京']);
+        $b = PersonFactory::new()->staff()->create(['name' => 'いさん', 'office' => '東京']);
+        foreach ($projects as $p) {
+            foreach ([$a, $b] as $s) {
+                \App\Models\Application::create(['project_id' => $p->id, 'staff_id' => $s->id, 'intent' => '希望']);
+            }
+        }
+        // 2人とも出られる日＝3日・0件＝30％未満。片方が3件全部を取らず、2人とも入ること。
+        $data = $this->actingAsPerson($me)
+            ->get('/auto-assign-month?period=' . $month->format('Y-m'))
+            ->assertOk()->original->getData();
+        $staff = collect($data['plan']['staff'])->keyBy('name');
+        $this->assertGreaterThanOrEqual(1, $staff['あさん']['add'] ?? 0, 'エントリーした人は少なくとも1件');
+        $this->assertGreaterThanOrEqual(1, $staff['いさん']['add'] ?? 0, 'エントリーした人は少なくとも1件');
+        $this->assertSame(3, ($staff['あさん']['add'] ?? 0) + ($staff['いさん']['add'] ?? 0));
+        // 出られる日＝3日（〇なし・エントリーの日だけ）。
+        $this->assertSame(3, $staff['いさん']['wishDays']);
+        // おすすめ度の理由に「30％にまだ届いていない」が出る（なぜ選ばれたかが画面で分かる）。
+        $reasons = collect($data['plan']['projects'])->flatMap(fn ($p) => collect($p['picks'] ?? [])->flatMap(fn ($k) => $k['reasons'] ?? []));
+        $this->assertContains('30％にまだ届いていない', $reasons->all());
     }
 
     /** 名簿に「できるポジション」を登録する。 */

@@ -51,6 +51,17 @@ class MonthAutoAssign
      */
     private const FAIRNESS_MAX = 25;
 
+    /**
+     * まず全員が届いてほしい充足率（2026-12-07 小沼さん「できるだけ30％は確保」）と、届いていない人への加点。
+     *
+     * ⚠ 加点は「今月まだ0件（+30）」より強く、リピート（最大+60）と経験（+15）の差を埋められる大きさにする。
+     *   弱いと、0件を抜けた時点で経験のある人に負け続け、エントリーの多い人が1件で止まる（実際に起きていた）。
+     * ⚠ 30％に届いたら加点は消える＝そこから先はふだんの点数どおり。
+     */
+    public const TARGET_RATE = 0.30;
+
+    private const TARGET_BONUS = 40;
+
     private Carbon $monthStart;
 
     private Carbon $monthEnd;
@@ -137,7 +148,9 @@ class MonthAutoAssign
         // 希望数（充足率の分母）。⚠ 数え方の正本は [[WishCount]] 1か所だけ。
         //   ここで独自に数えると「スタッフ一覧」と食い違う（実際に食い違っていた・2026-09-07 baba指摘）。
         $wishInfo = WishCount::forMonth($this->period, $people->keys()->all());
-        $wishDays = array_map(fn ($v) => $v['wish'], $wishInfo);
+        // ⚠ 充足率の分母は「出られる日数」（〇の日＋エントリーした日・同じ日は1日。2026-12-07 小沼さん）。
+        //   希望数（枠の数）を分母にすると、〇の多い人ほど％が低く出て「30％は確保」に届かない。
+        $wishDays = array_map(fn ($v) => (int) ($v['days'] ?? 0), $wishInfo);
 
         // ── ② 取り合いが厳しい案件から先に ─────────────────────────
         // 派遣で埋まっている人数（依頼中＋確定・派遣10名＝10名）。正本＝DispatchRows::liveCountsFor（2026-09-29）。
@@ -183,7 +196,13 @@ class MonthAutoAssign
                 if ($ev['blocked']) {
                     continue;   // この日NG・NGペア同席（頭脳が外した人）
                 }
-                $ev['score'] += $this->fairnessBonus($sid, $monthCount, $addedByStaff, $wishDays);
+                $ev['score'] += $this->fairnessBonus($sid, $monthCount, $wishDays);
+                // まず全員30％（2026-12-07 小沼さん「できるだけ30％は確保できたらうれしい」）。
+                // 30％に届いていない人に大きく加点する＝リピート・経験の点より強くして、エントリーの多い人が1件で止まらないようにする。
+                if ($this->belowTarget($sid, $monthCount, $wishDays)) {
+                    $ev['score'] += self::TARGET_BONUS;
+                    $ev['reasons'][] = '30％にまだ届いていない';
+                }
                 $scored[] = ['id' => $sid, 'person' => $person, 'ev' => $ev];
             }
             usort($scored, fn ($a, $b) => $b['ev']['score'] <=> $a['ev']['score']);
@@ -600,6 +619,14 @@ class MonthAutoAssign
             ->setStayNg($this->stayNg[$p->id] ?? []);
     }
 
+    /** 充足率が TARGET_RATE に届いていないか（出られる日が無い人は対象外＝働きたいと言っていない人を優先しない）。 */
+    private function belowTarget(string $sid, array $monthCount, array $wishDays): bool
+    {
+        $want = (int) ($wishDays[$sid] ?? 0);
+
+        return $want > 0 && ((int) ($monthCount[$sid] ?? 0)) / $want < self::TARGET_RATE;
+    }
+
     /**
      * 「希望充足率が低い人ほど加点」。
      *
@@ -607,13 +634,15 @@ class MonthAutoAssign
      * ⚠ 〇を1日も出していない人は加点しない（0で割れないうえ、
      *   「働きたいと言っていない人」を優先すると本末転倒になる）。
      */
-    private function fairnessBonus(string $sid, array $monthCount, array $addedByStaff, array $wishDays): float
+    private function fairnessBonus(string $sid, array $monthCount, array $wishDays): float
     {
         $want = (int) ($wishDays[$sid] ?? 0);
         if ($want <= 0) {
             return 0.0;
         }
-        $have = (int) ($monthCount[$sid] ?? 0) + (int) ($addedByStaff[$sid] ?? 0);
+        // ⚠ $monthCount は入れるたびに足している（この計画で入れた分も入っている）。
+        //   前は「計画で入れた件数」をもう一度足していて、入れた分を2回数えていた（2026-12-07 直した）。
+        $have = (int) ($monthCount[$sid] ?? 0);
         $rate = min(1.0, $have / $want);
 
         return round((1 - $rate) * self::FAIRNESS_MAX, 2);
@@ -699,8 +728,9 @@ class MonthAutoAssign
         foreach ($addedByStaff as $sid => $add) {
             $after = (int) ($monthCountAfter[$sid] ?? 0);
             $before = $after - $add;
-            $mine = $wishInfo[$sid] ?? ['wish' => 0, 'okDays' => 0, 'entries' => 0];
-            $want = (int) $mine['wish'];
+            $mine = $wishInfo[$sid] ?? ['wish' => 0, 'days' => 0, 'okDays' => 0, 'entries' => 0];
+            // 充足率の分母＝出られる日数（2026-12-07・計画づくりと同じ数え方）。
+            $want = (int) ($mine['days'] ?? 0);
             $out[] = [
                 'id' => $sid,
                 'name' => $people[$sid]->name ?? $sid,

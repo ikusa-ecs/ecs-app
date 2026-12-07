@@ -35,7 +35,7 @@ final class WishCount
      *
      * @param  string  $period  'YYYY-MM'
      * @param  array<int, string>  $staffIds  空なら全員
-     * @return array<string, array{wish:int, okDays:int, entries:int}>
+     * @return array<string, array{wish:int, days:int, okDays:int, entries:int}>
      */
     public static function forMonth(string $period, array $staffIds = []): array
     {
@@ -100,6 +100,10 @@ final class WishCount
             }
             $out[$sid] = [
                 'wish' => $wish,
+                // 出られる日数＝〇の日とエントリーした日を合わせた「日」の数（同じ日は1日・2026-12-07 小沼さん）。
+                // ⚠ 1日に入れるのは1件だけ。wish（枠の数）を分母にすると〇の多い人ほど％が低く出て、
+                //   月まとめ自動アサインの「30％は確保」がいつまでも届かない。月まとめの充足率はこちらを使う。
+                'days' => count($mine + ($entryDays[$sid] ?? [])),
                 'okDays' => count($mine),
                 'entries' => (int) ($entryTotal[$sid] ?? 0),
             ];

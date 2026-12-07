@@ -217,6 +217,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     // 違い＝D／MC／OP／スタッフの列からアサインも「確定」で入れ、案件は確定・公開済みにする。
     Route::get('/past-import', [PastProjectImportController::class, 'show'])->middleware('tier:manager');
     Route::post('/past-import/preview', [PastProjectImportController::class, 'preview'])->middleware('tier:manager');
+    // ECSにあるのにアサイン表に無い案件（JSON・2026-12-07）。朝チェックが読んで表の空き箱に書く。門は下見と同じ。
+    Route::get('/past-import/ecs-only', [PastProjectImportController::class, 'ecsOnly'])->middleware('tier:manager');
     Route::post('/past-import', [PastProjectImportController::class, 'import'])->middleware('tier:manager');
     // エントリーの点検（2026-10-02 baba）。取込でIDがずれ、エントリーが別の案件を指していないか。見るだけ。
     Route::get('/entry-check', [EntryCheckController::class, 'index'])->middleware('tier:manager');
