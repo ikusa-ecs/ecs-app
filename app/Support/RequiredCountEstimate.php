@@ -16,8 +16,9 @@ namespace App\Support;
  * ⇒ 空のときは、分かっている材料（参加人数・コンテンツ）から**仮**の数を置いておく。
  *
  * 【出し方（上から順に試す）】
- *  ① コンテンツと規模が分かる → **必要アサイン人数の合計**（コンテンツ×規模。マスタの実数）
- *  ② 規模が空なら、**参加人数から規模を決める**（下の SCALE_BY_GUESTS）
+ *  ① 規模は**参加人数から決める**（下の SCALE_BY_GUESTS）。参加人数が分からないときだけ、書いてある規模を使う
+ *     （2026-12-07 小沼さん：表の規模が「中型」でも、お客様の人数でアサインする＝倍にしない）
+ *  ② その規模の**必要アサイン人数の合計**（コンテンツ×規模。マスタの実数）
  *  ③ どちらも分からない → **最少の5名**
  *  最後に必ず「5名より少なくしない」。
  *
@@ -80,10 +81,12 @@ final class RequiredCountEstimate
      */
     public static function for(array $contentIds, ?string $scale, ?int $guests): array
     {
-        // 規模＝入っていればそのまま。空なら参加人数から決める。
-        $usedScale = in_array((string) $scale, RoleRequirementCsv::SCALES, true)
-            ? (string) $scale
-            : self::scaleFromGuests($guests);
+        // 規模＝**参加人数が分かればそれで決める**。参加人数が分からないときだけ、書いてある規模を使う。
+        // 2026-12-07 小沼さん「中型でもお客様の人数で基本はアサインするから倍にしないでほしい」。
+        //   例：35名なのに表の規模が「中型」→ 前は中型（ロケット7名×2組＝14名）で入っていた。今は小型の7名。
+        $guestScale = self::scaleFromGuests($guests);
+        $usedScale = $guestScale
+            ?? (in_array((string) $scale, RoleRequirementCsv::SCALES, true) ? (string) $scale : null);
 
         $template = PositionTemplate::forContents($contentIds, $usedScale);
         $sum = array_sum($template);
@@ -94,7 +97,7 @@ final class RequiredCountEstimate
             if ($count !== $sum) {
                 $reason .= '（最少の'.self::MINIMUM.'名に引き上げ）';
             }
-            if (! in_array((string) $scale, RoleRequirementCsv::SCALES, true) && $usedScale !== null) {
+            if ($guestScale !== null) {
                 $reason .= '／規模は参加人数'.$guests.'名から「'.$usedScale.'」と判断';
             }
 

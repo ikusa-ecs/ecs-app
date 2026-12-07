@@ -99,14 +99,28 @@ class RequiredCountEstimateTest extends TestCase
         $this->assertStringContainsString('最少の5名', $est['reason']);
     }
 
-    /** 案件規模が書いてあれば、参加人数より規模を優先する（人が決めたものを尊重）。 */
-    public function test_written_scale_wins_over_guest_count(): void
+    /**
+     * 参加人数が分かれば、書いてある規模より参加人数で決める（2026-12-07 小沼さん
+     * 「中型でもお客様の人数で基本はアサインするから倍にしないでほしい」）。
+     */
+    public function test_guest_count_wins_over_written_scale(): void
+    {
+        $this->requireRoles('CT-3', '中型', ['D' => 2, 'MC' => 2, 'OP' => 4, 'FC' => 6]);   // 中型＝14名（7名×2組）
+        $this->requireRoles('CT-3', '小型', ['D' => 1, 'MC' => 1, 'OP' => 2, 'FC' => 3]);   // 小型＝7名
+
+        // 参加人数は35名（～49名＝小型）だが、規模に「中型」と書いてある。
+        $est = RequiredCountEstimate::for(['CT-3'], '中型', 35);
+
+        $this->assertSame(7, $est['count']);
+        $this->assertSame('小型', $est['scale']);
+    }
+
+    /** 参加人数が分からないときは、書いてある規模を使う。 */
+    public function test_written_scale_is_used_when_guest_count_is_unknown(): void
     {
         $this->requireRoles('CT-3', '大型', ['D' => 1, 'FC' => 20]);   // 大型＝21名
-        $this->requireRoles('CT-3', '小型', ['D' => 1, 'FC' => 4]);    // 小型＝5名
 
-        // 参加人数は10名（＝ふつうなら小型）だが、規模に「大型」と書いてある。
-        $est = RequiredCountEstimate::for(['CT-3'], '大型', 10);
+        $est = RequiredCountEstimate::for(['CT-3'], '大型', null);
 
         $this->assertSame(21, $est['count']);
         $this->assertSame('大型', $est['scale']);
