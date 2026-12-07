@@ -1341,7 +1341,7 @@
       '・会場：' + u(p.place),
       '・集合形式：' + u(p.assembly),
       '・営業：' + u(p.sales),
-      'メンバー：' + u(mem.join('、')),
+      '・メンバー：' + u(mem.join('、')),
       '・備考：' + (t(p.note) ? t(p.note).replace(/\s*\n\s*/g, ' ') : '特になし'),
     ];
   }
