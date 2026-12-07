@@ -907,11 +907,13 @@
                ⚠ ここは「社員」の集合・解散（DBの start_time / end_time）。
                2026-08-27 まで欄名が「（スタッフ）」になっていたが、公開ボードもスタッフ画面も
                この値を「社員の時間」として扱っていた＝名前だけが違っていた。 -->
+          <!-- 時間の欄の候補（2026-12-07 小沼さん「午前・午後も入れたい」）。時刻のほかに字も入れられる。 -->
+          <datalist id="timeWords"><option value="午前"><option value="午後"><option value="終日"></datalist>
           <div class="full">
             <div class="triple">
               <div class="form-row">
                 <label>集合時間（社員）<span class="req-mark yellow">必須</span></label>
-                <input type="time" id="startTime" name="start_time" data-need="later" onchange="updateDuration()">
+                <input type="text" class="time-in" list="timeWords" autocomplete="off" placeholder="12:30／午前" title="時刻（12:30・1230・9時 でもOK）か「午前」「午後」などの字" id="startTime" name="start_time" data-need="later" onchange="updateDuration()">
                 <div class="hint">移動時間を含む時間を記載ください。</div>
                 <div class="tbd-row">
                   <input type="checkbox" id="startTimeTbd" class="tbd-check" data-tbd-for="startTime">
@@ -920,7 +922,7 @@
               </div>
               <div class="form-row">
                 <label>解散時間（社員）<span class="req-mark yellow">必須</span></label>
-                <input type="time" id="endTime" name="end_time" data-need="later" onchange="updateDuration()">
+                <input type="text" class="time-in" list="timeWords" autocomplete="off" placeholder="12:30／午前" title="時刻（12:30・1230・9時 でもOK）か「午前」「午後」などの字" id="endTime" name="end_time" data-need="later" onchange="updateDuration()">
                 <div class="tbd-row">
                   <input type="checkbox" id="endTimeTbd" class="tbd-check" data-tbd-for="endTime">
                   <label for="endTimeTbd">未定</label>
@@ -941,12 +943,12 @@
             <div class="triple">
               <div class="form-row">
                 <label>集合時間（スタッフ）</label>
-                <input type="time" id="staffMeetTime" name="staff_meet_time" onchange="updateDuration()">
+                <input type="text" class="time-in" list="timeWords" autocomplete="off" placeholder="12:30／午前" title="時刻（12:30・1230・9時 でもOK）か「午前」「午後」などの字" id="staffMeetTime" name="staff_meet_time" onchange="updateDuration()">
                 <div class="hint">社員と同じなら空のままでOK（社員の時間がそのまま出ます）。</div>
               </div>
               <div class="form-row">
                 <label>解散時間（スタッフ）</label>
-                <input type="time" id="staffLeaveTime" name="staff_leave_time" onchange="updateDuration()">
+                <input type="text" class="time-in" list="timeWords" autocomplete="off" placeholder="12:30／午前" title="時刻（12:30・1230・9時 でもOK）か「午前」「午後」などの字" id="staffLeaveTime" name="staff_leave_time" onchange="updateDuration()">
               </div>
               <div class="form-row">
                 <label>社員と同じとき</label>
@@ -962,15 +964,15 @@
             <div class="triple">
               <div class="form-row">
                 <label>イベント入場</label>
-                <input type="time" name="event_enter_time" data-need="later">
+                <input type="text" class="time-in" list="timeWords" autocomplete="off" placeholder="12:30／午前" title="時刻（12:30・1230・9時 でもOK）か「午前」「午後」などの字" name="event_enter_time" data-need="later">
               </div>
               <div class="form-row">
                 <label>イベント開始</label>
-                <input type="time" name="event_start_time" data-need="later">
+                <input type="text" class="time-in" list="timeWords" autocomplete="off" placeholder="12:30／午前" title="時刻（12:30・1230・9時 でもOK）か「午前」「午後」などの字" name="event_start_time" data-need="later">
               </div>
               <div class="form-row">
                 <label>イベント終了</label>
-                <input type="time" name="event_end_time" data-need="later">
+                <input type="text" class="time-in" list="timeWords" autocomplete="off" placeholder="12:30／午前" title="時刻（12:30・1230・9時 でもOK）か「午前」「午後」などの字" name="event_end_time" data-need="later">
               </div>
             </div>
             <!-- イベント時間がまだ決まっていないとき（2026-08-21 baba）。
@@ -1509,6 +1511,8 @@
     const f = document.getElementById(fieldId);
     if (!f) return;
     if (!startVal || !endVal) { f.textContent = who + ' —'; f.style.color = ''; return; }
+    // 「午前」「午後」など字で入れた時間は計算できない＝空と同じ扱い（2026-12-07）。
+    if (!/^\d{1,2}:\d{2}$/.test(startVal) || !/^\d{1,2}:\d{2}$/.test(endVal)) { f.textContent = who + ' —（時刻でないので計算しません）'; f.style.color = ''; return; }
     const [sh, sm] = startVal.split(':').map(Number);
     const [eh, em] = endVal.split(':').map(Number);
     const mins = (eh * 60 + em) - (sh * 60 + sm);
@@ -1523,6 +1527,23 @@
     }
     f.textContent = txt;
   }
+
+  // 時間の欄（.time-in）：時刻らしい書き方は「09:30」の形にそろえる。字（午前・午後など）はそのまま（2026-12-07）。
+  function normalizeTimeText(v) {
+    let t = String(v || '').trim().replace(/[０-９：]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); });
+    let m;
+    if ((m = t.match(/^(\d{1,2}):(\d{2})$/)))            return m[1].padStart(2, '0') + ':' + m[2];
+    if ((m = t.match(/^(\d{1,2})(\d{2})$/)))              return m[1].padStart(2, '0') + ':' + m[2];
+    if ((m = t.match(/^(\d{1,2})時(?:(\d{1,2})分?)?$/))) return m[1].padStart(2, '0') + ':' + (m[2] || '0').padStart(2, '0');
+    if ((m = t.match(/^(\d{1,2})時半$/)))                 return m[1].padStart(2, '0') + ':30';
+    return t;
+  }
+  document.querySelectorAll('input.time-in').forEach(function (el) {
+    el.addEventListener('change', function () {
+      const v = normalizeTimeText(el.value);
+      if (v !== el.value) { el.value = v; if (el.id === 'startTime' || el.id === 'endTime' || el.id === 'staffMeetTime' || el.id === 'staffLeaveTime') updateDuration(); }
+    });
+  });
 
   function updateDuration() {
     const s = document.getElementById('startTime').value;
