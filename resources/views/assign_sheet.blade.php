@@ -750,8 +750,12 @@
            data-chat="{{ json_encode([
                'date' => $c['date'], 'content' => $c['content'], 'office' => $c['office'],
                'client' => $c['client'], 'agency' => $c['agency'],
-               'place' => $c['operationPlace'] !== '' ? $c['operationPlace'] : $c['location'],
+               'place' => $c['location'], 'opPlace' => $c['operationPlace'],
                'meet' => $c['meet'], 'leave' => $c['leave'],
+               // 拘束は「5:15」の形（チャットワークでいつも書いている形・2026-12-07 小沼さん）。計算の正本＝WorkSpan。
+               'span' => (function ($m) { return $m === null ? '' : intdiv($m, 60) . ':' . sprintf('%02d', $m % 60); })(\App\Support\WorkSpan::minutes($c['meet'], $c['leave'])),
+               'enter' => $c['enter'], 'evStart' => $c['evStart'], 'evEnd' => $c['evEnd'],
+               'guests' => $c['guests'], 'teams' => $c['teams'], 'assembly' => $c['assembly'],
                'need' => $c['need'] !== '' ? ((! empty($c['countTentative']) ? '仮' : '') . $c['need'] . '名' . $c['needIkusaNote']) : '',
                'sales' => $c['sales'], 'note' => $c['note'],
                'members' => array_map(fn ($m) => ['name' => $m['name'], 'pos' => $m['pos'] === '—' ? '' : $m['pos'], 'kari' => $m['status'] === '仮'], $c['members']),
@@ -1318,39 +1322,33 @@
 
   // ===== カードごとの「💬 コピー」（案件一覧のチャットワーク用書き出しと同じ書き方・2026-12-07 小沼さん）=====
   // カードの data-chat（開いた時点の内容）から文章を作る。空・未定の項目は出さない。
-  function ecsChatLines(p, style, withMembers) {
-    var lines = [];
+  // 1案件ぶんの文章（・の箇条書き。チャットワークでいつも送っている形・2026-12-07 小沼さん）。空の行は出さない。
+  function ecsChatLines(p) {
+    var t = function (v) { return (v === null || v === undefined) ? '' : String(v).trim(); };
+    var dash = function (v) { return t(v) || '—'; };
     var mem = (p.members || []).map(function (m) { return m.name + (m.pos ? '(' + m.pos + ')' : '') + (m.kari ? '[仮]' : ''); });
     var dir = (p.members || []).filter(function (m) { return m.pos === 'D'; }).map(function (m) { return m.name; }).join('・');
-    var date = p.date || '日付未定';
-    if (style === 'short') {
-      var parts = [date + ' ' + (p.content || '（案件名なし）')];
-      if (p.place) parts.push(p.place);
-      if (dir) parts.push('D:' + dir);
-      if (p.need) parts.push('運営' + p.need);
-      if (withMembers && mem.length) parts.push('メンバー:' + mem.join('、'));
-      return [parts.join(' ／ ')];
-    }
-    lines.push('【' + date + '】' + (p.content || '（案件名なし）'));
-    var l2 = [];
-    if (p.place) l2.push('会場：' + p.place);
-    if (p.client || p.agency) l2.push('クライアント：' + (p.client || '') + (p.agency ? '（' + p.agency + '）' : ''));
-    if (l2.length) lines.push('　' + l2.join('／'));
-    var l3 = [];
-    if (p.meet && p.leave) l3.push('集合' + p.meet + '〜解散' + p.leave);
-    if (p.need) l3.push('運営' + p.need);
-    if (dir) l3.push('D:' + dir);
-    if (p.sales) l3.push('営業:' + p.sales);
-    if (l3.length) lines.push('　' + l3.join('／'));
-    if (withMembers && mem.length) lines.push('　メンバー（' + mem.length + '名）：' + mem.join('、'));
-    if (p.note) lines.push('　備考：' + String(p.note).replace(/\s*\n\s*/g, ' '));
+    var lines = ['【' + (t(p.date) || '日付未定') + '】' + (t(p.content) || '（案件名なし）')];
+    var add = function (label, val) { if (t(val)) lines.push('・' + label + '：' + t(val)); };
+    if (t(p.client) || t(p.agency)) add('顧客', t(p.client) + (t(p.agency) ? '（' + t(p.agency) + '）' : ''));
+    if (t(p.meet) || t(p.leave)) add('集合/解散/拘束', dash(p.meet) + '～' + dash(p.leave) + (t(p.span) ? '（' + t(p.span) + '）' : ''));
+    if (t(p.enter) || t(p.evStart) || t(p.evEnd)) add('入場/開始/終了', dash(p.enter) + '～' + dash(p.evStart) + '～' + dash(p.evEnd));
+    if (t(p.guests) || t(p.teams)) add('人数', (t(p.guests) ? t(p.guests) + '名' : '') + (t(p.teams) ? (t(p.guests) ? '（' + t(p.teams) + 'チーム）' : t(p.teams) + 'チーム') : ''));
+    add('運営人数', p.need);
+    add('会場', p.place);
+    add('運営場所', p.opPlace);
+    add('集合形式', p.assembly);
+    add('D', dir);
+    add('営業', p.sales);
+    if (mem.length) add('メンバー（' + mem.length + '名）', mem.join('、'));
+    if (t(p.note)) add('備考', t(p.note).replace(/\s*\n\s*/g, ' '));
     return lines;
   }
   // カードの「💬 コピー」：その案件1件を、詳しい版＋メンバーの文章にしてコピーする。
   function ecsCardCopy(btn) {
     var card = btn.closest('.acard');
     var text = '';
-    try { text = ecsChatLines(JSON.parse(card.getAttribute('data-chat') || '{}'), 'long', true).join('\n'); } catch (e) { return; }
+    try { text = ecsChatLines(JSON.parse(card.getAttribute('data-chat') || '{}')).join('\n'); } catch (e) { return; }
     var done = function () {
       var old = btn.textContent;
       btn.textContent = '✓ コピーしました';
