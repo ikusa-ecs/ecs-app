@@ -29,8 +29,24 @@ final class PositionTemplate
     {
         return self::forContents(
             is_array($project->content_ids) ? array_filter($project->content_ids) : [],
-            $project->scale
+            self::scaleOf($project)
         );
+    }
+
+    /**
+     * 必要人数（ポジションの枠・担当の内訳）を読むときに使う規模。
+     *
+     * ⚠ **参加人数（お客様人数）が分かればそれで決める**。分からないときだけ案件の規模欄を使う。
+     *   2026-12-07 小沼さん「中型でもお客様の人数で基本はアサインするから倍にしないでほしい」
+     *   ＝ロケット（35名）が規模「中型」のせいで 発射所×4・リーダー×2・ミッション×6（7名×2組）と出ていた。
+     *   仮の運営人数（RequiredCountEstimate）と同じ考え方。区切りもそちらが正本（～49名＝小型 など）。
+     */
+    public static function scaleOf(Project $project): ?string
+    {
+        $guests = $project->guest_count !== null ? (int) $project->guest_count : null;
+
+        return RequiredCountEstimate::scaleFromGuests($guests)
+            ?? (in_array((string) $project->scale, RoleRequirementCsv::SCALES, true) ? (string) $project->scale : null);
     }
 
     /**

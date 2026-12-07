@@ -347,7 +347,7 @@ class AssignmentController extends Controller
     private function positionDetail(Project $project): array
     {
         $contentIds = is_array($project->content_ids) ? array_filter($project->content_ids) : [];
-        $scale = $project->scale;
+        $scale = PositionTemplate::scaleOf($project);   // 参加人数で決める（2026-12-07）
         if (empty($contentIds) || ! $scale) {
             return [];
         }
@@ -400,12 +400,13 @@ class AssignmentController extends Controller
     private function noteOptions(Project $project): array
     {
         $contentIds = is_array($project->content_ids) ? array_filter($project->content_ids) : [];
-        if (empty($contentIds) || ! $project->scale) {
+        $scale = PositionTemplate::scaleOf($project);   // 参加人数で決める（2026-12-07）
+        if (empty($contentIds) || ! $scale) {
             return [];
         }
 
         return ContentRoleRequirement::whereIn('content_id', $contentIds)
-            ->where('scale', $project->scale)
+            ->where('scale', $scale)
             ->whereNotNull('note')
             ->where('note', '!=', '')
             ->orderBy('sort_order')

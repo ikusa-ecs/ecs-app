@@ -654,7 +654,7 @@ class AssignSheetController extends Controller
     private function roleDetailText(Project $p, Collection $reqByContent): string
     {
         $contentIds = is_array($p->content_ids) ? array_filter($p->content_ids) : [];
-        $scale = $p->scale;
+        $scale = \App\Support\PositionTemplate::scaleOf($p);   // 参加人数で決める（2026-12-07 小沼さん）
         if (empty($contentIds) || ! $scale) {
             return '';
         }
