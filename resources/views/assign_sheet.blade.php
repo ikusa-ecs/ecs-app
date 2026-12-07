@@ -1323,24 +1323,25 @@
   }
 
   // ===== カードごとの「💬 コピー」（案件一覧のチャットワーク用書き出しと同じ書き方・2026-12-07 小沼さん）=====
-  // カードの data-chat（開いた時点の内容）から文章を作る。空・未定の項目は出さない。
+  // カードの data-chat（開いた時点の内容）から文章を作る。
   // 1案件ぶんの文章。小沼さんがチャットワークで送っている形そのまま（2026-12-07）：
-  //   見出し → ・の7行（備考が空なら「特になし」）→ メンバー：。空の項目も行は残す（いつも同じ形で読めるように）。
+  //   見出し → ・の行 → メンバー： → ・備考。空の項目も行は残し「未定」と書く（備考だけ「特になし」）。
   function ecsChatLines(p) {
     var t = function (v) { return (v === null || v === undefined) ? '' : String(v).trim(); };
+    var u = function (v) { return t(v) || '未定'; };   // 空なら「未定」
     var mem = (p.members || []).map(function (m) { return m.name + (m.pos ? '(' + m.pos + ')' : '') + (m.kari ? '[仮]' : ''); });
-    var times = function (arr) { return arr.some(function (v) { return t(v); }) ? arr.map(function (v) { return t(v) || '—'; }).join('～') : ''; };
+    var times = function (arr) { return arr.some(function (v) { return t(v); }) ? arr.map(u).join('～') : '未定'; };
     var people = (t(p.guests) ? t(p.guests) + '名' : '') + (t(p.teams) ? '（' + t(p.teams) + 'チーム）' : '');
     return [
       '【' + (t(p.date) || '日付未定') + '】' + (t(p.content) || '（案件名なし）'),
       '・集合/解散/拘束：' + times([p.meet, p.leave]) + (t(p.span) ? '（' + t(p.span) + '）' : ''),
       '・入場/開始/終了：' + times([p.enter, p.evStart, p.evEnd]),
-      '・人数：' + people,
-      '・運営人数：' + t(p.need) + (p.lack > 0 ? '（不足' + p.lack + '名）' : ''),
-      '・会場：' + t(p.place),
-      '・集合形式：' + t(p.assembly),
-      '・営業：' + t(p.sales),
-      'メンバー：' + mem.join('、'),
+      '・人数：' + u(people),
+      '・運営人数：' + u(p.need) + (p.lack > 0 ? '（不足' + p.lack + '名）' : ''),
+      '・会場：' + u(p.place),
+      '・集合形式：' + u(p.assembly),
+      '・営業：' + u(p.sales),
+      'メンバー：' + u(mem.join('、')),
       '・備考：' + (t(p.note) ? t(p.note).replace(/\s*\n\s*/g, ' ') : '特になし'),
     ];
   }
