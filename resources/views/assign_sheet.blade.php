@@ -758,6 +758,8 @@
                'guests' => $c['guests'], 'teams' => $c['teams'], 'assembly' => $c['assembly'],
                'need' => $c['need'] !== '' ? ((! empty($c['countTentative']) ? '仮' : '') . $c['need'] . '名' . $c['needIkusaNote']) : '',
                'sales' => $c['sales'], 'note' => $c['note'],
+               // 不足人数＝カードの「足りない」と同じ判定（巻き取り・仮の人数は出さない）。
+               'lack' => $short ? ($c['need_i'] - $c['filled']) : 0,
                'members' => array_map(fn ($m) => ['name' => $m['name'], 'pos' => $m['pos'] === '—' ? '' : $m['pos'], 'kari' => $m['status'] === '仮'], $c['members']),
            ], JSON_UNESCAPED_UNICODE) }}">
 
@@ -1334,12 +1336,12 @@
       '・集合/解散/拘束：' + times([p.meet, p.leave]) + (t(p.span) ? '（' + t(p.span) + '）' : ''),
       '・入場/開始/終了：' + times([p.enter, p.evStart, p.evEnd]),
       '・人数：' + people,
-      '・運営人数：' + t(p.need),
+      '・運営人数：' + t(p.need) + (p.lack > 0 ? '（不足' + p.lack + '名）' : ''),
       '・会場：' + t(p.place),
       '・集合形式：' + t(p.assembly),
       '・営業：' + t(p.sales),
-      '・備考：' + (t(p.note) ? t(p.note).replace(/\s*\n\s*/g, ' ') : '特になし'),
       'メンバー：' + mem.join('、'),
+      '・備考：' + (t(p.note) ? t(p.note).replace(/\s*\n\s*/g, ' ') : '特になし'),
     ];
   }
   // カードの「💬 コピー」：その案件1件を、詳しい版＋メンバーの文章にしてコピーする。
