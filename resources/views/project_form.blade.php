@@ -1872,27 +1872,13 @@
   //   3秒以内にもう1回押すと保存。押さなければ元の「確定」に戻る（押し間違いの保存は防ぐ）。
   // 2026-12-03 小沼さん：危険日の確認窓（上に出る）で「OK」を押したら、そのまま確定（保存）する。
   //   窓で一度確かめているので、もう一度押させない。危険日でないときだけ2度押しにする。
+  // 2026-12-07 小沼さん：2度押しはやめて「1回で確定」に戻した（「大人だし。とっても重要じゃないし」）。
+  //   2度押しだと、3秒以内に2回目を押さないと保存されず、ヨミなどを直したのに「戻った」ように見えていた。
+  //   入力チェックと危険日の確認窓はそのまま（危険日のときだけ確認が出る）。
   function savePublish(btn) {
-    if (btn && btn.dataset.armed !== '1') {
-      if (!check()) return;
-      const res = dangerForForm();
-      const isDanger = !!(res && res.danger);
-      if (isDanger && !confirmDanger()) return;
-      if (isDanger) { btn.dataset.armed = '1'; return savePublish(btn); }
-      btn.dataset.armed = '1';
-      btn.dataset.label = btn.textContent;
-      btn.textContent = window.ECS_SF_DRAFT ? 'もう一度押すと保存' : 'もう一度押すと確定';
-      btn.style.background = '#d33';
-      btn.style.borderColor = '#d33';
-      btn.style.color = '#fff';
-      btn._disarm = setTimeout(function () {
-        btn.dataset.armed = '';
-        btn.textContent = btn.dataset.label || '確定';
-        btn.style.background = btn.style.borderColor = btn.style.color = '';
-      }, 3000);
-      return;
-    }
-    if (btn) { clearTimeout(btn._disarm); btn.disabled = true; btn.textContent = '保存しています…'; }
+    if (!check()) return;
+    if (!confirmDanger()) return;
+    if (btn) { btn.disabled = true; btn.textContent = '保存しています…'; }
     document.getElementById('contentNamesField').value = selectedContents.join(',');
     // 「この案件だけで使う」を選んだ名前も一緒に送る（この名前は台帳に登録されない）
     document.getElementById('oneoffNamesField').value = oneOffContents.join(',');
