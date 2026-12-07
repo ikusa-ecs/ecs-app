@@ -1337,6 +1337,7 @@
       '・運営人数：' + t(p.need),
       '・会場：' + t(p.place),
       '・集合形式：' + t(p.assembly),
+      '・営業：' + t(p.sales),
       '・備考：' + (t(p.note) ? t(p.note).replace(/\s*\n\s*/g, ' ') : '特になし'),
       'メンバー：' + mem.join('、'),
     ];

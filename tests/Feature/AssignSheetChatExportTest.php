@@ -20,13 +20,13 @@ class AssignSheetChatExportTest extends TestCase
     {
         $date = Carbon::today()->addDays(10)->format('Y-m-d');
         $me = PersonFactory::new()->create(['permission' => 'manager', 'office' => '東京', 'must_onboard' => false]);
-        ProjectFactory::new()->create(['office' => '東京', 'start_date' => $date, 'client' => 'テスト商事', 'note' => '駐車場なし']);
+        ProjectFactory::new()->create(['office' => '東京', 'start_date' => $date, 'client' => 'テスト商事', 'note' => '駐車場なし', 'sales_owners' => ['営業太郎']]);
 
         $html = $this->actingAsPerson($me)
             ->get('/assign-sheet?month='.Carbon::parse($date)->format('Y-m'))
             ->assertOk()->getContent();
 
         $this->assertSame(1, substr_count($html, 'onclick="ecsCardCopy(this)"'), 'カードごとにコピーのボタンが無い');
-        $this->assertMatchesRegularExpression('/data-chat="\{[^"]*テスト商事[^"]*駐車場なし[^"]*\}"/u', $html);
+        $this->assertMatchesRegularExpression('/data-chat="\{[^"]*テスト商事[^"]*営業太郎[^"]*駐車場なし[^"]*\}"/u', $html);
     }
 }
