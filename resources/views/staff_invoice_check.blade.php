@@ -92,6 +92,8 @@
   {{-- 請求書チェックが先（2026-10-14 baba「手当は請求書担当の人が見ている」・10/13〜14は手当の記録が先だった）。 --}}
   <a class="{{ $tab === 'check' ? 'on' : '' }}" href="{{ $tabUrls['check'] }}">🧾 請求書チェック</a>
   <a class="{{ $tab === 'allowances' ? 'on' : '' }}" href="{{ $tabUrls['allowances'] }}">✍ 手当の記録<span class="si-tab-n">{{ count($allowances) }}</span></a>
+  {{-- スタッフ日当一覧（2026-12-09 小沼さん「手当の記録の横にタブで」）。 --}}
+  <a class="{{ $tab === 'rates' ? 'on' : '' }}" href="{{ $tabUrls['rates'] }}">💴 スタッフ日当一覧</a>
 </div>
 
 <div class="si-bar">
@@ -405,6 +407,36 @@
 </script>
 @endif {{-- /手当の記録のタブ --}}
 
+@if ($tab === 'rates')
+{{-- スタッフ日当一覧（2026-12-09 小沼さん）。在籍スタッフ全員の日給を1枚で見る・直す。
+     保存先は請求書チェックの明細の日給欄と同じ（people.daily_rate_*）。空欄＝標準（StaffInvoiceDraft::BASE）。
+     「いつから」は金額を変えると今日が入る（日付を入れて保存すればその日）。スタッフ評価表には日付が無かったので、最初は空。 --}}
+<div class="si-guide" style="margin-top:18px;">
+  <p class="si-intro" style="margin:0 0 10px;">
+    スタッフごとの日給です。<b>空欄の人は標準</b>（リアル {{ number_format($baseRates['リアル']) }}円・オンライン {{ number_format($baseRates['オンライン']) }}円）で、請求書の目安を計算します。
+    金額を変えて「保存」すると、<b>「いつから」に今日の日付</b>が入ります（前に上がった日が分かるときは、日付を入れて保存してください）。
+  </p>
+  <table class="si-table">
+    <tr><th>名前</th><th>リアル日給</th><th>オンライン日給</th><th>いつから</th><th></th></tr>
+    @foreach ($rateList as $p)
+      @php $custom = $p->daily_rate_real !== null || $p->daily_rate_online !== null; @endphp
+      <tr class="rt-row" data-name="{{ $p->name }}" data-kana="{{ $p->name_kana }}">
+        <td>{{ $p->name }}@if ($custom) <span class="si-fmt" title="標準と違う日給">個別</span>@endif</td>
+        <td><input form="rt-{{ $p->id }}" type="number" name="daily_rate_real" min="1" step="1" value="{{ $p->daily_rate_real }}" placeholder="{{ $baseRates['リアル'] }}" style="width:90px;"> 円</td>
+        <td><input form="rt-{{ $p->id }}" type="number" name="daily_rate_online" min="1" step="1" value="{{ $p->daily_rate_online }}" placeholder="{{ $baseRates['オンライン'] }}" style="width:90px;"> 円</td>
+        <td><input form="rt-{{ $p->id }}" type="date" name="daily_rate_since" value="{{ optional($p->daily_rate_since)->format('Y-m-d') }}"></td>
+        <td>
+          <form id="rt-{{ $p->id }}" method="POST" action="/staff-invoice-check/rate" style="margin:0;">@csrf
+            <input type="hidden" name="staff_id" value="{{ $p->id }}">
+            <button type="submit" class="si-copy" style="margin:0;">保存</button>
+          </form>
+        </td>
+      </tr>
+    @endforeach
+  </table>
+</div>
+@endif {{-- /スタッフ日当一覧のタブ --}}
+
 <script>
   // 押した瞬間に保存（2026-10-13）。⚠ 失敗をだまって流さない＝チェックを元に戻して赤字で知らせる。
   var SI_YM = @json($ym);
@@ -445,7 +477,7 @@
     var only = document.getElementById('siOnlyOpen');
     var qEl = document.getElementById('siSearch');
     var q = siNorm(qEl ? qEl.value : '');
-    document.querySelectorAll('tr.si-row, tr.al-row').forEach(function (tr) {
+    document.querySelectorAll('tr.si-row, tr.al-row, tr.rt-row').forEach(function (tr) {
       var hide = (only && only.checked && tr.classList.contains('done'))
         || (q !== '' && siNorm(tr.dataset.name).indexOf(q) === -1 && siNorm(tr.dataset.kana).indexOf(q) === -1);
       tr.style.display = hide ? 'none' : '';

@@ -122,7 +122,8 @@ class StaffInvoiceCheckController extends Controller
         // タブ（手当の記録／請求書チェック・2026-10-13）。前の月・次の月は拠点とタブを持ち回る。
         // はじめに出すのは「請求書チェック」（2026-10-14 baba「手当は請求書担当の人が見ているので、請求書チェックを前に戻す」）。
         // ⚠ 10/13〜10/14 は手当の記録が先だった。手当の記録は ?tab=allowances。
-        $tab = $request->query('tab') === 'allowances' ? 'allowances' : 'check';
+        // 「スタッフ日当一覧」（?tab=rates・2026-12-09 小沼さん）＝在籍スタッフ全員の日給を一覧で見る・直す。
+        $tab = in_array($request->query('tab'), ['allowances', 'rates'], true) ? (string) $request->query('tab') : 'check';
         $officeQ = $request->filled('office') ? '&office='.urlencode((string) $request->query('office')) : '';
         $tabQ = '&tab='.$tab;
         $base = '/staff-invoice-check?ym=';
@@ -130,7 +131,12 @@ class StaffInvoiceCheckController extends Controller
         return view('staff_invoice_check', [
             'month' => $month,
             'tab' => $tab,
-            'tabUrls' => ['allowances' => $base.$ym.$officeQ.'&tab=allowances', 'check' => $base.$ym.$officeQ.'&tab=check'],
+            'tabUrls' => ['allowances' => $base.$ym.$officeQ.'&tab=allowances', 'check' => $base.$ym.$officeQ.'&tab=check', 'rates' => $base.$ym.$officeQ.'&tab=rates'],
+            // スタッフ日当一覧（2026-12-09 小沼さん）。拠点の在籍スタッフ全員・よみがな順。空欄＝標準（StaffInvoiceDraft::BASE）。
+            'rateList' => OfficeScope::applyToPeople(Person::staff(), $office)->inService()
+                ->orderByRaw("case when coalesce(nullif(name_kana, ''), '') = '' then 1 else 0 end")->orderBy('name_kana')->orderBy('name')
+                ->get(['id', 'name', 'name_kana', 'office', 'daily_rate_real', 'daily_rate_online', 'daily_rate_since']),
+            'baseRates' => StaffInvoiceDraft::BASE,
             'prevUrl' => $base.$month->copy()->subMonth()->format('Y-m').$officeQ.$tabQ,
             'nextUrl' => $base.$month->copy()->addMonth()->format('Y-m').$officeQ.$tabQ,
             'ym' => $ym,
@@ -185,11 +191,25 @@ class StaffInvoiceCheckController extends Controller
             'staff_id' => ['required', 'string', 'exists:people,id'],
             'daily_rate_real' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'daily_rate_online' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'daily_rate_since' => ['nullable', 'date'],
         ]);
         $p = Person::staff()->whereKey($data['staff_id'])->first();
         abort_if(! $p, 404);
-        $p->daily_rate_real = $data['daily_rate_real'] ?? null;
-        $p->daily_rate_online = $data['daily_rate_online'] ?? null;
+        // ⚠ 画面から来る値は文字（"13000"）＝数に直してから比べる（そのまま比べると毎回「変わった」になる）。
+        $real = isset($data['daily_rate_real']) ? (int) $data['daily_rate_real'] : null;
+        $online = isset($data['daily_rate_online']) ? (int) $data['daily_rate_online'] : null;
+        $changed = $p->daily_rate_real !== $real || $p->daily_rate_online !== $online;
+        $oldSince = optional($p->daily_rate_since)->toDateString();
+        $p->daily_rate_real = $real;
+        $p->daily_rate_online = $online;
+        // いつから（2026-12-09 小沼さん）。日付を書き換えて送ればその日（空にすれば消す）。
+        // 日付はそのままで金額だけ変えたら今日＝「いつ上がったか」を残す。
+        $inSince = $request->has('daily_rate_since') ? ($data['daily_rate_since'] ?? null) : $oldSince;
+        if ($inSince !== $oldSince) {
+            $p->daily_rate_since = $inSince;
+        } elseif ($changed) {
+            $p->daily_rate_since = now()->toDateString();
+        }
         $p->save();
 
         return back()->with('ok', $p->name.'さんの日給を保存しました（空欄は標準の金額で数えます）。');
