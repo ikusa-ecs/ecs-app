@@ -135,7 +135,7 @@ class StaffInvoiceCheckController extends Controller
             // スタッフ日当一覧（2026-12-09 小沼さん）。拠点の在籍スタッフ全員・よみがな順。空欄＝標準（StaffInvoiceDraft::BASE）。
             'rateList' => OfficeScope::applyToPeople(Person::staff(), $office)->inService()
                 ->orderByRaw("case when coalesce(nullif(name_kana, ''), '') = '' then 1 else 0 end")->orderBy('name_kana')->orderBy('name')
-                ->get(['id', 'name', 'name_kana', 'office', 'daily_rate_real', 'daily_rate_online', 'daily_rate_since']),
+                ->get(['id', 'name', 'name_kana', 'office', 'daily_rate_real', 'daily_rate_online']),
             'baseRates' => StaffInvoiceDraft::BASE,
             'prevUrl' => $base.$month->copy()->subMonth()->format('Y-m').$officeQ.$tabQ,
             'nextUrl' => $base.$month->copy()->addMonth()->format('Y-m').$officeQ.$tabQ,
@@ -191,25 +191,12 @@ class StaffInvoiceCheckController extends Controller
             'staff_id' => ['required', 'string', 'exists:people,id'],
             'daily_rate_real' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'daily_rate_online' => ['nullable', 'integer', 'min:1', 'max:1000000'],
-            'daily_rate_since' => ['nullable', 'date'],
         ]);
         $p = Person::staff()->whereKey($data['staff_id'])->first();
         abort_if(! $p, 404);
-        // ⚠ 画面から来る値は文字（"13000"）＝数に直してから比べる（そのまま比べると毎回「変わった」になる）。
-        $real = isset($data['daily_rate_real']) ? (int) $data['daily_rate_real'] : null;
-        $online = isset($data['daily_rate_online']) ? (int) $data['daily_rate_online'] : null;
-        $changed = $p->daily_rate_real !== $real || $p->daily_rate_online !== $online;
-        $oldSince = optional($p->daily_rate_since)->toDateString();
-        $p->daily_rate_real = $real;
-        $p->daily_rate_online = $online;
-        // いつから（2026-12-09 小沼さん）。日付を書き換えて送ればその日（空にすれば消す）。
-        // 日付はそのままで金額だけ変えたら今日＝「いつ上がったか」を残す。
-        $inSince = $request->has('daily_rate_since') ? ($data['daily_rate_since'] ?? null) : $oldSince;
-        if ($inSince !== $oldSince) {
-            $p->daily_rate_since = $inSince;
-        } elseif ($changed) {
-            $p->daily_rate_since = now()->toDateString();
-        }
+        // ⚠ 「いつから（上がった日）」は 12/9 に一度作って、同じ日に小沼さん判断でやめた（列も消した）。
+        $p->daily_rate_real = isset($data['daily_rate_real']) ? (int) $data['daily_rate_real'] : null;
+        $p->daily_rate_online = isset($data['daily_rate_online']) ? (int) $data['daily_rate_online'] : null;
         $p->save();
 
         return back()->with('ok', $p->name.'さんの日給を保存しました（空欄は標準の金額で数えます）。');

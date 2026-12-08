@@ -64,7 +64,6 @@ class Person extends Model implements AuthenticatableContract
             // 人ごとの日給（空＝標準 リアル9,000・オンライン6,000）。正本＝App\Support\StaffInvoiceDraft（2026-12-09 小沼さん）
             'daily_rate_real' => 'integer',
             'daily_rate_online' => 'integer',
-            'daily_rate_since' => 'date',
             'experienced_contents' => 'array',
             'director_contents' => 'array',
             'departments' => 'array',   // 兼務も含めた所属すべて（主な所属＝department）

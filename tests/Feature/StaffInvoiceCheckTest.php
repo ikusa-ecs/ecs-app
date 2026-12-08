@@ -128,29 +128,19 @@ class StaffInvoiceCheckTest extends TestCase
         $this->post('/staff-invoice-check/rate', ['staff_id' => $s->id, 'daily_rate_real' => '-5'])->assertSessionHasErrors('daily_rate_real');
     }
 
-    /** スタッフ日当一覧のタブ（2026-12-09 小沼さん）＝全員が並ぶ・金額を変えると「いつから」に今日・日付を入れればその日。 */
-    public function test_rates_tab_lists_staff_and_records_since(): void
+    /** スタッフ日当一覧のタブ（2026-12-09 小沼さん）＝在籍スタッフが全員並び、その場で日給を直せる。「いつから」は出さない（同日やめた）。 */
+    public function test_rates_tab_lists_staff_and_saves(): void
     {
         $me = PersonFactory::new()->create(['role' => 'employee', 'office' => '東京']);
         $s = PersonFactory::new()->create(['role' => 'staff', 'office' => '東京', 'name' => '日当花子', 'active' => true]);
         PersonFactory::new()->create(['role' => 'staff', 'office' => '東京', 'name' => '標準次郎', 'active' => true]);
 
         $this->actingAsPerson($me)->get('/staff-invoice-check?tab=rates')->assertOk()
-            ->assertSee('スタッフ日当一覧')->assertSee('日当花子')->assertSee('標準次郎');
+            ->assertSee('スタッフ日当一覧')->assertSee('日当花子')->assertSee('標準次郎')->assertDontSee('いつから');
 
-        // 金額を変えた（日付はそのまま空）→ 今日。
-        $this->post('/staff-invoice-check/rate', ['staff_id' => $s->id, 'daily_rate_real' => '11000', 'daily_rate_online' => '', 'daily_rate_since' => ''])->assertRedirect();
-        $this->assertSame(now()->toDateString(), $s->fresh()->daily_rate_since->toDateString());
-
-        // 日付を入れて保存 → その日。
-        $this->post('/staff-invoice-check/rate', ['staff_id' => $s->id, 'daily_rate_real' => '11000', 'daily_rate_online' => '', 'daily_rate_since' => '2026-04-01'])->assertRedirect();
-        $this->assertSame('2026-04-01', $s->fresh()->daily_rate_since->toDateString());
-
-        // 金額も日付も同じまま保存 → 変わらない（文字の"11000"でも「変わった」にしない）。
-        $this->post('/staff-invoice-check/rate', ['staff_id' => $s->id, 'daily_rate_real' => '11000', 'daily_rate_online' => '', 'daily_rate_since' => '2026-04-01'])->assertRedirect();
-        $this->assertSame('2026-04-01', $s->fresh()->daily_rate_since->toDateString());
-
-        $this->get('/staff-invoice-check?tab=rates')->assertSee('value="2026-04-01"', false);
+        $this->post('/staff-invoice-check/rate', ['staff_id' => $s->id, 'daily_rate_real' => '11000', 'daily_rate_online' => ''])->assertRedirect();
+        $this->assertSame(11000, $s->fresh()->daily_rate_real);
+        $this->get('/staff-invoice-check?tab=rates')->assertSee('value="11000"', false)->assertSee('個別');
     }
 
     /** 規模「大型」（参加人数で決まる）の本番は大型手当が自動で目安に入る（2026-12-09 小沼さん）。 */
