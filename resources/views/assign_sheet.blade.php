@@ -82,6 +82,9 @@
   /* 黒テーマでは暗い地に濃いピンクの字が読みにくい（小沼さん 12/2「追加案件が見ずらい」）＝黒のときだけピンクの地に白い字。 */
   html[data-theme="dark"] .htag.extra { background: #be185d; color: #fff; box-shadow: none; }
   .htag.takeover { background: #6d28d9; color: #fff; }
+  /* 実施形態の選び直し（2026-12-09）。見た目は今までの印のまま、押すと一覧が開く。 */
+  .htag.fmt-sel { border: 0; color: inherit; font-family: inherit; line-height: 1.6; cursor: pointer; -webkit-appearance: none; appearance: none; }
+  .htag.fmt-sel option { color: #222; background: #fff; }
   .htag.yomi { background: #fde68a; color: #7a4a00; }
   .htag.dtype { background: rgba(0,0,0,.30); }
 
@@ -779,7 +782,17 @@
           </div>
           <div class="head-tags">
             {{-- 形式は入力したまま（イベント東(リアル)等）をバッジ表示。色は種別で自動（baba 2026-07-16）。 --}}
-            @if ($c['format'] !== '')<span class="htag fmt">{{ $c['format'] }}</span>@endif
+            {{-- 実施形態はこの印から選び直せる（2026-12-09 小沼さん「ロング→リアルロングにすぐ変えたい」）。
+                 空の案件も「形態未設定」と出す＝オンラインなのに空のまま、に気づけるように（空だと請求書の目安ではリアル扱い）。 --}}
+            <select class="htag fmt fmt-sel" title="実施形態（選ぶとすぐ保存）" onchange="ecsSheetSaveFormat(this)">
+              <option value="" @selected($c['format'] === '')>形態未設定</option>
+              @if ($c['format'] !== '' && ! in_array($c['format'], \App\Support\ProjectFormats::ALL, true))
+                <option value="{{ $c['format'] }}" selected disabled>{{ $c['format'] }}</option>
+              @endif
+              @foreach (\App\Support\ProjectFormats::ALL as $f)
+                <option value="{{ $f }}" @selected($c['format'] === $f)>{{ $f }}</option>
+              @endforeach
+            </select>
             @if ($c['dayType'] !== '本番')<span class="htag dtype">{{ $c['dayType'] }}</span>@endif
             @if ($c['category'] === '追加案件')<span class="htag extra">追加案件</span>@endif
             {{-- 巻き取り・ヨミも実施形態の横に出す（2026-11-12 小沼さん）。ヨミは「確定」以外のときだけ（確定が大半で、全部に出すと目立たなくなる）。 --}}
@@ -1303,6 +1316,25 @@
         if (field === 'note' && window.ecsSheetNoteMoreInit) { try { ecsSheetNoteMoreInit(); } catch (e) {} }
       })
       .catch(function () { finish(); alert('通信エラーで保存できませんでした。'); });
+  }
+
+  // 実施形態を選び直したら保存して読み直す（2026-12-09）＝日付の色・請求書の目安まで新しい形態でそろえる。
+  function ecsSheetSaveFormat(sel) {
+    var card = sel.closest('.acard');
+    var pid = card && card.getAttribute('data-project');
+    if (!pid) return;
+    sel.disabled = true;
+    fetch('/assign-sheet/project', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF, 'Accept': 'application/json' },
+      body: JSON.stringify({ project_id: pid, field: 'format', value: sel.value })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (!(res && res.ok)) { sel.disabled = false; alert('保存に失敗しました。' + (res && res.message ? '\n' + res.message : '')); return; }
+        ecsSheetReload();
+      })
+      .catch(function () { sel.disabled = false; alert('通信エラーで保存できませんでした。'); });
   }
 
   // 社員を名前で選ぶ欄（物品担当・2026-11-30）。打った名前を社員IDに直して保存する。

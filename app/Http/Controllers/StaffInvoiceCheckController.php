@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Assignment;
 use App\Models\Person;
+use App\Models\Project;
 use App\Models\Setting;
 use App\Models\StaffAllowance;
 use App\Models\StaffInvoiceCheck;
@@ -59,8 +61,17 @@ class StaffInvoiceCheckController extends Controller
         $projects = $built['projects'];
         $contentNames = $built['contentNames'];
         $people = Person::whereIn('id', $byStaff->keys()->merge($allowances->pluck('staff_id'))->unique())
-            ->get(['id', 'name', 'name_kana', 'office', 'nearest_station'])->keyBy('id');
+            ->get(['id', 'name', 'name_kana', 'office', 'nearest_station', 'daily_rate_real', 'daily_rate_online'])->keyBy('id');
         $checks = StaffInvoiceCheck::where('ym', $ym)->get()->keyBy('staff_id');
+
+        // NEW＝この月より前に「確定」の稼働が1つも無い人（2026-12-09 小沼さん「請求書にNEWを付ける」）。
+        //   見るのは PersonMonthCases と同じ assignments（状態＝確定）。中止になった案件のぶんは数えない。
+        $workedBefore = Assignment::whereIn('staff_id', $people->keys()->all())
+            ->where('status', '確定')
+            ->whereDate('date', '<', $month->format('Y-m-d'))
+            ->where(fn ($q) => $q->whereNull('project_id')
+                ->orWhereNotIn('project_id', Project::where('is_cancelled', true)->select('id')))
+            ->distinct()->pluck('staff_id')->flip();
 
         $projectNames = $projects->map(fn ($p) => ProjectContentName::of($p, $contentNames, (string) $p->project_name))->all();
         $staffNames = $people->map(fn ($p) => (string) $p->name)->all();
@@ -81,6 +92,7 @@ class StaffInvoiceCheckController extends Controller
                 continue;
             }
             $c = $checks->get($sid);
+            $confirmed = count(array_filter($cases, fn ($x) => $x['status'] === '確定' && empty($x['cancelled'])));
             $list[] = [
                 'id' => $sid,
                 'name' => (string) $p->name,
@@ -88,13 +100,19 @@ class StaffInvoiceCheckController extends Controller
                 'office' => (string) ($p->office ?? ''),
                 'cases' => $cases,
                 // 中止になった案件は数えない（一覧には【案件中止】で出す・2026-10-21 baba）。
-                'confirmed' => count(array_filter($cases, fn ($x) => $x['status'] === '確定' && empty($x['cancelled']))),
+                'confirmed' => $confirmed,
+                // この月がはじめての稼働（前の月までに確定が無く・この月に確定がある）＝名前の横に NEW（2026-12-09 小沼さん）。
+                'isNew' => $confirmed > 0 && ! isset($workedBefore[$sid]),
+                // 人ごとの日給（空＝標準）。入力欄に今の値を出す（2026-12-09 小沼さん）。
+                'rates' => ['リアル' => $p->daily_rate_real, 'オンライン' => $p->daily_rate_online],
                 'liveCount' => count(array_filter($cases, fn ($x) => empty($x['cancelled']))),
                 'received' => $c?->received_at ? ['at' => $c->received_at->format('n/j H:i'), 'by' => (string) $c->received_by] : null,
                 'checked' => $c?->checked_at ? ['at' => $c->checked_at->format('n/j H:i'), 'by' => (string) $c->checked_by] : null,
                 'copyText' => self::copyText((string) $p->name, $month, $cases),
                 // 請求書に出てくるはずの品目（マニュアルの書き方・標準単価の目安）。正本＝StaffInvoiceDraft。
-                'draft' => StaffInvoiceDraft::build($cases, (string) ($p->nearest_station ?? ''), $myAllow),
+                // 人ごとの日給が入っていれば、標準の代わりにそれで数える（2026-12-09 小沼さん）。
+                'draft' => StaffInvoiceDraft::build($cases, (string) ($p->nearest_station ?? ''), $myAllow,
+                    ['リアル' => $p->daily_rate_real, 'オンライン' => $p->daily_rate_online]),
                 'allowances' => $myAllow,
             ];
         }
@@ -155,6 +173,26 @@ class StaffInvoiceCheckController extends Controller
         Setting::put(self::FOLDER_KEY, trim((string) ($data['url'] ?? '')));
 
         return back()->with('ok', ($data['url'] ?? '') !== '' ? '請求書PDFの置き場所を保存しました。' : '請求書PDFの置き場所を消しました。');
+    }
+
+    /**
+     * 人ごとの日給を保存（2026-12-09 小沼さん）。空で保存＝標準（リアル 9,000円・オンライン 6,000円）に戻す。
+     * スタッフだけ（社員は請求書を出さない）。使うところ＝StaffInvoiceDraft（請求書の目安）。
+     */
+    public function saveRate(Request $request)
+    {
+        $data = $request->validate([
+            'staff_id' => ['required', 'string', 'exists:people,id'],
+            'daily_rate_real' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'daily_rate_online' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+        ]);
+        $p = Person::staff()->whereKey($data['staff_id'])->first();
+        abort_if(! $p, 404);
+        $p->daily_rate_real = $data['daily_rate_real'] ?? null;
+        $p->daily_rate_online = $data['daily_rate_online'] ?? null;
+        $p->save();
+
+        return back()->with('ok', $p->name.'さんの日給を保存しました（空欄は標準の金額で数えます）。');
     }
 
     /** 📨／✅ の印を付ける・外す（押した瞬間に保存）。 */

@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
  * 元＝ドライブ「【マニュアル】請求書作成（26年5月～）」（野口さん・INVOYへの入力方法）。書き方・単価はここに合わせる。
  *   基本報酬：オンライン 6,000／リアル 9,000（1日2案件＝×1.5・3案件＝×2）
  *   手当：MC・スライド 1,000/案件、ロング・宿泊（前泊）・運転・事前レクチャー/リハーサル 2,000/回、前日設営 4,000/回
+ *   大型手当 2,000/回＝本番・規模「大型」の案件は自動で数える（2026-12-09 小沼さん）。日給は人ごとの金額があればそちら（$rates）
  *   交通費：往復3,000円まで（税区分は対象外）
  * ⚠ 金額は**標準単価での目安**。本当は人ごとに日当も交通費も違う（2026-08-17 baba）＝「合っているか」の判定には使わない。
  * ⚠ 運転・スライド・事前レクチャーは、社員が「手当の記録」（staff_allowances・単価の正本＝StaffAllowances）に入れたぶんを足す。
@@ -34,12 +35,17 @@ final class StaffInvoiceDraft
 
     /**
      * @param  list<array{ymd:string, name:string, format:string, roleCode:string, dayType:string, lodging:string, cancelled:bool, status:string}>  $cases
+     * @param  array{リアル?: int|null, オンライン?: int|null}  $rates  人ごとの日給（people.daily_rate_real／daily_rate_online・2026-12-09 小沼さん）。空・0＝標準（BASE）
      * @return array{items: list<array{label:string, qty:string, price:int, amount:int}>, total:int, checks: list<string>}
      */
-    public static function build(array $cases, string $station = '', array $allowances = []): array
+    public static function build(array $cases, string $station = '', array $allowances = [], array $rates = []): array
     {
         $items = [];
         $checks = [];
+        // 1日分の日給＝その人の日給が入っていればそれ、無ければ標準（BASE）。
+        // ⚠ 1日分の金額は必ずここから取る（1日2・3案件の×1.5・×2、4時間以上のリハ＝1日分も同じ）。
+        $hasOwn = fn (string $kind) => (int) ($rates[$kind] ?? 0) > 0;
+        $base = fn (string $kind) => $hasOwn($kind) ? (int) $rates[$kind] : self::BASE[$kind];
         $md = fn (string $ymd) => Carbon::parse($ymd)->format('n/j');
         // 「10/5、12、20」の書き方（マニュアルの例どおり＝同じ月は日だけ続ける）。
         $days = function (array $ymds) {
@@ -72,7 +78,7 @@ final class StaffInvoiceDraft
             }
             ksort($groups);
             foreach ($groups as $n => $ymds) {
-                $price = (int) (self::BASE[$kind] * [1 => 1, 2 => 1.5, 3 => 2][$n]);
+                $price = (int) ($base($kind) *[1 => 1, 2 => 1.5, 3 => 2][$n]);
                 $items[] = ['label' => $kind.'イベント'.($n > 1 ? $n.'案件/日' : '').'：'.$days($ymds),
                     'qty' => count($ymds).'日', 'price' => $price, 'amount' => $price * count($ymds)];
             }
@@ -146,8 +152,31 @@ final class StaffInvoiceDraft
         foreach ($byKind[StaffAllowances::SIX_HOURS] ?? [] as $a) {
             $kindName = $a['unit'] === self::BASE['オンライン'] ? 'オンライン' : 'リアル';
             $what = $a['project'] !== '' ? $a['project'] : $a['note'];
+            // 手当の記録には標準の金額で入っている＝その人の日給があればそちらで数える（2026-12-09 小沼さん）。
+            $unit = $hasOwn($kindName) ? $base($kindName) : $a['unit'];
             $items[] = ['label' => $kindName.'イベント（4時間以上のリハ＝1日分）：'.$md($a['date']).($what !== '' ? '（'.$what.'）' : ''),
-                'qty' => $a['count'].'日', 'price' => $a['unit'], 'amount' => $a['amount']];
+                'qty' => $a['count'].'日', 'price' => $unit, 'amount' => $unit * $a['count']];
+        }
+
+        // ⑤' 大型手当（2026-12-09 小沼さん）。本番の日・規模が「大型」の案件ごとに自動で数える
+        //   （規模の決め方の正本＝PositionTemplate::scaleOf＝参加人数が先）。手入力も同じ日なら足さない（MC・ロングと同じ）。
+        //   ⚠ 下の「1件1行で出すもの」からは大型手当を外した（ここで手入力ぶんもまとめて数える＝二重にしない）。
+        $big = [];
+        foreach ($main as $c) {
+            if (($c['scale'] ?? '') === '大型') {
+                $big[$c['ymd']] = ($big[$c['ymd']] ?? 0) + 1;
+            }
+        }
+        $addManualDays($big, '大型手当');
+        if ($big) {
+            ksort($big);
+            $unit = (int) StaffAllowances::KINDS['大型手当'];
+            $n = array_sum($big);
+            // 1日1回なら「11/5、12」、同じ日に2案件以上ある日は MC手当と同じく「11/5(2案件)」。
+            $label = max($big) > 1
+                ? implode('、', array_map(fn ($y, $c) => $md($y).($c > 1 ? '('.$c.'案件)' : ''), array_keys($big), $big))
+                : $days(array_keys($big));
+            $items[] = ['label' => '大型手当：'.$label, 'qty' => $n.'回', 'price' => $unit, 'amount' => $unit * $n];
         }
 
         // ⑥ 宿泊（前泊）手当（案件の宿泊が前泊あり）。前泊した日＝前日。＋手入力（後泊など）。
@@ -171,7 +200,7 @@ final class StaffInvoiceDraft
             $items[] = ['label' => '宿泊手当：'.$md($a['date']).($what !== '' ? '（'.$what.'）' : ''), 'qty' => $a['count'].'回', 'price' => $a['unit'], 'amount' => $a['amount']];
         }
 
-        // ⑦ 手で入れるだけの手当（運転・スライド・事前レクチャー・大型・その他）。
+        // ⑦ 手で入れるだけの手当（運転・スライド・事前レクチャー・その他。大型は上の⑤'）。
         //   運転・スライドは日付を並べて1行、ほかは1件1行。
         foreach (['運転手当', 'スライド手当'] as $kind) {
             if (empty($byKind[$kind])) {
@@ -189,7 +218,7 @@ final class StaffInvoiceDraft
             $items[] = ['label' => $kind.'：'.$label, 'qty' => $n.($kind === 'スライド手当' ? '案件' : '回'), 'price' => $unit, 'amount' => $unit * $n];
         }
         // 1件1行で出すもの（報酬規定「■追加報酬（手当）」・2026-10-13）。キャンセル料・遅刻の減額もここ。
-        $perRow = ['事前レクチャー手当', 'MC巡回手当', '大型MC手当', '英語手当', 'リーダー手当', 'ディレクター手当', '大型手当',
+        $perRow = ['事前レクチャー手当', 'MC巡回手当', '大型MC手当', '英語手当', 'リーダー手当', 'ディレクター手当',
             '片付け手当', '深夜設営手当', 'キャンセル料', StaffAllowances::LATE, 'その他'];
         foreach ($perRow as $kind) {
             foreach ($byKind[$kind] ?? [] as $a) {
@@ -205,10 +234,14 @@ final class StaffInvoiceDraft
         // ECSでは分からないもの＝見る人が確かめる。
         $checks[] = '交通費：最寄り駅'.($station !== '' ? '「'.$station.'」' : '（名簿に未入力）').'から。往復'.number_format(self::TRAVEL_CAP).'円までに収まっているか（税区分は対象外）';
         $checks[] = $allowances
-            ? '運転・スライド・事前レクチャー・大型・リーダー・英語などの手当は「手当の記録」に入っているぶんだけ数えています'
+            ? '運転・スライド・事前レクチャー・リーダー・英語などの手当は「手当の記録」に入っているぶんだけ数えています'
             : '運転手当（20分以上運転）・スライド手当・事前レクチャー手当などは「手当の記録」にまだ入っていません（請求書にあれば確かめて入れてください）';
         if ($overlap) {
             $checks[] = '手当の記録のうち、アサインから自動で数えた日と同じ日のものは二重に数えていません：'.implode('、', $overlap);
+        }
+        $own = array_values(array_filter(['リアル', 'オンライン'], $hasOwn));
+        if ($own) {
+            $checks[] = '日給はこの人だけの金額で数えています：'.implode('・', array_map(fn ($k) => $k.' '.number_format($base($k)).'円', $own));
         }
         $cancelled = array_values(array_filter($cases, fn ($c) => $c['cancelled']));
         if ($cancelled) {

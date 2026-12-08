@@ -46,7 +46,7 @@ class StaffInvoiceDraftTest extends TestCase
             // 自動で数えるMCと同じ日に手で入れても二重にしない。アサインに無い日は足す。
             $this->a('10/5', '2026-10-05', 'MC手当', 1000),
             $this->a('10/26', '2026-10-26', 'MC手当', 1000),
-            $this->a('10/11', '2026-10-11', '大型手当', 3000, '', '大型の手当'),
+            $this->a('10/11', '2026-10-11', '大型手当', 2000, '', '大型の手当'),
         ]);
 
         $labels = array_column($d['items'], 'label');
@@ -65,7 +65,8 @@ class StaffInvoiceDraftTest extends TestCase
         $this->assertSame(4000, $byLabel['MC手当：10/5、10/20(2案件)、10/26']['amount']);
         $this->assertContains('リアルイベント（4時間以上のリハ＝1日分）：10/31（NEW運動会）', $labels);
         $this->assertSame(9000, $byLabel['リアルイベント（4時間以上のリハ＝1日分）：10/31（NEW運動会）']['amount']);
-        $this->assertContains('大型手当：10/11（大型の手当）', $labels);
+        // 大型手当は自動ぶんと手入力ぶんを1行にまとめる（2026-12-09 小沼さん・1件1行から変更）。
+        $this->assertContains('大型手当：10/11', $labels);
 
         $checks = implode("\n", $d['checks']);
         $this->assertStringContainsString('最寄り駅「新宿」', $checks);
@@ -92,5 +93,50 @@ class StaffInvoiceDraftTest extends TestCase
         // 9,000×2日 ＋ MC 1,000 ＋ 大型MC 2,000 − 3,600 ＋ 3,000
         $this->assertSame(18000 + 1000 + 2000 - 3600 + 3000, $d['total']);
         $this->assertStringContainsString('大型MC手当と併用不可', implode("\n", $d['checks']));
+    }
+
+    /** 人ごとの日給（2026-12-09 小沼さん）。入っていればそれ（×1.5・×2・4時間以上のリハにも効く）、空なら標準。 */
+    public function test_own_daily_rate_replaces_standard(): void
+    {
+        $cases = [
+            $this->c('2026-10-05'),
+            $this->c('2026-10-12'), $this->c('2026-10-12', ['name' => '2本目']),
+            $this->c('2026-10-20', ['format' => 'オンライン']),
+        ];
+        $six = $this->a('10/25', '2026-10-25', StaffAllowances::SIX_HOURS, 9000, 'リハ');
+
+        $d = StaffInvoiceDraft::build($cases, '', [$six], ['リアル' => 10000, 'オンライン' => null]);
+        $byLabel = array_column($d['items'], null, 'label');
+        $this->assertSame(10000, $byLabel['リアルイベント：10/5']['price']);
+        $this->assertSame(15000, $byLabel['リアルイベント2案件/日：10/12']['price'], '1日2案件＝その人の日給×1.5');
+        $this->assertSame(6000, $byLabel['オンラインイベント：10/20']['price'], 'オンラインは空＝標準');
+        $this->assertSame(10000, $byLabel['リアルイベント（4時間以上のリハ＝1日分）：10/25（リハ）']['amount']);
+        $this->assertSame(10000 + 15000 + 6000 + 10000, $d['total']);
+        $this->assertStringContainsString('リアル 10,000円', implode("\n", $d['checks']));
+
+        // 空（null・0）＝標準のまま。
+        $std = StaffInvoiceDraft::build($cases, '', [$six], ['リアル' => null, 'オンライン' => 0]);
+        $this->assertSame(9000 + 13500 + 6000 + 9000, $std['total']);
+        $this->assertStringNotContainsString('この人だけの金額', implode("\n", $std['checks']));
+    }
+
+    /** 大型手当は規模「大型」の本番から自動（2026-12-09 小沼さん）。同じ日の手入力は足さない・別の日の手入力は足す。 */
+    public function test_large_allowance_is_automatic_and_not_doubled(): void
+    {
+        $d = StaffInvoiceDraft::build([
+            $this->c('2026-11-05', ['scale' => '大型']),
+            $this->c('2026-11-12', ['scale' => '大型']),
+            $this->c('2026-11-13', ['scale' => '中型']),
+            $this->c('2026-11-14', ['scale' => '大型', 'cancelled' => true]),
+            $this->c('2026-11-15', ['scale' => '大型', 'dayType' => 'リハ']),
+        ], '', [
+            $this->a('11/5', '2026-11-05', '大型手当', 2000, '大運動会'),   // 自動と同じ日＝足さない
+            $this->a('11/20', '2026-11-20', '大型手当', 2000, '別の大型'),  // アサインに無い日＝足す
+        ]);
+        $big = array_values(array_filter($d['items'], fn ($i) => str_starts_with($i['label'], '大型手当')));
+        $this->assertCount(1, $big, '大型手当は1行にまとめる（手入力ぶんを別の行で二重に出さない）');
+        $this->assertSame('大型手当：11/5、12、20', $big[0]['label']);
+        $this->assertSame(6000, $big[0]['amount']);
+        $this->assertStringContainsString('大型手当 11/5', implode("\n", $d['checks']));
     }
 }

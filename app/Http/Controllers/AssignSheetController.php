@@ -416,7 +416,7 @@ class AssignSheetController extends Controller
     public function updateProject(Request $request)
     {
         $allowed = array_merge(self::TEXT_FIELDS, self::INT_FIELDS, self::BOOL_FIELDS,
-            [self::RANGE_FIELD, 'sales_owner', 'goods_owner_id']);
+            [self::RANGE_FIELD, 'sales_owner', 'goods_owner_id', 'format']);
 
         $data = $request->validate([
             'project_id' => ['required', 'string'],
@@ -436,7 +436,14 @@ class AssignSheetController extends Controller
         $field = $data['field'];
         $value = trim((string) ($data['value'] ?? ''));
 
-        if ($field === 'sales_owner') {
+        if ($field === 'format') {
+            // 実施形態（2026-12-09 小沼さん要望「アサイン表でロング→リアルロングにすぐ変えたい」）。
+            // 選べるのは正本 ProjectFormats::ALL だけ（案件登録と同じ）＝手当の計算がずれる書き方を入れさせない。
+            if ($value !== '' && ! in_array($value, \App\Support\ProjectFormats::ALL, true)) {
+                return response()->json(['ok' => false, 'message' => '実施形態は一覧から選んでください。'], 422);
+            }
+            $project->format = $value === '' ? null : $value;
+        } elseif ($field === 'sales_owner') {
             // 営業担当（2026-11-09 小沼さん要望）。案件登録と同じく名前で持つ（一覧に無い人もそのまま打てる）。
             // 2人以上は「・」区切りで入れる＝表示（implode('・')）と同じ形に戻す。
             $names = collect(preg_split('/[・、,，]/u', $value))->map(fn ($n) => trim($n))->filter()->values()->all();

@@ -105,6 +105,66 @@ class StaffInvoiceCheckTest extends TestCase
         $this->get('/staff-invoice-check?tab=check')->assertSee('まだ入っていません');
     }
 
+    /** 人ごとの日給を保存すると請求書の目安に効く・空で保存すると標準に戻る（2026-12-09 小沼さん）。社員には入れられない。 */
+    public function test_daily_rate_can_be_saved(): void
+    {
+        $me = PersonFactory::new()->create(['role' => 'employee', 'office' => '東京']);
+        $s = PersonFactory::new()->create(['role' => 'staff', 'office' => '東京', 'name' => '日給太郎']);
+        $p = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-10-12', 'format' => 'リアル', 'date_type' => '本番']);
+        Assignment::create(['project_id' => $p->id, 'staff_id' => $s->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-10-12']);
+
+        $this->actingAsPerson($me)->post('/staff-invoice-check/rate', ['staff_id' => $s->id, 'daily_rate_real' => '10000', 'daily_rate_online' => ''])
+            ->assertRedirect()->assertSessionHas('ok');
+        $this->assertSame(10000, $s->fresh()->daily_rate_real);
+        $this->assertNull($s->fresh()->daily_rate_online);
+        $this->get('/staff-invoice-check?ym=2026-10&tab=check')->assertOk()
+            ->assertSee('× 10,000円')->assertSee('value="10000"', false);
+
+        $this->post('/staff-invoice-check/rate', ['staff_id' => $s->id, 'daily_rate_real' => '', 'daily_rate_online' => ''])->assertRedirect();
+        $this->assertNull($s->fresh()->daily_rate_real);
+        $this->get('/staff-invoice-check?ym=2026-10&tab=check')->assertSee('× 9,000円')->assertDontSee('× 10,000円');
+
+        $this->post('/staff-invoice-check/rate', ['staff_id' => $me->id, 'daily_rate_real' => '10000'])->assertNotFound();
+        $this->post('/staff-invoice-check/rate', ['staff_id' => $s->id, 'daily_rate_real' => '-5'])->assertSessionHasErrors('daily_rate_real');
+    }
+
+    /** 規模「大型」（参加人数で決まる）の本番は大型手当が自動で目安に入る（2026-12-09 小沼さん）。 */
+    public function test_large_scale_project_adds_large_allowance(): void
+    {
+        $me = PersonFactory::new()->create(['role' => 'employee', 'office' => '東京']);
+        $s = PersonFactory::new()->create(['role' => 'staff', 'office' => '東京']);
+        $p = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-10-12', 'format' => 'リアル', 'date_type' => '本番', 'guest_count' => 500]);
+        Assignment::create(['project_id' => $p->id, 'staff_id' => $s->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-10-12']);
+
+        $this->actingAsPerson($me)->get('/staff-invoice-check?ym=2026-10&tab=check')->assertOk()->assertSee('大型手当：10/12');
+    }
+
+    /** NEW＝この月がはじめての確定の稼働（2026-12-09 小沼さん）。前の月に確定があれば付けない・前の月が仮や中止だけなら付ける。 */
+    public function test_new_badge_for_first_month(): void
+    {
+        $me = PersonFactory::new()->create(['role' => 'employee', 'office' => '東京']);
+        $old = PersonFactory::new()->create(['role' => 'staff', 'office' => '東京', 'name' => '前から太郎']);
+        $new = PersonFactory::new()->create(['role' => 'staff', 'office' => '東京', 'name' => 'はじめて花子']);
+        $sep = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-09-10']);
+        $stopped = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-09-11', 'is_cancelled' => true]);
+        $oct = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-10-12']);
+        Assignment::create(['project_id' => $sep->id, 'staff_id' => $old->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-09-10']);
+        Assignment::create(['project_id' => $sep->id, 'staff_id' => $new->id, 'role' => 'FC', 'status' => '仮', 'date' => '2026-09-10']);
+        Assignment::create(['project_id' => $stopped->id, 'staff_id' => $new->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-09-11']);
+        foreach ([$old, $new] as $s) {
+            Assignment::create(['project_id' => $oct->id, 'staff_id' => $s->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-10-12']);
+        }
+
+        $list = collect($this->actingAsPerson($me)->get('/staff-invoice-check?ym=2026-10&tab=check')->assertOk()
+            ->assertSee('この月がはじめての稼働（請求書にNEWを付ける）')->viewData('list'))->keyBy('id');
+        $this->assertTrue($list[$new->id]['isNew']);
+        $this->assertFalse($list[$old->id]['isNew']);
+
+        // 9月を開くと、前から太郎は9月がはじめて＝NEW。
+        $sepList = collect($this->get('/staff-invoice-check?ym=2026-09&tab=check')->viewData('list'))->keyBy('id');
+        $this->assertTrue($sepList[$old->id]['isNew']);
+    }
+
     public function test_staff_cannot_open(): void
     {
         $staff = PersonFactory::new()->create(['role' => 'staff', 'permission' => 'staff']);

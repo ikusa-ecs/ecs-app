@@ -22,6 +22,11 @@
   .si-who { display: block; font-size: 10.5px; color: var(--muted); margin-top: 2px; }
   .si-row.done td { opacity: .55; }
   .si-name { font-weight: 700; }
+  /* はじめての稼働の印（2026-12-09 小沼さん） */
+  .si-new { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; vertical-align: middle; }
+  /* 人ごとの日給の入力欄（2026-12-09 小沼さん） */
+  .si-rate { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-size: 12px; }
+  .si-rate input[type=number] { width: 80px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
   .si-detail { margin-top: 6px; }
   .si-detail summary { cursor: pointer; font-size: 12px; color: var(--muted); }
   .si-cases { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.8; }
@@ -173,6 +178,8 @@
       @endforeach
       <td>
         <span class="si-name">{{ $r['name'] }}</span>
+        {{-- この月がはじめての稼働＝NEW（2026-12-09 小沼さん）。前の月までに確定が無い人。 --}}
+        @if ($r['isNew'])<span class="si-new" title="この月がはじめての稼働（請求書にNEWを付ける）">NEW</span>@endif
         @if ($r['office'] !== '')<span class="si-who" style="display:inline; margin-left:6px;">{{ $r['office'] }}</span>@endif
         <details class="si-detail">
           <summary>明細 {{ $r['liveCount'] }}件{{ count($r['cases']) - $r['liveCount'] ? '・中止 '.(count($r['cases']) - $r['liveCount']) : '' }}</summary>
@@ -212,6 +219,14 @@
                 <li>⚠ {{ $ck }}</li>
               @endforeach
             </ul>
+            {{-- 人ごとの日給（2026-12-09 小沼さん）。空欄＝標準（リアル 9,000・オンライン 6,000）。保存すると上の目安に効く。 --}}
+            <form method="POST" action="/staff-invoice-check/rate" class="si-rate">@csrf
+              <input type="hidden" name="staff_id" value="{{ $r['id'] }}">
+              <label>リアル日給 <input type="number" name="daily_rate_real" min="1" step="1" value="{{ $r['rates']['リアル'] }}" placeholder="9000">円</label>
+              <label>オンライン日給 <input type="number" name="daily_rate_online" min="1" step="1" value="{{ $r['rates']['オンライン'] }}" placeholder="6000">円</label>
+              <button type="submit" class="si-copy" style="margin:0;">保存</button>
+              <span class="si-who" style="display:inline;">空欄＝標準の金額</span>
+            </form>
           </div>
         </details>
       </td>

@@ -61,6 +61,9 @@ class Person extends Model implements AuthenticatableContract
             'rookie_since' => 'date',   // 新人の「何ヶ月目」を数える起点（空なら入社日）。正本＝App\Support\Rookies
             'active' => 'boolean',
             'not_employee' => 'boolean',   // 社員ではない（集計だけスタッフ側に数える・2026-12-04）
+            // 人ごとの日給（空＝標準 リアル9,000・オンライン6,000）。正本＝App\Support\StaffInvoiceDraft（2026-12-09 小沼さん）
+            'daily_rate_real' => 'integer',
+            'daily_rate_online' => 'integer',
             'experienced_contents' => 'array',
             'director_contents' => 'array',
             'departments' => 'array',   // 兼務も含めた所属すべて（主な所属＝department）
