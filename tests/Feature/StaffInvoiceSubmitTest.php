@@ -156,7 +156,7 @@ class StaffInvoiceSubmitTest extends TestCase
     {
         $me = $this->readyStaff();   // 11/3 リアル 9,000円
         $inv = StaffInvoice::create(['staff_id' => $me->id, 'ym' => '2026-11', 'status' => 'draft']);
-        $inv->travels()->create(['date' => '2026-11-03', 'amount' => 1000]);
+        $inv->travels()->create(['date' => '2026-11-03', 'amount' => 1000, 'memo' => '新宿〜幕張本郷']);
         $inv->expenses()->create(['date' => '2026-11-03', 'amount' => 800, 'kind' => 'lunch', 'photo_path' => 'x.jpg']);
         $inv->expenses()->create(['date' => '2026-11-03', 'amount' => 500, 'kind' => 'travel', 'photo_path' => 'y.jpg']);
         $inv->items()->create(['label' => '常勤勤務 11/5', 'qty' => 7.5, 'unit' => '時間', 'unit_price' => 1375, 'tax_type' => '10']);
@@ -169,6 +169,8 @@ class StaffInvoiceSubmitTest extends TestCase
         $this->assertSame(1828, $lines['tax']);
         $this->assertSame(1500, $lines['free']);
         $this->assertSame(21613, $lines['total']);
+        // 区間もPDFの行に書く（12/9 小沼さん）。
+        $this->assertContains('交通費：11/3（新宿〜幕張本郷）', array_column($lines['rows'], 'label'));
         // マイナス（遅刻の減額）は10%対象から引く
         $t = StaffInvoicePdf::totals([['amount' => 9000, 'tax' => '10'], ['amount' => -3600, 'tax' => '10'], ['amount' => 1000, 'tax' => 'free']]);
         $this->assertSame([5400, 490, 1000, 6400], [$t['taxable'], $t['tax'], $t['free'], $t['total']]);
@@ -358,5 +360,21 @@ class StaffInvoiceSubmitTest extends TestCase
         StaffInvoice::create(['staff_id' => $me->id, 'ym' => '2026-11', 'status' => 'returned']);
         $this->actingAsPerson($me)->get('/staff-portal')->assertOk()->assertSee('11月ぶんの請求書が差し戻されました')->assertSee('/staff/invoice?ym=2026-11', false);
         Carbon::setTestNow();
+    }
+
+    /** 交通費が7日以上なら、区間ごとに1行にまとめる（12/9 小沼さん：区間もPDFに）。 */
+    public function test_pdf_travel_rows_grouped_by_route(): void
+    {
+        $me = $this->readyStaff();
+        $inv = StaffInvoice::create(['staff_id' => $me->id, 'ym' => '2026-11', 'status' => 'draft']);
+        foreach ([3, 5, 7, 9, 11] as $d) {
+            $inv->travels()->create(['date' => sprintf('2026-11-%02d', $d), 'amount' => 1000, 'memo' => '新宿〜幕張本郷']);
+        }
+        foreach ([13, 15] as $d) {
+            $inv->travels()->create(['date' => sprintf('2026-11-%02d', $d), 'amount' => 2400, 'memo' => '新宿〜横浜']);
+        }
+        $labels = array_column(StaffInvoiceFlow::lines($inv->fresh())['rows'], 'label');
+        $this->assertContains('交通費：11/3、5、7、9、11（新宿〜幕張本郷）', $labels);
+        $this->assertContains('交通費：11/13、15（新宿〜横浜）', $labels);
     }
 }

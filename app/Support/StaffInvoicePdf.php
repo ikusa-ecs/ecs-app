@@ -61,22 +61,27 @@ final class StaffInvoicePdf
         $md = fn ($d) => Carbon::parse($d)->format('n/j');
 
         $travels = $inv ? $inv->travels->filter(fn ($t) => (int) $t->amount > 0)->sortBy('date')->values() : collect();
+        // 区間（本人が入れたメモ）もPDFに書く（2026-12-09 小沼さん：区間を入れてもらっているのでPDFにも）。
+        $route = fn ($t) => trim((string) $t->memo);
         if ($travels->count() > 0 && $travels->count() <= self::TRAVEL_ROWS_MAX) {
             foreach ($travels as $t) {
-                $rows[] = ['label' => '交通費：'.$md($t->date), 'qty' => '1回', 'price' => (int) $t->amount, 'amount' => (int) $t->amount, 'tax' => 'free'];
+                $r = $route($t);
+                $rows[] = ['label' => '交通費：'.$md($t->date).($r !== '' ? '（'.$r.'）' : ''), 'qty' => '1回', 'price' => (int) $t->amount, 'amount' => (int) $t->amount, 'tax' => 'free'];
             }
         } elseif ($travels->count() > self::TRAVEL_ROWS_MAX) {
-            // 「交通費：11/3、6、10」の書き方（同じ月は日だけ）。金額が全部同じなら単価も書く。
-            $days = $travels->map(fn ($t) => $t->date)->all();
-            $label = [];
-            $lastMonth = null;
-            foreach ($days as $d) {
-                $label[] = $lastMonth === $d->month ? (string) $d->day : $d->format('n/j');
-                $lastMonth = $d->month;
+            // 「交通費：11/3、6、10（新宿〜幕張本郷）」の書き方（同じ月は日だけ）。区間ごとに1行。金額が全部同じなら単価も書く。
+            foreach ($travels->groupBy($route) as $r => $group) {
+                $label = [];
+                $lastMonth = null;
+                foreach ($group as $t) {
+                    $d = $t->date;
+                    $label[] = $lastMonth === $d->month ? (string) $d->day : $d->format('n/j');
+                    $lastMonth = $d->month;
+                }
+                $amounts = $group->pluck('amount')->map(fn ($a) => (int) $a)->unique();
+                $rows[] = ['label' => '交通費：'.implode('、', $label).($r !== '' ? '（'.$r.'）' : ''), 'qty' => $group->count().'回',
+                    'price' => $amounts->count() === 1 ? $amounts->first() : null, 'amount' => (int) $group->sum('amount'), 'tax' => 'free'];
             }
-            $amounts = $travels->pluck('amount')->map(fn ($a) => (int) $a)->unique();
-            $rows[] = ['label' => '交通費：'.implode('、', $label), 'qty' => $travels->count().'回',
-                'price' => $amounts->count() === 1 ? $amounts->first() : null, 'amount' => (int) $travels->sum('amount'), 'tax' => 'free'];
         }
 
         foreach ($inv ? $inv->expenses : [] as $e) {
