@@ -323,9 +323,13 @@ class StaffInvoiceCheckController extends Controller
 
             return null;
         }
+        // 交通費は見比べない（12/9 小沼さん：ECSにはいくらかかるかが入っていない＝スタッフが入れたものしかない）。
+        $noTravel = fn (array $rows) => array_values(array_filter($rows, fn ($r) => ! str_starts_with((string) $r['label'], '交通費')));
+        $nowRows = $noTravel($now['rows']);
+        $subRows = $noTravel($inv->snapshot['rows']);
         $key = fn ($r) => (string) $r['label'].'｜'.(int) $r['amount'];
-        $a = array_map($key, $now['rows']);
-        $b = array_map($key, $inv->snapshot['rows']);
+        $a = array_map($key, $nowRows);
+        $b = array_map($key, $subRows);
         // 同じものを1つずつ消していく（同じ行が2つある場合も数が合うように）。
         $onlyEcs = [];
         foreach ($a as $k) {
@@ -342,8 +346,9 @@ class StaffInvoiceCheckController extends Controller
             'same' => ! $onlyEcs && ! $b,
             'onlyEcs' => array_map($fmt, $onlyEcs),
             'onlyStaff' => array_map($fmt, array_values($b)),
-            'ecsTotal' => (int) $now['total'],
-            'staffTotal' => (int) ($inv->snapshot['total'] ?? 0),
+            // 合計も交通費をのぞいて比べる
+            'ecsTotal' => (int) array_sum(array_column($nowRows, 'amount')),
+            'staffTotal' => (int) array_sum(array_column($subRows, 'amount')),
         ];
     }
 

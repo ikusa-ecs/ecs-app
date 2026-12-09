@@ -257,7 +257,7 @@
             </div>
             {{-- ECSの明細との差（2026-12-09 小沼さん）。正本＝StaffInvoiceCheckController::ecsDiff。 --}}
             @if ($r['diff'] && ! $r['diff']['same'])
-              <div class="si-return" style="white-space:normal;"><b>⚠ ECSの明細と差があります</b>（ECSの今の計算 {{ number_format($r['diff']['ecsTotal']) }}円 ／ 請求書 {{ number_format($r['diff']['staffTotal']) }}円）
+              <div class="si-return" style="white-space:normal;"><b>⚠ ECSの明細と差があります</b>（交通費をのぞく合計：ECSの今の計算 {{ number_format($r['diff']['ecsTotal']) }}円 ／ 請求書 {{ number_format($r['diff']['staffTotal']) }}円）
 @if ($r['diff']['onlyEcs'])<br>ECSにだけある：{{ implode('／', $r['diff']['onlyEcs']) }}@endif
 @if ($r['diff']['onlyStaff'])<br>請求書にだけある：{{ implode('／', $r['diff']['onlyStaff']) }}@endif
 <br><span class="si-return-by">提出のあとでアサインや手当が変わったときに出ます。直してほしければ差し戻してください。</span></div>

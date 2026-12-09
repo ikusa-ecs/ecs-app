@@ -394,4 +394,19 @@ class StaffInvoiceSubmitTest extends TestCase
         $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()
             ->assertSee('⚠ ECSと差あり')->assertSee('ECSの明細と差があります')->assertSee('ECSにだけある')->assertSee('18,000円');
     }
+
+    /** 差分に交通費は入れない（12/9 小沼さん：ECSには交通費の金額が無い）。 */
+    public function test_diff_ignores_travel(): void
+    {
+        $me = $this->readyStaff();
+        $emp = $this->employee();
+        $this->actingAsPerson($me)->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasNoErrors();
+        // 提出の写しにだけ交通費の行がある形にする（差し戻し中に交通費を直した、など）
+        $inv = StaffInvoice::where('staff_id', $me->id)->first();
+        $snap = $inv->snapshot;
+        $snap['rows'][] = ['label' => '交通費：11/3（新宿〜幕張本郷）', 'qty' => '1回', 'price' => 1200, 'amount' => 1200, 'tax' => 'free'];
+        $inv->forceFill(['snapshot' => $snap])->save();
+
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('＝ ECSと一致')->assertDontSee('⚠ ECSと差あり');
+    }
 }
