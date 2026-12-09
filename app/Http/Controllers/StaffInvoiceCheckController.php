@@ -108,6 +108,8 @@ class StaffInvoiceCheckController extends Controller
                 'diff' => self::ecsDiff($submitted->get($sid), $p, $ym),
                 // 本人が「欠席した」を付けた仕事（2026-12-09 小沼さん）＝社員が見てアサインを外す。
                 'absent' => self::absentList($submitted->get($sid), $cases),
+                // 本人が「遅刻した」を付けた仕事と減額（2026-12-09 小沼さん）。
+                'late' => self::lateList($submitted->get($sid), $cases, $p),
                 'hasProfile' => $profiles->has($sid),
                 'hasRegNo' => (bool) $profiles->get($sid)?->has_reg_no,
                 'allowances' => $myAllow,
@@ -398,6 +400,32 @@ class StaffInvoiceCheckController extends Controller
             $c = collect($cases)->first(fn ($c) => StaffInvoiceMonth::caseKey($c) === $key);
             $md = \Illuminate\Support\Carbon::parse(substr($key, 0, 10))->format('n/j');
             $out[] = $md.' '.($c['name'] ?? 'アサインが外れた仕事').'（'.(string) ($r['reason'] ?? '').'）';
+        }
+
+        return $out;
+    }
+
+    /**
+     * 本人が付けた遅刻を「11/7 戦国運動会 40分遅刻（−1,800円）」の形で。出した請求書が無ければ空。
+     *
+     * @return list<string>
+     */
+    public static function lateList(?StaffInvoice $inv, array $cases, \App\Models\Person $p): array
+    {
+        $out = [];
+        foreach ((array) ($inv?->lates ?? []) as $r) {
+            $key = (string) ($r['key'] ?? '');
+            $c = collect($cases)->first(fn ($c) => StaffInvoiceMonth::caseKey($c) === $key);
+            $md = \Illuminate\Support\Carbon::parse(substr($key, 0, 10))->format('n/j');
+            $min = (int) ($r['minutes'] ?? 0);
+            if (! $c) {
+                $out[] = $md.' アサインが外れた仕事 '.$min.'分遅刻';
+
+                continue;
+            }
+            $calc = StaffInvoiceMonth::lateDeduction($c, \App\Models\Project::find($c['projectId']), $p, $min, (bool) ($r['notified'] ?? false));
+            $out[] = $md.' '.$c['name'].' '.$min.'分遅刻'.($calc['exempt'] ? '（10分以内・前もって連絡＝減額なし）'
+                : (! $calc['hours'] ? '（集合・解散の時刻が無い＝減額は手当の記録に「遅刻の減額」で入れてください）' : '（−'.number_format($calc['amount']).'円）'));
         }
 
         return $out;

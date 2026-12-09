@@ -47,6 +47,7 @@
     .iv-abs select { font-size: 14px; padding: 5px 6px; }
     .iv-absent { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: #fff4e5; border: 1px solid #f0c48a; font-size: 13px; }
     .iv-absent .row { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-top: 6px; }
+    .iv-absent .row button { white-space: nowrap; }
     .iv-day .meta { color: var(--muted); font-size: 12px; }
     .iv-items { width: 100%; border-collapse: collapse; font-size: 13px; }
     .iv-items td { border-top: 1px solid var(--line); padding: 6px 4px; vertical-align: top; }
@@ -162,6 +163,17 @@
                     <button type="submit" class="iv-btn sub">欠席にする</button>
                   </form>
                 </details>
+                {{-- 遅刻した（2026-12-09 小沼さん）。減額は自動（StaffInvoiceMonth::lateDeduction）。 --}}
+                <details class="iv-abs">
+                  <summary>遅刻した</summary>
+                  <form method="POST" action="/staff/invoice/late">@csrf
+                    <input type="hidden" name="ym" value="{{ $ym }}">
+                    <input type="hidden" name="key" value="{{ \App\Support\StaffInvoiceMonth::caseKey($c) }}">
+                    <label style="display:flex; align-items:center; gap:4px;">遅れた時間<input type="number" name="minutes" min="1" max="720" step="1" inputmode="numeric" required style="width:70px; font-size:14px; padding:5px;">分</label>
+                    <label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" name="notified" value="1">集合の10分より前に連絡した</label>
+                    <button type="submit" class="iv-btn sub">遅刻を入れる</button>
+                  </form>
+                </details>
               @endif
             </div>
           @endforeach
@@ -177,6 +189,30 @@
               <span><s>{{ $c['date'] }} {{ $c['name'] }}</s>（{{ $c['absentReason'] }}）</span>
               @if ($editable)
                 <form method="POST" action="/staff/invoice/absence" style="margin:0;">@csrf
+                  <input type="hidden" name="ym" value="{{ $ym }}">
+                  <input type="hidden" name="key" value="{{ \App\Support\StaffInvoiceMonth::caseKey($c) }}">
+                  <input type="hidden" name="undo" value="1">
+                  <button type="submit" class="iv-btn sub">取り消す</button>
+                </form>
+              @endif
+            </div>
+          @endforeach
+        </div>
+      @endif
+      @if ($late)
+        <div class="iv-absent">
+          <b>⏰ 遅刻した仕事</b>（減額は「② 報酬・手当」に入ります。担当にも伝わります）
+          @foreach ($late as $c)
+            @php $lt = $c['late']; @endphp
+            <div class="row">
+              <span>{{ $c['date'] }} {{ $c['name'] }}：{{ $lt['minutes'] }}分の遅刻
+                @if ($lt['exempt'])→ 10分以内で前もって連絡したので、減額なし
+                @elseif ($lt['byStaff'])→ 減額は担当が入れています
+                @elseif (! $lt['hours'])→ 集合・解散の時刻が分からないので、減額は担当が計算します
+                @else→ <b>−{{ number_format($lt['amount']) }}円</b>（日当{{ number_format($lt['base']) }}円 ÷ 予定{{ rtrim(rtrim(number_format($lt['hours'], 1), '0'), '.') }}時間 × {{ rtrim(rtrim(number_format($lt['billMinutes'] / 60, 1), '0'), '.') }}時間ぶん・30分単位で切り上げ）@endif
+              </span>
+              @if ($editable)
+                <form method="POST" action="/staff/invoice/late" style="margin:0;">@csrf
                   <input type="hidden" name="ym" value="{{ $ym }}">
                   <input type="hidden" name="key" value="{{ \App\Support\StaffInvoiceMonth::caseKey($c) }}">
                   <input type="hidden" name="undo" value="1">

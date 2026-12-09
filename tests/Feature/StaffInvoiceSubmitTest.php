@@ -444,6 +444,40 @@ class StaffInvoiceSubmitTest extends TestCase
         $this->assertSame([], $inv->fresh()->absences);
     }
 
+    /**
+     * 遅刻した（12/9 小沼さん・Notion「報酬・手当・キャンセル料（26年5月～）」の減額ルール）：
+     * 日当÷予定労働時間（集合〜解散）×遅刻時間（30分切り上げ）を引く／10分以内で前もって連絡は対象外／時刻なしは担当が計算。
+     */
+    public function test_staff_can_mark_late_and_deduction_is_calculated(): void
+    {
+        $me = $this->readyStaff();   // 11/3 リアル 9,000円
+        $emp = $this->employee();
+        $p5 = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-11-10', 'project_name' => '5時間の案件', 'format' => 'リアル',
+            'staff_meet_time' => '10:00', 'staff_leave_time' => '15:00']);
+        Assignment::create(['project_id' => $p5->id, 'staff_id' => $me->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-11-10']);
+        $key = '2026-11-10|'.$p5->id;
+        $m = \Illuminate\Support\Carbon::parse('2026-11-01');
+        $lateRow = fn () => collect(\App\Support\StaffInvoiceMonth::own($me, $m)['draft']['items'])->first(fn ($i) => str_starts_with($i['label'], '遅刻の減額'));
+
+        // 1時間40分 → 2時間ぶん（30分切り上げ）× 9,000÷5＝1,800 → −3,600（Notionの例と同じ）
+        $this->actingAsPerson($me)->post('/staff/invoice/late', ['ym' => '2026-11', 'key' => $key, 'minutes' => 100])->assertSessionHasNoErrors();
+        $this->assertSame(-3600, $lateRow()['amount']);
+        $this->get('/staff/invoice?ym=2026-11')->assertOk()->assertSee('⏰ 遅刻した仕事')->assertSee('−3,600円');
+
+        // 10分以内で、集合の10分より前に連絡していれば減額なし
+        $this->post('/staff/invoice/late', ['ym' => '2026-11', 'key' => $key, 'minutes' => 8, 'notified' => 1])->assertSessionHasNoErrors();
+        $this->assertNull($lateRow());
+        // 連絡していなければ8分でも30分ぶん → 9,000÷5×0.5＝900
+        $this->post('/staff/invoice/late', ['ym' => '2026-11', 'key' => $key, 'minutes' => 8])->assertSessionHasNoErrors();
+        $this->assertSame(-900, $lateRow()['amount']);
+
+        $this->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasNoErrors();
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()
+            ->assertSee('⏰ 遅刻の申告あり')->assertSee('11/10 5時間の案件 8分遅刻（−900円）');
+        // 出したあとは直せない
+        $this->actingAsPerson($me)->post('/staff/invoice/late', ['ym' => '2026-11', 'key' => $key, 'undo' => 1])->assertSessionHasErrors('locked');
+    }
+
     /** 本人が足した品目はECSに無い＝差あり（12/9 小沼さん：運転手当を足したのに「一致」と出ていた）。立替は見比べない。 */
     public function test_diff_shows_own_items_but_ignores_expenses(): void
     {

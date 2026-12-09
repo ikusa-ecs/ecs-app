@@ -121,6 +121,7 @@ class StaffInvoiceController extends Controller
             'editable' => ! $invoice || $invoice->isEditable(),
             // 本人が「欠席した」を付けた仕事（2026-12-09 小沼さん）。
             'absent' => $own['absent'],
+            'late' => $own['late'],
             'absenceReasons' => self::ABSENCE_REASONS,
             'lines' => $lines,
             // 請求元・振込先は「登録ずみか」だけ渡す（値は登録の画面でだけ出す）。
@@ -311,6 +312,43 @@ class StaffInvoiceController extends Controller
 
         return redirect('/staff/invoice?ym='.$month->format('Y-m'))
             ->with('ok', $undo ? Carbon::parse($date)->format('n/j').'の欠席を取り消しました。' : Carbon::parse($date)->format('n/j').'を欠席にしました。その日の報酬・手当・交通費は請求書に入りません。');
+    }
+
+    /**
+     * 「① 働いた日」で遅刻を付ける・取り消す（2026-12-09 小沼さん）。減額は StaffInvoiceMonth::lateDeduction が自動で計算する。
+     */
+    public function late(Request $request)
+    {
+        $me = Auth::user();
+        abort_if(ReadOnlyAccounts::isReadOnly($me), 403);
+        $data = $request->validate([
+            'ym' => ['required', 'date_format:Y-m'],
+            'key' => ['required', 'string', 'max:80', 'regex:/^\d{4}-\d{2}-\d{2}\|.+$/'],
+            'minutes' => ['required_without:undo', 'nullable', 'integer', 'min:1', 'max:720'],
+            'notified' => ['nullable', 'boolean'],
+            'undo' => ['nullable', 'boolean'],
+        ]);
+        $month = $this->ownMonth($data['ym']);
+        if ($locked = $this->locked($me->id, $month)) {
+            return $locked;
+        }
+        $own = StaffInvoiceMonth::own($me, $month, false);
+        abort_unless(in_array($data['key'], array_map(fn ($c) => StaffInvoiceMonth::caseKey($c), $own['cases']), true), 422);
+        $undo = (bool) ($data['undo'] ?? false);
+
+        DB::transaction(function () use ($me, $month, $data, $undo) {
+            $inv = $this->invoiceFor($me->id, $month->format('Y-m'));
+            $rows = array_values(array_filter((array) ($inv->lates ?? []), fn ($r) => ($r['key'] ?? '') !== $data['key']));
+            if (! $undo) {
+                $rows[] = ['key' => $data['key'], 'minutes' => (int) $data['minutes'], 'notified' => (bool) ($data['notified'] ?? false)];
+            }
+            $inv->lates = $rows;
+            $inv->save();
+        });
+        $md = Carbon::parse(substr($data['key'], 0, 10))->format('n/j');
+
+        return redirect('/staff/invoice?ym='.$month->format('Y-m'))
+            ->with('ok', $undo ? $md.'の遅刻を取り消しました。' : $md.'に遅刻（'.(int) $data['minutes'].'分）を入れました。減額は下の「② 報酬・手当」に入ります。');
     }
 
     public function saveTravel(Request $request)

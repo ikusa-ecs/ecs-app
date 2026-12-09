@@ -109,7 +109,66 @@ final class StaffInvoiceMonth
             }
         }
 
-        return ['person' => $person, 'cases' => $mine, 'absent' => $absent, 'all' => $all, 'allow' => $allow, 'draft' => self::draft($person, $mine, $allow)];
+        // 本人が「遅刻した」を付けた仕事（2026-12-09 小沼さん）＝報酬から減額（ルール＝lateDeduction）。
+        //   社員が手当の記録に「遅刻の減額」を同じ日に入れていれば、そちらを使う（二重に引かない）。
+        $late = [];
+        if ($withAbsences) {
+            $lateMarks = self::lates($me->id, $month);
+            $manualLate = array_flip(array_column(array_filter($allow, fn ($a) => $a['kind'] === StaffAllowances::LATE), 'date'));
+            foreach ($mine as $c) {
+                $k = self::caseKey($c);
+                if (! isset($lateMarks[$k])) {
+                    continue;
+                }
+                $calc = self::lateDeduction($c, $mb['projects']->get($c['projectId']), $person, $lateMarks[$k]['minutes'], $lateMarks[$k]['notified']);
+                $calc['byStaff'] = isset($manualLate[$c['ymd']]);
+                $late[] = $c + ['late' => $calc];
+                if ($calc['amount'] > 0 && ! $calc['byStaff']) {
+                    $allow[] = ['kind' => StaffAllowances::LATE, 'date' => $c['ymd'], 'md' => Carbon::parse($c['ymd'])->format('n/j'),
+                        'count' => 1, 'unit' => $calc['amount'], 'amount' => $calc['amount'], 'project' => (string) $c['name'], 'projectId' => (string) $c['projectId'],
+                        'note' => '', 'staffId' => $me->id, 'id' => null, 'auto' => true];
+                }
+            }
+        }
+
+        return ['person' => $person, 'cases' => $mine, 'absent' => $absent, 'late' => $late, 'all' => $all, 'allow' => $allow, 'draft' => self::draft($person, $mine, $allow)];
+    }
+
+    /**
+     * 遅刻の減額（正本・2026-12-09 小沼さん。ルール＝Notion「【全国】イベントスタッフ報酬・手当・キャンセル料（26年5月～）」）。
+     *   減額＝日当（その人の1案件の日給）÷ 予定労働時間（集合〜解散）× 遅刻した時間（30分切り上げ）。1円未満は切り捨て。日当より多くは引かない。
+     *   集合の10分より前に連絡があり、かつ10分以内の遅刻は対象外。
+     *   集合・解散の時刻が無いときは計算しない（amount=0・hours=null＝担当が手当の記録に入れる）。
+     *
+     * @return array{minutes:int, notified:bool, exempt:bool, hours:?float, billMinutes:int, perHour:int, base:int, amount:int}
+     */
+    public static function lateDeduction(array $c, ?Project $p, Person $person, int $minutes, bool $notified): array
+    {
+        $kind = ProjectFormats::countCode((string) $c['format']) === 'online' ? 'オンライン' : 'リアル';
+        $rate = (int) (self::rates($person)[$kind] ?? 0);
+        $base = $rate > 0 ? $rate : StaffInvoiceDraft::BASE[$kind];
+        $hours = $p ? StaffAllowances::stayHours($p) : null;
+        $exempt = $notified && $minutes <= 10;
+        $bill = (int) (ceil($minutes / 30) * 30);
+        $amount = ($exempt || ! $hours) ? 0 : min($base, (int) floor($base * ($bill / 60) / $hours));
+
+        return ['minutes' => $minutes, 'notified' => $notified, 'exempt' => $exempt, 'hours' => $hours, 'billMinutes' => $bill,
+            'perHour' => $hours ? (int) floor($base / $hours) : 0, 'base' => $base, 'amount' => $amount];
+    }
+
+    /** 本人が付けた遅刻 [日付｜案件ID => ['minutes'=>分, 'notified'=>集合10分前より前に連絡したか]]。 */
+    public static function lates(string $staffId, Carbon $month): array
+    {
+        $rows = \App\Models\StaffInvoice::where('staff_id', $staffId)->where('ym', $month->format('Y-m'))->value('lates');
+        $rows = is_string($rows) ? (json_decode($rows, true) ?: []) : (array) ($rows ?? []);
+        $out = [];
+        foreach ($rows as $r) {
+            if (is_array($r) && isset($r['key'])) {
+                $out[(string) $r['key']] = ['minutes' => (int) ($r['minutes'] ?? 0), 'notified' => (bool) ($r['notified'] ?? false)];
+            }
+        }
+
+        return $out;
     }
 
     /** 1つの仕事の印（日付｜案件ID）。欠席の記録に使う。 */
