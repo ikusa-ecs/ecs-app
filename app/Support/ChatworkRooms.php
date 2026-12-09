@@ -43,6 +43,9 @@ final class ChatworkRooms
     /** 謎解きの紙が120部を切った知らせ（2026-10-15）。 */
     public const PAPER_STOCK = 'paper_stock';
 
+    /** 新しい案件（差し込み案件）の知らせ（2026-12-09・先人 #19）。⚠ 共通の部屋には落とさない（決めた部屋にだけ送る）。 */
+    public const NEW_PROJECT = 'new_project';
+
     /**
      * 設定画面に出す一覧。[種類 => [見出し, 説明]]。
      * ⚠ 並び順がそのまま画面の並びになる。
@@ -67,6 +70,10 @@ final class ChatworkRooms
         self::PAPER_STOCK => [
             '謎解きの紙の在庫',
             '紙の在庫（いま手元にある数）が120部を切ったときに、拠点・コンテンツごとに1回だけ知らせます。',
+        ],
+        self::NEW_PROJECT => [
+            '新しい案件（差し込み案件）',
+            '案件登録・Salesforce受信箱から新しい案件ができたら、1件ずつ知らせます（メンションなし）。CSV一括取込・アサイン表の取込・開催日が過ぎた案件は知らせません。⚠ ここに番号を入れたときだけ送ります（共通の部屋には送りません）。',
         ],
         self::TEST => [
             'テスト送信用',
@@ -93,6 +100,11 @@ final class ChatworkRooms
         // テスト用だけは共通の部屋に落とさない（本番の部屋へ誤爆させないため）。
         if ($kind === self::TEST) {
             return trim((string) config('services.chatwork.test_room'));
+        }
+
+        // 新しい案件の知らせも共通の部屋に落とさない（数が多いので、決めた部屋にだけ送る・2026-12-09）。
+        if ($kind === self::NEW_PROJECT) {
+            return '';
         }
 
         $common = self::stored(self::COMMON);

@@ -983,7 +983,7 @@ class ProjectController extends Controller
             // 新規作成。IDを発番し、登録直後は非公開（公開はボードで担当が行う）。
             $attributes['id'] = $id;
             $attributes['staff_published'] = false;
-            Project::create($attributes);
+            $created = Project::create($attributes);
             $label = $publish ? '「募集中」で' : '下書きとして';
             $message = "案件「{$projectName}」を{$label}保存しました。（ID: {$id}）";
 
@@ -994,6 +994,10 @@ class ProjectController extends Controller
             if ($extra > 0) {
                 $message .= " 連日イベントとして、ほかに {$extra} 日ぶんの案件も作りました（全".($extra + 1).'日）。';
             }
+
+            // 差し込み案件の知らせ（先人 #19・2026-12-09）。連日は1通にまとめる。送れなくても保存は済んでいる。
+            $lastDay = $extra > 0 ? Project::where('parent_project_id', $id)->max('start_date') : null;
+            \App\Support\NewProjectNotice::notify($created, $extra, $lastDay ? substr((string) $lastDay, 0, 10) : null);
         }
 
         // 他の拠点にお願いする（ヘルプ／巻き取り）。2026-08-28 baba要望。

@@ -110,6 +110,9 @@ final class SfInboxRegister
                 $lastDate = $date;
             }
 
+            // 差し込み案件の知らせ（先人 #19・2026-12-09）。トランザクションが確定してから送る（取り消されたら送らない）。
+            NewProjectNotice::notify($project, $made, $made > 0 ? $lastDate : null, 'Salesforce受信箱から');
+
             $prefilled = self::prefillRevenue($project->id, $p['amount'] ?? null);
 
             $fresh->update([
