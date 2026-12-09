@@ -81,7 +81,7 @@ final class StaffAllowances
         'ロング手当' => '集合〜解散が9時間を超える（2,000円・リアルのみ）。※実施形態がリアルロングの日は自動で数えます',
         '前日設営手当' => '前日に前乗りして設営（4,000円）。※日程種別が前日設営のアサインは、手当の記録に自動で入ります',
         '事前リハーサル手当' => '1回2,000円。※日程種別がリハ日のアサインは、手当の記録に自動で入ります',
-        self::SIX_HOURS => '事前リハーサルで4時間以上拘束したとき＝イベント1日分の日給（リアル9,000円・オンライン6,000円。案件の実施形態で決まります）',
+        self::SIX_HOURS => '事前リハーサル・前日設営で4時間以上拘束したとき（集合〜解散。時刻が入っていればECSが自動で切り替えます）＝イベント1日分の日給（リアル9,000円・オンライン6,000円。案件の実施形態で決まります）',
         '片付け手当' => 'イベント後にオフィスまで移動し、荷下ろし・荷揚げ・片付けの3つすべて（1,000円）',
         '深夜設営手当' => '22:00以降に勤務開始・5時間以上（2,250円）',
         'キャンセル料' => 'IKUSA側からのキャンセル。金額を入れてください：当日（集合1時間前を過ぎて）＝基本報酬全額＋交通費／当日（前日19時〜集合1時間前）＝1/2／前日（前々日19時〜前日19時）＝1/3。割り切れなければ1円繰り上げ。体調不良によるキャンセルは対象外',
@@ -349,7 +349,7 @@ final class StaffAllowances
             ->when($projectId !== null, fn ($q) => $q->where('project_id', $projectId))
             ->get(['project_id', 'staff_id', 'role', 'date']);
         $projects = Project::whereIn('id', $asg->pluck('project_id')->unique())
-            ->get(['id', 'project_name', 'content_ids', 'content_names', 'date_type', 'is_cancelled', 'format'])->keyBy('id');
+            ->get(['id', 'project_name', 'content_ids', 'content_names', 'date_type', 'is_cancelled', 'format', 'start_time', 'end_time', 'staff_meet_time', 'staff_leave_time'])->keyBy('id');
         $staff = \App\Models\Person::staff()->whereIn('id', $asg->pluck('staff_id')->unique())->pluck('id')->flip();
         $contentNames = \App\Models\Content::pluck('content_name', 'id')->all();
 
@@ -374,8 +374,19 @@ final class StaffAllowances
             if ($kind === null) {
                 continue;
             }
+            // 前日設営・リハは、集合〜解散が4時間以上なら「1日分（1案件）」（2026-12-09 小沼さん）。
+            //   4時間未満はそれぞれの手当のまま。時刻が無い日は手当で入れて、メモに「時刻なし」を残す（請求書チェックで⚠）。
+            $note = null;
+            if (in_array($kind, ['前日設営手当', '事前リハーサル手当'], true)) {
+                $h = self::stayHours($p);
+                if ($h === null) {
+                    $note = self::NO_TIME_NOTE;
+                } elseif ($h >= 4) {
+                    $kind = self::SIX_HOURS;
+                }
+            }
             $date = Carbon::parse($a->date)->format('Y-m-d');
-            $want['auto:'.$a->project_id.':'.$a->staff_id.':'.$date] = [$a->staff_id, $a->project_id, $date, $kind];
+            $want['auto:'.$a->project_id.':'.$a->staff_id.':'.$date] = [$a->staff_id, $a->project_id, $date, $kind, $note];
         }
 
         // いま入っている自動の行（この範囲・この人／この案件）。手で種類を切り替えた行は鍵の頭が「auto*:」。
@@ -385,22 +396,23 @@ final class StaffAllowances
             ->when($projectId !== null, fn ($q) => $q->where('project_id', $projectId))
             ->get()->keyBy(fn ($r) => self::baseKey((string) $r->auto_key));
 
-        foreach ($want as $key => [$sid, $pid, $date, $kind]) {
+        foreach ($want as $key => [$sid, $pid, $date, $kind, $note]) {
             if ($have->has($key)) {
                 // もう入っている（消した印があっても入れ直さない）。
                 // ただし**誰も触っていない自動の行**で、決まりが変わって種類がずれたものは直す
                 // （2026-10-13：場所貸しに事前リハーサル手当が入っていた）。手で種類を切り替えた行は触らない。
                 $row = $have->get($key);
-                if ($row->dismissed_at === null && $row->kind !== $kind && ! self::isTouched($row)) {
+                if ($row->dismissed_at === null && ! self::isTouched($row) && ($row->kind !== $kind || ($row->note ?? null) !== $note)) {
                     $row->kind = $kind;
                     $row->amount = null;
+                    $row->note = $note;
                     $row->save();
                 }
 
                 continue;
             }
             StaffAllowance::create(['staff_id' => $sid, 'project_id' => $pid, 'date' => $date, 'kind' => $kind,
-                'count' => 1, 'auto_key' => $key, 'created_by' => '自動（アサイン）']);
+                'count' => 1, 'note' => $note, 'auto_key' => $key, 'created_by' => '自動（アサイン）']);
         }
         // アサインが無くなった・決まりで要らなくなった自動の行は取り除く
         // （消した印のある行は印として残す／手で種類を切り替えた行は人の判断なので残す）。
@@ -409,6 +421,30 @@ final class StaffAllowances
                 $row->delete();
             }
         }
+    }
+
+    /** 前日設営・リハで、集合〜解散の時刻が無いときに自動の行へ残すメモ（請求書チェックで⚠に出す）。 */
+    public const NO_TIME_NOTE = '⚠ 集合・解散の時刻が無いので手当で入れています（4時間以上なら「1日分」に切り替え）';
+
+    /**
+     * その日の拘束時間（スタッフの集合〜解散・時間）。スタッフ向けの時刻が無ければ社員の時刻。分からなければ null。
+     * 解散が集合より前（日をまたぐ）なら翌日として数える。
+     */
+    public static function stayHours(Project $p): ?float
+    {
+        $hm = fn ($v) => ClockTime::normalize(preg_replace('/^(\d{1,2}:\d{2}):\d{2}$/', '$1', trim((string) $v)));
+        $meet = $hm($p->staff_meet_time ?: $p->start_time);
+        $leave = $hm($p->staff_leave_time ?: $p->end_time);
+        if (! preg_match('/^\d{2}:\d{2}$/', (string) $meet) || ! preg_match('/^\d{2}:\d{2}$/', (string) $leave)) {
+            return null;
+        }
+        $min = fn (string $t) => ((int) substr($t, 0, 2)) * 60 + (int) substr($t, 3, 2);
+        $d = $min($leave) - $min($meet);
+        if ($d <= 0) {
+            $d += 24 * 60;
+        }
+
+        return $d / 60;
     }
 
     /**

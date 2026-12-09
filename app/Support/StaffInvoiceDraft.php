@@ -169,7 +169,7 @@ final class StaffInvoiceDraft
             $what = $a['project'] !== '' ? $a['project'] : $a['note'];
             // 手当の記録には標準の金額で入っている＝その人の日給があればそちらで数える（2026-12-09 小沼さん）。
             $unit = $hasOwn($kindName) ? $base($kindName) : $a['unit'];
-            $items[] = ['label' => $kindName.'イベント（4時間以上のリハ＝1日分）：'.$md($a['date']).($what !== '' ? '（'.$what.'）' : ''),
+            $items[] = ['label' => $kindName.'イベント（4時間以上のリハ・設営＝1日分）：'.$md($a['date']).($what !== '' ? '（'.$what.'）' : ''),
                 'qty' => $a['count'].'日', 'price' => $unit, 'amount' => $unit * $a['count']];
         }
 
@@ -256,6 +256,12 @@ final class StaffInvoiceDraft
         $checks[] = $allowances
             ? '運転・スライド・事前レクチャー・リーダー・英語などの手当は「手当の記録」に入っているぶんだけ数えています'
             : '運転手当（20分以上運転）・スライド手当・事前レクチャー手当などは「手当の記録」にまだ入っていません（請求書にあれば確かめて入れてください）';
+        // 前日設営・リハで集合・解散の時刻が無い日（2026-12-09 小沼さん：4時間以上なら1日分）。
+        $noTime = array_values(array_filter($allowances, fn ($a) => ($a['note'] ?? '') === StaffAllowances::NO_TIME_NOTE));
+        if ($noTime) {
+            $checks[] = '前日設営・リハの時間が分かりません：'.implode('、', array_map(fn ($a) => $md($a['date']).' '.$a['kind'], $noTime))
+                .'（案件に集合・解散の時刻がありません。4時間以上なら、手当の記録で「1日分として数える」に切り替えてください）';
+        }
         if ($overlap) {
             $checks[] = '手当の記録のうち、アサインから自動で数えた日と同じ日のものは二重に数えていません：'.implode('、', $overlap);
         }

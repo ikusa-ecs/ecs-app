@@ -63,8 +63,8 @@ class StaffInvoiceDraftTest extends TestCase
         $this->assertSame(27000, $byLabel['リアルイベント：10/5、12、18']['amount']);
         $this->assertSame(13500, $byLabel['リアルイベント2案件/日：10/20']['price'], '2案件/日＝×1.5');
         $this->assertSame(4000, $byLabel['MC手当：10/5、10/20(2案件)、10/26']['amount']);
-        $this->assertContains('リアルイベント（4時間以上のリハ＝1日分）：10/31（NEW運動会）', $labels);
-        $this->assertSame(9000, $byLabel['リアルイベント（4時間以上のリハ＝1日分）：10/31（NEW運動会）']['amount']);
+        $this->assertContains('リアルイベント（4時間以上のリハ・設営＝1日分）：10/31（NEW運動会）', $labels);
+        $this->assertSame(9000, $byLabel['リアルイベント（4時間以上のリハ・設営＝1日分）：10/31（NEW運動会）']['amount']);
         // 大型手当は自動ぶんと手入力ぶんを1行にまとめる（2026-12-09 小沼さん・1件1行から変更）。
         $this->assertContains('大型手当：10/11', $labels);
 
@@ -110,7 +110,7 @@ class StaffInvoiceDraftTest extends TestCase
         $this->assertSame(10000, $byLabel['リアルイベント：10/5']['price']);
         $this->assertSame(15000, $byLabel['リアルイベント2案件/日：10/12']['price'], '1日2案件＝その人の日給×1.5');
         $this->assertSame(6000, $byLabel['オンラインイベント：10/20']['price'], 'オンラインは空＝標準');
-        $this->assertSame(10000, $byLabel['リアルイベント（4時間以上のリハ＝1日分）：10/25（リハ）']['amount']);
+        $this->assertSame(10000, $byLabel['リアルイベント（4時間以上のリハ・設営＝1日分）：10/25（リハ）']['amount']);
         $this->assertSame(10000 + 15000 + 6000 + 10000, $d['total']);
         $this->assertStringContainsString('リアル 10,000円', implode("\n", $d['checks']));
 

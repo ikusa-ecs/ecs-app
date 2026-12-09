@@ -89,6 +89,38 @@ class StaffAllowanceTest extends TestCase
     }
 
     /**
+     * 前日設営・リハは集合〜解散が4時間以上なら1日分、未満はそれぞれの手当、時刻が無ければ手当＋⚠（2026-12-09 小沼さん）。
+     * 時刻をあとから入れたら、誰も触っていない自動の行は切り替わる。
+     */
+    public function test_prep_and_rehearsal_four_hours_counts_as_one_day(): void
+    {
+        $me = PersonFactory::new()->create(['role' => 'employee', 'office' => '東京', 'name' => '担当花子']);
+        $s = PersonFactory::new()->create(['role' => 'staff', 'office' => '東京', 'name' => '設営三郎']);
+        $long = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-10-03', 'date_type' => '前日設営', 'project_name' => '長い設営', 'format' => 'リアル', 'staff_meet_time' => '13:00', 'staff_leave_time' => '17:00']);
+        $short = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-10-10', 'date_type' => '前日設営', 'project_name' => '短い設営', 'format' => 'リアル', 'staff_meet_time' => '14:00', 'staff_leave_time' => '17:30']);
+        $reh = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-10-17', 'date_type' => 'リハ日', 'project_name' => '長いリハ', 'format' => 'リアル', 'start_time' => '10:00', 'end_time' => '15:00', 'staff_meet_time' => null, 'staff_leave_time' => null]);
+        $none = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-10-24', 'date_type' => 'リハ日', 'project_name' => '時刻なしリハ', 'format' => 'リアル', 'start_time' => null, 'end_time' => null, 'staff_meet_time' => null, 'staff_leave_time' => null]);
+        foreach ([$long, $short, $reh, $none] as $p) {
+            Assignment::create(['project_id' => $p->id, 'staff_id' => $s->id, 'role' => 'FC', 'status' => '確定', 'date' => $p->start_date]);
+        }
+
+        $this->actingAsPerson($me)->get('/staff-invoice-check?ym=2026-10&tab=allowances')->assertOk();
+        $kind = fn ($p) => StaffAllowance::where('project_id', $p->id)->value('kind');
+        $this->assertSame(StaffAllowances::SIX_HOURS, $kind($long));      // 4時間ちょうど＝1日分
+        $this->assertSame('前日設営手当', $kind($short));                  // 3.5時間＝設営手当のまま
+        $this->assertSame(StaffAllowances::SIX_HOURS, $kind($reh));       // スタッフの時刻が無ければ社員の時刻（5時間）
+        $this->assertSame('事前リハーサル手当', $kind($none));             // 時刻なし＝手当＋⚠
+        $this->assertSame(StaffAllowances::NO_TIME_NOTE, StaffAllowance::where('project_id', $none->id)->value('note'));
+        $this->get('/staff-invoice-check?ym=2026-10')->assertOk()->assertSee('前日設営・リハの時間が分かりません');
+
+        // あとから時刻を入れたら切り替わり、⚠ も消える
+        $none->forceFill(['staff_meet_time' => '09:00', 'staff_leave_time' => '18:00'])->save();
+        $this->get('/staff-invoice-check?ym=2026-10&tab=allowances')->assertOk();
+        $this->assertSame(StaffAllowances::SIX_HOURS, $kind($none));
+        $this->assertNull(StaffAllowance::where('project_id', $none->id)->value('note'));
+    }
+
+    /**
      * 前日設営・リハ日のアサインは手当の記録に自動で入る／消したら入れ直さない／
      * 種類を切り替えられる（4時間以上のリハ＝1日分）／複数人にまとめて入れる（2026-10-13 baba）。
      */
@@ -124,7 +156,7 @@ class StaffAllowanceTest extends TestCase
         $this->post('/staff-allowances/'.$rowReh->id.'/kind', ['kind' => StaffAllowances::SIX_HOURS])->assertRedirect();
         $this->assertSame(6000, $rowReh->fresh()->amount);
         $this->get('/staff-invoice-check?ym=2026-10&tab=check')->assertOk()
-            ->assertSee('オンラインイベント（4時間以上のリハ＝1日分）：10/10')
+            ->assertSee('オンラインイベント（4時間以上のリハ・設営＝1日分）：10/10')
             ->assertSee('前日設営手当：10/17');
 
         // 複数人にまとめて入れる（宿泊手当を2人に）。
