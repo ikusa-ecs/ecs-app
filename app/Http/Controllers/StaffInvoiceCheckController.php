@@ -2,15 +2,18 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Assignment;
 use App\Models\Person;
-use App\Models\Project;
 use App\Models\Setting;
+use App\Models\StaffBillingProfile;
+use App\Models\StaffInvoice;
 use App\Models\StaffInvoiceCheck;
 use App\Support\Lodging;
 use App\Support\OfficeScope;
+use App\Support\ReadOnlyAccounts;
 use App\Support\StaffAllowances;
+use App\Support\StaffBillingAccess;
 use App\Support\StaffInvoiceDraft;
+use App\Support\StaffInvoiceFlow;
 use App\Support\StaffInvoiceMonth;
 use App\Support\StaffInvoiceView;
 use Illuminate\Http\Request;
@@ -53,17 +56,15 @@ class StaffInvoiceCheckController extends Controller
 
         // NEW＝この月より前に「確定」の稼働が1つも無い人（2026-12-09 小沼さん「請求書にNEWを付ける」）。
         //   見るのは PersonMonthCases と同じ assignments（状態＝確定）。中止になった案件のぶんは数えない。
-        $workedBefore = Assignment::whereIn('staff_id', $people->keys()->all())
-            ->where('status', '確定')
-            ->whereDate('date', '<', $month->format('Y-m-d'))
-            ->where(fn ($q) => $q->whereNull('project_id')
-                ->orWhereNotIn('project_id', Project::where('is_cancelled', true)->select('id')))
-            ->distinct()->pluck('staff_id')->flip();
+        $workedBefore = StaffInvoiceMonth::workedBefore($people->keys()->all(), $month);
 
         $allowRows = $mb['allowRows'];
         $allowByStaff = $mb['allowByStaff'];
         // スタッフが自分で入れた交通費・立替（下書き・2026-12-09 小沼さん）。見るだけ。
         $ownInvoices = StaffInvoiceView::forEmployee($people->keys()->all(), $ym);
+        // ECSで出した請求書の状態（提出・差し戻し・OK・格納・第2歩）と、請求元が登録ずみか・登録番号の有無だけ（値は渡さない）。
+        $submitted = StaffInvoice::where('ym', $ym)->whereIn('staff_id', $people->keys()->all())->where('status', '!=', 'draft')->get()->keyBy('staff_id');
+        $profiles = StaffBillingProfile::whereIn('staff_id', $people->keys()->all())->get(['staff_id', 'has_reg_no'])->keyBy('staff_id');
 
         $list = [];
         // アサインがある人＋手当だけある人（例：レクチャーだけの月）。
@@ -100,6 +101,9 @@ class StaffInvoiceCheckController extends Controller
                 'draft' => StaffInvoiceMonth::draft($p, $cases, $myAllow),
                 // スタッフ本人がECSで入れた交通費・立替（下書き・無ければ null・2026-12-09 小沼さん）。
                 'own' => $ownInvoices[$sid] ?? null,
+                'ecs' => self::ecsInvoice($submitted->get($sid)),
+                'hasProfile' => $profiles->has($sid),
+                'hasRegNo' => (bool) $profiles->get($sid)?->has_reg_no,
                 'allowances' => $myAllow,
             ];
         }
@@ -134,6 +138,9 @@ class StaffInvoiceCheckController extends Controller
             'office' => $office,
             'list' => $list,
             'folderUrl' => (string) Setting::get(self::FOLDER_KEY, ''),
+            // 請求書の提出を知らせるチャットワークの部屋（空＝送らない）と、管理者以上か（部屋を決める・請求元を全部見る）。
+            'invoiceRoom' => (string) Setting::get(StaffInvoiceFlow::ROOM_KEY, ''),
+            'isManager' => in_array(Auth::user()->permission ?? '', ['manager', 'admin'], true) && ! ReadOnlyAccounts::isReadOnly(Auth::user()),
             // 手当の記録（この月・全員ぶん）と、入力欄の選択肢（2026-10-13）。
             'allowances' => $allowRows,
             // よみがな（名前で探す欄で、ひらがなでも探せるように・2026-10-15 baba要望）
@@ -262,5 +269,124 @@ class StaffInvoiceCheckController extends Controller
         $bits = array_filter([$c['format'], Lodging::stayLabel($c['lodging'] ?? ''), $time, $c['place']], fn ($v) => $v !== '');
 
         return $bits ? "\n　".implode('／', $bits) : '';
+    }
+
+    /** 画面に出す「ECSで出した請求書」の状態（値は個人情報を含まない）。下書きは null。 */
+    private static function ecsInvoice(?StaffInvoice $inv): ?array
+    {
+        if (! $inv) {
+            return null;
+        }
+
+        return [
+            'id' => $inv->id,
+            'status' => (string) $inv->status,
+            'label' => StaffInvoice::LABELS[$inv->status] ?? (string) $inv->status,
+            'submittedAt' => $inv->submitted_at?->format('n/j H:i') ?? '',
+            'late' => $inv->isLate(),
+            'wasReturned' => (bool) $inv->was_returned,
+            'returnComment' => (string) ($inv->return_comment ?? ''),
+            'returnedBy' => (string) ($inv->returned_by ?? ''),
+            'approvedBy' => (string) ($inv->approved_by ?? ''),
+            'storedAt' => $inv->stored_at?->format('n/j H:i') ?? '',
+            'storedUrl' => (string) ($inv->drive_file_url ?? ''),
+            'storedName' => (string) ($inv->drive_file_name ?? ''),
+            'storeError' => (string) ($inv->store_error ?? ''),
+            'total' => (int) (($inv->snapshot ?? [])['total'] ?? 0),
+            // 本人が自分で足した品目（常勤のぶんなど）＝チェックしやすいように目立たせる（2026-12-09 小沼さん）。
+            'ownRows' => array_values(array_filter(($inv->snapshot ?? [])['rows'] ?? [], fn ($r) => ! empty($r['own']))),
+        ];
+    }
+
+    /** ECSで出された請求書を1つ取る（提出後のものだけ）。 */
+    private static function submittedInvoice(int $id): StaffInvoice
+    {
+        $inv = StaffInvoice::find($id);
+        abort_if(! $inv || $inv->status === 'draft', 404);
+
+        return $inv;
+    }
+
+    /**
+     * 請求書PDFを開く（社員以上）。管理者以上は全部入り（開いたら記録に残す）、社員は住所・振込先を伏せた確認用。
+     * 見るだけ専用の共有アカウントは開けない。
+     */
+    public function invoicePdf(int $id)
+    {
+        $me = Auth::user();
+        abort_if(ReadOnlyAccounts::isReadOnly($me), 403);
+        $inv = self::submittedInvoice($id);
+        $full = StaffBillingAccess::canViewFull($me, (string) $inv->staff_id);
+        if ($full && (string) $me->id !== (string) $inv->staff_id) {
+            StaffBillingAccess::log($me, (string) $inv->staff_id, 'pdf');
+        }
+        $bytes = StaffInvoiceFlow::pdf($inv, ! $full);
+
+        return response($bytes, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="invoice-'.$inv->id.'.pdf"',
+            'Cache-Control' => 'private, max-age=0, no-store',
+        ]);
+    }
+
+    /** ✅ OK → そのままドライブに格納（置けなければ「OK・格納まだ」で、あとから「格納する」でやり直す）。 */
+    public function approve(int $id)
+    {
+        $inv = self::submittedInvoice($id);
+        if (! in_array($inv->status, ['submitted', 'approved'], true)) {
+            return back()->withErrors(['invoice' => $inv->status === 'stored' ? 'もう格納ずみです。' : 'いまはOKにできない状態です（差し戻し中など）。']);
+        }
+        $me = Auth::user();
+        StaffInvoiceFlow::approve($inv, $me);
+        $res = StaffInvoiceFlow::store($inv->refresh(), $me);
+
+        return $res['ok'] ? back()->with('ok', $res['message']) : back()->withErrors(['store' => 'OKにしました。ただし'.$res['message']]);
+    }
+
+    /** 格納のやり直し（OKのあと、ドライブに置けなかったとき）。 */
+    public function store(int $id)
+    {
+        $inv = self::submittedInvoice($id);
+        abort_unless($inv->status === 'approved', 422);
+        $res = StaffInvoiceFlow::store($inv, Auth::user());
+
+        return $res['ok'] ? back()->with('ok', $res['message']) : back()->withErrors(['store' => $res['message']]);
+    }
+
+    /** 差し戻し（コメント必須・本人の画面に出る）。 */
+    public function returnBack(Request $request, int $id)
+    {
+        $data = $request->validate(['comment' => ['required', 'string', 'max:1000']], ['comment.required' => '差し戻す理由を書いてください（スタッフの画面に出ます）。']);
+        $inv = self::submittedInvoice($id);
+        if (! in_array($inv->status, ['submitted', 'approved'], true)) {
+            return back()->withErrors(['invoice' => '格納ずみ・差し戻し中の請求書は差し戻せません。']);
+        }
+        StaffInvoiceFlow::returnBack($inv, Auth::user(), trim($data['comment']));
+
+        return back()->with('ok', '差し戻しました（スタッフの請求書の画面にコメントが出ます）。');
+    }
+
+    /** 請求元・振込先を見る（管理者以上・口座番号は下4けた・見たら記録に残す）。 */
+    public function profile(string $staffId)
+    {
+        $me = Auth::user();
+        abort_unless(StaffBillingAccess::canViewFull($me, $staffId), 403);
+        $staff = Person::staff()->whereKey($staffId)->first();
+        abort_if(! $staff, 404);
+        $p = StaffBillingProfile::find($staffId);
+        if ($p) {
+            StaffBillingAccess::log($me, $staffId, 'view');
+        }
+
+        return view('staff_billing_profile_view', ['staff' => $staff, 'p' => $p, 'fields' => StaffBillingProfile::FIELDS]);
+    }
+
+    /** 請求書の提出を知らせるチャットワークの部屋（管理者以上・空＝送らない）。 */
+    public function saveRoom(Request $request)
+    {
+        $data = $request->validate(['room' => ['nullable', 'regex:/^\d{1,20}$/']], ['room.regex' => '部屋の番号（数字だけ）を入れてください。']);
+        Setting::put(StaffInvoiceFlow::ROOM_KEY, trim((string) ($data['room'] ?? '')));
+
+        return back()->with('ok', ($data['room'] ?? '') !== '' ? '請求書の知らせを送る部屋を保存しました。' : '請求書の知らせの部屋を空にしました（送りません）。');
     }
 }

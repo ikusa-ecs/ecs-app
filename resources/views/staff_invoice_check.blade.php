@@ -56,6 +56,13 @@
   .si-people { display: flex; flex-wrap: wrap; gap: 6px; }
   .si-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; cursor: pointer; background: var(--panel); color: var(--ink); }
   .si-chip:has(input:checked) { border-color: var(--brand); font-weight: 700; }
+  /* ECSで出された請求書（2026-12-09 小沼さん） */
+  .si-ecs { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; display: grid; gap: 4px; }
+  .si-ecs.st-submitted { border-color: var(--brand); }
+  .si-ecs.st-returned, .si-ecs.st-approved { border-color: var(--warn); }
+  .si-late { background: var(--warn); color: #fff; border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 700; margin-left: 4px; }
+  .si-ownrows { background: var(--warn-soft); border-left: 3px solid var(--warn); padding: 4px 6px; border-radius: 4px; }
+  .si-warnline { color: var(--warn); }
   .si-allow-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .si-allow-form select, .si-allow-form input { padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font-family: inherit; font-size: 12.5px; }
   .si-sub { font-size: 11.5px; color: var(--muted); line-height: 1.6; padding-left: 1em; display: flex; flex-wrap: wrap; gap: 4px 12px; }
@@ -137,6 +144,26 @@
   </details>
 </div>
 
+{{-- 請求書の提出を知らせるチャットワークの部屋（2026-12-09 小沼さん）。空なら送らない。決めるのは管理者以上。
+     知らせには金額・住所・口座を入れない（だれが・何月ぶん・この画面のリンクだけ）。 --}}
+<div class="si-guide" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+  <b>💬 請求書の提出の知らせ（チャットワーク）</b>
+  @if ($invoiceRoom !== '')
+    <span class="si-who" style="display:inline;">部屋 {{ $invoiceRoom }} に送ります</span>
+  @else
+    <span class="si-who" style="display:inline;">いまは送っていません（請求書用の部屋ができたら、ここに部屋の番号を入れてください）</span>
+  @endif
+  @if ($isManager)
+    <details style="margin-left:auto;">
+      <summary class="si-who" style="display:inline; cursor:pointer;">✎ 部屋を{{ $invoiceRoom !== '' ? '変える' : '入れる' }}</summary>
+      <form method="POST" action="/staff-invoice-check/room" style="display:flex; gap:6px; margin-top:6px;">@csrf
+        <input type="text" name="room" inputmode="numeric" value="{{ $invoiceRoom }}" placeholder="部屋の番号（数字）" style="width:200px; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink);">
+        <button type="submit" class="si-copy" style="margin:0;">保存</button>
+      </form>
+    </details>
+  @endif
+</div>
+
 {{-- 請求書の作り方（マニュアルの要点・2026-10-13 baba「請求書の作り方から要りそうな情報を載せて」）。
      元＝ドライブ「【マニュアル】請求書作成（26年5月～）」。単価を変えるときは App\Support\StaffInvoiceDraft と合わせる。 --}}
 <details class="si-guide">
@@ -185,6 +212,51 @@
         {{-- この月がはじめての稼働＝NEW（2026-12-09 小沼さん）。前の月までに確定が無い人。 --}}
         @if ($r['isNew'])<span class="si-new" title="この月がはじめての稼働（請求書にNEWを付ける）">NEW</span>@endif
         @if ($r['office'] !== '')<span class="si-who" style="display:inline; margin-left:6px;">{{ $r['office'] }}</span>@endif
+        {{-- 登録番号（T番号）が有るか・請求元を登録ずみか（社員に見せてよいのはここまで・2026-12-09 小沼さん）。 --}}
+        @if ($r['hasRegNo'])<span class="si-fmt" title="インボイスの登録番号あり（格納のファイル名に【番号有】）">番号有</span>@endif
+        @if ($isManager && $r['hasProfile'])<a class="si-who" style="display:inline; margin-left:6px;" href="/staff-invoice-check/profile/{{ urlencode($r['id']) }}">🔒 請求元・振込先</a>@endif
+        {{-- ECSで出された請求書（第2歩・2026-12-09 小沼さん）。流れ＝提出 → ここでチェック → ✅ OK（→ドライブに格納）／差し戻し。 --}}
+        @if ($r['ecs'])
+          @php $ev = $r['ecs']; @endphp
+          <div class="si-ecs st-{{ $ev['status'] }}">
+            <b>🧾 ECSで提出：{{ $ev['label'] }}</b>
+            @if ($ev['submittedAt'] !== '')<span class="si-who" style="display:inline;">{{ $ev['submittedAt'] }} 提出</span>@endif
+            @if ($ev['late'])<span class="si-late" title="締切（翌月5日）を過ぎての提出">遅れ</span>@endif
+            @if ($ev['wasReturned'])<span class="si-fmt">出し直し</span>@endif
+            @if ($ev['total'])<span class="si-who" style="display:inline;">合計 {{ number_format($ev['total']) }}円</span>@endif
+            <a class="si-copy" style="margin:0; text-decoration:none;" href="/staff-invoice-check/invoice/{{ $ev['id'] }}/pdf" target="_blank" rel="noopener">📄 PDFを開く{{ $isManager ? '' : '（確認用）' }}</a>
+            @if ($ev['ownRows'])
+              <div class="si-ownrows">✍ <b>本人が足した品目</b>（ECSのアサインに無いもの・よく確かめてください）：
+                @foreach ($ev['ownRows'] as $or){{ $or['label'] }} {{ $or['qty'] }} {{ number_format($or['amount']) }}円（{{ $or['tax'] === 'free' ? '非課税' : '10%内税' }}）@if (! $loop->last)／@endif @endforeach
+              </div>
+            @endif
+            @if (in_array($ev['status'], ['submitted', 'approved'], true))
+              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+                @if ($ev['status'] === 'submitted')
+                  <form method="POST" action="/staff-invoice-check/invoice/{{ $ev['id'] }}/approve" onsubmit="return confirm('OKにして、ドライブに格納しますか？');">@csrf
+                    <button type="submit" class="si-copy" style="margin:0;">✅ OK（ドライブに格納）</button>
+                  </form>
+                @else
+                  <form method="POST" action="/staff-invoice-check/invoice/{{ $ev['id'] }}/store">@csrf
+                    <button type="submit" class="si-copy" style="margin:0;">📁 格納する（やり直し）</button>
+                  </form>
+                @endif
+                <details>
+                  <summary class="si-copy" style="margin:0; display:inline-block;">↩ 差し戻し</summary>
+                  <form method="POST" action="/staff-invoice-check/invoice/{{ $ev['id'] }}/return" style="margin-top:4px;">@csrf
+                    <textarea name="comment" required maxlength="1000" rows="2" placeholder="直してほしいところ（スタッフの画面に出ます）" style="width:320px; max-width:70vw;"></textarea>
+                    <button type="submit" class="si-copy" style="margin:0;">差し戻す</button>
+                  </form>
+                </details>
+              </div>
+              @if ($ev['storeError'] !== '')<div class="si-warnline">⚠ {{ $ev['storeError'] }}</div>@endif
+            @elseif ($ev['status'] === 'returned')
+              <div class="si-who">↩ 差し戻し中（{{ $ev['returnedBy'] }}）：{{ $ev['returnComment'] }}</div>
+            @elseif ($ev['status'] === 'stored')
+              <a class="si-who" style="display:inline;" href="{{ $ev['storedUrl'] }}" target="_blank" rel="noopener">📁 格納済み（{{ $ev['storedAt'] }}・{{ $ev['storedName'] }}）</a>
+            @endif
+          </div>
+        @endif
         <details class="si-detail">
           <summary>明細 {{ $r['liveCount'] }}件{{ count($r['cases']) - $r['liveCount'] ? '・中止 '.(count($r['cases']) - $r['liveCount']) : '' }}</summary>
           <textarea class="si-copytext" readonly style="position:absolute; left:-9999px; width:1px; height:1px;">{{ $r['copyText'] }}</textarea>
@@ -227,8 +299,13 @@
                 @if ($r['own']['expenses'])
                   ／ 立替 {{ number_format($r['own']['expenseTotal']) }}円：
                   @foreach ($r['own']['expenses'] as $ex)
-                    {{ $ex['md'] }} {{ number_format($ex['amount']) }}円{{ $ex['memo'] !== '' ? '（'.$ex['memo'].'）' : '' }} <a href="{{ $ex['photoUrl'] }}" target="_blank" rel="noopener">📷</a>@if (! $loop->last)、@endif
+                    {{ $ex['md'] }} ［{{ $ex['kind'] }}］{{ number_format($ex['amount']) }}円{{ $ex['memo'] !== '' ? '（'.$ex['memo'].'）' : '' }} <a href="{{ $ex['photoUrl'] }}" target="_blank" rel="noopener">📷</a>@if (! $loop->last)、@endif
                   @endforeach
+                @endif
+                @if (! empty($r['own']['items']))
+                  <div class="si-ownrows" style="margin-top:4px;">✍ <b>本人が足した品目</b>：
+                    @foreach ($r['own']['items'] as $oi){{ $oi['label'] }} {{ $oi['qty'] }} {{ number_format($oi['amount']) }}円（{{ $oi['tax'] }}）@if (! $loop->last)／@endif @endforeach
+                  </div>
                 @endif
               </div>
             @endif

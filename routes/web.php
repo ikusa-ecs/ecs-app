@@ -121,6 +121,14 @@ Route::middleware(['auth', 'twofa', 'onboarded'])->group(function () {
     Route::post('/staff/invoice/expense', [\App\Http\Controllers\StaffInvoiceController::class, 'addExpense']);
     Route::post('/staff/invoice/expense/{id}/delete', [\App\Http\Controllers\StaffInvoiceController::class, 'deleteExpense'])->whereNumber('id');
     Route::get('/staff/invoice/photo/{id}', [\App\Http\Controllers\StaffInvoiceController::class, 'photo'])->whereNumber('id');
+    // 第2歩（2026-12-09 小沼さん）：PDF・提出・請求元と振込先の登録（本人だけ。見るだけ専用アカウントは中で 403）。
+    Route::get('/staff/invoice/pdf', [\App\Http\Controllers\StaffInvoiceController::class, 'pdf']);
+    Route::post('/staff/invoice/submit', [\App\Http\Controllers\StaffInvoiceController::class, 'submit']);
+    Route::get('/staff/invoice/profile', [\App\Http\Controllers\StaffInvoiceController::class, 'profile']);
+    Route::post('/staff/invoice/profile', [\App\Http\Controllers\StaffInvoiceController::class, 'saveProfile']);
+    // 自分で足す品目（常勤のぶんなど・2026-12-09 小沼さん）。
+    Route::post('/staff/invoice/item', [\App\Http\Controllers\StaffInvoiceController::class, 'saveItem']);
+    Route::post('/staff/invoice/item/{id}/delete', [\App\Http\Controllers\StaffInvoiceController::class, 'deleteItem'])->whereNumber('id');
     // サイズ一覧（靴・服・身長だけ・2026-11-02）。社員以上＋チェックされたスタッフ。
     // ⚠ tier を付けない＝スタッフも通す。門は SizeListController::canView の1か所。
     Route::get('/sizes', [\App\Http\Controllers\SizeListController::class, 'index']);
@@ -421,6 +429,14 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::get('/staff-invoice-check', [\App\Http\Controllers\StaffInvoiceCheckController::class, 'index']);
     Route::post('/staff-invoice-check/mark', [\App\Http\Controllers\StaffInvoiceCheckController::class, 'mark']);
     Route::post('/staff-invoice-check/folder', [\App\Http\Controllers\StaffInvoiceCheckController::class, 'saveFolder']);
+    // スタッフがECSで出した請求書（第2歩・2026-12-09 小沼さん）：PDFを開く・OK（→ドライブに格納）・差し戻し・格納のやり直し。社員以上。
+    // 請求元・振込先を全部見る／チャットワークの部屋を決めるのは管理者以上。
+    Route::get('/staff-invoice-check/invoice/{id}/pdf', [\App\Http\Controllers\StaffInvoiceCheckController::class, 'invoicePdf'])->whereNumber('id');
+    Route::post('/staff-invoice-check/invoice/{id}/approve', [\App\Http\Controllers\StaffInvoiceCheckController::class, 'approve'])->whereNumber('id');
+    Route::post('/staff-invoice-check/invoice/{id}/return', [\App\Http\Controllers\StaffInvoiceCheckController::class, 'returnBack'])->whereNumber('id');
+    Route::post('/staff-invoice-check/invoice/{id}/store', [\App\Http\Controllers\StaffInvoiceCheckController::class, 'store'])->whereNumber('id');
+    Route::get('/staff-invoice-check/profile/{staffId}', [\App\Http\Controllers\StaffInvoiceCheckController::class, 'profile'])->middleware('tier:manager');
+    Route::post('/staff-invoice-check/room', [\App\Http\Controllers\StaffInvoiceCheckController::class, 'saveRoom'])->middleware('tier:manager');
     // 人ごとの日給（空＝標準）を保存（2026-12-09 小沼さん）。
     Route::post('/staff-invoice-check/rate', [\App\Http\Controllers\StaffInvoiceCheckController::class, 'saveRate']);
     // 手当の種類と金額（?tab=kinds・2026-12-09 小沼さん）。見るのは社員以上・変える／足す／止めるのは管理者以上。

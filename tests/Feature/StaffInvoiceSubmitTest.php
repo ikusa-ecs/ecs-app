@@ -1,0 +1,348 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Assignment;
+use App\Models\GoogleCalendarLink;
+use App\Models\Person;
+use App\Models\Setting;
+use App\Models\StaffBillingProfile;
+use App\Models\StaffBillingProfileLog;
+use App\Models\StaffInvoice;
+use App\Models\StaffInvoiceCheck;
+use App\Models\StaffInvoiceItem;
+use App\Support\GoogleCalendarSync;
+use App\Support\ReadOnlyAccounts;
+use App\Support\StaffInvoiceDrive;
+use App\Support\StaffInvoiceFlow;
+use App\Support\StaffInvoicePdf;
+use Database\Factories\PersonFactory;
+use Database\Factories\ProjectFactory;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/**
+ * スタッフの請求書・第2歩（2026-12-09 小沼さん）。流れ＝作成 → 提出 → チェック → OK → 格納（ドライブ）。
+ * 確かめたいこと：
+ *   ・請求元・振込先は暗号化してDBに入る／見てよい人だけ見られる（本人・管理者以上。社員・見るだけ共有アカウントはだめ）／記録が残る
+ *   ・PDFの中身（取引先・請求書番号・10%内税と非課税の分け方）
+ *   ・提出 → 📨自動 → 差し戻し → 出し直し → OK → ドライブ（フォルダの探し方・作り方・ファイル名）
+ *   ・チャットワーク（金額を入れない・部屋が空なら送らない）
+ *   ・立替の種類（税区分・昼食費の上限）／自分で足す品目（数量×単価・切り捨て）
+ */
+class StaffInvoiceSubmitTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-12-03 10:00:00');
+        Storage::fake('local');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    private function staff(string $name = '山田 太郎'): Person
+    {
+        return PersonFactory::new()->create(['role' => 'staff', 'permission' => 'staff', 'office' => '東京', 'name' => $name]);
+    }
+
+    private function employee(string $perm = 'employee', string $name = '社員さん'): Person
+    {
+        return PersonFactory::new()->create(['role' => 'employee', 'permission' => $perm, 'office' => '東京', 'name' => $name, 'must_onboard' => false]);
+    }
+
+    private function profileInput(array $over = []): array
+    {
+        return $over + [
+            'name' => '山田 太郎', 'postal' => '1000001', 'address' => '東京都千代田区千代田1-1', 'building' => 'テストビル101',
+            'tel' => '090-1234-5678', 'email' => 'taro@example.com', 'reg_no' => 'T1234567890123',
+            'bank_name' => 'みずほ銀行', 'bank_branch' => '渋谷支店', 'bank_type' => '普通', 'bank_number' => '7654321', 'bank_holder' => 'やまだ たろう',
+        ];
+    }
+
+    /** 11月に確定アサインが1日ある人（＋請求元を登録ずみ）。 */
+    private function readyStaff(): Person
+    {
+        $me = $this->staff();
+        $p = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-11-03', 'project_name' => '戦国運動会', 'format' => 'リアル']);
+        Assignment::create(['project_id' => $p->id, 'staff_id' => $me->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-11-03']);
+        $this->actingAsPerson($me)->post('/staff/invoice/profile', $this->profileInput())->assertRedirect('/staff/invoice/profile');
+
+        return $me;
+    }
+
+    public function test_profile_is_encrypted_at_rest_and_edit_is_logged(): void
+    {
+        $me = $this->staff();
+        // 登録番号の形が違えば入らない
+        $this->actingAsPerson($me)->post('/staff/invoice/profile', $this->profileInput(['reg_no' => 'T123']))->assertSessionHasErrors('reg_no');
+        $this->assertSame(0, StaffBillingProfile::count());
+
+        $this->actingAsPerson($me)->post('/staff/invoice/profile', $this->profileInput())->assertSessionHasNoErrors();
+        $raw = DB::table('staff_billing_profiles')->where('staff_id', $me->id)->first();
+        foreach (['address' => '東京都千代田区千代田1-1', 'bank_number' => '7654321', 'reg_no' => 'T1234567890123', 'tel' => '090-1234-5678'] as $col => $plain) {
+            $this->assertNotSame($plain, $raw->{$col});
+            $this->assertStringNotContainsString($plain, (string) $raw->{$col});
+        }
+        $p = StaffBillingProfile::findOrFail($me->id);
+        $this->assertSame('7654321', $p->bank_number);
+        $this->assertSame('100-0001', $p->postal);           // 7けた → ハイフン付き
+        $this->assertSame('ヤマダ タロウ', $p->bank_holder);  // ひらがな → カタカナ
+        $this->assertTrue($p->has_reg_no);
+        $this->assertSame('***4321', $p->maskedNumber());
+
+        // 直した記録：項目の名前だけ（値は入らない）
+        $log = StaffBillingProfileLog::where('staff_id', $me->id)->where('action', 'edit')->firstOrFail();
+        $this->assertStringContainsString('bank_number', $log->fields);
+        $this->assertStringNotContainsString('7654321', (string) $log->fields);
+
+        // 本人の入力欄には全部出る
+        $this->actingAsPerson($me)->get('/staff/invoice/profile')->assertOk()->assertSee('7654321');
+        // 請求書の画面には値を出さない（登録ずみか、だけ）
+        $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()->assertSee('登録ずみ')->assertDontSee('7654321')->assertDontSee('千代田1-1');
+    }
+
+    public function test_only_owner_and_manager_can_see_billing_details(): void
+    {
+        $me = $this->readyStaff();
+        $other = $this->staff('ほかの人');
+        $emp = $this->employee('employee');
+        $mgr = $this->employee('manager', '管理さん');
+        $ro = Person::create(['id' => 'RO-1', 'role' => 'employee', 'permission' => 'manager', 'name' => '見るだけ',
+            'email' => ReadOnlyAccounts::EMAILS[0], 'password' => 'x-pass', 'active' => true, 'must_onboard' => false]);
+
+        // ほかのスタッフは社員の画面に入れない（自分のスタッフ画面へ）。自分の登録画面には自分の分しか出ない。
+        $this->actingAsPerson($other)->get('/staff-invoice-check/profile/'.$me->id)->assertRedirect('/staff-portal');
+        $this->actingAsPerson($other)->get('/staff/invoice/profile')->assertOk()->assertDontSee('7654321')->assertDontSee('千代田1-1');
+        // 社員は見られない（名前と番号の有無だけ）
+        $this->actingAsPerson($emp)->get('/staff-invoice-check/profile/'.$me->id)->assertStatus(403);
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('番号有')
+            ->assertDontSee('千代田1-1')->assertDontSee('7654321')->assertDontSee('🔒 請求元・振込先');
+        // 見るだけ共有アカウントは管理者でも見られない
+        $this->actingAsPerson($ro)->get('/staff-invoice-check/profile/'.$me->id)->assertStatus(403);
+        $this->assertSame(0, StaffBillingProfileLog::where('action', 'view')->count());
+
+        // 管理者は見られる（口座番号は下4けた）＋記録
+        $this->actingAsPerson($mgr)->get('/staff-invoice-check/profile/'.$me->id)->assertOk()
+            ->assertSee('千代田1-1')->assertSee('***4321')->assertDontSee('7654321');
+        $this->assertSame(1, StaffBillingProfileLog::where('action', 'view')->where('actor_id', $mgr->id)->count());
+
+        // PDF：出されたもの。社員は伏せた版（開ける）・見るだけ共有アカウントは開けない・管理者が開くと記録
+        $this->actingAsPerson($me)->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasNoErrors();
+        $inv = StaffInvoice::firstOrFail();
+        $this->actingAsPerson($emp)->get('/staff-invoice-check/invoice/'.$inv->id.'/pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->actingAsPerson($ro)->get('/staff-invoice-check/invoice/'.$inv->id.'/pdf')->assertStatus(403);
+        $this->actingAsPerson($other)->get('/staff-invoice-check/invoice/'.$inv->id.'/pdf')->assertRedirect('/staff-portal');
+        $this->actingAsPerson($mgr)->get('/staff-invoice-check/invoice/'.$inv->id.'/pdf')->assertOk();
+        $this->assertSame(1, StaffBillingProfileLog::where('action', 'pdf')->where('actor_id', $mgr->id)->count());
+        $this->assertSame(0, StaffBillingProfileLog::where('action', 'pdf')->where('actor_id', $emp->id)->count());
+    }
+
+    public function test_pdf_contents_and_tax_split(): void
+    {
+        $me = $this->readyStaff();   // 11/3 リアル 9,000円
+        $inv = StaffInvoice::create(['staff_id' => $me->id, 'ym' => '2026-11', 'status' => 'draft']);
+        $inv->travels()->create(['date' => '2026-11-03', 'amount' => 1000]);
+        $inv->expenses()->create(['date' => '2026-11-03', 'amount' => 800, 'kind' => 'lunch', 'photo_path' => 'x.jpg']);
+        $inv->expenses()->create(['date' => '2026-11-03', 'amount' => 500, 'kind' => 'travel', 'photo_path' => 'y.jpg']);
+        $inv->items()->create(['label' => '常勤勤務 11/5', 'qty' => 7.5, 'unit' => '時間', 'unit_price' => 1375, 'tax_type' => '10']);
+        $inv->items()->create(['label' => '遅刻の減額', 'qty' => 1, 'unit' => '式', 'unit_price' => 1, 'tax_type' => '10']);
+
+        $lines = StaffInvoiceFlow::lines($inv->fresh());
+        // 9,000 ＋ 昼食 800 ＋ 常勤 10,312（7.5×1,375＝10,312.5 → 切り捨て）＋ 1 ＝ 20,113（10%）／交通費 1,000 ＋ 立替の交通費 500 ＝ 1,500（非課税）
+        $this->assertSame(20113, $lines['taxable']);
+        $this->assertSame(intdiv(20113 * 10, 110), $lines['tax']);
+        $this->assertSame(1828, $lines['tax']);
+        $this->assertSame(1500, $lines['free']);
+        $this->assertSame(21613, $lines['total']);
+        // マイナス（遅刻の減額）は10%対象から引く
+        $t = StaffInvoicePdf::totals([['amount' => 9000, 'tax' => '10'], ['amount' => -3600, 'tax' => '10'], ['amount' => 1000, 'tax' => 'free']]);
+        $this->assertSame([5400, 490, 1000, 6400], [$t['taxable'], $t['tax'], $t['free'], $t['total']]);
+
+        $data = StaffInvoicePdf::data($me, StaffBillingProfile::find($me->id), '2026-11', $lines, false);
+        $html = StaffInvoicePdf::html($data);
+        foreach (['株式会社IKUSA 御中', '2611請求書_山田太郎', '山田太郎_11月勤務分', '2026年11月30日', '2026年12月31日',
+            '20,113円（うち消費税 1,828円）', '1,500円', '21,613', '常勤勤務 11/5', '7.5時間', '登録番号 T1234567890123', 'みずほ銀行', '7654321'] as $txt) {
+            $this->assertStringContainsString($txt, $html, $txt.' が無い');
+        }
+        // 社員向け（伏せた版）には住所・口座が無い
+        $masked = StaffInvoicePdf::html(StaffInvoicePdf::data($me, StaffBillingProfile::find($me->id), '2026-11', $lines, true));
+        $this->assertStringNotContainsString('千代田1-1', $masked);
+        $this->assertStringNotContainsString('7654321', $masked);
+        $this->assertStringContainsString('伏せています', $masked);
+
+        // 本物のPDFができる（本人）
+        $res = $this->actingAsPerson($me)->get('/staff/invoice/pdf?ym=2026-11')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $res->getContent());
+    }
+
+    public function test_submit_return_resubmit_approve_and_store_to_drive(): void
+    {
+        $me = $this->staff();
+        $p = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-11-03', 'project_name' => '戦国運動会', 'format' => 'リアル']);
+        Assignment::create(['project_id' => $p->id, 'staff_id' => $me->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-11-03']);
+
+        // 請求元が無いと出せない
+        $this->actingAsPerson($me)->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasErrors('submit');
+        $this->actingAsPerson($me)->post('/staff/invoice/profile', $this->profileInput());
+
+        // 提出 → 📨 が自動で付く・直せなくなる
+        Carbon::setTestNow('2026-12-07 09:00:00');   // 締切（12/5）を過ぎている＝遅れ
+        $this->actingAsPerson($me)->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasNoErrors();
+        $inv = StaffInvoice::firstOrFail();
+        $this->assertSame('submitted', $inv->status);
+        $this->assertTrue($inv->isLate());
+        $this->assertSame(9000, $inv->snapshot['total']);
+        $chk = StaffInvoiceCheck::where('staff_id', $me->id)->where('ym', '2026-11')->firstOrFail();
+        $this->assertNotNull($chk->received_at);
+        $this->assertSame(StaffInvoiceFlow::RECEIVED_BY, $chk->received_by);
+        $this->actingAsPerson($me)->post('/staff/invoice/item', ['ym' => '2026-11', 'label' => '常勤', 'qty' => '1', 'unit' => '日', 'unit_price' => '100', 'tax_type' => '10'])
+            ->assertSessionHasErrors('locked');
+        $this->assertSame(0, StaffInvoiceItem::count());
+
+        // 差し戻し → 本人の画面にコメント・直せる
+        $emp = $this->employee('employee', '確認係');
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('提出済み（チェック待ち）')->assertSee('遅れ');
+        $this->actingAsPerson($emp)->post('/staff-invoice-check/invoice/'.$inv->id.'/return', ['comment' => '交通費の区間を書いてください'])->assertSessionHasNoErrors();
+        $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()->assertSee('差し戻し')->assertSee('交通費の区間を書いてください');
+        $this->actingAsPerson($me)->post('/staff/invoice/item', ['ym' => '2026-11', 'label' => '常勤勤務 11/5', 'qty' => '7.5', 'unit' => '時間', 'unit_price' => '1375', 'tax_type' => '10'])
+            ->assertSessionHasNoErrors();
+        $this->actingAsPerson($me)->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasNoErrors();
+        $inv->refresh();
+        $this->assertSame('submitted', $inv->status);
+        $this->assertTrue($inv->was_returned);
+        $this->assertSame(19312, $inv->snapshot['total']);   // 9,000 ＋ 10,312
+        // 本人が足した品目は、社員のチェック画面で目立つ
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('本人が足した品目')->assertSee('常勤勤務 11/5');
+
+        // OK → ドライブ。親の中に「202612【済】」がある＝頭が合うのでそこを使う／「戦」「東京」は無いので作る
+        config(['services.google_calendar.client_id' => 'cid', 'services.google_calendar.client_secret' => 'sec']);
+        GoogleCalendarLink::create(['person_id' => $emp->id, 'refresh_token' => 'RT',
+            'scopes' => 'openid '.GoogleCalendarSync::SCOPE.' '.GoogleCalendarSync::SCOPE_DRIVE.' '.GoogleCalendarSync::SCOPE_SHEETS]);
+        $calls = [];
+        Http::fake(function (HttpRequest $r) use (&$calls) {
+            $url = rawurldecode($r->url());
+            if (str_contains($url, 'oauth2.googleapis.com/token')) {
+                return Http::response(['access_token' => 'AT']);
+            }
+            if (str_contains($url, '/upload/drive/v3/files')) {
+                $calls[] = ['upload', $r->body()];
+
+                return Http::response(['id' => 'FILE1', 'webViewLink' => 'https://drive.google.com/file/d/FILE1/view']);
+            }
+            if ($r->method() === 'GET' && str_contains($url, '/drive/v3/files')) {
+                $calls[] = ['list', $url];
+                if (str_contains($url, "'".StaffInvoiceDrive::parentId()."' in parents")) {
+                    return Http::response(['files' => [['id' => 'OLD', 'name' => '202611【済】'], ['id' => 'M1', 'name' => '202612【済】']]]);
+                }
+
+                return Http::response(['files' => []]);
+            }
+            if ($r->method() === 'POST' && str_contains($url, '/drive/v3/files')) {
+                $calls[] = ['mkdir', $r['name'], $r['parents'][0]];
+
+                return Http::response(['id' => 'NEW-'.$r['name']]);
+            }
+
+            return Http::response([], 500);
+        });
+        $this->actingAsPerson($emp)->post('/staff-invoice-check/invoice/'.$inv->id.'/approve')->assertSessionHasNoErrors();
+        $inv->refresh();
+        $this->assertSame('stored', $inv->status);
+        $this->assertSame('FILE1', $inv->drive_file_id);
+        // 【修正】（差し戻しあり）【NEW】（はじめての月）【番号有】（T番号あり）
+        $this->assertSame('【修正】【NEW】【番号有】2611請求書_山田太郎.pdf', $inv->drive_file_name);
+        $mk = array_values(array_filter($calls, fn ($c) => $c[0] === 'mkdir'));
+        $this->assertSame([['mkdir', '戦', 'M1'], ['mkdir', '東京', 'NEW-戦']], $mk);
+        $up = collect($calls)->firstWhere(0, 'upload');
+        $this->assertStringContainsString('"parents":["NEW-東京"]', $up[1]);
+        $this->assertStringContainsString('【修正】【NEW】【番号有】2611請求書_山田太郎.pdf', $up[1]);
+        $this->assertNotNull(StaffInvoiceCheck::where('staff_id', $me->id)->value('checked_at'));
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('格納済み');
+        $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()->assertSee('OK・格納済み');
+        $this->assertSame(1, StaffBillingProfileLog::where('action', 'store')->count());
+    }
+
+    public function test_approve_without_drive_link_keeps_approved_and_can_retry(): void
+    {
+        $me = $this->readyStaff();
+        $this->actingAsPerson($me)->post('/staff/invoice/submit', ['ym' => '2026-11']);
+        $inv = StaffInvoice::firstOrFail();
+        $emp = $this->employee();
+        Http::fake();
+        $this->actingAsPerson($emp)->post('/staff-invoice-check/invoice/'.$inv->id.'/approve')->assertSessionHasErrors('store');
+        $inv->refresh();
+        $this->assertSame('approved', $inv->status);
+        $this->assertStringContainsString('連携', $inv->store_error);
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('格納する（やり直し）');
+        Http::assertNothingSent();
+    }
+
+    public function test_chatwork_notice_has_no_amounts_and_is_skipped_when_room_empty(): void
+    {
+        config(['services.chatwork.token' => 'TOKEN']);
+        Http::fake(['api.chatwork.com/*' => Http::response(['message_id' => '1'])]);
+        $me = $this->readyStaff();
+
+        // 部屋が空＝送らない
+        $this->actingAsPerson($me)->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasNoErrors();
+        Http::assertNothingSent();
+
+        // 部屋を入れる（管理者以上だけ）
+        $this->actingAsPerson($this->employee('employee'))->post('/staff-invoice-check/room', ['room' => '12345'])->assertStatus(403);
+        $this->actingAsPerson($this->employee('manager', '管理さん'))->post('/staff-invoice-check/room', ['room' => '12345'])->assertSessionHasNoErrors();
+        $this->assertSame('12345', Setting::get(StaffInvoiceFlow::ROOM_KEY));
+
+        $inv = StaffInvoice::firstOrFail();
+        $inv->forceFill(['status' => 'returned', 'was_returned' => true])->save();
+        $this->actingAsPerson($me)->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasNoErrors();
+        Http::assertSentCount(1);
+        Http::assertSent(function (HttpRequest $r) {
+            $body = (string) $r['body'];
+
+            return str_contains($r->url(), '/rooms/12345/messages')
+                && str_contains($body, '山田太郎さん') && str_contains($body, '2026年11月勤務分') && str_contains($body, '/staff-invoice-check?ym=2026-11')
+                && ! preg_match('/円|9,000|9000|7654321|千代田/u', $body);
+        });
+    }
+
+    public function test_expense_kind_and_lunch_cap_and_own_items(): void
+    {
+        $me = $this->readyStaff();
+        // 昼食費は上限（税込770円）を超えたら注意（保存はする）
+        $this->actingAsPerson($me)->post('/staff/invoice/expense', ['ym' => '2026-11', 'date' => '2026-11-03', 'amount' => '900', 'kind' => 'lunch',
+            'photo' => UploadedFile::fake()->image('r.jpg')])->assertSessionHas('warn');
+        $this->actingAsPerson($me)->post('/staff/invoice/expense', ['ym' => '2026-11', 'date' => '2026-11-03', 'amount' => '700', 'kind' => 'travel',
+            'photo' => UploadedFile::fake()->image('r.jpg')])->assertSessionMissing('warn');
+        // 自分で足す品目：数量×単価（切り捨て）・非課税も選べる・直す・消す
+        $this->actingAsPerson($me)->post('/staff/invoice/item', ['ym' => '2026-11', 'label' => '常勤勤務 11/5・12', 'qty' => '7.5', 'unit' => '時間', 'unit_price' => '1375', 'tax_type' => '10'])
+            ->assertSessionHasNoErrors();
+        $this->actingAsPerson($me)->post('/staff/invoice/item', ['ym' => '2026-11', 'label' => '資料の郵送代', 'qty' => '1', 'unit' => '式', 'unit_price' => '300', 'tax_type' => 'free']);
+        $item = StaffInvoiceItem::where('label', '資料の郵送代')->firstOrFail();
+        $this->assertSame(10312, StaffInvoiceItem::where('label', '常勤勤務 11/5・12')->firstOrFail()->amount());
+
+        $lines = StaffInvoiceFlow::lines(StaffInvoice::firstOrFail());
+        // 10%＝9,000＋昼食900＋常勤10,312／非課税＝立替の交通費700＋郵送代300
+        $this->assertSame(20212, $lines['taxable']);
+        $this->assertSame(1000, $lines['free']);
+        $this->assertCount(2, array_filter($lines['rows'], fn ($r) => ! empty($r['own'])));
+
+        // ほかの人は直せない・消せない
+        $other = $this->staff('ほかの人');
+        $this->actingAsPerson($other)->post('/staff/invoice/item/'.$item->id.'/delete')->assertNotFound();
+        $this->actingAsPerson($me)->post('/staff/invoice/item/'.$item->id.'/delete')->assertRedirect();
+        $this->assertSame(1, StaffInvoiceItem::count());
+    }
+}

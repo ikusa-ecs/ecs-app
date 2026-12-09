@@ -43,6 +43,11 @@ return [
         'client_secret' => env('GOOGLE_CALENDAR_CLIENT_SECRET'),
     ],
 
+    // スタッフの請求書PDFを置く親フォルダ（2026-12-09 小沼さん）。この中に「提出月YYYYMM／戦／拠点」を作って置く。正本＝App\Support\StaffInvoiceDrive。
+    'staff_invoice_drive' => [
+        'parent_id' => env('STAFF_INVOICE_DRIVE_PARENT_ID', '1tqiJl9zaC5FiRBZE6x3JfvBs0iwuW7-C'),
+    ],
+
     // 案件のドライブのフォルダを作る（2026-12-04 小沼さん・もとはGAS）。正本＝App\Support\ProjectDriveFolder。
     // 「どのコンテンツは、どの親フォルダに、どのひな形をコピーするか」の表は、ECSに写さずこのスプレッドシートのタブをその場で読む。
     //  sheet_id … 表のスプレッドシート／tab … タブの名前／range … 読む範囲（1行目が見出し：サービス・略称・運営ドライブ・運営シート…）

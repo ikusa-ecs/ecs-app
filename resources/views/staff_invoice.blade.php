@@ -1,14 +1,16 @@
 <!DOCTYPE html>
 {{-- スタッフ本人の「🧾 請求書」（第1歩・下書き・2026-12-09 小沼さん）。コントローラ＝StaffInvoiceController。
      明細と金額の正本＝StaffInvoiceDraft（社員側の請求書チェックと同じ）。ここでは計算し直さない。
-     ⚠ 住所・口座・インボイス番号・PDF・提出はまだ決まっていない＝この画面には出さない。
+     第2歩（2026-12-09 小沼さん）：請求元・振込先の登録へのリンク／自分で足す品目／PDF／提出・差し戻し・OK・格納の状態。
+     ⚠ 住所・口座の値はこの画面に出さない（登録ずみか、だけ）。値を出すのは登録の画面（staff_billing_profile）だけ。
+     提出後（差し戻し以外）は入力欄を止める（fieldset disabled）＝サーバー側でも止めている（StaffInvoiceController::locked）。
      スマホで使う前提＝1列・大きめのボタン。色は共通の変数（var(--panel)・var(--ink)・var(--line)）だけで書く。 --}}
 <html lang="ja" data-theme="{{ \App\Support\Themes::current() }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   @include('partials.pwa_head')
-  <title>請求書（下書き）｜ECS スタッフ画面</title>
+  <title>請求書｜ECS スタッフ画面</title>
   <link rel="stylesheet" href="/ecs/style.css?v={{ \App\Support\Asset::ver('ecs/style.css') }}">
   @verbatim
   <style>
@@ -57,6 +59,18 @@
     .iv-add { display: grid; gap: 8px; margin-top: 8px; }
     .iv-add label { font-size: 13px; display: grid; gap: 3px; }
     .iv-total { display: flex; justify-content: space-between; font-size: 13.5px; padding: 3px 0; }
+    .iv-state { border-radius: 10px; padding: 10px 12px; font-size: 13.5px; line-height: 1.7; border: 1px solid var(--line); margin-bottom: 10px; }
+    .iv-state.returned { background: var(--warn-soft); border-color: var(--warn); }
+    .iv-state.done { background: var(--brand-soft); }
+    .iv-state b.lb { font-size: 15px; }
+    .iv-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .iv-links a { font-size: 13.5px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); text-decoration: none; background: var(--panel); }
+    .iv-body fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    .iv-body select { font-size: 15px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-family: inherit; }
+    .iv-item-row { border-top: 1px solid var(--line); padding: 8px 0; font-size: 13.5px; }
+    .iv-item-row .top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .iv-item-row .amt { font-weight: 700; margin-left: auto; }
+    .iv-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .iv-total.grand { font-size: 17px; font-weight: 800; border-top: 2px solid var(--line); margin-top: 4px; padding-top: 6px; }
   </style>
   @endverbatim
@@ -65,7 +79,7 @@
 <div class="iv-shell">
   <div class="iv-head">
     <a href="/staff-portal">← スタッフ画面にもどる</a>
-    <h1>🧾 請求書（下書き）</h1>
+    <h1>🧾 請求書（{{ $statusLabel }}）</h1>
   </div>
   <div class="iv-body">
 
@@ -86,9 +100,30 @@
       </form>
       <p class="iv-sub" style="margin-top:8px;">
         ECSに入っている<b>確定</b>のアサインから、明細と金額を自動で出しています。あなたが入れるのは<b>交通費</b>と<b>立替</b>だけです。
-        締切は<b>{{ $deadline }}</b>（翌月5日）。いまは<b>下書きの保存</b>まで（提出のしかたは、決まりしだいお知らせします）。
+        締切は<b>{{ $deadline }}</b>（翌月5日）。できあがったら、いちばん下の「提出する」を押してください。
         @if ($savedAt)<br>最後に保存：{{ $savedAt }}@endif
       </p>
+      <div class="iv-links">
+        <a href="/staff/invoice/profile?ym={{ $ym }}">🏠 請求元・振込先の登録 {{ $profileDone ? '（登録ずみ）' : '（⚠ まだ）' }}</a>
+        <a href="/staff/invoice/pdf?ym={{ $ym }}" target="_blank" rel="noopener">📄 PDFを見る</a>
+      </div>
+    </div>
+
+    {{-- いまの状態（下書き／提出済み／差し戻し／OK・格納済み・2026-12-09 小沼さん） --}}
+    <div class="iv-state {{ $status === 'returned' ? 'returned' : (in_array($status, ['approved', 'stored'], true) ? 'done' : '') }}">
+      <b class="lb">いまの状態：{{ $statusLabel }}</b>
+      @if ($status === 'draft')
+        <br>まだ提出していません。入れ終わったら、いちばん下の「提出する」を押してください。
+      @elseif ($status === 'submitted')
+        <br>{{ $invoice->submitted_at->format('n/j H:i') }} に提出しました。会社でチェックしています（このあいだは直せません）。
+        @if ($invoice->isLate())<br>※ 締切（翌月5日）を過ぎての提出です。@endif
+      @elseif ($status === 'returned')
+        <br>担当から<b>差し戻し</b>がありました。直してから、もう一度「提出する」を押してください。
+        <div style="margin-top:6px; white-space:pre-wrap;">💬 {{ $invoice->return_comment }}</div>
+        <div class="iv-sub" style="margin:4px 0 0;">{{ $invoice->returned_at?->format('n/j H:i') }} {{ $invoice->returned_by }}</div>
+      @else
+        <br>OKになりました。{{ $status === 'stored' ? '会社の置き場所に入りました。お支払いをお待ちください。' : 'このあと会社の置き場所に入ります。' }}
+      @endif
     </div>
 
     {{-- ① 働いた日（確定のアサイン） --}}
@@ -133,6 +168,7 @@
       <p class="iv-sub">往復の金額を入れてください。<b>はじめは前回の金額</b>が入っています（違う日は直してください）。かからなかった日は 0 か空にしてください。往復{{ number_format($travelCap) }}円を超える日は注意が出ます（保存はできます。理由を区間メモに書いてください）。</p>
       @if ($travels)
         <form method="POST" action="/staff/invoice/travel" id="travelForm">@csrf
+          <fieldset @disabled(! $editable)>
           <input type="hidden" name="ym" value="{{ $ym }}">
           @foreach ($travels as $i => $t)
             <div class="iv-tr {{ ($t['amount'] ?? 0) > $travelCap ? 'is-over' : '' }}">
@@ -146,7 +182,8 @@
               @if ($t['prefilled'])<span class="pre">前回の金額を入れています（まだ保存していません）</span>@endif
             </div>
           @endforeach
-          <div style="margin-top:8px;"><button type="submit" class="iv-btn">交通費を下書きに保存</button></div>
+          @if ($editable)<div style="margin-top:8px;"><button type="submit" class="iv-btn">交通費を下書きに保存</button></div>@endif
+          </fieldset>
         </form>
       @else
         <p class="iv-sub">働いた日がないので、交通費の欄はありません。</p>
@@ -160,33 +197,122 @@
       @foreach ($expenses as $e)
         <div class="iv-ex">
           <span>{{ $e->date->format('n/j') }}</span>
+          <span>［{{ $expenseKinds[\App\Support\StaffInvoicePdf::expenseKind($e->kind)][0] }}］</span>
           <span class="amt">{{ number_format($e->amount) }}円</span>
+          @if (($expenseKinds[\App\Support\StaffInvoicePdf::expenseKind($e->kind)][2] ?? null) && $e->amount > $expenseKinds[\App\Support\StaffInvoicePdf::expenseKind($e->kind)][2])<span style="color:var(--warn); font-size:12px;">⚠ 上限（税込{{ number_format($expenseKinds[\App\Support\StaffInvoicePdf::expenseKind($e->kind)][2]) }}円）超え</span>@endif
           <span class="memo">{{ $e->memo }}</span>
           <a href="/staff/invoice/photo/{{ $e->id }}" target="_blank" rel="noopener">📷 写真</a>
+          @if ($editable)
           <form method="POST" action="/staff/invoice/expense/{{ $e->id }}/delete" onsubmit="return confirm('この立替を消しますか？（写真も消えます）');">@csrf
             <button type="submit" class="iv-btn sub">消す</button>
           </form>
+          @endif
         </div>
       @endforeach
+      @if ($editable)
       <form method="POST" action="/staff/invoice/expense" enctype="multipart/form-data" class="iv-add">@csrf
         <input type="hidden" name="ym" value="{{ $ym }}">
+        {{-- 種類で税区分が変わる（2026-12-09 小沼さん）。正本＝StaffInvoicePdf::EXPENSE_KINDS。 --}}
+        <label>種類
+          <select name="kind" required>
+            @foreach ($expenseKinds as $k => $kd)
+              <option value="{{ $k }}" @selected(old('kind', 'travel') === $k)>{{ $kd[0] }}（{{ $kd[1] === 'free' ? '非課税' : '10%内税' }}{{ $kd[2] ? '・上限 税込'.number_format($kd[2]).'円' : '' }}）</option>
+            @endforeach
+          </select>
+        </label>
         <label>日付<input type="date" name="date" required value="{{ old('date') }}" min="{{ $month->format('Y-m-d') }}" max="{{ $month->copy()->endOfMonth()->format('Y-m-d') }}"></label>
         <label>金額（円）<input type="number" name="amount" required min="1" step="1" inputmode="numeric" value="{{ old('amount') }}"></label>
         <label>なにに使ったか<input type="text" name="memo" maxlength="200" placeholder="例 会場までのタクシー（担当の指示）" value="{{ old('memo') }}"></label>
         <label>レシート・領収書の写真（必須）<input type="file" name="photo" accept="image/*" required></label>
         <div><button type="submit" class="iv-btn">＋ 立替を足す</button></div>
       </form>
+      @endif
     </div>
 
-    {{-- ⑤ 合計 --}}
-    <div class="iv-card" id="totalCard" data-base="{{ (int) $draft['total'] }}" data-expense="{{ $expenseTotal }}" data-cap="{{ $travelCap }}">
-      <h2>⑤ 合計</h2>
+    {{-- ⑤ 自分で足す品目（常勤のぶんなど・2026-12-09 小沼さん）。金額＝数量×単価（円未満切り捨て）。 --}}
+    <div class="iv-card" id="items">
+      <h2>⑤ 自分で足す品目</h2>
+      <p class="iv-sub">ECSのアサインに無いお仕事（例：<b>常勤勤務 11/5・12</b>、時給 1,375円 × 7.5時間）は、ここに自分で足してください。金額は「数量 × 単価」です（1円未満は切り捨て）。担当がチェックで確かめます。</p>
+      @foreach ($items as $it)
+        <div class="iv-item-row">
+          <div class="top">
+            <span>{{ $it->label }}{{ $it->memo ? '（'.$it->memo.'）' : '' }}</span>
+            <span class="iv-sub" style="margin:0;">{{ $it->qtyText() }}{{ $it->unit }} × {{ number_format($it->unit_price) }}円・{{ $taxTypes[$it->tax_type] ?? '10%内税' }}</span>
+            <span class="amt">{{ number_format($it->amount()) }}円</span>
+          </div>
+          @if ($editable)
+            <details style="margin-top:4px;">
+              <summary class="iv-sub" style="display:inline; cursor:pointer;">✎ 直す・消す</summary>
+              <form method="POST" action="/staff/invoice/item" class="iv-add">@csrf
+                <input type="hidden" name="ym" value="{{ $ym }}"><input type="hidden" name="id" value="{{ $it->id }}">
+                <label>品目<input type="text" name="label" required maxlength="150" value="{{ $it->label }}"></label>
+                <div class="iv-grid2">
+                  <label>数量<input type="text" name="qty" required inputmode="decimal" value="{{ $it->qtyText() }}"></label>
+                  <label>単位<input type="text" name="unit" required maxlength="20" list="ivUnits" value="{{ $it->unit }}"></label>
+                  <label>単価（円）<input type="number" name="unit_price" required min="1" step="1" inputmode="numeric" value="{{ $it->unit_price }}"></label>
+                  <label>税<select name="tax_type">@foreach ($taxTypes as $tk => $tl)<option value="{{ $tk }}" @selected($it->tax_type === $tk)>{{ $tl }}</option>@endforeach</select></label>
+                </div>
+                <label>メモ（任意）<input type="text" name="memo" maxlength="200" value="{{ $it->memo }}"></label>
+                <div><button type="submit" class="iv-btn sub">直す</button></div>
+              </form>
+              <form method="POST" action="/staff/invoice/item/{{ $it->id }}/delete" onsubmit="return confirm('この品目を消しますか？');" style="margin-top:6px;">@csrf
+                <button type="submit" class="iv-btn sub">消す</button>
+              </form>
+            </details>
+          @endif
+        </div>
+      @endforeach
+      @if ($editable)
+        <form method="POST" action="/staff/invoice/item" class="iv-add">@csrf
+          <input type="hidden" name="ym" value="{{ $ym }}">
+          <label>品目<input type="text" name="label" required maxlength="150" placeholder="例 常勤勤務 11/5・12" value="{{ old('label') }}"></label>
+          <div class="iv-grid2">
+            <label>数量<input type="text" name="qty" required inputmode="decimal" placeholder="例 7.5" value="{{ old('qty') }}"></label>
+            <label>単位<input type="text" name="unit" required maxlength="20" list="ivUnits" value="{{ old('unit', '時間') }}"></label>
+            <label>単価（円）<input type="number" name="unit_price" required min="1" step="1" inputmode="numeric" placeholder="例 1375" value="{{ old('unit_price') }}"></label>
+            <label>税<select name="tax_type">@foreach ($taxTypes as $tk => $tl)<option value="{{ $tk }}" @selected(old('tax_type', '10') === $tk)>{{ $tl }}</option>@endforeach</select></label>
+          </div>
+          <label>メモ（任意）<input type="text" name="memo" maxlength="200" value="{{ old('memo') }}"></label>
+          <div><button type="submit" class="iv-btn">＋ 品目を足す</button></div>
+        </form>
+        <datalist id="ivUnits">@foreach ($itemUnits as $u)<option value="{{ $u }}">@endforeach</datalist>
+      @elseif (! count($items))
+        <p class="iv-sub">足した品目はありません。</p>
+      @endif
+    </div>
+
+    {{-- ⑥ 合計 --}}
+    <div class="iv-card" id="totalCard" data-base="{{ (int) $draft['total'] }}" data-expense="{{ $expenseTotal + $itemTotal }}" data-cap="{{ $travelCap }}">
+      <h2>⑥ 合計</h2>
       <div class="iv-total"><span>報酬・手当</span><span>{{ number_format($draft['total']) }}円</span></div>
       <div class="iv-total"><span>交通費</span><span id="travelTotal">{{ number_format($travelTotal) }}円</span></div>
       <div class="iv-total"><span>立替</span><span>{{ number_format($expenseTotal) }}円</span></div>
-      <div class="iv-total grand"><span>合計</span><span id="grandTotal">{{ number_format($draft['total'] + $travelTotal + $expenseTotal) }}円</span></div>
-      @if ($hasUnsaved)<p class="iv-sub" style="margin-top:6px;">※ 交通費に、まだ保存していない「前回の金額」が入っています。「交通費を下書きに保存」を押すと保存されます。</p>@endif
+      <div class="iv-total"><span>自分で足した品目</span><span>{{ number_format($itemTotal) }}円</span></div>
+      <div class="iv-total grand"><span>合計</span><span id="grandTotal">{{ number_format($draft['total'] + $travelTotal + $expenseTotal + $itemTotal) }}円</span></div>
+      {{-- 税の分け方（PDFと同じ計算＝StaffInvoicePdf）。保存したぶんで計算する。 --}}
+      <p class="iv-sub" style="margin-top:6px;">
+        保存したぶんの税の分け方：10%対象 {{ number_format($lines['taxable']) }}円（うち消費税 {{ number_format($lines['tax']) }}円）／非課税 {{ number_format($lines['free']) }}円<br>
+        報酬・手当は10%の<b>税込み</b>（内税）、交通費は<b>非課税</b>です。ECSが自動で分けるので、自分で計算しなくて大丈夫です。
+      </p>
+      @if ($hasUnsaved && $editable)<p class="iv-sub" style="margin-top:6px;">※ 交通費に、まだ保存していない「前回の金額」が入っています。「交通費を下書きに保存」を押すと保存されます。</p>@endif
     </div>
+
+    {{-- 提出（2026-12-09 小沼さん）。締切を過ぎても出せる（遅れの印が付くだけ）。 --}}
+    @if ($editable)
+      <div class="iv-card" id="submit">
+        <h2>提出する</h2>
+        @if ($cannotSubmit)
+          <p class="iv-note">⚠ {{ $cannotSubmit }}</p>
+        @else
+          <p class="iv-sub">提出する前に「📄 PDFを見る」で中身を確かめてください。提出したあとは直せません（担当から差し戻されたら直せます）。<br>
+            交通費をまだ保存していなければ、先に「交通費を下書きに保存」を押してください。</p>
+          <form method="POST" action="/staff/invoice/submit" onsubmit="return confirm('{{ $month->format('n') }}月ぶんの請求書を提出しますか？');">@csrf
+            <input type="hidden" name="ym" value="{{ $ym }}">
+            <button type="submit" class="iv-btn">{{ $status === 'returned' ? '直したので、もう一度提出する' : '提出する' }}</button>
+          </form>
+        @endif
+      </div>
+    @endif
   </div>
 </div>
 @verbatim

@@ -75,10 +75,10 @@ final class StaffInvoiceView
             return [];
         }
         $out = [];
-        $invoices = StaffInvoice::with(['travels', 'expenses'])->where('ym', $ym)->whereIn('staff_id', $staffIds)->get();
+        $invoices = StaffInvoice::with(['travels', 'expenses', 'items'])->where('ym', $ym)->whereIn('staff_id', $staffIds)->get();
         foreach ($invoices as $inv) {
             $travels = $inv->travels->whereNotNull('amount');
-            if ($travels->isEmpty() && $inv->expenses->isEmpty()) {
+            if ($travels->isEmpty() && $inv->expenses->isEmpty() && $inv->items->isEmpty()) {
                 continue;
             }
             $out[$inv->staff_id] = [
@@ -88,11 +88,15 @@ final class StaffInvoiceView
                     ->map(fn ($t) => $t->date->format('n/j').' '.number_format($t->amount).'円')->values()->all(),
                 'expenses' => $inv->expenses->map(fn ($e) => [
                     'md' => $e->date->format('n/j'),
+                    'kind' => StaffInvoicePdf::EXPENSE_KINDS[StaffInvoicePdf::expenseKind($e->kind)][0],
                     'amount' => (int) $e->amount,
                     'memo' => (string) ($e->memo ?? ''),
                     'photoUrl' => '/staff/invoice/photo/'.$e->id,
                 ])->values()->all(),
                 'expenseTotal' => (int) $inv->expenses->sum('amount'),
+                // 本人が自分で足した品目（常勤のぶんなど・2026-12-09 小沼さん）。チェック画面で目立たせる。
+                'items' => $inv->items->map(fn ($i) => ['label' => (string) $i->label, 'qty' => $i->qtyText().$i->unit,
+                    'amount' => $i->amount(), 'tax' => $i->tax_type === 'free' ? '非課税' : '10%内税'])->values()->all(),
                 'updatedAt' => $inv->updated_at?->format('n/j H:i') ?? '',
             ];
         }

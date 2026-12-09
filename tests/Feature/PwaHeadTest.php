@@ -10,8 +10,9 @@ use Tests\TestCase;
  */
 class PwaHeadTest extends TestCase
 {
-    /** ガイド2枚は頭全体が verbatim の中なので入れない（入れても Blade が読まない）。 */
-    private const NOT_HERE = ['guide.blade.php', 'guide_staff.blade.php'];
+    /** ガイド2枚は頭全体が verbatim の中なので入れない（入れても Blade が読まない）。
+     *  請求書PDFのひな形（pdf/staff_invoice_pdf・dompdf が読む＝画面ではない・2026-12-09 小沼さん）も入れない。 */
+    private const NOT_HERE = ['guide.blade.php', 'guide_staff.blade.php', 'staff_invoice_pdf.blade.php'];
 
     public function test_every_page_with_head_includes_pwa_partial(): void
     {

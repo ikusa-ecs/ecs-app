@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\Assignment;
 use App\Models\Person;
+use App\Models\Project;
 use App\Models\StaffAllowance;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -67,5 +69,39 @@ final class StaffInvoiceMonth
     public static function draft(Person $p, array $cases, array $allowances): array
     {
         return StaffInvoiceDraft::build($cases, (string) ($p->nearest_station ?? ''), $allowances, self::rates($p));
+    }
+
+    /**
+     * スタッフ本人の1か月ぶん（スタッフの請求書画面・PDF・提出で同じものを使う・2026-12-09 小沼さん）。
+     * スタッフに見せるのは「確定」のアサインだけ（仮＝まだ調整中は見せない）。中止になった案件も出さない
+     * （キャンセル料があれば社員が手当の記録に入れる＝品目に出る）。
+     *
+     * @return array{person: Person, cases: list<array<string, mixed>>, all: list<array<string, mixed>>, allow: list<array<string, mixed>>, draft: array}
+     */
+    public static function own(Person $me, Carbon $month): array
+    {
+        $mb = self::build([$me->id], $month);
+        $all = $mb['byStaff']->get($me->id, []);
+        $allow = $mb['allowByStaff']->get($me->id, collect())->values()->all();
+        $person = $mb['people']->get($me->id) ?? $me;
+        $mine = array_values(array_filter($all, fn ($c) => $c['status'] === '確定' && empty($c['cancelled'])));
+
+        return ['person' => $person, 'cases' => $mine, 'all' => $all, 'allow' => $allow, 'draft' => self::draft($person, $mine, $allow)];
+    }
+
+    /**
+     * この月より前に「確定」の稼働がある人（NEW の判定・2026-12-09 小沼さん）。中止になった案件のぶんは数えない。
+     * 返り値＝[staff_id => true]。請求書チェックの NEW と、格納のファイル名の【NEW】で同じものを使う。
+     *
+     * @param  list<string>  $staffIds
+     */
+    public static function workedBefore(array $staffIds, Carbon $month): array
+    {
+        return Assignment::whereIn('staff_id', $staffIds)
+            ->where('status', '確定')
+            ->whereDate('date', '<', $month->copy()->startOfMonth()->format('Y-m-d'))
+            ->where(fn ($q) => $q->whereNull('project_id')
+                ->orWhereNotIn('project_id', Project::where('is_cancelled', true)->select('id')))
+            ->distinct()->pluck('staff_id')->flip()->map(fn () => true)->all();
     }
 }

@@ -3,10 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\Person;
+use App\Models\StaffBillingProfile;
 use App\Models\StaffInvoice;
 use App\Models\StaffInvoiceExpense;
+use App\Models\StaffInvoiceItem;
+use App\Support\ReadOnlyAccounts;
+use App\Support\StaffBillingAccess;
 use App\Support\StaffInvoiceDraft;
+use App\Support\StaffInvoiceFlow;
 use App\Support\StaffInvoiceMonth;
+use App\Support\StaffInvoicePdf;
 use App\Support\StaffInvoiceView;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -23,7 +29,8 @@ use Illuminate\Support\Facades\Storage;
  *   ・交通費を日ごとに入れる（前回の金額をあらかじめ入れておく・往復3,000円を超えたら注意を出すだけ）
  *   ・立替を写真つきで入れる（写真は storage/app/private＝URLを知っていても直接は開けない）
  *   ・下書きとして保存（1人×1か月で1つ）
- * ⚠ まだ作らない（決まっていない）：住所・口座・インボイス番号・PDF・提出ボタン。
+ * 第2歩（2026-12-09 小沼さん）：請求元・振込先の登録（StaffBillingProfile・暗号化）／PDF（StaffInvoicePdf）／提出（StaffInvoiceFlow）。
+ *   提出したあとは直せない（差し戻されたら直せる＝locked）。
  * ⚠ 見る・直すのは**いつもログインしている本人の分だけ**（URLに人のIDを持たせない）。
  *   写真だけは社員以上も開ける（請求書チェックで確かめるため）。
  */
@@ -36,18 +43,14 @@ class StaffInvoiceController extends Controller
         $month = StaffInvoiceView::resolveMonth($request->query('ym'));
         $ym = $month->format('Y-m');
 
-        // 集め方の正本＝StaffInvoiceMonth（社員側の請求書チェックと同じ）。
-        $mb = StaffInvoiceMonth::build([$me->id], $month);
-        $all = $mb['byStaff']->get($me->id, []);
-        $allow = $mb['allowByStaff']->get($me->id, collect())->values()->all();
-        $person = $mb['people']->get($me->id) ?? $me;
-
-        // スタッフに見せるのは「確定」のアサインだけ（スタッフ画面と同じ・仮＝まだ調整中は見せない）。
-        // 中止になった案件も出さない（キャンセル料があれば社員が手当の記録に入れる＝下の品目に出る）。
-        $mine = array_values(array_filter($all, fn ($c) => $c['status'] === '確定' && empty($c['cancelled'])));
+        // 集め方の正本＝StaffInvoiceMonth（社員側の請求書チェック・PDFと同じ）。スタッフに見せるのは「確定」だけ・中止は出さない。
+        $own = StaffInvoiceMonth::own($me, $month);
+        $all = $own['all'];
+        $allow = $own['allow'];
+        $mine = $own['cases'];
+        $draft = $own['draft'];
         $tentative = count(array_unique(array_map(fn ($c) => $c['ymd'],
             array_filter($all, fn ($c) => $c['status'] !== '確定' && empty($c['cancelled'])))));
-        $draft = StaffInvoiceMonth::draft($person, $mine, $allow);
 
         // 1日1かたまり（日付・案件・役割・実施形態）。
         $days = [];
@@ -67,7 +70,7 @@ class StaffInvoiceController extends Controller
             $notes[] = '予備日のアサインは金額に入っていません。実際に出た日があれば担当にお知らせください。';
         }
 
-        $invoice = StaffInvoice::with(['travels', 'expenses'])->where('staff_id', $me->id)->where('ym', $ym)->first();
+        $invoice = StaffInvoice::with(['travels', 'expenses', 'items'])->where('staff_id', $me->id)->where('ym', $ym)->first();
         $saved = $invoice ? $invoice->travels->keyBy(fn ($t) => $t->date->format('Y-m-d')) : collect();
         $last = StaffInvoiceView::lastTravel($me->id);
 
@@ -91,6 +94,11 @@ class StaffInvoiceController extends Controller
         })->all();
         $expenses = $invoice ? $invoice->expenses : collect();
 
+        // 提出・差し戻し・OK・格納（第2歩・2026-12-09 小沼さん）。税の分け方（10%対象・非課税）は PDF と同じ計算＝StaffInvoicePdf。
+        $profile = StaffBillingProfile::find($me->id);
+        $lines = $invoice ? StaffInvoiceFlow::lines($invoice, $own['person']) : StaffInvoicePdf::lines($draft, null);
+        $status = $invoice?->status ?: 'draft';
+
         return view('staff_invoice', [
             'me' => $me,
             'month' => $month,
@@ -107,7 +115,129 @@ class StaffInvoiceController extends Controller
             'hasUnsaved' => collect($travels)->contains('prefilled', true),
             'savedAt' => $invoice?->updated_at?->format('n/j H:i'),
             'deadline' => $month->copy()->addMonth()->day(5)->format('n/j'),
+            'invoice' => $invoice,
+            'status' => $status,
+            'statusLabel' => StaffInvoice::LABELS[$status] ?? $status,
+            'editable' => ! $invoice || $invoice->isEditable(),
+            'lines' => $lines,
+            // 請求元・振込先は「登録ずみか」だけ渡す（値は登録の画面でだけ出す）。
+            'profileDone' => (bool) $profile?->isComplete(),
+            'cannotSubmit' => StaffInvoiceFlow::cannotSubmit($invoice ?? new StaffInvoice(['status' => 'draft', 'ym' => $ym]), $profile, $lines),
+            'expenseKinds' => StaffInvoicePdf::EXPENSE_KINDS,
+            'items' => $invoice ? $invoice->items : collect(),
+            'itemUnits' => StaffInvoiceItem::UNITS,
+            'itemTotal' => $invoice ? (int) $invoice->items->sum(fn ($i) => $i->amount()) : 0,
+            'taxTypes' => StaffInvoiceItem::TAX_TYPES,
         ]);
+    }
+
+    /** 本人の請求書PDF（下書きでも見られる＝出す前に形を確かめる）。 */
+    public function pdf(Request $request)
+    {
+        $me = Auth::user();
+        abort_if(ReadOnlyAccounts::isReadOnly($me), 403);
+        $month = $this->ownMonth((string) $request->query('ym'));
+        $inv = StaffInvoice::firstOrNew(['staff_id' => $me->id, 'ym' => $month->format('Y-m')], ['status' => 'draft']);
+        $bytes = StaffInvoiceFlow::pdf($inv, false);
+        $name = StaffInvoicePdf::number($inv->ym, (string) (StaffBillingProfile::find($me->id)?->name ?: $me->name)).'.pdf';
+
+        return response($bytes, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "inline; filename=\"invoice.pdf\"; filename*=UTF-8''".rawurlencode($name),
+            'Cache-Control' => 'private, max-age=0, no-store',
+        ]);
+    }
+
+    /** 提出（本人）。請求元・振込先がそろっていて、品目が1つ以上あるとき。締切を過ぎても止めない（印だけ）。 */
+    public function submit(Request $request)
+    {
+        $me = Auth::user();
+        $data = $request->validate(['ym' => ['required', 'date_format:Y-m']]);
+        $month = $this->ownMonth($data['ym']);
+        $back = redirect('/staff/invoice?ym='.$month->format('Y-m'));
+
+        return DB::transaction(function () use ($me, $month, $back) {
+            $inv = $this->invoiceFor($me->id, $month->format('Y-m'));
+            $inv = StaffInvoice::with(['travels', 'expenses', 'items'])->lockForUpdate()->findOrFail($inv->id);
+            $lines = StaffInvoiceFlow::lines($inv, $me);
+            if ($why = StaffInvoiceFlow::cannotSubmit($inv, StaffBillingProfile::find($me->id), $lines)) {
+                return $back->withErrors(['submit' => $why]);
+            }
+            StaffInvoiceFlow::submit($inv, $lines, $me);
+
+            return $back->with('ok', '提出しました。会社でチェックします（差し戻しがあれば、この画面にコメントが出ます）。'
+                .($inv->isLate() ? '※ 締切（翌月5日）を過ぎての提出です。' : ''));
+        });
+    }
+
+    /** 請求元・振込先の登録（本人だけ・口座番号まで全部出すのはこの画面だけ）。 */
+    public function profile()
+    {
+        $me = Auth::user();
+        abort_if(ReadOnlyAccounts::isReadOnly($me), 403);
+        $p = StaffBillingProfile::find($me->id);
+
+        return view('staff_billing_profile', [
+            'me' => $me,
+            'p' => $p,
+            'name' => (string) ($p?->name ?: $me->name),
+            'fields' => StaffBillingProfile::FIELDS,
+            'back' => '/staff/invoice'.(preg_match('/^\d{4}-\d{2}$/', (string) request('ym')) ? '?ym='.request('ym') : ''),
+        ]);
+    }
+
+    public function saveProfile(Request $request)
+    {
+        $me = Auth::user();
+        abort_if(ReadOnlyAccounts::isReadOnly($me), 403);
+        // 全角の数字・ハイフンは半角に、空白は詰める（打ちまちがいで弾かないため）。
+        $in = $request->all();
+        foreach (['postal', 'tel', 'reg_no', 'bank_number'] as $k) {
+            $in[$k] = preg_replace('/\s+/u', '', mb_convert_kana((string) ($in[$k] ?? ''), 'as'));
+        }
+        $in['reg_no'] = strtoupper((string) $in['reg_no']);
+        $in['bank_holder'] = mb_convert_kana(trim((string) ($in['bank_holder'] ?? '')), 'KVC');   // ひらがな・半角カナ → 全角カナ
+        $data = validator($in, [
+            'name' => ['required', 'string', 'max:60'],
+            'postal' => ['required', 'regex:/^\d{3}-?\d{4}$/'],
+            'address' => ['required', 'string', 'max:200'],
+            'building' => ['nullable', 'string', 'max:200'],
+            'tel' => ['required', 'regex:/^[0-9-]{10,13}$/'],
+            'email' => ['required', 'email', 'max:200'],
+            'reg_no' => ['nullable', 'regex:/^T\d{13}$/'],
+            'bank_name' => ['required', 'string', 'max:60'],
+            'bank_branch' => ['required', 'string', 'max:60'],
+            'bank_type' => ['required', 'in:普通,当座'],
+            'bank_number' => ['required', 'regex:/^\d{4,8}$/'],
+            'bank_holder' => ['required', 'string', 'max:60', 'regex:/^[ァ-ヶー・（）()．.\-\s　]+$/u'],
+        ], [
+            'postal.regex' => '郵便番号は「123-4567」の形で入れてください。',
+            'tel.regex' => '電話番号は数字とハイフンで入れてください。',
+            'reg_no.regex' => '登録番号は「T」と13けたの数字です（例 T1234567890123）。無ければ空のままで大丈夫です。',
+            'bank_number.regex' => '口座番号は数字（4〜8けた）で入れてください。',
+            'bank_holder.regex' => '口座名義はカタカナで入れてください。',
+        ], array_map(fn ($v) => preg_replace('/（.*$/u', '', $v), StaffBillingProfile::FIELDS))->validate();
+        if (preg_match('/^\d{7}$/', $data['postal'])) {
+            $data['postal'] = substr($data['postal'], 0, 3).'-'.substr($data['postal'], 3);
+        }
+
+        $p = StaffBillingProfile::find($me->id) ?? new StaffBillingProfile(['staff_id' => $me->id]);
+        $changed = [];
+        foreach (array_keys(StaffBillingProfile::FIELDS) as $f) {
+            $v = trim((string) ($data[$f] ?? ''));
+            if ((string) ($p->{$f} ?? '') !== $v) {
+                $changed[] = $f;
+            }
+            $p->{$f} = $v === '' ? null : $v;
+        }
+        $p->has_reg_no = trim((string) ($data['reg_no'] ?? '')) !== '';
+        $p->save();
+        // 直した記録（どの項目か、の名前だけ）。
+        if ($changed) {
+            StaffBillingAccess::log($me, (string) $me->id, 'edit', $changed);
+        }
+
+        return redirect('/staff/invoice/profile')->with('ok', '請求元・振込先を保存しました。毎月の請求書に使います。');
     }
 
     /** 交通費（日ごと）を保存。送られた日のぶんで丸ごと入れ替える（本人の分だけ）。 */
@@ -122,6 +252,9 @@ class StaffInvoiceController extends Controller
             'travel.*.memo' => ['nullable', 'string', 'max:200'],
         ]);
         $month = $this->ownMonth($data['ym']);
+        if ($locked = $this->locked($me->id, $month)) {
+            return $locked;
+        }
         $rows = [];
         foreach ($data['travel'] ?? [] as $t) {
             // その月の日付だけ（ほかの月の行を混ぜない）。
@@ -158,13 +291,19 @@ class StaffInvoiceController extends Controller
             'date' => ['required', 'date_format:Y-m-d'],
             'amount' => ['required', 'integer', 'min:1', 'max:1000000'],
             'memo' => ['nullable', 'string', 'max:200'],
+            // 種類で税区分が変わる（交通費＝非課税／昼食費・その他＝10%内税・2026-12-09 小沼さん）。正本＝StaffInvoicePdf::EXPENSE_KINDS。
+            'kind' => ['nullable', 'in:'.implode(',', array_keys(StaffInvoicePdf::EXPENSE_KINDS))],
             'photo' => ['required', 'file', 'mimes:jpg,jpeg,png,gif,webp,heic,heif', 'max:'.StaffInvoiceView::PHOTO_MAX_KB],
         ], [
             'photo.required' => 'レシート・領収書の写真を付けてください。',
             'photo.mimes' => '写真（jpg・png・heic など）を選んでください。',
             'photo.max' => '写真が大きすぎます（10MBまで）。',
         ]);
+        $data['kind'] = StaffInvoicePdf::expenseKind($data['kind'] ?? null);   // 空＝その他
         $month = $this->ownMonth($data['ym']);
+        if ($locked = $this->locked($me->id, $month)) {
+            return $locked;
+        }
         if (! str_starts_with($data['date'], $month->format('Y-m').'-')) {
             return back()->withErrors(['date' => $month->format('n').'月の日付を入れてください。'])->withInput();
         }
@@ -173,12 +312,80 @@ class StaffInvoiceController extends Controller
         $path = $request->file('photo')->store('staff_invoices/'.$me->id.'/'.$month->format('Y-m'), 'local');
         DB::transaction(function () use ($me, $month, $data, $path) {
             $inv = $this->invoiceFor($me->id, $month->format('Y-m'));
-            $inv->expenses()->create(['date' => $data['date'], 'amount' => (int) $data['amount'],
+            $inv->expenses()->create(['date' => $data['date'], 'amount' => (int) $data['amount'], 'kind' => $data['kind'],
                 'memo' => trim((string) ($data['memo'] ?? '')) ?: null, 'photo_path' => $path]);
             $inv->touch();
         });
 
-        return redirect('/staff/invoice?ym='.$month->format('Y-m').'#expenses')->with('ok', '立替を下書きに足しました。');
+        $back = redirect('/staff/invoice?ym='.$month->format('Y-m').'#expenses')->with('ok', '立替を下書きに足しました。');
+        // 上限のある種類（昼食費＝税込770円）は、超えたら注意だけ出す（保存は止めない）。
+        $cap = StaffInvoicePdf::EXPENSE_KINDS[$data['kind']][2];
+
+        return $cap !== null && (int) $data['amount'] > $cap
+            ? $back->with('warn', StaffInvoicePdf::EXPENSE_KINDS[$data['kind']][0].'の上限（税込'.number_format($cap).'円）を超えています。保存はしました。理由をメモに書いておいてください。')
+            : $back;
+    }
+
+    /**
+     * 自分で足す品目を1つ足す・直す（id があれば直す・2026-12-09 小沼さん）。常勤のぶんなど、ECSのアサインに無い仕事。
+     * 金額＝数量×単価（円未満切り捨て）。提出前と差し戻し中だけ。
+     */
+    public function saveItem(Request $request)
+    {
+        $me = Auth::user();
+        $in = $request->all();
+        foreach (['qty', 'unit_price'] as $k) {
+            $in[$k] = str_replace([',', '，'], '', mb_convert_kana((string) ($in[$k] ?? ''), 'n'));
+        }
+        $data = validator($in, [
+            'ym' => ['required', 'date_format:Y-m'],
+            'id' => ['nullable', 'integer'],
+            'label' => ['required', 'string', 'max:150'],
+            'qty' => ['required', 'numeric', 'min:0.01', 'max:9999', 'decimal:0,2'],
+            'unit' => ['required', 'string', 'max:20'],
+            'unit_price' => ['required', 'integer', 'min:1', 'max:1000000'],
+            'tax_type' => ['required', 'in:'.implode(',', array_keys(StaffInvoiceItem::TAX_TYPES))],
+            'memo' => ['nullable', 'string', 'max:200'],
+        ], [
+            'label.required' => '品目（例 常勤勤務 11/5・12）を入れてください。',
+            'qty.decimal' => '数量は小数第2位まで入れられます（例 7.5）。',
+        ], ['label' => '品目', 'qty' => '数量', 'unit' => '単位', 'unit_price' => '単価', 'tax_type' => '税区分'])->validate();
+        $month = $this->ownMonth($data['ym']);
+        if ($locked = $this->locked($me->id, $month)) {
+            return $locked;
+        }
+        DB::transaction(function () use ($me, $month, $data) {
+            $inv = $this->invoiceFor($me->id, $month->format('Y-m'));
+            $row = ['label' => trim($data['label']), 'qty' => $data['qty'], 'unit' => trim($data['unit']), 'unit_price' => (int) $data['unit_price'],
+                'tax_type' => $data['tax_type'], 'memo' => trim((string) ($data['memo'] ?? '')) ?: null];
+            if (! empty($data['id'])) {
+                // 本人のこの月の品目だけ直せる（ほかの人・ほかの月の番号は 404）。
+                $item = $inv->items()->whereKey((int) $data['id'])->first();
+                abort_if(! $item, 404);
+                $item->update($row);
+            } else {
+                $inv->items()->create($row + ['sort' => (int) $inv->items()->max('sort') + 1]);
+            }
+            $inv->touch();
+        });
+
+        return redirect('/staff/invoice?ym='.$month->format('Y-m').'#items')->with('ok', empty($data['id']) ? '品目を足しました。' : '品目を直しました。');
+    }
+
+    /** 自分で足した品目を1つ消す（本人の分だけ・提出前と差し戻し中だけ）。 */
+    public function deleteItem(int $id)
+    {
+        $me = Auth::user();
+        $it = StaffInvoiceItem::with('invoice')->find($id);
+        abort_if(! $it || ! $it->invoice || $it->invoice->staff_id !== $me->id, 404);
+        $ym = $it->invoice->ym;
+        if (! $it->invoice->isEditable()) {
+            return redirect('/staff/invoice?ym='.$ym)->withErrors(['locked' => '提出したあとは直せません（差し戻されたら直せます）。']);
+        }
+        $it->delete();
+        $it->invoice->touch();
+
+        return redirect('/staff/invoice?ym='.$ym.'#items')->with('ok', '品目を1つ消しました。');
     }
 
     /** 立替を1件消す（本人の分だけ・写真も消す）。 */
@@ -188,6 +395,9 @@ class StaffInvoiceController extends Controller
         $e = StaffInvoiceExpense::with('invoice')->find($id);
         abort_if(! $e || ! $e->invoice || $e->invoice->staff_id !== $me->id, 404);
         $ym = $e->invoice->ym;
+        if (! $e->invoice->isEditable()) {
+            return redirect('/staff/invoice?ym='.$ym)->withErrors(['locked' => '提出したあとは直せません（差し戻されたら直せます）。']);
+        }
         Storage::disk('local')->delete($e->photo_path);
         $e->delete();
         $e->invoice->touch();
@@ -213,6 +423,16 @@ class StaffInvoiceController extends Controller
         abort_unless(in_array($ym, StaffInvoiceView::monthOptions(), true), 422);
 
         return Carbon::createFromFormat('Y-m-d', $ym.'-01')->startOfDay();
+    }
+
+    /** 提出したあと（差し戻し以外）は直せない。直せないときは画面に戻すレスポンス、直せるなら null。 */
+    private function locked(string $staffId, Carbon $month)
+    {
+        $inv = StaffInvoice::where('staff_id', $staffId)->where('ym', $month->format('Y-m'))->first();
+
+        return $inv && ! $inv->isEditable()
+            ? redirect('/staff/invoice?ym='.$month->format('Y-m'))->withErrors(['locked' => '提出したあとは直せません（差し戻されたら直せます）。'])
+            : null;
     }
 
     private function invoiceFor(string $staffId, string $ym): StaffInvoice
