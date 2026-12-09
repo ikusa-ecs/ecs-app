@@ -196,18 +196,20 @@ class SheetDiffPreviewTest extends TestCase
     public function test_audio_equipment_in_ecs_is_kept(): void
     {
         $me = $this->manager();
-        $this->actingAsPerson($me)->post('/past-import', ['csv' => $this->csv([$this->row([34 => 'サンワ'])])])
+        $this->actingAsPerson($me)->post('/past-import', ['csv' => $this->csv([$this->row([34 => 'サンワ', 44 => 'IKUSAカー'])])])
             ->assertRedirect('/past-import');
         $p = \App\Models\Project::query()->firstOrFail();
         $this->assertSame('サンワ', $p->audio_equipment, 'ECSが空のときはシートの音響が入る');
+        $this->assertSame('IKUSAカー', $p->transport, 'ECSが空のときはシートの移動が入る');
 
-        $p->update(['audio_equipment' => 'サンワ1号']);
-        $diff = $this->actingAsPerson($me)->post('/past-import/preview', ['csv' => $this->csv([$this->row([34 => 'サンワ'])])])
+        $p->update(['audio_equipment' => 'サンワ1号', 'transport' => 'IKUSAカー1号']);
+        $diff = $this->actingAsPerson($me)->post('/past-import/preview', ['csv' => $this->csv([$this->row([34 => 'サンワ', 44 => 'IKUSAカー'])])])
             ->assertOk()->json('rows.0.diff');
-        $this->assertSame('same', $diff['kind'], '音響の号数の違いが差分に出ています。');
+        $this->assertSame('same', $diff['kind'], '音響・移動の号数の違いが差分に出ています。');
 
-        $this->actingAsPerson($me)->post('/past-import', ['csv' => $this->csv([$this->row([34 => 'CLASSIC PRO中'])])]);
+        $this->actingAsPerson($me)->post('/past-import', ['csv' => $this->csv([$this->row([34 => 'CLASSIC PRO中', 44 => '電車'])])]);
         $this->assertSame('サンワ1号', $p->fresh()->audio_equipment, '取込でECSの音響が書き換わりました。');
+        $this->assertSame('IKUSAカー1号', $p->fresh()->transport, '取込でECSの移動が書き換わりました。');
     }
 
     public function test_an_empty_staff_column_does_not_report_removals(): void
