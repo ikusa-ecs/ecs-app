@@ -118,18 +118,18 @@ class StaffInvoiceTest extends TestCase
         $emp = PersonFactory::new()->create(['role' => 'employee', 'permission' => 'employee', 'office' => '東京']);
 
         // 写真なしは入らない
-        $this->actingAsPerson($me)->post('/staff/invoice/expense', ['ym' => '2026-11', 'date' => '2026-11-03', 'amount' => '1200', 'memo' => 'タクシー'])
+        $this->actingAsPerson($me)->post('/staff/invoice/expense', ['ym' => '2026-11', 'date' => '2026-11-03', 'amount' => '1200', 'memo' => '新幹線'])
             ->assertSessionHasErrors('photo');
         $this->assertSame(0, StaffInvoiceExpense::count());
 
-        $this->actingAsPerson($me)->post('/staff/invoice/expense', ['ym' => '2026-11', 'date' => '2026-11-03', 'amount' => '1200', 'memo' => 'タクシー',
+        $this->actingAsPerson($me)->post('/staff/invoice/expense', ['ym' => '2026-11', 'date' => '2026-11-03', 'amount' => '1200', 'memo' => '新幹線',
             'photo' => UploadedFile::fake()->image('receipt.jpg')])->assertRedirect();
         $e = StaffInvoiceExpense::firstOrFail();
         $this->assertStringStartsWith('staff_invoices/'.$me->id.'/2026-11/', $e->photo_path);
         Storage::disk('local')->assertExists($e->photo_path);
         $this->assertFalse(Storage::disk('public')->exists($e->photo_path));
 
-        $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()->assertSee('タクシー')->assertSee('1,200円');
+        $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()->assertSee('新幹線')->assertSee('1,200円');
         $this->actingAsPerson($me)->get('/staff/invoice/photo/'.$e->id)->assertOk();
         $this->actingAsPerson($emp)->get('/staff/invoice/photo/'.$e->id)->assertOk();
         $this->actingAsPerson($other)->get('/staff/invoice/photo/'.$e->id)->assertNotFound();

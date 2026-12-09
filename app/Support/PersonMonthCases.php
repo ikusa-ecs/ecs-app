@@ -58,8 +58,11 @@ final class PersonMonthCases
                 'sameKey' => $pr ? SameVenueKey::of($d->format('Y-m-d'), $pr->client, $pr->location) : null,
                 // 中止になった案件も消さずに印を付けて出す（キャンセル料の請求が来ることがあるため）。
                 'cancelled' => $pr ? (bool) $pr->is_cancelled : false,
-                // 規模（大型手当を自動で数える・2026-12-09 小沼さん）。決め方の正本＝PositionTemplate::scaleOf（参加人数が先）。分からなければ ''。
-                'scale' => $pr ? (string) (PositionTemplate::scaleOf($pr) ?? '') : '',
+                // 規模（大型手当を自動で数える・2026-12-09 小沼さん）。分からなければ ''。
+                // ⚠ 案件に書いた「規模」を先に使う（12/9 小沼さん：規模は小型なのに参加人数600名で大型手当が付いた）。
+                //   規模が空のときだけ参加人数から決める（PositionTemplate::scaleOf）。
+                'scale' => $pr ? (in_array((string) $pr->scale, \App\Support\RoleRequirementCsv::SCALES, true)
+                    ? (string) $pr->scale : (string) (PositionTemplate::scaleOf($pr) ?? '')) : '',
             ];
         }
 

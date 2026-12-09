@@ -222,7 +222,7 @@
         </label>
         <label>日付<input type="date" name="date" required value="{{ old('date') }}" min="{{ $month->format('Y-m-d') }}" max="{{ $month->copy()->endOfMonth()->format('Y-m-d') }}"></label>
         <label>金額（円）<input type="number" name="amount" required min="1" step="1" inputmode="numeric" value="{{ old('amount') }}"></label>
-        <label>なにに使ったか<input type="text" name="memo" maxlength="200" placeholder="例 会場までのタクシー（担当の指示）" value="{{ old('memo') }}"></label>
+        <label>なにに使ったか<input type="text" name="memo" maxlength="200" placeholder="例 新幹線 東京→名古屋（担当の指示）" value="{{ old('memo') }}"></label>
         <label>レシート・領収書の写真（必須）<input type="file" name="photo" accept="image/*" required></label>
         <div><button type="submit" class="iv-btn">＋ 立替を足す</button></div>
       </form>
@@ -286,8 +286,9 @@
       <h2>⑥ 合計</h2>
       <div class="iv-total"><span>報酬・手当</span><span>{{ number_format($draft['total']) }}円</span></div>
       <div class="iv-total"><span>交通費</span><span id="travelTotal">{{ number_format($travelTotal) }}円</span></div>
-      <div class="iv-total"><span>立替</span><span>{{ number_format($expenseTotal) }}円</span></div>
-      <div class="iv-total"><span>自分で足した品目</span><span>{{ number_format($itemTotal) }}円</span></div>
+      {{-- 立替・自分で足した品目は、ない人（0円）には出さない（2026-12-09 小沼さん）。 --}}
+      @if ($expenseTotal != 0)<div class="iv-total"><span>立替</span><span>{{ number_format($expenseTotal) }}円</span></div>@endif
+      @if ($itemTotal != 0)<div class="iv-total"><span>自分で足した品目</span><span>{{ number_format($itemTotal) }}円</span></div>@endif
       <div class="iv-total grand"><span>合計</span><span id="grandTotal">{{ number_format($draft['total'] + $travelTotal + $expenseTotal + $itemTotal) }}円</span></div>
       {{-- 税の分け方（PDFと同じ計算＝StaffInvoicePdf）。保存したぶんで計算する。 --}}
       <p class="iv-sub" style="margin-top:6px;">
