@@ -111,7 +111,9 @@ class StaffInvoiceSubmitTest extends TestCase
         // 本人の入力欄には全部出る
         $this->actingAsPerson($me)->get('/staff/invoice/profile')->assertOk()->assertSee('7654321');
         // 請求書の画面には値を出さない（登録ずみか、だけ）
-        $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()->assertSee('登録ずみ')->assertDontSee('7654321')->assertDontSee('千代田1-1');
+        $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()->assertSee('登録ずみ')->assertDontSee('7654321')->assertDontSee('千代田1-1')
+            // 提出の横にも「PDFを見る」（12/9 小沼さん）＝上と下の2か所。
+            ->assertSeeInOrder(['📄 PDFを見る', '<h2>提出する</h2>', '📄 PDFを見る'], false);
     }
 
     public function test_only_owner_and_manager_can_see_billing_details(): void

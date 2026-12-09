@@ -304,13 +304,18 @@
         <h2>提出する</h2>
         @if ($cannotSubmit)
           <p class="iv-note">⚠ {{ $cannotSubmit }}</p>
+          <a class="iv-btn sub" href="/staff/invoice/pdf?ym={{ $ym }}" target="_blank" rel="noopener" style="text-decoration:none; font-size:15px; padding:10px 16px; display:inline-block;">📄 PDFを見る</a>
         @else
           <p class="iv-sub">提出する前に「📄 PDFを見る」で中身を確かめてください。提出したあとは直せません（担当から差し戻されたら直せます）。<br>
             交通費をまだ保存していなければ、先に「交通費を下書きに保存」を押してください。</p>
-          <form method="POST" action="/staff/invoice/submit" onsubmit="return confirm('{{ $month->format('n') }}月ぶんの請求書を提出しますか？');">@csrf
-            <input type="hidden" name="ym" value="{{ $ym }}">
-            <button type="submit" class="iv-btn">{{ $status === 'returned' ? '直したので、もう一度提出する' : '提出する' }}</button>
-          </form>
+          {{-- PDFを見るは提出の横にも置く（2026-12-09 小沼さん：全部入れると下まで来るので、上まで戻らずに確かめられるように）。 --}}
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <a class="iv-btn sub" href="/staff/invoice/pdf?ym={{ $ym }}" target="_blank" rel="noopener" style="text-decoration:none; font-size:15px; padding:10px 16px;">📄 PDFを見る</a>
+            <form method="POST" action="/staff/invoice/submit" style="margin:0;" onsubmit="return confirm('{{ $month->format('n') }}月ぶんの請求書を提出しますか？');">@csrf
+              <input type="hidden" name="ym" value="{{ $ym }}">
+              <button type="submit" class="iv-btn">{{ $status === 'returned' ? '直したので、もう一度提出する' : '提出する' }}</button>
+            </form>
+          </div>
         @endif
       </div>
     @endif

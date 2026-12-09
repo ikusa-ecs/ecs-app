@@ -143,18 +143,18 @@ class StaffInvoiceCheckTest extends TestCase
         $this->get('/staff-invoice-check?tab=rates')->assertSee('value="11000"', false)->assertSee('個別');
     }
 
-    /** 規模「大型」（参加人数で決まる）の本番は大型手当が自動で目安に入る（2026-12-09 小沼さん）。 */
+    /** 案件の規模が「大型」の本番は大型手当が自動で目安に入る（2026-12-09 小沼さん）。 */
     public function test_large_scale_project_adds_large_allowance(): void
     {
         $me = PersonFactory::new()->create(['role' => 'employee', 'office' => '東京']);
         $s = PersonFactory::new()->create(['role' => 'staff', 'office' => '東京']);
-        $p = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-10-12', 'format' => 'リアル', 'date_type' => '本番', 'guest_count' => 500, 'scale' => null]);
+        $p = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-10-12', 'format' => 'リアル', 'date_type' => '本番', 'guest_count' => 30, 'scale' => '大型']);
         Assignment::create(['project_id' => $p->id, 'staff_id' => $s->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-10-12']);
 
         $this->actingAsPerson($me)->get('/staff-invoice-check?ym=2026-10&tab=check')->assertOk()->assertSee('大型手当：10/12');
     }
 
-    /** 案件の「規模」が書いてあればそれを先に使う（12/9 小沼さん：小型なのに参加人数600名で大型手当が付いた）。 */
+    /** 大型は案件の「規模」だけで決める（12/9 小沼さん）：小型＋600名は付かない／規模が空＋600名も付かない／大型＋30名は付く。 */
     public function test_project_scale_wins_over_guest_count(): void
     {
         $me = PersonFactory::new()->create(['role' => 'employee', 'office' => '東京']);
@@ -163,9 +163,11 @@ class StaffInvoiceCheckTest extends TestCase
         $large = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-10-13', 'format' => 'リアル', 'date_type' => '本番', 'guest_count' => 30, 'scale' => '大型']);
         Assignment::create(['project_id' => $small->id, 'staff_id' => $s->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-10-12']);
         Assignment::create(['project_id' => $large->id, 'staff_id' => $s->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-10-13']);
+        $blank = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-10-14', 'format' => 'リアル', 'date_type' => '本番', 'guest_count' => 600, 'scale' => null]);
+        Assignment::create(['project_id' => $blank->id, 'staff_id' => $s->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-10-14']);
 
         $this->actingAsPerson($me)->get('/staff-invoice-check?ym=2026-10&tab=check')->assertOk()
-            ->assertSee('大型手当：10/13')->assertDontSee('大型手当：10/12');
+            ->assertSee('大型手当：10/13')->assertDontSee('大型手当：10/12')->assertDontSee('10/13、14');
     }
 
     /** NEW＝この月がはじめての確定の稼働（2026-12-09 小沼さん）。前の月に確定があれば付けない・前の月が仮や中止だけなら付ける。 */
