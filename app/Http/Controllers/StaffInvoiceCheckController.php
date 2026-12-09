@@ -287,6 +287,7 @@ class StaffInvoiceCheckController extends Controller
             'wasReturned' => (bool) $inv->was_returned,
             'returnComment' => (string) ($inv->return_comment ?? ''),
             'returnedBy' => (string) ($inv->returned_by ?? ''),
+            'returnedAt' => $inv->returned_at ? $inv->returned_at->format('n/j H:i') : '',
             'approvedBy' => (string) ($inv->approved_by ?? ''),
             'storedAt' => $inv->stored_at?->format('n/j H:i') ?? '',
             'storedUrl' => (string) ($inv->drive_file_url ?? ''),

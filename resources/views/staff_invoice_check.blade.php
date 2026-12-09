@@ -20,6 +20,9 @@
   .si-table td.box { text-align: center; white-space: nowrap; width: 110px; }
   .si-table input[type=checkbox] { width: 20px; height: 20px; cursor: pointer; }
   .si-who { display: block; font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+  /* 差し戻しの理由（2026-12-09 小沼さん「内容あるけどちいちゃい」）＝読める大きさ・赤い枠。 */
+  .si-return { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: #fdecec; border: 1px solid #e7a1a1; color: #7a1c1c; font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
+  .si-return-by { font-size: 11px; font-weight: 400; margin-left: 4px; }
   .si-row.done td { opacity: .55; }
   .si-name { font-weight: 700; }
   /* はじめての稼働の印（2026-12-09 小沼さん） */
@@ -222,8 +225,12 @@
             <b>🧾 ECSで提出：{{ $ev['label'] }}</b>
             @if ($ev['submittedAt'] !== '')<span class="si-who" style="display:inline;">{{ $ev['submittedAt'] }} 提出</span>@endif
             @if ($ev['late'])<span class="si-late" title="締切（翌月5日）を過ぎての提出">遅れ</span>@endif
-            @if ($ev['wasReturned'])<span class="si-fmt">出し直し</span>@endif
+            @if ($ev['wasReturned'])<span class="si-fmt">再提出</span>@endif
             @if ($ev['total'])<span class="si-who" style="display:inline;">合計 {{ number_format($ev['total']) }}円</span>@endif
+            {{-- 再提出のときは、前に何で差し戻したかも出す（2026-12-09 小沼さん「なにの戻しなのかもわかるように」）。 --}}
+            @if ($ev['wasReturned'] && $ev['status'] !== 'returned' && $ev['returnComment'] !== '')
+              <div class="si-return"><b>↩ 前に差し戻した理由</b><span class="si-return-by">（{{ $ev['returnedAt'] }} {{ $ev['returnedBy'] }}）</span><br>{{ $ev['returnComment'] }}</div>
+            @endif
             <a class="si-copy" style="margin:0; text-decoration:none;" href="/staff-invoice-check/invoice/{{ $ev['id'] }}/pdf" target="_blank" rel="noopener">📄 PDFを開く{{ $isManager ? '' : '（確認用）' }}</a>
             @if ($ev['ownRows'])
               <div class="si-ownrows">✍ <b>本人が足した品目</b>（ECSのアサインに無いもの・よく確かめてください）：
@@ -251,7 +258,7 @@
               </div>
               @if ($ev['storeError'] !== '')<div class="si-warnline">⚠ {{ $ev['storeError'] }}</div>@endif
             @elseif ($ev['status'] === 'returned')
-              <div class="si-who">↩ 差し戻し中（{{ $ev['returnedBy'] }}）：{{ $ev['returnComment'] }}</div>
+              <div class="si-return"><b>↩ 差し戻し中・理由</b><span class="si-return-by">（{{ $ev['returnedAt'] }} {{ $ev['returnedBy'] }}）</span><br>{{ $ev['returnComment'] }}</div>
             @elseif ($ev['status'] === 'stored')
               <a class="si-who" style="display:inline;" href="{{ $ev['storedUrl'] }}" target="_blank" rel="noopener">📁 格納済み（{{ $ev['storedAt'] }}・{{ $ev['storedName'] }}）</a>
             @endif

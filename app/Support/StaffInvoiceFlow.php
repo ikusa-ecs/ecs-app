@@ -154,7 +154,7 @@ final class StaffInvoiceFlow
         $m = self::month($inv->ym);
         $body = '[info][title]🧾 請求書が提出されました[/title]'
             .$staff->name.'さん（'.((string) ($staff->office ?? '') ?: '拠点なし').'）'.$m->format('Y年n月').'勤務分'
-            .($inv->was_returned ? '（出し直し）' : '').($inv->isLate() ? '【締切後】' : '')."\n"
+            .($inv->was_returned ? '（再提出）' : '').($inv->isLate() ? '【締切後】' : '')."\n"
             .'請求書チェックで確かめてください：'.rtrim((string) config('app.url'), '/').'/staff-invoice-check?ym='.$inv->ym.'[/info]';
         try {
             $client->postMessage($room, $body);

@@ -32,7 +32,7 @@ use Tests\TestCase;
  * 確かめたいこと：
  *   ・請求元・振込先は暗号化してDBに入る／見てよい人だけ見られる（本人・管理者以上。社員・見るだけ共有アカウントはだめ）／記録が残る
  *   ・PDFの中身（取引先・請求書番号・10%内税と非課税の分け方）
- *   ・提出 → 📨自動 → 差し戻し → 出し直し → OK → ドライブ（フォルダの探し方・作り方・ファイル名）
+ *   ・提出 → 📨自動 → 差し戻し → 再提出 → OK → ドライブ（フォルダの探し方・作り方・ファイル名）
  *   ・チャットワーク（金額を入れない・部屋が空なら送らない）
  *   ・立替の種類（税区分・昼食費の上限）／自分で足す品目（数量×単価・切り捨て）
  */
@@ -229,7 +229,9 @@ class StaffInvoiceSubmitTest extends TestCase
         $this->assertTrue($inv->was_returned);
         $this->assertSame(19312, $inv->snapshot['total']);   // 9,000 ＋ 10,312
         // 本人が足した品目は、社員のチェック画面で目立つ
-        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('本人が足した品目')->assertSee('常勤勤務 11/5');
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('本人が足した品目')->assertSee('常勤勤務 11/5')
+            // 再提出の印と、前に何で差し戻したか（12/9 小沼さん）
+            ->assertSee('再提出')->assertSee('前に差し戻した理由')->assertSee('交通費の区間を書いてください')->assertDontSee('出し直し');
 
         // OK → ドライブ。親の中に「202612【済】」がある＝頭が合うのでそこを使う／「戦」「東京」は無いので作る
         config(['services.google_calendar.client_id' => 'cid', 'services.google_calendar.client_secret' => 'sec']);
