@@ -16,6 +16,8 @@ use Illuminate\Support\Carbon;
  * ⚠ 運転・スライド・事前レクチャーは、社員が「手当の記録」（staff_allowances・単価の正本＝StaffAllowances）に入れたぶんを足す。
  *   交通費・キャンセル料はECSでは分からない＝「要確認」として出すだけ。
  * ⚠ 単価をここ以外に書かない（マニュアルが変わったらここ1か所を直す）。
+ * ⚠ 手当の金額は請求書チェックの「⚙ 手当の種類と金額」タブで変えられる（2026-12-09 小沼さん）＝手当は必ず
+ *   StaffAllowances::amountOn（その日の金額）で数える。下の MC・LONG などの定数は、DBが無いときの予備。
  */
 final class StaffInvoiceDraft
 {
@@ -47,6 +49,18 @@ final class StaffInvoiceDraft
         $hasOwn = fn (string $kind) => (int) ($rates[$kind] ?? 0) > 0;
         $base = fn (string $kind) => $hasOwn($kind) ? (int) $rates[$kind] : self::BASE[$kind];
         $md = fn (string $ymd) => Carbon::parse($ymd)->format('n/j');
+        // 手当の1回の金額は「その日の金額」（2026-12-09 小沼さん「⚙ 手当の種類と金額」で変えられる＝変えた日より前は前の金額）。
+        $priceOn = fn (string $kind, string $ymd, int $fallback) => StaffAllowances::amountOn($kind, $ymd) ?? $fallback;
+        // 日付 => 回数 を、金額ごとに分ける（1か月の中で金額が変わったら、金額ごとに別の行にする）。日付の早い順。
+        $splitByPrice = function (string $kind, array $perDay, int $fallback) use ($priceOn) {
+            ksort($perDay);
+            $groups = [];
+            foreach ($perDay as $ymd => $n) {
+                $groups[$priceOn($kind, (string) $ymd, $fallback)][$ymd] = $n;
+            }
+
+            return $groups;
+        };
         // 「10/5、12、20」の書き方（マニュアルの例どおり＝同じ月は日だけ続ける）。
         $days = function (array $ymds) {
             sort($ymds);
@@ -118,19 +132,18 @@ final class StaffInvoiceDraft
                 $overlap[] = 'MC手当 '.$md($a['date']).'（大型MC手当と併用不可）';
             }
         }
-        if ($mc) {
-            ksort($mc);
-            $label = implode('、', array_map(fn ($y, $n) => $md($y).($n > 1 ? '('.$n.'案件)' : ''), array_keys($mc), $mc));
-            $n = array_sum($mc);
-            $items[] = ['label' => 'MC手当：'.$label, 'qty' => $n.'案件', 'price' => self::MC, 'amount' => self::MC * $n];
+        foreach ($splitByPrice('MC手当', $mc, self::MC) as $unit => $g) {
+            $label = implode('、', array_map(fn ($y, $n) => $md($y).($n > 1 ? '('.$n.'案件)' : ''), array_keys($g), $g));
+            $n = array_sum($g);
+            $items[] = ['label' => 'MC手当：'.$label, 'qty' => $n.'案件', 'price' => $unit, 'amount' => $unit * $n];
         }
 
         // ③ ロング手当（実施形態がリアルロング）。
         $long = array_fill_keys(array_unique(array_map(fn ($c) => $c['ymd'], array_filter($main, fn ($c) => ProjectFormats::countCode($c['format']) === 'long'))), 1);
         $addManualDays($long, 'ロング手当');
-        if ($long) {
-            $n = array_sum($long);
-            $items[] = ['label' => 'ロング手当：'.$days(array_keys($long)), 'qty' => $n.'回', 'price' => self::LONG, 'amount' => self::LONG * $n];
+        foreach ($splitByPrice('ロング手当', $long, self::LONG) as $unit => $g) {
+            $n = array_sum($g);
+            $items[] = ['label' => 'ロング手当：'.$days(array_keys($g)), 'qty' => $n.'回', 'price' => $unit, 'amount' => $unit * $n];
         }
 
         // ④ 前日設営手当・⑤ 事前リハーサル手当・4時間以上のリハ＝1日分は、**手当の記録だけを見る**（2026-10-13 baba）。
@@ -142,8 +155,10 @@ final class StaffInvoiceDraft
             foreach ($prepRows as $a) {
                 $perDay[$a['date']] = ($perDay[$a['date']] ?? 0) + $a['count'];
             }
-            $n = array_sum($perDay);
-            $items[] = ['label' => '前日設営手当：'.$days(array_keys($perDay)), 'qty' => $n.'回', 'price' => self::PREP, 'amount' => self::PREP * $n];
+            foreach ($splitByPrice('前日設営手当', $perDay, self::PREP) as $unit => $g) {
+                $n = array_sum($g);
+                $items[] = ['label' => '前日設営手当：'.$days(array_keys($g)), 'qty' => $n.'回', 'price' => $unit, 'amount' => $unit * $n];
+            }
         }
         foreach ($byKind['事前リハーサル手当'] ?? [] as $a) {
             $what = $a['project'] !== '' ? $a['project'] : $a['note'];
@@ -168,14 +183,12 @@ final class StaffInvoiceDraft
             }
         }
         $addManualDays($big, '大型手当');
-        if ($big) {
-            ksort($big);
-            $unit = (int) StaffAllowances::KINDS['大型手当'];
-            $n = array_sum($big);
+        foreach ($splitByPrice('大型手当', $big, (int) StaffAllowances::KINDS['大型手当']) as $unit => $g) {
+            $n = array_sum($g);
             // 1日1回なら「11/5、12」、同じ日に2案件以上ある日は MC手当と同じく「11/5(2案件)」。
-            $label = max($big) > 1
-                ? implode('、', array_map(fn ($y, $c) => $md($y).($c > 1 ? '('.$c.'案件)' : ''), array_keys($big), $big))
-                : $days(array_keys($big));
+            $label = max($g) > 1
+                ? implode('、', array_map(fn ($y, $c) => $md($y).($c > 1 ? '('.$c.'案件)' : ''), array_keys($g), $g))
+                : $days(array_keys($g));
             $items[] = ['label' => '大型手当：'.$label, 'qty' => $n.'回', 'price' => $unit, 'amount' => $unit * $n];
         }
 
@@ -185,9 +198,10 @@ final class StaffInvoiceDraft
             if (Lodging::hasPreStay($c['lodging'])) {
                 $prev = Carbon::parse($c['ymd'])->subDay()->format('Y-m-d');
                 $stayDays[$prev] = 1;
+                $stay = $priceOn('宿泊手当', $prev, self::STAY);
                 $items[] = ['label' => '前泊手当：'.$md($prev).'（'.$md($c['ymd']).'本番の'.$c['name'].'のため）'
                     .(str_contains($c['lodging'], '一部') ? '※一部前泊＝本人が泊まったか確認' : ''),
-                    'qty' => '1回', 'price' => self::STAY, 'amount' => self::STAY];
+                    'qty' => '1回', 'price' => $stay, 'amount' => $stay];
             }
         }
         foreach ($byKind['宿泊手当'] ?? [] as $a) {
@@ -206,20 +220,26 @@ final class StaffInvoiceDraft
             if (empty($byKind[$kind])) {
                 continue;
             }
-            $rows = $byKind[$kind];
-            $n = array_sum(array_column($rows, 'count'));
-            $unit = $rows[0]['unit'];
-            $perDay = [];
-            foreach ($rows as $a) {
-                $perDay[$a['date']] = ($perDay[$a['date']] ?? 0) + $a['count'];
+            // 1回の金額ごとに分ける（月の途中で金額を変えたとき・2026-12-09 小沼さん）。
+            $byUnit = [];
+            foreach ($byKind[$kind] as $a) {
+                $byUnit[$a['unit']][$a['date']] = ($byUnit[$a['unit']][$a['date']] ?? 0) + $a['count'];
             }
-            ksort($perDay);
-            $label = implode('、', array_map(fn ($y, $c) => $md($y).($c > 1 ? '('.$c.'回)' : ''), array_keys($perDay), $perDay));
-            $items[] = ['label' => $kind.'：'.$label, 'qty' => $n.($kind === 'スライド手当' ? '案件' : '回'), 'price' => $unit, 'amount' => $unit * $n];
+            uasort($byUnit, fn ($x, $y) => strcmp((string) min(array_keys($x)), (string) min(array_keys($y))));
+            foreach ($byUnit as $unit => $perDay) {
+                ksort($perDay);
+                $n = array_sum($perDay);
+                $label = implode('、', array_map(fn ($y, $c) => $md($y).($c > 1 ? '('.$c.'回)' : ''), array_keys($perDay), $perDay));
+                $items[] = ['label' => $kind.'：'.$label, 'qty' => $n.($kind === 'スライド手当' ? '案件' : '回'), 'price' => $unit, 'amount' => $unit * $n];
+            }
         }
         // 1件1行で出すもの（報酬規定「■追加報酬（手当）」・2026-10-13）。キャンセル料・遅刻の減額もここ。
         $perRow = ['事前レクチャー手当', 'MC巡回手当', '大型MC手当', '英語手当', 'リーダー手当', 'ディレクター手当',
             '片付け手当', '深夜設営手当', 'キャンセル料', StaffAllowances::LATE, 'その他'];
+        // 画面から足した種類（2026-12-09 小沼さん）も1件1行。止めた種類も、入っている行は数える。
+        foreach (StaffAllowances::customKinds(true) as $kind) {
+            $perRow[] = $kind;
+        }
         foreach ($perRow as $kind) {
             foreach ($byKind[$kind] ?? [] as $a) {
                 $what = $a['project'] !== '' ? $a['project'] : $a['note'];

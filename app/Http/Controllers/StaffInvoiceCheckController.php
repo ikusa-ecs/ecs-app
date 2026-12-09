@@ -123,7 +123,8 @@ class StaffInvoiceCheckController extends Controller
         // はじめに出すのは「請求書チェック」（2026-10-14 baba「手当は請求書担当の人が見ているので、請求書チェックを前に戻す」）。
         // ⚠ 10/13〜10/14 は手当の記録が先だった。手当の記録は ?tab=allowances。
         // 「スタッフ日当一覧」（?tab=rates・2026-12-09 小沼さん）＝在籍スタッフ全員の日給を一覧で見る・直す。
-        $tab = in_array($request->query('tab'), ['allowances', 'rates'], true) ? (string) $request->query('tab') : 'check';
+        // 「⚙ 手当の種類と金額」（?tab=kinds・2026-12-09 小沼さん）＝見るのは社員以上・変えるのは管理者以上。
+        $tab = in_array($request->query('tab'), ['allowances', 'rates', 'kinds'], true) ? (string) $request->query('tab') : 'check';
         $officeQ = $request->filled('office') ? '&office='.urlencode((string) $request->query('office')) : '';
         $tabQ = '&tab='.$tab;
         $base = '/staff-invoice-check?ym=';
@@ -131,7 +132,10 @@ class StaffInvoiceCheckController extends Controller
         return view('staff_invoice_check', [
             'month' => $month,
             'tab' => $tab,
-            'tabUrls' => ['allowances' => $base.$ym.$officeQ.'&tab=allowances', 'check' => $base.$ym.$officeQ.'&tab=check', 'rates' => $base.$ym.$officeQ.'&tab=rates'],
+            'tabUrls' => ['allowances' => $base.$ym.$officeQ.'&tab=allowances', 'check' => $base.$ym.$officeQ.'&tab=check', 'rates' => $base.$ym.$officeQ.'&tab=rates',
+                'kinds' => $base.$ym.$officeQ.'&tab=kinds'],
+            'kindTable' => $tab === 'kinds' ? StaffAllowances::kindTable() : [],
+            'canEditKinds' => in_array(Auth::user()->permission ?? '', ['manager', 'admin'], true),
             // スタッフ日当一覧（2026-12-09 小沼さん）。拠点の在籍スタッフ全員・よみがな順。空欄＝標準（StaffInvoiceDraft::BASE）。
             'rateList' => OfficeScope::applyToPeople(Person::staff(), $office)->inService()
                 ->orderByRaw("case when coalesce(nullif(name_kana, ''), '') = '' then 1 else 0 end")->orderBy('name_kana')->orderBy('name')
@@ -147,10 +151,10 @@ class StaffInvoiceCheckController extends Controller
             'allowances' => $allowRows,
             // よみがな（名前で探す欄で、ひらがなでも探せるように・2026-10-15 baba要望）
             'staffKana' => $people->map(fn ($p) => (string) ($p->name_kana ?? ''))->all(),
-            'allowanceKinds' => StaffAllowances::KINDS,
-            'allowanceHints' => StaffAllowances::HINTS,
+            'allowanceKinds' => StaffAllowances::kinds(),   // 止めた種類は出さない（2026-12-09）
+            'allowanceHints' => StaffAllowances::hints(),
             'allowanceSwitchable' => StaffAllowances::SWITCHABLE,
-            'allowanceNeedsAmount' => array_values(array_filter(array_keys(StaffAllowances::KINDS), fn ($k) => StaffAllowances::needsAmount($k))),
+            'allowanceNeedsAmount' => StaffAllowances::needsAmountKinds(),
             // 入力欄：案件を選ぶと、その案件にアサインされたスタッフがチェックで並ぶ（2026-10-13 baba
             // 「案件を選んだらアサインされていたスタッフで絞る・複数チェックして同じ内容を入れたい」）。
             // 名前を打って候補から足すとき用に、拠点の在籍スタッフ全員も渡す（案件登録のセールス欄と同じ仕組み）。

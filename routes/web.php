@@ -416,6 +416,10 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/staff-invoice-check/folder', [\App\Http\Controllers\StaffInvoiceCheckController::class, 'saveFolder']);
     // 人ごとの日給（空＝標準）を保存（2026-12-09 小沼さん）。
     Route::post('/staff-invoice-check/rate', [\App\Http\Controllers\StaffInvoiceCheckController::class, 'saveRate']);
+    // 手当の種類と金額（?tab=kinds・2026-12-09 小沼さん）。見るのは社員以上・変える／足す／止めるのは管理者以上。
+    Route::post('/staff-invoice-check/kinds/update', [\App\Http\Controllers\AllowanceKindController::class, 'update'])->middleware('tier:manager');
+    Route::post('/staff-invoice-check/kinds/add', [\App\Http\Controllers\AllowanceKindController::class, 'store'])->middleware('tier:manager');
+    Route::post('/staff-invoice-check/kinds/toggle', [\App\Http\Controllers\AllowanceKindController::class, 'toggle'])->middleware('tier:manager');
     // 社員別アサイン一覧（2026-10-13 baba）。見るだけ・社員以上。
     Route::get('/employee-assignments', [\App\Http\Controllers\EmployeeAssignmentsController::class, 'index']);
     // 手当の記録（運転・スライド・事前レクチャー・その他）＝請求書チェックと収支入力の両方から（2026-10-13）。

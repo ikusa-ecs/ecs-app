@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\AllowanceKindAmount;
+use App\Models\AllowanceKindSetting;
 use App\Models\Assignment;
 use App\Models\Project;
 use App\Models\StaffAllowance;
@@ -18,6 +20,8 @@ use Illuminate\Support\Carbon;
  * 【アサインから請求書の目安で自動に数えるもの】MC・宿泊（前泊）・ロング＝StaffInvoiceDraft。
  *   手当の記録に同じ日を入れても二重には数えない。
  * 大型手当＝1回3,000円（マニュアルには無い・2026-10-13 baba は2,000円→2026-12-09 小沼さん「3000円だった」）。
+ * 【金額・説明・種類は画面から変えられる】（2026-12-09 小沼さん・請求書チェックの「⚙ 手当の種類と金額」タブ）。
+ *   KINDS・HINTS は「何も変えていないときの規定」。読むときは kinds()／hints()／amountOn()／needsAmount() を通す。
  */
 final class StaffAllowances
 {
@@ -85,10 +89,233 @@ final class StaffAllowances
         'その他' => '金額とメモを入れてください',
     ];
 
-    /** 金額を手で入れる種類（その他）。 */
+    // ───────────────────────────────────────────────────────────────
+    // 画面から変えられる種類と金額（2026-12-09 小沼さん「⚙ 手当の種類と金額」タブ）。
+    // ⚠ 種類・金額・説明は**必ずここの関数から読む**（KINDS・HINTS を直接読まない＝変えた金額が効かなくなる）。
+    //   KINDS・HINTS は「何も変えていないときの規定」として残す。
+    //   ・金額の履歴（allowance_kind_amounts）＝「この日から この金額」。その日より前の手当は前の金額のまま。
+    //   ・足した種類・説明の書き換え（allowance_kind_settings）。
+    //   もとからある種類は名前を変えない・消さない（MC手当・宿泊手当など、名前で数え方が決まっているため）。
+    // ───────────────────────────────────────────────────────────────
+
+    private const CACHE = 'ecs.allowance_kinds';
+
+    /** 覚えておいた種類・金額を捨てる（書き換えたあと。モデルの保存で自動で呼ばれる）。 */
+    public static function flush(): void
+    {
+        $app = \Illuminate\Container\Container::getInstance();
+        if ($app->bound(self::CACHE)) {
+            $app->forgetInstance(self::CACHE);
+        }
+    }
+
+    /**
+     * 履歴と設定を1回だけ読む（1リクエストの中で使い回す）。
+     * DBが無いとき（DBを使わない単体テスト）・テーブルがまだ無いとき（migrate前）は、規定（KINDS・HINTS）のまま。
+     *
+     * @return array{history: array<string, list<array{from:string, amount:int, by:string}>>, settings: array<string, array{custom:bool, amount:?int, hint:?string, active:bool}>}
+     */
+    private static function data(): array
+    {
+        $app = \Illuminate\Container\Container::getInstance();
+        if ($app->bound(self::CACHE)) {
+            return $app->make(self::CACHE);
+        }
+        $d = ['history' => [], 'settings' => []];
+        if (! $app->bound('db')) {
+            return $d;
+        }
+        try {
+            foreach (AllowanceKindAmount::orderBy('effective_from')->orderBy('id')->get() as $r) {
+                $d['history'][$r->kind][] = ['from' => $r->effective_from->format('Y-m-d'), 'amount' => (int) $r->amount, 'by' => (string) ($r->created_by ?? '')];
+            }
+            foreach (AllowanceKindSetting::orderBy('sort')->orderBy('id')->get() as $r) {
+                $d['settings'][$r->kind] = ['custom' => (bool) $r->is_custom, 'amount' => $r->amount === null ? null : (int) $r->amount,
+                    'hint' => $r->hint, 'active' => (bool) $r->active];
+            }
+        } catch (\Illuminate\Database\QueryException) {
+            // テーブルがまだ無い（migrate前）＝規定の金額で動かす。
+        }
+        $app->instance(self::CACHE, $d);
+
+        return $d;
+    }
+
+    /** もとからある種類か（名前を変えない・消さない）。 */
+    public static function isBuiltin(string $kind): bool
+    {
+        return array_key_exists($kind, self::KINDS);
+    }
+
+    /** 画面から足した種類か（止めた種類も含む）。 */
+    public static function isCustom(string $kind): bool
+    {
+        return ! self::isBuiltin($kind) && (self::data()['settings'][$kind]['custom'] ?? false);
+    }
+
+    /** 足した種類が止めてあるか。 */
+    public static function isStopped(string $kind): bool
+    {
+        return self::isCustom($kind) && ! self::data()['settings'][$kind]['active'];
+    }
+
+    /**
+     * 足した種類の名前（足した順）。
+     *
+     * @return list<string>
+     */
+    public static function customKinds(bool $withStopped = false): array
+    {
+        $out = [];
+        foreach (self::data()['settings'] as $kind => $s) {
+            if ($s['custom'] && ! self::isBuiltin($kind) && ($withStopped || $s['active'])) {
+                $out[] = $kind;
+            }
+        }
+
+        return $out;
+    }
+
+    /** 金額が決まっている種類か（false＝毎回金額を入れる・1日分として数える）。 */
+    public static function isFixed(string $kind): bool
+    {
+        if (self::isBuiltin($kind)) {
+            return self::KINDS[$kind] !== null;
+        }
+
+        return self::isCustom($kind) && self::data()['settings'][$kind]['amount'] !== null;
+    }
+
+    /**
+     * その日の1回の金額（null＝金額が決まっていない種類）。日付を省くと今日。
+     * 履歴のうち「その日まで」に始まった一番新しい金額。履歴が無ければ規定（KINDS／足したときの金額）。
+     */
+    public static function amountOn(string $kind, $date = null): ?int
+    {
+        if (! self::isFixed($kind)) {
+            return null;
+        }
+        $ymd = $date === null ? Carbon::today()->format('Y-m-d') : Carbon::parse($date)->format('Y-m-d');
+        $amount = self::isBuiltin($kind) ? (int) self::KINDS[$kind] : (int) self::data()['settings'][$kind]['amount'];
+        foreach (self::data()['history'][$kind] ?? [] as $h) {
+            if ($h['from'] <= $ymd) {
+                $amount = $h['amount'];
+            }
+        }
+
+        return $amount;
+    }
+
+    /** 規定の金額（履歴が無いときの金額。もとからある種類＝KINDS／足した種類＝足したときの金額）。 */
+    public static function baseAmount(string $kind): ?int
+    {
+        if (self::isBuiltin($kind)) {
+            return self::KINDS[$kind];
+        }
+
+        return self::isCustom($kind) ? self::data()['settings'][$kind]['amount'] : null;
+    }
+
+    /**
+     * 金額の履歴（古い順・これからの予定も入る）。
+     *
+     * @return list<array{from:string, amount:int, by:string}>
+     */
+    public static function history(string $kind): array
+    {
+        return self::data()['history'][$kind] ?? [];
+    }
+
+    /**
+     * 入力欄の選択肢＝種類 => 今日の1回の金額（null＝金額を入れる／1日分）。もとからある種類が先、足した種類があと。
+     * 止めた種類は出さない（$withStopped＝true で出す）。
+     *
+     * @return array<string, int|null>
+     */
+    public static function kinds(bool $withStopped = false): array
+    {
+        $out = [];
+        foreach (array_merge(array_keys(self::KINDS), self::customKinds($withStopped)) as $kind) {
+            $out[$kind] = self::amountOn($kind);
+        }
+
+        return $out;
+    }
+
+    /**
+     * 種類ごとの説明（書き換えたものがあればそちら）。止めた種類の説明も入る。
+     *
+     * @return array<string, string>
+     */
+    public static function hints(): array
+    {
+        $out = self::HINTS;
+        foreach (self::data()['settings'] as $kind => $s) {
+            if ((string) ($s['hint'] ?? '') !== '' && (self::isBuiltin($kind) || $s['custom'])) {
+                $out[$kind] = (string) $s['hint'];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * 金額を手で入れる種類の名前（入力欄で金額の欄を出す種類）。
+     *
+     * @return list<string>
+     */
+    public static function needsAmountKinds(): array
+    {
+        return array_values(array_filter(array_keys(self::kinds(true)), fn ($k) => self::needsAmount($k)));
+    }
+
+    /**
+     * 「⚙ 手当の種類と金額」タブの表（もとからある種類→足した種類・止めた種類も）。
+     * amount＝今日の金額（null＝毎回入れる／1日分）、since＝今の金額がいつからか（履歴が無ければ空）、
+     * history＝これまでの金額（新しい順・規定の金額も最後に入る）、future＝これからの予定（適用開始日が先の金額）。
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function kindTable(): array
+    {
+        $today = Carbon::today()->format('Y-m-d');
+        $hints = self::hints();
+        $rows = [];
+        foreach (array_keys(self::kinds(true)) as $kind) {
+            $hist = self::history($kind);
+            $past = array_values(array_filter($hist, fn ($h) => $h['from'] <= $today));
+            $future = array_values(array_filter($hist, fn ($h) => $h['from'] > $today));
+            $since = $past ? end($past)['from'] : '';
+            // 今より前の金額（新しい順）。最後に規定の金額（「はじめ」）。
+            $before = array_reverse(array_slice($past, 0, max(0, count($past) - 1)));
+            if ($past && self::baseAmount($kind) !== null) {
+                $before[] = ['from' => '', 'amount' => (int) self::baseAmount($kind), 'by' => ''];
+            }
+            $rows[] = [
+                'kind' => $kind,
+                'builtin' => self::isBuiltin($kind),
+                'fixed' => self::isFixed($kind),
+                'special' => $kind === self::SIX_HOURS,
+                'amount' => self::amountOn($kind),
+                'since' => $since,
+                'history' => $before,
+                'future' => $future,
+                'hint' => (string) ($hints[$kind] ?? ''),
+                'stopped' => self::isStopped($kind),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /** 金額を手で入れる種類（キャンセル料・遅刻の減額・その他・足した「毎回金額を入れる」種類）。 */
     public static function needsAmount(string $kind): bool
     {
-        return array_key_exists($kind, self::KINDS) && self::KINDS[$kind] === null && $kind !== self::SIX_HOURS;
+        if (self::isBuiltin($kind)) {
+            return self::KINDS[$kind] === null && $kind !== self::SIX_HOURS;
+        }
+
+        return self::isCustom($kind) && ! self::isFixed($kind);
     }
 
     /** 「1案件として数える」の金額＝案件の実施形態の基本報酬（分からなければリアル）。 */
@@ -102,7 +329,8 @@ final class StaffAllowances
     /** 1回の金額（金額を入れる種類・1案件として数えるは、入っている金額）。 */
     public static function unit(StaffAllowance $a): int
     {
-        return (int) (self::KINDS[$a->kind] ?? $a->amount ?? 0);
+        // 金額が決まっている種類は「その日の金額」（金額を変えても、変えた日より前の手当は前の金額・2026-12-09 小沼さん）。
+        return (int) (self::amountOn((string) $a->kind, $a->date) ?? $a->amount ?? 0);
     }
 
     /**

@@ -36,7 +36,7 @@ class StaffAllowanceController extends Controller
             'staff_ids.*' => ['string', 'distinct', Rule::exists('people', 'id')->where('role', 'staff')],
             'project_id' => ['nullable', 'string', Rule::exists('projects', 'id')],
             'date' => ['required', 'date'],
-            'kind' => ['required', Rule::in(array_keys(StaffAllowances::KINDS))],
+            'kind' => ['required', Rule::in(array_keys(StaffAllowances::kinds()))],
             'count' => ['nullable', 'integer', 'min:1', 'max:20'],
             // 金額を手で入れる種類（大型手当・その他）のときだけ金額が要る。
             'amount' => ['nullable', 'integer', 'min:0', 'max:200000', Rule::requiredIf(StaffAllowances::needsAmount((string) $request->input('kind')))],
@@ -163,10 +163,10 @@ class StaffAllowanceController extends Controller
             'staff' => array_values($staff),
             'items' => StaffAllowance::where('project_id', $project->id)->whereNull('dismissed_at')->orderBy('date')->orderBy('id')->get()
                 ->map(fn ($a) => $this->row($a))->values(),
-            'kinds' => StaffAllowances::KINDS,
-            'hints' => StaffAllowances::HINTS,
+            'kinds' => StaffAllowances::kinds(),
+            'hints' => StaffAllowances::hints(),
             'switchable' => StaffAllowances::SWITCHABLE,
-            'needsAmount' => array_values(array_filter(array_keys(StaffAllowances::KINDS), fn ($k) => StaffAllowances::needsAmount($k))),
+            'needsAmount' => StaffAllowances::needsAmountKinds(),
         ]);
     }
 

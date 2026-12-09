@@ -94,6 +94,8 @@
   <a class="{{ $tab === 'allowances' ? 'on' : '' }}" href="{{ $tabUrls['allowances'] }}">✍ 手当の記録<span class="si-tab-n">{{ count($allowances) }}</span></a>
   {{-- スタッフ日当一覧（2026-12-09 小沼さん「手当の記録の横にタブで」）。 --}}
   <a class="{{ $tab === 'rates' ? 'on' : '' }}" href="{{ $tabUrls['rates'] }}">💴 スタッフ日当一覧</a>
+  {{-- 手当の種類と金額（2026-12-09 小沼さん）。見るのは社員以上・変えるのは管理者以上。 --}}
+  <a class="{{ $tab === 'kinds' ? 'on' : '' }}" href="{{ $tabUrls['kinds'] }}">⚙ 手当の種類と金額</a>
 </div>
 
 <div class="si-bar">
@@ -434,6 +436,97 @@
   </table>
 </div>
 @endif {{-- /スタッフ日当一覧のタブ --}}
+
+@if ($tab === 'kinds')
+{{-- 手当の種類と金額（2026-12-09 小沼さん）。読む側の正本＝App\Support\StaffAllowances（kinds／hints／amountOn）。
+     金額を変える＝「適用開始日から この金額」。その日より前の手当は前の金額のまま（請求書の目安も同じ）。
+     もとからある種類は名前を変えない・消さない。足した種類は止める／戻すだけ（消さない）。
+     変える・足す・止めるのは管理者以上（ルートが tier:manager）＝社員には入力欄を出さない。 --}}
+<div class="si-guide" style="margin-top:18px;">
+  <p class="si-intro" style="margin:0 0 10px;">
+    手当の種類と1回の金額です。「手当の記録」の種類の選択肢と、「🧾 請求書の目安」の計算はここの金額を使います。
+    <b>金額を変えると、適用開始日から新しい金額</b>になり、それより前の日の手当は前の金額のままです。
+    @if ($canEditKinds)
+      金額・説明を変えたら、その行の「保存」を押してください。
+    @else
+      変えられるのは管理者以上です（見るだけ）。
+    @endif
+  </p>
+  <div style="overflow-x:auto;"><table class="si-table">
+    <tr><th>手当</th><th>1回の金額</th><th>いつから</th><th>説明</th>@if ($canEditKinds)<th></th>@endif</tr>
+    @foreach ($kindTable as $i => $k)
+      <tr style="{{ $k['stopped'] ? 'opacity:.55;' : '' }}">
+        <td style="white-space:nowrap;">
+          <b>{{ $k['kind'] }}</b>
+          @if (! $k['builtin'])<span class="si-fmt" title="画面から足した手当">追加</span>@endif
+          @if ($k['stopped'])<span class="si-fmt" title="選択肢に出しません（入っている手当は数えます）">止めた</span>@endif
+        </td>
+        <td class="num">
+          @if ($k['special'])
+            1日分の日給
+          @elseif ($k['fixed'])
+            @if ($canEditKinds)
+              <input form="kd-{{ $i }}" type="number" name="amount" min="0" max="200000" step="1" value="{{ $k['amount'] }}" style="width:80px;"> 円
+            @else
+              {{ number_format($k['amount']) }}円
+            @endif
+          @else
+            毎回入れる
+          @endif
+          @foreach ($k['future'] as $f)
+            <div class="si-who" style="display:block;">予定：{{ \Illuminate\Support\Carbon::parse($f['from'])->format('Y/n/j') }}から {{ number_format($f['amount']) }}円</div>
+          @endforeach
+        </td>
+        <td style="white-space:nowrap;">
+          {{ $k['since'] !== '' ? \Illuminate\Support\Carbon::parse($k['since'])->format('Y/n/j') : '—' }}
+          @if ($k['fixed'] && $canEditKinds)
+            <div class="si-who" style="display:block; margin-top:4px;">変える日 <input form="kd-{{ $i }}" type="date" name="effective_from" value="{{ now()->format('Y-m-d') }}" title="この日から新しい金額（この日より前の手当は前の金額）"></div>
+          @endif
+          @if ($k['history'])
+            <div class="si-who" style="display:block; margin-top:4px;">前：@foreach ($k['history'] as $h){{ $loop->first ? '' : '／' }}{{ number_format($h['amount']) }}円{{ $h['from'] !== '' ? '（'.\Illuminate\Support\Carbon::parse($h['from'])->format('Y/n/j').'〜）' : '（はじめ）' }}@endforeach</div>
+          @endif
+        </td>
+        <td>
+          @if ($canEditKinds)
+            <textarea form="kd-{{ $i }}" name="hint" rows="2" maxlength="1000" style="width:100%; min-width:160px; box-sizing:border-box;">{{ $k['hint'] }}</textarea>
+          @else
+            <span style="font-size:12.5px;">{{ $k['hint'] }}</span>
+          @endif
+        </td>
+        @if ($canEditKinds)
+          <td style="white-space:nowrap;">
+            <form id="kd-{{ $i }}" method="POST" action="/staff-invoice-check/kinds/update" style="margin:0;">@csrf
+              <input type="hidden" name="kind" value="{{ $k['kind'] }}">
+              <button type="submit" class="si-copy" style="margin:0;">保存</button>
+            </form>
+            @if (! $k['builtin'])
+              <form method="POST" action="/staff-invoice-check/kinds/toggle" style="margin:4px 0 0;"
+                    onsubmit="return confirm('{{ $k['stopped'] ? 'この手当を選べるように戻しますか？' : 'この手当を止めますか？（選択肢から消えます。入っている手当はそのまま数えます）' }}')">@csrf
+                <input type="hidden" name="kind" value="{{ $k['kind'] }}">
+                <button type="submit" class="si-copy" style="margin:0;">{{ $k['stopped'] ? '戻す' : '止める' }}</button>
+              </form>
+            @endif
+          </td>
+        @endif
+      </tr>
+    @endforeach
+  </table></div>
+
+  @if ($canEditKinds)
+    {{-- 手当を足す。名前はもとからある手当・足した手当と同じにできない。足したあとは名前を変えられない（入っている手当の名前とずれるため）。 --}}
+    <div style="font-weight:800; font-size:14px; margin:16px 0 4px;">＋ 手当を足す</div>
+    <form method="POST" action="/staff-invoice-check/kinds/add" class="si-allow-form" style="align-items:flex-start;">@csrf
+      <input type="text" name="kind" maxlength="40" required placeholder="手当の名前（例：雨天手当）" value="{{ old('kind') }}" style="width:200px;">
+      <label><input type="radio" name="mode" value="fixed" @checked(old('mode', 'fixed') === 'fixed')> 決まった金額</label>
+      <input type="number" name="amount" min="0" max="200000" step="1" placeholder="1回の金額" value="{{ old('amount') }}" style="width:100px;"> 円
+      <label><input type="radio" name="mode" value="each" @checked(old('mode') === 'each')> 毎回金額を入れる</label>
+      <input type="text" name="hint" maxlength="1000" placeholder="説明（どんなときに付けるか）" value="{{ old('hint') }}" style="width:280px;">
+      <button type="submit" class="si-copy" style="margin:0; font-weight:700;">＋ 足す</button>
+    </form>
+    <div class="si-who" style="display:block; margin-top:4px;">足した手当は「手当の記録」の種類から選べるようになり、請求書の目安には1件1行で出ます。名前はあとから変えられません。いらなくなったら「止める」（入っている手当は消えません）。</div>
+  @endif
+</div>
+@endif {{-- /手当の種類と金額のタブ --}}
 
 <script>
   // 押した瞬間に保存（2026-10-13）。⚠ 失敗をだまって流さない＝チェックを元に戻して赤字で知らせる。
