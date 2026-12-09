@@ -254,51 +254,21 @@ class CountDeadlineReminderService
      */
     private function buildBody(array $cases, array $nameToCwid, bool $isTest, array &$unknownNames, array &$taskTargets): string
     {
-        $body = '';
-        if ($isTest) {
-            $body .= "🧪 これはテスト送信です\n";
-        }
         if (count($cases) === 0) {
-            return $body;
+            return $isTest ? "🧪 これはテスト送信です\n" : '';
         }
 
-        $body .= "おつかれさまです！🙌\n";
-        $body .= "イベント日まで【約2週間】になった案件のお知らせです📣\n";
-        $body .= "原則、開催2週間前までに【参加人数】をクライアントから確定してもらいます。\n";
-        $body .= "各案件、参加人数の回答状況をご確認ください（未回答ならご督促をお願いします）🙏\n";
-
-        // 冒頭：対象の営業・Dをまとめて一括メンション
-        $headIds = [];
-        foreach ($cases as $x) {
-            foreach ([$x['sales'], $x['director']] as $nm) {
-                $id = $nm !== '' ? ($nameToCwid[$this->normName($nm)] ?? '') : '';
-                if ($id !== '') {
-                    $headIds[$id] = true;
-                }
-            }
-        }
-        // 共通設定で選んだ「この知らせで毎回メンションする人」も足す（2026-09-17 baba要望）。
-        // ⚠ 案件の営業・Dへの [To:] は今までどおり。ここは**足すだけ**（置き換えない）。
-        // ⚠ 同じ人が両方に入っても、キーがCWIDなので重複しない。
-        //   正本＝App\Support\ChatworkMentions（画面にも他のサービスにも書き写さない）。
-        foreach (ChatworkMentions::chosenWithId(ChatworkRooms::COUNT_DEADLINE) as $person) {
-            $headIds[trim((string) $person->chatwork_id)] = true;
-        }
-
-        $head = implode('', array_map(fn ($id) => '[To:' . $id . ']', array_keys($headIds)));
-        if ($head !== '') {
-            $body .= $head . "\n";
-        }
-
-        $body .= "\n────────────────\n";
+        // 見た目の正本＝App\Support\ReminderMessage（2026-12-09 小沼さん「見にくい」）。
+        // メンションは頭にまとめず、その案件の行に付ける。日付ごとにまとめる。
+        $groups = [];
         foreach ($cases as $x) {
             $sId = $x['sales'] !== '' ? ($nameToCwid[$this->normName($x['sales'])] ?? '') : '';
             $dId = $x['director'] !== '' ? ($nameToCwid[$this->normName($x['director'])] ?? '') : '';
 
-            $body .= '■ ' . $x['dateStr'] . '　' . ($x['content'] !== '' ? $x['content'] : '(コンテンツ未記入)')
-                . ($x['client'] !== '' ? '／' . $x['client'] : '') . "\n";
-            $body .= '　営業：' . ($x['sales'] !== '' ? $x['sales'] : '(未記入)') . ($sId ? '' : '（CWID未取得）')
-                . '　／　D：' . ($x['director'] !== '' ? $x['director'] : '(未記入)') . ($dId ? '' : '（CWID未取得）') . "\n";
+            $label = '📅 '.$x['dateStr'].'　あと'.$x['daysLeft'].'日';
+            $groups[$label][] = '・'.ReminderMessage::caseName($x['content'], $x['client'])."\n"
+                .'　営業 '.ReminderMessage::who($x['sales'], $sId, '未記入')
+                .'　／　D '.ReminderMessage::who($x['director'], $sId === $dId && $sId !== '' ? '' : $dId);
 
             if (! $sId && $x['sales'] !== '') {
                 $unknownNames[$x['sales']] = true;
@@ -316,11 +286,19 @@ class CountDeadlineReminderService
                     . ($x['client'] !== '' ? '／' . $x['client'] : '');
             }
         }
-        $body .= "────────────────\n";
-        $body .= "📌 ディレクターのみなさんには、別途「参加人数の確定（期限つき）」のタスクをお付けします。\n";
-        $body .= 'お手数ですが、対応をよろしくお願いします😊';
 
-        return $body;
+        // 共通設定で選んだ「この知らせで毎回メンションする人」（2026-09-17 baba要望）は枠の上に。
+        return ReminderMessage::build(
+            $isTest,
+            ChatworkMentions::head(ChatworkRooms::COUNT_DEADLINE),
+            '📣 参加人数の確定のお願い（開催2週間前・'.count($cases).'件）',
+            [
+                'クライアントに【参加人数】の回答状況をご確認ください。',
+                'まだ回答がなければ、ご督促をお願いします🙏',
+            ],
+            $groups,
+            ['📌 Dのみなさんには「参加人数の確定」のタスク（期限つき）もお付けします。よろしくお願いします😊'],
+        );
     }
 
     /** 氏名を照合用に正規化（全角/半角スペース・空白を除去）。 */

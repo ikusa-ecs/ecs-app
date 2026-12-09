@@ -249,51 +249,22 @@ class FinanceReminderService
      */
     private function buildBody(array $cases, array $nameToCwid, bool $isTest, array &$unknownNames, array &$taskTargets): string
     {
-        $body = '';
-        if ($isTest) {
-            $body .= "🧪 これはテスト送信です\n";
-        }
         if (count($cases) === 0) {
-            return $body;
+            return $isTest ? "🧪 これはテスト送信です\n" : '';
         }
 
-        $body .= "おつかれさまです！🙌\n";
-        $body .= "【収支が未入力の案件】のお知らせです💰\n";
-        $body .= "収支の入力は、イベント終了後【3営業日以内】が締切です。\n";
-        $body .= "下記の案件が未入力のままなので、ECSの「収支入力」から売上と経費をお願いします🙏\n";
-
-        // 冒頭：対象のD・営業をまとめて一括メンション
-        $headIds = [];
-        foreach ($cases as $x) {
-            foreach ([$x['director'], $x['sales']] as $nm) {
-                $id = $nm !== '' ? ($nameToCwid[$this->normName($nm)] ?? '') : '';
-                if ($id !== '') {
-                    $headIds[$id] = true;
-                }
-            }
-        }
-        // 共通設定で選んだ「この知らせで毎回メンションする人」も足す（2026-09-17 baba要望）。
-        // ⚠ 案件のD・営業への [To:] は今までどおり。ここは**足すだけ**（置き換えない）。
-        //   正本＝App\Support\ChatworkMentions。
-        foreach (ChatworkMentions::chosenWithId(ChatworkRooms::FINANCE) as $person) {
-            $headIds[trim((string) $person->chatwork_id)] = true;
-        }
-
-        $head = implode('', array_map(fn ($id) => '[To:' . $id . ']', array_keys($headIds)));
-        if ($head !== '') {
-            $body .= $head . "\n";
-        }
-
-        $body .= "\n────────────────\n";
+        // 見た目の正本＝App\Support\ReminderMessage（2026-12-09 小沼さん「見にくい」）。
+        // メンションは頭にまとめず、その案件の行に付ける。開催日ごとにまとめる。
+        $groups = [];
         foreach ($cases as $x) {
             $dId = $x['director'] !== '' ? ($nameToCwid[$this->normName($x['director'])] ?? '') : '';
             $sId = $x['sales'] !== '' ? ($nameToCwid[$this->normName($x['sales'])] ?? '') : '';
 
-            $body .= '■ ' . $x['dateStr'] . '　' . ($x['content'] !== '' ? $x['content'] : '(コンテンツ未記入)')
-                . ($x['client'] !== '' ? '／' . $x['client'] : '') . "\n";
-            $body .= '　締切：' . $x['deadlineStr'] . '（' . $x['daysLate'] . '日超過）'
-                . '　／　D：' . ($x['director'] !== '' ? $x['director'] : '(未定)') . ($dId ? '' : '（CWID未取得）')
-                . '　／　営業：' . ($x['sales'] !== '' ? $x['sales'] : '(未記入)') . "\n";
+            $label = '📅 '.$x['dateStr'].' 開催';
+            $groups[$label][] = '・'.ReminderMessage::caseName($x['content'], $x['client'])
+                .'　⚠ 締切 '.$x['deadlineStr'].'（'.$x['daysLate'].'日すぎ）'."\n"
+                .'　D '.ReminderMessage::who($x['director'], $dId)
+                .'　／　営業 '.ReminderMessage::who($x['sales'], $sId === $dId && $sId !== '' ? '' : $sId, '未記入');
 
             if (! $dId && $x['director'] !== '') {
                 $unknownNames[$x['director']] = true;
@@ -310,11 +281,20 @@ class FinanceReminderService
                     . ($x['client'] !== '' ? '／' . $x['client'] : '');
             }
         }
-        $body .= "────────────────\n";
-        $body .= "📌 ディレクターのみなさんには、別途「収支の入力（期限つき）」のタスクをお付けします。\n";
-        $body .= 'よろしくお願いします😊';
 
-        return $body;
+        // 共通設定で選んだ「この知らせで毎回メンションする人」（2026-09-17 baba要望）は枠の上に。
+        return ReminderMessage::build(
+            $isTest,
+            ChatworkMentions::head(ChatworkRooms::FINANCE),
+            '💰 収支の入力のお願い（'.count($cases).'件）',
+            [
+                '下の案件の収支がまだ入っていません（締切＝イベント終了後3営業日）。',
+                'ECSの「収支入力」から、売上と経費の入力をお願いします🙏',
+                url('/mypage-finance'),
+            ],
+            $groups,
+            ['📌 Dのみなさんには「収支の入力」のタスク（期限つき）もお付けします。よろしくお願いします😊'],
+        );
     }
 
     /** 氏名を照合用に正規化（全角/半角スペース・空白を除去）。 */
