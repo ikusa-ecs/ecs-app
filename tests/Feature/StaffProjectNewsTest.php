@@ -218,6 +218,29 @@ class StaffProjectNewsTest extends TestCase
     }
 
     /**
+     * 🔢 ホーム画面のアイコンの数字（2026-12-09 小沼さん・案A）。
+     * 画面に「履歴の番号の一覧」が渡っていて、数字を付ける仕組みが入っていること。
+     */
+    public function test_the_badge_script_gets_the_news_ids(): void
+    {
+        $me = $this->staff();
+        $p = ProjectFactory::new()->published()->create([
+            'start_date' => Carbon::today()->addDays(5)->format('Y-m-d'), 'office' => '東京',
+        ]);
+        Assignment::create([
+            'project_id' => $p->id, 'staff_id' => $me->id,
+            'date' => $p->start_date->format('Y-m-d'), 'role' => 'FC', 'status' => '確定',
+        ]);
+        $this->history($p, 'start_time', '9:00', '8:30');
+        $ids = array_column(\App\Support\StaffProjectNews::forPerson($me), 'id');
+
+        $html = $this->actingAsPerson($me)->get('/staff-portal')->assertOk()->getContent();
+        $this->assertStringContainsString('const ids = '.json_encode($ids).';', $html);
+        $this->assertStringContainsString('navigator.setAppBadge', $html);
+        $this->assertStringContainsString('id="newsBox"', $html);
+    }
+
+    /**
      * ⚠ 他の拠点の案件は出さない（2026-09-18 baba指摘
      * 「東京でログインしているのに、最近の変更が名古屋のことばかり」）。
      *

@@ -973,8 +973,8 @@
              ⚠ たたんだ状態で置く（開いたままだと、案件の一覧が下へ押し出されて探しにくい）。
              ⚠ JavaScript を使わない（details タグ）＝画面のJSが壊れても開ける。 --}}
         @if (!empty($news))
-          <details class="news-box">
-            <summary>🔔 最近の変更（{{ count($news) }}件）<span class="news-hint">集合時間や会場が変わったとき・新しい募集が出たときに出ます（枠の中をスクロールできます）</span></summary>
+          <details class="news-box" id="newsBox">
+            <summary>🔔 最近の変更（{{ count($news) }}件）<span id="newsUnread" class="news-new" style="display:none; margin-left:6px;"></span><span class="news-hint">集合時間や会場が変わったとき・新しい募集が出たときに出ます（枠の中をスクロールできます）</span></summary>
             <ul class="news-list">
               @foreach ($news as $n)
                 {{-- ⚠ 「新しい募集が出ました」は行ごと目立たせる（2026-09-09 baba要望）。
@@ -1001,7 +1001,49 @@
               スタッフに関係する変更（開催日・集合/解散時間・集合場所・会場・実施形態など）だけです。
               過去の案件の変更は出ません。
             </p>
+            <p id="badgeAsk" class="news-hint" style="display:none; margin:6px 0 0;">
+              📱 ホーム画面のECSのアイコンに、まだ見ていない件数を数字で出せます。
+              <button type="button" onclick="askBadgePermission()">数字を出す</button>
+            </p>
           </details>
+          <script>
+            // 🔢 ホーム画面のアイコンに「まだ見ていない最近の変更」の件数を出す（2026-12-09 小沼さん・案A）。
+            // ⚠ アプリを開いたときに数字を付け直すだけ（閉じている間は増えない＝それはプッシュ通知＝案B）。
+            // ⚠ 「見た」の記録はこの端末の中（localStorage）。どこまで見たかを履歴の番号（id）で覚える。
+            // ⚠ はじめて開いた端末は、今ある分を「見た」にする（いきなり60のような数字を出さない）。
+            // ⚠ iPhone は「通知を許可」した人だけ数字が出る（Appleの決まり）。下の「数字を出す」ボタンで許可を聞く。
+            (function () { try {
+              const ids = @json(array_column($news, 'id'));
+              const KEY = 'ecsNewsSeenId';
+              const maxId = ids.length ? Math.max(...ids) : 0;
+              if (localStorage.getItem(KEY) === null) localStorage.setItem(KEY, String(maxId));
+              const seen = Number(localStorage.getItem(KEY) || 0);
+              const unread = ids.filter(id => id > seen).length;
+              const mark = document.getElementById('newsUnread');
+              const setBadge = n => { try {
+                if (!('setAppBadge' in navigator)) return;
+                n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge();
+              } catch (e) {} };
+              if (unread > 0) { mark.textContent = '🆕 まだ見ていない ' + unread + '件'; mark.style.display = ''; }
+              setBadge(unread);
+              document.getElementById('newsBox').addEventListener('toggle', function () {
+                if (!this.open) return;
+                localStorage.setItem(KEY, String(maxId));
+                mark.style.display = 'none';
+                setBadge(0);
+              });
+              const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+              if (standalone && 'setAppBadge' in navigator && 'Notification' in window && Notification.permission === 'default') {
+                document.getElementById('badgeAsk').style.display = '';
+              }
+            } catch (e) {} })();
+            function askBadgePermission() { try {
+              Notification.requestPermission().then(() => { document.getElementById('badgeAsk').style.display = 'none'; });
+            } catch (e) {} }
+          </script>
+        @else
+          {{-- 変更が0件のときは、前に付いた数字を消す（残ったままにしない）。 --}}
+          <script>try { if ('clearAppBadge' in navigator) navigator.clearAppBadge(); } catch (e) {}</script>
         @endif
 
         <div class="job-filter">
