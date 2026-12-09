@@ -38,11 +38,11 @@ Artisan::command('reminder:count-deadline {mode=dry}', function (string $mode) {
 //   スイッチを入れた瞬間、2週間前を過ぎてたまっている人数確定の案件は「送ったことに」なる（一気に飛ばない）。
 Schedule::call(fn () => (new CountDeadlineReminderService())->run('live'))
     ->weekdays()->at(\App\Support\AutoReminders::AT)->timezone('Asia/Tokyo')
-    ->when(fn () => \App\Support\AutoReminders::on())
+    ->when(fn () => \App\Support\AutoReminders::shouldRunToday())
     ->name('count-deadline-reminder');
 Schedule::call(fn () => (new \App\Support\FinanceReminderService())->run('live'))
     ->weekdays()->at(\App\Support\AutoReminders::AT)->timezone('Asia/Tokyo')
-    ->when(fn () => \App\Support\AutoReminders::on())
+    ->when(fn () => \App\Support\AutoReminders::shouldRunToday())
     ->name('finance-reminder');
 
 // ──────────────────────────────────────────────────────────────────────

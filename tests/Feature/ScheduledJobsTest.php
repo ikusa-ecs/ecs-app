@@ -63,6 +63,7 @@ class ScheduledJobsTest extends TestCase
         $events = collect(app(Schedule::class)->events())
             ->filter(fn ($e) => in_array($e->description, ['count-deadline-reminder', 'finance-reminder'], true));
         $this->assertCount(2, $events);
+        \Carbon\Carbon::setTestNow('2026-12-09 10:00');   // 平日（土日祝に回すと「休みなので動かない」が正しくなるため日付を決める）
 
         foreach ($events as $e) {
             $this->assertSame('0 10 * * 1-5', $e->expression, $e->description.' は平日10時');

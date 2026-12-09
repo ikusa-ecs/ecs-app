@@ -174,7 +174,7 @@ class FinanceReminderService
         $nameToCwid = ChatworkIds::merge($registered, $fromRoom);
 
         // タスク期限＝実行日の翌営業日 18:00（もう締切を過ぎているので短く区切る）。
-        $limitDate = FinanceAccess::addBusinessDays(Carbon::now(), 1);
+        $limitDate = WorkDays::add(Carbon::now(), 1);   // 土日祝を飛ばす（2026-12-09）
         $limitLabel = $limitDate->format('n/j');
         $limitSec = $limitDate->copy()->setTime(18, 0, 0)->timestamp;
 

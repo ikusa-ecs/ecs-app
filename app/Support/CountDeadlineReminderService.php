@@ -44,7 +44,9 @@ class CountDeadlineReminderService
     public function collectCases(): array
     {
         $today = Carbon::today();
-        $limitDay = $today->copy()->addDays(self::DAYS_BEFORE);
+        // 次に送る日（＝次の開いている日）より前に「2週間前」を迎える案件まで、今日送る（2026-12-09 小沼さん）。
+        // ＝ふだんは今日から14日後まで。金曜（祝日の前の日）は、土日祝に2週間前を迎える案件も金曜に前倒しで送る。
+        $limitDay = WorkDays::next($today)->addDays(self::DAYS_BEFORE - 1);
 
         // コンテンツID → 名前
         $contentNames = Content::pluck('content_name', 'id');
@@ -184,7 +186,7 @@ class CountDeadlineReminderService
         $nameToCwid = ChatworkIds::merge($registered, $fromRoom);
 
         // タスク期限＝3営業日後 18:00
-        $limitDate = $this->addBusinessDays(Carbon::now(), self::TASK_BIZ_DAYS);
+        $limitDate = WorkDays::add(Carbon::now(), self::TASK_BIZ_DAYS);   // 土日祝を飛ばす
         $limitLabel = $limitDate->format('n/j');
         $limitSec = $limitDate->copy()->setTime(18, 0, 0)->timestamp;
 
@@ -330,18 +332,4 @@ class CountDeadlineReminderService
         return ChatworkIds::normName($s);
     }
 
-    /** 営業日をn日加算（土日を飛ばす。祝日は未対応）。 */
-    private function addBusinessDays(Carbon $from, int $n): Carbon
-    {
-        $d = $from->copy()->startOfDay();
-        $added = 0;
-        while ($added < $n) {
-            $d->addDay();
-            if (! $d->isWeekend()) {
-                $added++;
-            }
-        }
-
-        return $d;
-    }
 }

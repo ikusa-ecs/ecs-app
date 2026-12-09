@@ -32,6 +32,12 @@ final class AutoReminders
         return (string) Setting::get(self::KEY, '0') === '1';
     }
 
+    /** 今日、自動で送るか＝スイッチが入っていて、土日祝ではない（2026-12-09 小沼さん「土日祝日はお休み」）。 */
+    public static function shouldRunToday(): bool
+    {
+        return self::on() && ! WorkDays::isOff(Carbon::today());
+    }
+
     /**
      * スイッチを保存する。切→入のときだけ、たまっている人数確定の案件を送ったことにする。
      *

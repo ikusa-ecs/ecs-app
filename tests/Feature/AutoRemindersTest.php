@@ -44,4 +44,29 @@ class AutoRemindersTest extends TestCase
         AutoReminders::set(false);
         $this->assertFalse(AutoReminders::on());
     }
+
+    /** 土日祝はお休み（2026-12-09 小沼さん）：自動では送らない／金曜・祝日の前の日に前倒しで送る。 */
+    public function test_土日祝は送らず前の開いている日に前倒し(): void
+    {
+        AutoReminders::set(true);
+
+        Carbon::setTestNow('2026-12-12 10:00');   // 土曜
+        $this->assertFalse(AutoReminders::shouldRunToday());
+        Carbon::setTestNow('2027-01-11 10:00');   // 成人の日（月曜の祝日）
+        $this->assertFalse(AutoReminders::shouldRunToday());
+
+        // 金曜 12/11：土日（12/12・13）に2週間前を迎える 12/26・12/27 の案件も、この日に送る。28日は月曜に。
+        Carbon::setTestNow('2026-12-11 10:00');
+        $this->assertTrue(AutoReminders::shouldRunToday());
+        $this->project('P-FRI', 14);   // 12/25
+        $this->project('P-SAT', 15);   // 12/26
+        $this->project('P-SUN', 16);   // 12/27
+        $this->project('P-MON', 17);   // 12/28
+        $ids = array_column((new \App\Support\CountDeadlineReminderService)->collectCases(), 'id');
+        $this->assertEqualsCanonicalizing(['P-FRI', 'P-SAT', 'P-SUN'], $ids);
+
+        // 祝日の前の日（1/8 金 → 次に開くのは 1/12 火）。
+        $this->assertSame('2027-01-12', \App\Support\WorkDays::next(Carbon::parse('2027-01-08'))->toDateString());
+        Carbon::setTestNow();
+    }
 }
