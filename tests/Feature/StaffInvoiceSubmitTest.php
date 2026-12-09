@@ -426,4 +426,33 @@ class StaffInvoiceSubmitTest extends TestCase
         $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()
             ->assertSee('⚠ 手当が二重かも')->assertSee('本人が足した 運転手当 は、手当の記録にも入っています');
     }
+
+    /** 本人へのメール（12/9 小沼さん）：提出＝受け付けました／差し戻し＝理由つき／OK＝受理しました。住所・口座・金額は書かない。 */
+    public function test_staff_gets_mail_on_submit_return_and_approve(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        Http::fake();
+        $me = $this->readyStaff();
+        $emp = $this->employee();
+        $this->actingAsPerson($me)->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasNoErrors();
+        $inv = StaffInvoice::where('staff_id', $me->id)->first();
+        $this->actingAsPerson($emp)->post('/staff-invoice-check/invoice/'.$inv->id.'/return', ['comment' => '交通費の区間を書いてください'])->assertSessionHasNoErrors();
+        $this->actingAsPerson($me)->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasNoErrors();
+        $this->actingAsPerson($emp)->post('/staff-invoice-check/invoice/'.$inv->id.'/approve');
+
+        $sent = [];
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\StaffInvoiceStatusMail::class, function ($m) use ($me, &$sent) {
+            $this->assertTrue($m->hasTo($me->email));
+            $body = $m->bodyText;
+            $this->assertStringNotContainsString('7654321', $body);     // 口座番号
+            $this->assertStringNotContainsString('千代田', $body);       // 住所
+            $this->assertStringNotContainsString('9,000', $body);       // 金額
+            $sent[] = $m->subjectLine;
+
+            return true;
+        });
+        $this->assertSame(['【ECS】11月ぶんの請求書を受け付けました', '【ECS】11月ぶんの請求書に差し戻しがあります',
+            '【ECS】11月ぶんの請求書を受け付けました', '【ECS】11月ぶんの請求書を受理しました'], $sent);
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\StaffInvoiceStatusMail::class, fn ($m) => str_contains($m->bodyText, '交通費の区間を書いてください'));
+    }
 }

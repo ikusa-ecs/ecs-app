@@ -87,6 +87,8 @@ final class StaffInvoiceFlow
         $row->save();
 
         self::notify($inv, $me);
+        // 本人に「受け付けました」のメール（2026-12-09 小沼さん）。送れなくても提出は止めない。
+        StaffInvoiceMail::send($inv, 'submitted');
     }
 
     /** 差し戻す（コメントは本人の画面に出す）。 */
@@ -98,6 +100,8 @@ final class StaffInvoiceFlow
             'approved_at' => null, 'approved_by' => null,
         ])->save();
         StaffInvoiceCheck::where('staff_id', $inv->staff_id)->where('ym', $inv->ym)->update(['checked_at' => null, 'checked_by' => null]);
+        // 本人に「差し戻しがあります」のメール（理由つき・2026-12-09 小沼さん）。
+        StaffInvoiceMail::send($inv, 'returned', $comment);
     }
 
     /** OK（✅を付ける）。このあと store() で格納する。 */
@@ -108,6 +112,8 @@ final class StaffInvoiceFlow
         $row->checked_at = Carbon::now();
         $row->checked_by = (string) $by->name;
         $row->save();
+        // 本人に「受理しました」のメール（2026-12-09 小沼さん）。ドライブへの格納の成否とは別（格納は社員側の作業）。
+        StaffInvoiceMail::send($inv, 'approved');
     }
 
     /**
