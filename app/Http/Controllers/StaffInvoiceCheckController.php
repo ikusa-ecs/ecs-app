@@ -102,6 +102,8 @@ class StaffInvoiceCheckController extends Controller
                 // スタッフ本人がECSで入れた交通費・立替（下書き・無ければ null・2026-12-09 小沼さん）。
                 'own' => $ownInvoices[$sid] ?? null,
                 'ecs' => self::ecsInvoice($submitted->get($sid)),
+                // ECSの今の計算と、スタッフが出した請求書の差（2026-12-09 小沼さん）。出していない人は null。
+                'diff' => self::ecsDiff($submitted->get($sid), $p, $ym),
                 'hasProfile' => $profiles->has($sid),
                 'hasRegNo' => (bool) $profiles->get($sid)?->has_reg_no,
                 'allowances' => $myAllow,
@@ -300,6 +302,49 @@ class StaffInvoiceCheckController extends Controller
         }
 
         return ['まだ届いていない', 'none'];
+    }
+
+    /**
+     * ECSが今つくる明細と、スタッフが提出した請求書（提出したときの写し）の差（2026-12-09 小沼さん）。
+     * 1行ずつ「品目名と金額」で見比べる。スタッフが足した品目・交通費・立替は両方に同じものが入るので、
+     * 差になるのは主に「提出のあとで社員がアサイン・手当を直した」ぶん。
+     * 返り値＝null（ECSで出していない）／['same'=>bool, 'onlyEcs'=>[...], 'onlyStaff'=>[...], 'ecsTotal'=>int, 'staffTotal'=>int]。
+     */
+    public static function ecsDiff(?StaffInvoice $inv, \App\Models\Person $p, string $ym): ?array
+    {
+        if (! $inv || ! is_array($inv->snapshot) || ! isset($inv->snapshot['rows'])) {
+            return null;
+        }
+        try {
+            $inv->loadMissing(['travels', 'expenses', 'items']);
+            $now = \App\Support\StaffInvoicePdf::lines(StaffInvoiceMonth::own($p, \App\Support\StaffInvoiceFlow::month($ym))['draft'], $inv);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
+        $key = fn ($r) => (string) $r['label'].'｜'.(int) $r['amount'];
+        $a = array_map($key, $now['rows']);
+        $b = array_map($key, $inv->snapshot['rows']);
+        // 同じものを1つずつ消していく（同じ行が2つある場合も数が合うように）。
+        $onlyEcs = [];
+        foreach ($a as $k) {
+            $i = array_search($k, $b, true);
+            if ($i === false) {
+                $onlyEcs[] = $k;
+            } else {
+                unset($b[$i]);
+            }
+        }
+        $fmt = fn ($k) => preg_replace_callback('/｜(-?\d+)$/u', fn ($m) => ' '.number_format((int) $m[1]).'円', $k);
+
+        return [
+            'same' => ! $onlyEcs && ! $b,
+            'onlyEcs' => array_map($fmt, $onlyEcs),
+            'onlyStaff' => array_map($fmt, array_values($b)),
+            'ecsTotal' => (int) $now['total'],
+            'staffTotal' => (int) ($inv->snapshot['total'] ?? 0),
+        ];
     }
 
     private static function ecsInvoice(?StaffInvoice $inv): ?array

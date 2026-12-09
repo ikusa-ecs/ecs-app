@@ -379,4 +379,19 @@ class StaffInvoiceSubmitTest extends TestCase
         $this->assertContains('交通費：11/3、5、7、9、11（新宿〜幕張本郷）', $labels);
         $this->assertContains('交通費：11/13、15（新宿〜横浜）', $labels);
     }
+
+    /** ECSの明細と、提出した請求書の差（12/9 小沼さん）：出した直後は一致・提出のあとでアサインが増えたら差あり。 */
+    public function test_check_shows_diff_between_ecs_and_submitted(): void
+    {
+        $me = $this->readyStaff();   // 11/3 リアル 9,000円
+        $emp = $this->employee();
+        $this->actingAsPerson($me)->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasNoErrors();
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('＝ ECSと一致')->assertDontSee('⚠ ECSと差あり');
+
+        // 提出のあとで社員がアサインを足した → ECSの計算だけ変わる
+        $p2 = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-11-10', 'format' => 'リアル']);
+        Assignment::create(['project_id' => $p2->id, 'staff_id' => $me->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-11-10']);
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()
+            ->assertSee('⚠ ECSと差あり')->assertSee('ECSの明細と差があります')->assertSee('ECSにだけある')->assertSee('18,000円');
+    }
 }

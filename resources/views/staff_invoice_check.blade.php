@@ -25,6 +25,14 @@
   .si-return-by { font-size: 11px; font-weight: 400; margin-left: 4px; }
   .si-row.done td { opacity: .55; }
   .si-name { font-weight: 700; }
+  /* PDFを横に出す（2026-12-09 小沼さん：明細と照らし合わせられるように）。右半分に固定・左は今までどおり動かせる。 */
+  #siPdfPane { display: none; position: fixed; top: 0; right: 0; bottom: 0; width: 46vw; z-index: 50; background: var(--panel); border-left: 2px solid var(--line); box-shadow: -4px 0 12px rgba(0,0,0,.12); flex-direction: column; }
+  #siPdfPane .bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  #siPdfPane .bar b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #siPdfPane iframe { flex: 1; width: 100%; border: 0; background: #888; }
+  body.si-pdf-open #siPdfPane { display: flex; }
+  body.si-pdf-open .main { margin-right: 46vw; }
+  @media (max-width: 900px) { #siPdfPane { width: 100vw; } body.si-pdf-open .main { margin-right: 0; } }
   /* いまの段階の札（2026-12-09 小沼さん）。 */
   .si-phase { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; border: 1px solid var(--line); color: var(--muted); background: var(--panel); }
   .si-phase.ph-wait { background: #e8f0fe; border-color: #8fb0e8; color: #1f4a99; }
@@ -226,6 +234,10 @@
         {{-- いまの段階（2026-12-09 小沼さん「名前と今どのフェーズかがわかればいい」）。正本＝StaffInvoiceCheckController::phase。 --}}
         @php $ph = \App\Http\Controllers\StaffInvoiceCheckController::phase($r); @endphp
         <span class="si-phase ph-{{ $ph[1] }}">{{ $ph[0] }}</span>
+        @if ($r['diff'])
+          @if ($r['diff']['same'])<span class="si-phase ph-done" title="ECSの明細と、スタッフの請求書の品目・金額が同じ">＝ ECSと一致</span>
+          @else<span class="si-phase ph-returned" title="ECSの明細と、スタッフの請求書に差があります（中を開くと差が出ます）">⚠ ECSと差あり</span>@endif
+        @endif
         {{-- この月がはじめての稼働＝NEW（2026-12-09 小沼さん）。前の月までに確定が無い人。 --}}
         @if ($r['isNew'])<span class="si-new" title="この月がはじめての稼働（請求書にNEWを付ける）">NEW</span>@endif
         @if ($r['office'] !== '')<span class="si-who" style="display:inline; margin-left:6px;">{{ $r['office'] }}</span>@endif
@@ -243,11 +255,18 @@
             @if ($ev['late'])<span class="si-late" title="締切（翌月5日）を過ぎての提出">遅れ</span>@endif
             @if ($ev['total'])<span class="si-who" style="display:inline;">合計 {{ number_format($ev['total']) }}円</span>@endif
             </div>
+            {{-- ECSの明細との差（2026-12-09 小沼さん）。正本＝StaffInvoiceCheckController::ecsDiff。 --}}
+            @if ($r['diff'] && ! $r['diff']['same'])
+              <div class="si-return" style="white-space:normal;"><b>⚠ ECSの明細と差があります</b>（ECSの今の計算 {{ number_format($r['diff']['ecsTotal']) }}円 ／ 請求書 {{ number_format($r['diff']['staffTotal']) }}円）
+@if ($r['diff']['onlyEcs'])<br>ECSにだけある：{{ implode('／', $r['diff']['onlyEcs']) }}@endif
+@if ($r['diff']['onlyStaff'])<br>請求書にだけある：{{ implode('／', $r['diff']['onlyStaff']) }}@endif
+<br><span class="si-return-by">提出のあとでアサインや手当が変わったときに出ます。直してほしければ差し戻してください。</span></div>
+            @endif
             {{-- 再提出のときは、前に何で差し戻したかも出す（2026-12-09 小沼さん「なにの戻しなのかもわかるように」）。 --}}
             @if ($ev['wasReturned'] && $ev['status'] !== 'returned' && $ev['returnComment'] !== '')
               <div class="si-return"><b>↩ 前に差し戻した理由</b><span class="si-return-by">（{{ $ev['returnedAt'] }} {{ $ev['returnedBy'] }}）</span><br>{{ $ev['returnComment'] }}</div>
             @endif
-            <a class="si-copy" style="margin:0; text-decoration:none;" href="/staff-invoice-check/invoice/{{ $ev['id'] }}/pdf" target="_blank" rel="noopener">📄 PDFを開く{{ $isManager ? '' : '（確認用）' }}</a>
+            <a class="si-copy" style="margin:0; text-decoration:none;" href="/staff-invoice-check/invoice/{{ $ev['id'] }}/pdf" target="_blank" rel="noopener" data-name="{{ $r['name'] }}" onclick="return siPdfSide(this, this.dataset.name);">📄 PDFを開く{{ $isManager ? '' : '（確認用）' }}</a>
             @if ($ev['ownRows'])
               <div class="si-ownrows">✍ <b>本人が足した品目</b>（ECSのアサインに無いもの・よく確かめてください）：
                 @foreach ($ev['ownRows'] as $or){{ $or['label'] }} {{ $or['qty'] }} {{ number_format($or['amount']) }}円（{{ $or['tax'] === 'free' ? '非課税' : '10%内税' }}）@if (! $loop->last)／@endif @endforeach
@@ -642,6 +661,34 @@
 </div>
 @endif {{-- /手当の種類と金額のタブ --}}
 
+<div id="siPdfPane" aria-label="請求書PDF">
+  <div class="bar"><b id="siPdfTitle">請求書PDF</b>
+    <a id="siPdfNew" class="si-copy" style="margin:0; text-decoration:none;" href="#" target="_blank" rel="noopener">別のタブで開く</a>
+    <button type="button" class="si-copy" style="margin:0;" onclick="siPdfClose()">✕ 閉じる</button>
+  </div>
+  <iframe id="siPdfFrame" title="請求書PDF"></iframe>
+</div>
+<script>
+  // PDFを右に出して、その人の明細を開く（2026-12-09 小沼さん：明細と照らし合わせて見られるように）。
+  // ⚠ 失敗したら false を返さない＝今までどおり新しいタブで開く。
+  function siPdfSide(a, name) {
+    try {
+      document.getElementById('siPdfFrame').src = a.href + '#navpanes=0&view=FitH';
+      document.getElementById('siPdfNew').href = a.href;
+      document.getElementById('siPdfTitle').textContent = '📄 ' + name + ' さんの請求書';
+      document.body.classList.add('si-pdf-open');
+      var row = a.closest('tr');
+      var det = row ? row.querySelector('details.si-detail') : null;
+      if (det) det.open = true;
+      if (row) row.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return false;
+    } catch (e) { console.error(e); return true; }
+  }
+  function siPdfClose() {
+    document.body.classList.remove('si-pdf-open');
+    document.getElementById('siPdfFrame').src = 'about:blank';
+  }
+</script>
 <script>
   // 押した瞬間に保存（2026-10-13）。⚠ 失敗をだまって流さない＝チェックを元に戻して赤字で知らせる。
   var SI_YM = @json($ym);
