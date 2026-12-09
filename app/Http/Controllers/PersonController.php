@@ -213,23 +213,13 @@ class PersonController extends Controller
             // 入社年月日。2026-08-28 baba要望＝これまで画面のどこにも出ておらず、
             // 「新入社員がベテランになっている」の原因を確認も修正もできなかった。
             'hire_date' => ['nullable', 'date'],
-            // 生年月日（2026-12-09 小沼さん）。決まりの正本＝App\Support\BirthDate。
-            'birth_date' => BirthDate::RULE,
-        ], BirthDate::MESSAGES, [
+            // ⚠ 生年月日はここでは受け取らない＝社員の生年月日はECSでは持たない（管理部門だけが把握・2026-12-09 小沼さん）。
+        ], [], [
             'name' => '氏名',
             'name_kana' => 'ふりがな',
             'department' => '主な所属',
             'hire_date' => '入社年月日',
-        ] + BirthDate::LABELS);
-
-        // 生年月日＝管理者以上だけ（個人情報・2026-12-09 小沼さん）。本人はマイプロフィールから直す。
-        // ⚠ 空で送られてきたら触らない（入力済みの値を消さない・BirthDate::apply）。
-        if ($request->has('birth_date')) {
-            if ($deny = $this->denyBirthDate()) {
-                return $deny;
-            }
-            BirthDate::apply($person, $data);
-        }
+        ]);
 
         // 送られてきた項目だけ更新（空文字は「クリア」として保存する）。
         if ($request->has('height')) {
@@ -527,7 +517,8 @@ class PersonController extends Controller
             return $deny;
         }
         $person = Person::find($id);
-        if (! $person) {
+        // ⚠ 生年月日を持つのはスタッフだけ（社員は管理部門だけが把握・2026-12-09 小沼さん）。
+        if (! $person || $person->role !== 'staff') {
             return response()->json(['ok' => false, 'message' => 'その人が見つかりませんでした。'], 404);
         }
 

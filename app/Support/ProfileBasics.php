@@ -101,7 +101,10 @@ final class ProfileBasics
 
         // 生年月日（2026-12-09 小沼さん）。⚠ 上の TEXTS と違い「空で送られてきたら触らない」。
         //   マイページの一部の欄だけ送る保存などで、入力済みの生年月日が消えないように。正本＝BirthDate::apply。
-        BirthDate::apply($user, $input);
+        //   ⚠ スタッフだけ。社員の生年月日はECSでは持たない（管理部門だけが把握・2026-12-09 小沼さん）。
+        if ($user->role === 'staff') {
+            BirthDate::apply($user, $input);
+        }
 
         // 所属は社員だけ。⚠ 兼務は「選んだものだけ送られる」ので、
         //   `departments_sent` の印が来ていれば、1つも無くても「全部外した」として直す。
