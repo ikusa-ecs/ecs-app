@@ -25,6 +25,12 @@
   .si-return-by { font-size: 11px; font-weight: 400; margin-left: 4px; }
   .si-row.done td { opacity: .55; }
   .si-name { font-weight: 700; }
+  /* いまの段階の札（2026-12-09 小沼さん）。 */
+  .si-phase { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; border: 1px solid var(--line); color: var(--muted); background: var(--panel); }
+  .si-phase.ph-wait { background: #e8f0fe; border-color: #8fb0e8; color: #1f4a99; }
+  .si-phase.ph-again { background: #f3e8fd; border-color: #b892e0; color: #5b2a91; }
+  .si-phase.ph-returned { background: #fdecec; border-color: #e7a1a1; color: #7a1c1c; }
+  .si-phase.ph-done { background: #e9f6ec; border-color: #9bd1a8; color: #1d6b33; }
   /* はじめての稼働の印（2026-12-09 小沼さん） */
   .si-new { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; vertical-align: middle; }
   /* 人ごとの日給の入力欄（2026-12-09 小沼さん） */
@@ -63,6 +69,11 @@
   .si-ecs { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; display: grid; gap: 4px; }
   .si-ecs.st-submitted { border-color: var(--brand); }
   .si-ecs.st-returned, .si-ecs.st-approved { border-color: var(--warn); }
+  /* 押すと開く（はじめは閉じる・2026-12-09 小沼さん）。見出しの1行に状態・合計を並べる。 */
+  details.si-ecs > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; list-style: none; }
+  details.si-ecs > summary::-webkit-details-marker { display: none; }
+  details.si-ecs > summary::before { content: '▶'; font-size: 10px; color: var(--muted); transition: transform .15s; }
+  details.si-ecs[open] > summary::before { transform: rotate(90deg); }
   .si-late { background: var(--warn); color: #fff; border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 700; margin-left: 4px; }
   .si-ownrows { background: var(--warn-soft); border-left: 3px solid var(--warn); padding: 4px 6px; border-radius: 4px; }
   .si-warnline { color: var(--warn); }
@@ -212,6 +223,9 @@
       @endforeach
       <td>
         <span class="si-name">{{ $r['name'] }}</span>
+        {{-- いまの段階（2026-12-09 小沼さん「名前と今どのフェーズかがわかればいい」）。正本＝StaffInvoiceCheckController::phase。 --}}
+        @php $ph = \App\Http\Controllers\StaffInvoiceCheckController::phase($r); @endphp
+        <span class="si-phase ph-{{ $ph[1] }}">{{ $ph[0] }}</span>
         {{-- この月がはじめての稼働＝NEW（2026-12-09 小沼さん）。前の月までに確定が無い人。 --}}
         @if ($r['isNew'])<span class="si-new" title="この月がはじめての稼働（請求書にNEWを付ける）">NEW</span>@endif
         @if ($r['office'] !== '')<span class="si-who" style="display:inline; margin-left:6px;">{{ $r['office'] }}</span>@endif
@@ -221,12 +235,14 @@
         {{-- ECSで出された請求書（第2歩・2026-12-09 小沼さん）。流れ＝提出 → ここでチェック → ✅ OK（→ドライブに格納）／差し戻し。 --}}
         @if ($r['ecs'])
           @php $ev = $r['ecs']; @endphp
-          <div class="si-ecs st-{{ $ev['status'] }}">
-            <b>🧾 ECSで提出：{{ $ev['label'] }}</b>
+          {{-- ふだんは1行だけ（押すと開く・2026-12-09 小沼さん「全部並んだらでかい」）。 --}}
+          <details class="si-ecs st-{{ $ev['status'] }}">
+            <summary><b>🧾 ECSの請求書</b><span class="si-who" style="display:inline;">（押すと PDF・OK・差し戻し）</span></summary>
+            <div>
             @if ($ev['submittedAt'] !== '')<span class="si-who" style="display:inline;">{{ $ev['submittedAt'] }} 提出</span>@endif
             @if ($ev['late'])<span class="si-late" title="締切（翌月5日）を過ぎての提出">遅れ</span>@endif
-            @if ($ev['wasReturned'])<span class="si-fmt">再提出</span>@endif
             @if ($ev['total'])<span class="si-who" style="display:inline;">合計 {{ number_format($ev['total']) }}円</span>@endif
+            </div>
             {{-- 再提出のときは、前に何で差し戻したかも出す（2026-12-09 小沼さん「なにの戻しなのかもわかるように」）。 --}}
             @if ($ev['wasReturned'] && $ev['status'] !== 'returned' && $ev['returnComment'] !== '')
               <div class="si-return"><b>↩ 前に差し戻した理由</b><span class="si-return-by">（{{ $ev['returnedAt'] }} {{ $ev['returnedBy'] }}）</span><br>{{ $ev['returnComment'] }}</div>
@@ -262,7 +278,7 @@
             @elseif ($ev['status'] === 'stored')
               <a class="si-who" style="display:inline;" href="{{ $ev['storedUrl'] }}" target="_blank" rel="noopener">📁 格納済み（{{ $ev['storedAt'] }}・{{ $ev['storedName'] }}）</a>
             @endif
-          </div>
+          </details>
         @endif
         <details class="si-detail">
           <summary>明細 {{ $r['liveCount'] }}件{{ count($r['cases']) - $r['liveCount'] ? '・中止 '.(count($r['cases']) - $r['liveCount']) : '' }}</summary>

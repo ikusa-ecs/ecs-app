@@ -218,7 +218,7 @@ class StaffInvoiceSubmitTest extends TestCase
 
         // 差し戻し → 本人の画面にコメント・直せる
         $emp = $this->employee('employee', '確認係');
-        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('提出済み（チェック待ち）')->assertSee('遅れ');
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('📨 チェック待ち')->assertSee('遅れ');
         $this->actingAsPerson($emp)->post('/staff-invoice-check/invoice/'.$inv->id.'/return', ['comment' => '交通費の区間を書いてください'])->assertSessionHasNoErrors();
         $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()->assertSee('差し戻し')->assertSee('交通費の区間を書いてください');
         $this->actingAsPerson($me)->post('/staff/invoice/item', ['ym' => '2026-11', 'label' => '常勤勤務 11/5', 'qty' => '7.5', 'unit' => '時間', 'unit_price' => '1375', 'tax_type' => '10'])

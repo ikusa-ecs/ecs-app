@@ -202,4 +202,22 @@ class StaffInvoiceCheckTest extends TestCase
         $res = $this->actingAsPerson($staff)->get('/staff-invoice-check');
         $this->assertNotSame(200, $res->status());
     }
+
+    /** チェック待ち（📨あり・✅まだ）が上、📨も✅も付いた人は下、そのほかはまん中（2026-12-09 小沼さん）。 */
+    public function test_waiting_for_check_comes_first(): void
+    {
+        $me = PersonFactory::new()->create(['role' => 'employee', 'office' => '東京']);
+        $p = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-10-12']);
+        $a = PersonFactory::new()->create(['role' => 'staff', 'office' => '東京', 'name' => 'い太郎', 'name_kana' => 'イ']);
+        $done = PersonFactory::new()->create(['role' => 'staff', 'office' => '東京', 'name' => 'あ済み', 'name_kana' => 'アア']);
+        $wait = PersonFactory::new()->create(['role' => 'staff', 'office' => '東京', 'name' => 'ん待ち', 'name_kana' => 'ン']);
+        foreach ([$a, $done, $wait] as $s) {
+            Assignment::create(['project_id' => $p->id, 'staff_id' => $s->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-10-12']);
+        }
+        StaffInvoiceCheck::create(['staff_id' => $wait->id, 'ym' => '2026-10', 'received_at' => now(), 'received_by' => 'x']);
+        StaffInvoiceCheck::create(['staff_id' => $done->id, 'ym' => '2026-10', 'received_at' => now(), 'received_by' => 'x', 'checked_at' => now(), 'checked_by' => 'x']);
+
+        $ids = collect($this->actingAsPerson($me)->get('/staff-invoice-check?ym=2026-10&tab=check')->assertOk()->viewData('list'))->pluck('id')->all();
+        $this->assertSame([$wait->id, $a->id, $done->id], $ids);
+    }
 }

@@ -108,7 +108,11 @@ class StaffInvoiceCheckController extends Controller
             ];
         }
         // 並びは読み（name_kana）順＝請求書の束をあいうえお順で見やすく。読みが無ければ名前。
-        usort($list, fn ($a, $b) => strcmp($a['kana'] ?: $a['name'], $b['kana'] ?: $b['name']));
+        // ただし（2026-12-09 小沼さん）：① チェック待ち（📨あり・✅まだ・差し戻し中ではない）を上に、
+        //   ② 📨も✅も付いた人（チェック済み）は下に。そのほか（まだ届いていない・差し戻し中）はまん中。
+        $tier = fn ($r) => $r['received'] && $r['checked'] ? 2
+            : (($r['received'] && (($r['ecs']['status'] ?? '') !== 'returned')) ? 0 : 1);
+        usort($list, fn ($a, $b) => [$tier($a), $a['kana'] ?: $a['name']] <=> [$tier($b), $b['kana'] ?: $b['name']]);
 
         // タブ（手当の記録／請求書チェック・2026-10-13）。前の月・次の月は拠点とタブを持ち回る。
         // はじめに出すのは「請求書チェック」（2026-10-14 baba「手当は請求書担当の人が見ているので、請求書チェックを前に戻す」）。
@@ -272,6 +276,32 @@ class StaffInvoiceCheckController extends Controller
     }
 
     /** 画面に出す「ECSで出した請求書」の状態（値は個人情報を含まない）。下書きは null。 */
+    /**
+     * いまの段階（名前の横の札・2026-12-09 小沼さん）。[文字, 見た目の種類]。
+     * まだ届いていない／チェック待ち／再提出・チェック待ち／差し戻し中／チェック済み（ECSで出した人は OK・格納の状態）。
+     */
+    public static function phase(array $r): array
+    {
+        $st = $r['ecs']['status'] ?? '';
+        if ($st === 'returned') {
+            return ['↩ 差し戻し中', 'returned'];
+        }
+        if ($st === 'stored') {
+            return ['📁 OK・格納済み', 'done'];
+        }
+        if ($st === 'approved') {
+            return ['✅ OK（格納まだ）', 'done'];
+        }
+        if ($r['received'] && $r['checked']) {
+            return ['✅ チェック済み', 'done'];
+        }
+        if ($r['received']) {
+            return ! empty($r['ecs']['wasReturned']) ? ['🔁 再提出・チェック待ち', 'again'] : ['📨 チェック待ち', 'wait'];
+        }
+
+        return ['まだ届いていない', 'none'];
+    }
+
     private static function ecsInvoice(?StaffInvoice $inv): ?array
     {
         if (! $inv) {
