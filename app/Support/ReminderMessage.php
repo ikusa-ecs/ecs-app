@@ -25,6 +25,12 @@ final class ReminderMessage
         return ($cwid !== '' ? '[To:'.$cwid.']' : '').$name.'さん';
     }
 
+    /** 見出しの頭に付ける拠点（拠点ごとに1通ずつ送るため・2026-12-09 小沼さん）。空なら付けない。 */
+    public static function officeTag(string $office): string
+    {
+        return $office !== '' ? '【'.$office.'】' : '';
+    }
+
     /** 案件の名前（コンテンツ（企業名））。 */
     public static function caseName(string $content, string $client): string
     {

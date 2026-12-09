@@ -45,7 +45,10 @@ class FinanceReminderService
         $oldest = $today->copy()->subDays(self::LOOKBACK_DAYS);
 
         $contentNames = Content::pluck('content_name', 'id');
-        $employeeNames = Person::employees()->pluck('name', 'id');
+        // ⚠ スタッフのDもいる（ARENA場所貸しなど・2026-12-09 小沼さん）＝名簿の全員から引く。
+        $employeeNames = Person::query()->pluck('name', 'id');
+        // ECSにDが居なければ、アサイン表に書いてある名前（名簿に無いAJさんなど）。正本＝SheetDirectorNames。
+        $sheetDirectors = SheetDirectorNames::byProject(3);
 
         // 案件ごとのD（キャンセル除く）。
         $directorByProject = Assignment::where('role', 'D')
@@ -106,9 +109,9 @@ class FinanceReminderService
                 'daysLate' => (int) $deadline->diffInDays($today),   // 締切から何日過ぎたか
                 'content' => $content,
                 'client' => (string) ($p->client ?? ''),
-                'office' => (string) ($p->office ?? ''),
+                'office' => EventCalendarTitle::office($p),   // 拠点ごとに1通ずつ送る（空は東京）
                 'sales' => trim($sales),
-                'director' => trim((string) ($directorByProject->get($p->id) ?? '')),
+                'director' => trim((string) ($directorByProject->get($p->id) ?: ($sheetDirectors[$p->id] ?? ''))),
                 'alreadySent' => $sentKeys->has($p->id),
             ];
         }
@@ -170,10 +173,6 @@ class FinanceReminderService
         }
         $nameToCwid = ChatworkIds::merge($registered, $fromRoom);
 
-        $unknownNames = [];
-        $taskTargets = [];
-        $body = $this->buildBody($cases, $nameToCwid, $isTest, $unknownNames, $taskTargets);
-
         // タスク期限＝実行日の翌営業日 18:00（もう締切を過ぎているので短く区切る）。
         $limitDate = FinanceAccess::addBusinessDays(Carbon::now(), 1);
         $limitLabel = $limitDate->format('n/j');
@@ -183,11 +182,27 @@ class FinanceReminderService
         $sendErr = null;
         $taskCount = 0;
         $taskErr = 0;
+        $unknownNames = [];
 
-        if (! $dryRun && count($cases) > 0) {
+        // 拠点ごとに1通ずつ（2026-12-09 小沼さん「全国で始まったら全国分が飛ぶ」）。
+        // ⚠ 送れた拠点の案件だけ「送信済み」にする。
+        $byOffice = [];
+        foreach ($cases as $c) {
+            $byOffice[$c['office']][] = $c;
+        }
+
+        foreach ($byOffice as $office => $officeCases) {
+            $taskTargets = [];
+            $body = $this->buildBody($officeCases, $nameToCwid, $isTest, $unknownNames, $taskTargets, (string) $office);
+            if ($dryRun) {
+                continue;
+            }
+
+            $ok = false;
             try {
                 $this->chatwork->postMessage($room, $body);
-                $sent = 1;
+                $sent++;
+                $ok = true;
             } catch (Throwable $e) {
                 $sendErr = $e->getMessage();
             }
@@ -206,9 +221,9 @@ class FinanceReminderService
             }
 
             // メッセージが送れたときだけ「送信済み」を記録（本番だけ＝テストは練習なので数えない）。
-            if ($sent === 1 && ! $isTest) {
+            if ($ok && ! $isTest) {
                 $now = Carbon::now();
-                foreach ($cases as $c) {
+                foreach ($officeCases as $c) {
                     FinanceReminderLog::firstOrCreate(
                         ['dedup_key' => $c['key']],
                         [
@@ -247,24 +262,29 @@ class FinanceReminderService
      * 送信本文を組み立てる（未入力の案件を1通にまとめる）。
      * 副作用：$unknownNames（CWID未取得の氏名）と $taskTargets（Dごとのタスク行）を埋める。
      */
-    private function buildBody(array $cases, array $nameToCwid, bool $isTest, array &$unknownNames, array &$taskTargets): string
+    private function buildBody(array $cases, array $nameToCwid, bool $isTest, array &$unknownNames, array &$taskTargets, string $office = ''): string
     {
         if (count($cases) === 0) {
             return $isTest ? "🧪 これはテスト送信です\n" : '';
         }
 
         // 見た目の正本＝App\Support\ReminderMessage（2026-12-09 小沼さん「見にくい」）。
-        // メンションは頭にまとめず、その案件の行に付ける。開催日ごとにまとめる。
+        // 収支を入れるのは D なので **D ごと**にまとめる（メンションは見出しに1回だけ）。
+        // D が決まっていない・チャットワークIDが無い（スタッフさん・AJさん）ときは営業さんにまとめ、タスクも営業さんへ。
         $groups = [];
         foreach ($cases as $x) {
             $dId = $x['director'] !== '' ? ($nameToCwid[$this->normName($x['director'])] ?? '') : '';
             $sId = $x['sales'] !== '' ? ($nameToCwid[$this->normName($x['sales'])] ?? '') : '';
 
-            $label = '📅 '.$x['dateStr'].' 開催';
-            $groups[$label][] = '・'.ReminderMessage::caseName($x['content'], $x['client'])
-                .'　⚠ 締切 '.$x['deadlineStr'].'（'.$x['daysLate'].'日すぎ）'."\n"
-                .'　D '.ReminderMessage::who($x['director'], $dId)
-                .'　／　営業 '.ReminderMessage::who($x['sales'], $sId === $dId && $sId !== '' ? '' : $sId, '未記入');
+            $label = $dId
+                ? '👤 D '.ReminderMessage::who($x['director'], $dId)
+                : '👤 営業 '.ReminderMessage::who($x['sales'], $sId, '未記入');
+            $line = '・'.$x['dateStr'].'開催　'.ReminderMessage::caseName($x['content'], $x['client'])."\n"
+                .'　⚠ 締切 '.$x['deadlineStr'].'（'.$x['daysLate'].'日すぎ）';
+            $line .= $dId
+                ? '　営業 '.($x['sales'] !== '' ? $x['sales'].'さん' : '未記入')
+                : '　D '.($x['director'] !== '' ? $x['director'].'さん' : '未定');
+            $groups[$label][] = $line;
 
             if (! $dId && $x['director'] !== '') {
                 $unknownNames[$x['director']] = true;
@@ -273,11 +293,12 @@ class FinanceReminderService
                 $unknownNames[$x['sales']] = true;
             }
 
-            if ($dId) {
-                if (! isset($taskTargets[$dId])) {
-                    $taskTargets[$dId] = ['name' => $x['director'], 'lines' => []];
+            $to = $dId ?: $sId;
+            if ($to) {
+                if (! isset($taskTargets[$to])) {
+                    $taskTargets[$to] = ['name' => $dId ? $x['director'] : $x['sales'], 'lines' => []];
                 }
-                $taskTargets[$dId]['lines'][] = '・' . $x['dateStr'] . ' ' . $x['content']
+                $taskTargets[$to]['lines'][] = '・' . $x['dateStr'] . ' ' . $x['content']
                     . ($x['client'] !== '' ? '／' . $x['client'] : '');
             }
         }
@@ -286,14 +307,14 @@ class FinanceReminderService
         return ReminderMessage::build(
             $isTest,
             ChatworkMentions::head(ChatworkRooms::FINANCE),
-            '💰 収支の入力のお願い（'.count($cases).'件）',
+            ReminderMessage::officeTag($office).'💰 収支の入力のお願い（'.count($cases).'件）',
             [
                 '下の案件の収支がまだ入っていません（締切＝イベント終了後3営業日）。',
                 'ECSの「収支入力」から、売上と経費の入力をお願いします🙏',
                 url('/mypage-finance'),
             ],
             $groups,
-            ['📌 Dのみなさんには「収支の入力」のタスク（期限つき）もお付けします。よろしくお願いします😊'],
+            ['📌 Dさん（Dが決まっていない案件は営業さん）に「収支の入力」のタスク（期限つき）もお付けします。よろしくお願いします😊'],
         );
     }
 

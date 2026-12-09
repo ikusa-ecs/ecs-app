@@ -49,8 +49,11 @@ class CountDeadlineReminderService
         // コンテンツID → 名前
         $contentNames = Content::pluck('content_name', 'id');
 
-        // 案件ごとの D（ディレクター）の社員名。assignments(role='D'・キャンセル除く)→people。
-        $employeeNames = Person::employees()->pluck('name', 'id');
+        // 案件ごとの D の名前。assignments(role='D'・キャンセル除く)→people。
+        // ⚠ 社員だけでなくスタッフのDもいる（ARENA場所貸しなど・2026-12-09 小沼さん）＝名簿の全員から引く。
+        $employeeNames = Person::query()->pluck('name', 'id');
+        // ECSにDが居なければ、アサイン表に書いてある名前（名簿に無いAJさんなど）。正本＝SheetDirectorNames。
+        $sheetDirectors = SheetDirectorNames::byProject(1);
         $directorByProject = Assignment::where('role', 'D')
             ->where('status', '!=', 'キャンセル')
             ->whereDate('date', '>=', RecentWindow::from()->format('Y-m-d'))   // 3か月より前は使わない（2026-10-09）
@@ -98,6 +101,9 @@ class CountDeadlineReminderService
 
             $sales = is_array($p->sales_owners) ? (string) ($p->sales_owners[0] ?? '') : '';
             $director = (string) ($directorByProject->get($p->id) ?? '');
+            if (trim($director) === '') {
+                $director = (string) ($sheetDirectors[$p->id] ?? '');
+            }
 
             $wd = ['日', '月', '火', '水', '木', '金', '土'][$ev->dayOfWeek];
             $key = $ev->format('Y/m/d') . '|' . $content . '|' . $client;
@@ -112,6 +118,8 @@ class CountDeadlineReminderService
                 'client' => $client,
                 'sales' => trim($sales),
                 'director' => trim($director),
+                // 拠点ごとに1通ずつ送る（2026-12-09 小沼さん）。登録拠点・空は東京。
+                'office' => EventCalendarTitle::office($p),
                 'alreadySent' => $sentKeys->has($key),
             ];
         }
@@ -175,11 +183,6 @@ class CountDeadlineReminderService
         }
         $nameToCwid = ChatworkIds::merge($registered, $fromRoom);
 
-        // 本文組み立て＋Dごとのタスク集約
-        $unknownNames = [];
-        $taskTargets = [];   // cwid => ['name'=>..., 'lines'=>[...]]
-        $body = $this->buildBody($cases, $nameToCwid, $isTest, $unknownNames, $taskTargets);
-
         // タスク期限＝3営業日後 18:00
         $limitDate = $this->addBusinessDays(Carbon::now(), self::TASK_BIZ_DAYS);
         $limitLabel = $limitDate->format('n/j');
@@ -189,11 +192,27 @@ class CountDeadlineReminderService
         $sendErr = null;
         $taskCount = 0;
         $taskErr = 0;
+        $unknownNames = [];
 
-        if (! $dryRun && count($cases) > 0) {
+        // 拠点ごとに1通ずつ（2026-12-09 小沼さん「全国で始まったら全国分が飛ぶ」）。
+        // ⚠ 送れた拠点の案件だけ「送信済み」にする（1拠点が失敗しても、ほかの拠点は二度送らない）。
+        $byOffice = [];
+        foreach ($cases as $c) {
+            $byOffice[$c['office']][] = $c;
+        }
+
+        foreach ($byOffice as $office => $officeCases) {
+            $taskTargets = [];   // cwid => ['name'=>..., 'lines'=>[...]]
+            $body = $this->buildBody($officeCases, $nameToCwid, $isTest, $unknownNames, $taskTargets, (string) $office);
+            if ($dryRun) {
+                continue;
+            }
+
+            $ok = false;
             try {
                 $this->chatwork->postMessage($room, $body);
-                $sent = 1;
+                $sent++;
+                $ok = true;
             } catch (Throwable $e) {
                 $sendErr = $e->getMessage();
             }
@@ -212,9 +231,9 @@ class CountDeadlineReminderService
 
             // メッセージが送れたときだけ「送信済み」を記録（重複防止）。
             // ※ テスト送信は別部屋への練習なので、本番の重複防止には数えない（本番だけ記録）。
-            if ($sent === 1 && ! $isTest) {
+            if ($ok && ! $isTest) {
                 $now = Carbon::now();
-                foreach ($cases as $c) {
+                foreach ($officeCases as $c) {
                     CountDeadlineReminderLog::firstOrCreate(
                         ['dedup_key' => $c['key']],
                         [
@@ -252,23 +271,24 @@ class CountDeadlineReminderService
      * 送信本文を組み立てる（案件を1通にまとめる）。
      * 副作用：$unknownNames（CWID未取得の氏名）と $taskTargets（Dごとのタスク行）を埋める。
      */
-    private function buildBody(array $cases, array $nameToCwid, bool $isTest, array &$unknownNames, array &$taskTargets): string
+    private function buildBody(array $cases, array $nameToCwid, bool $isTest, array &$unknownNames, array &$taskTargets, string $office = ''): string
     {
         if (count($cases) === 0) {
             return $isTest ? "🧪 これはテスト送信です\n" : '';
         }
 
         // 見た目の正本＝App\Support\ReminderMessage（2026-12-09 小沼さん「見にくい」）。
-        // メンションは頭にまとめず、その案件の行に付ける。日付ごとにまとめる。
+        // ⚠ 毎朝届くのはほぼ同じ日付（ちょうど2週間後）なので、日付ではなく**営業さんごと**にまとめる
+        //   （小沼さん「営業さんごとに分けるとか」）。営業さんへのメンションは見出しに1回だけ。
         $groups = [];
         foreach ($cases as $x) {
             $sId = $x['sales'] !== '' ? ($nameToCwid[$this->normName($x['sales'])] ?? '') : '';
             $dId = $x['director'] !== '' ? ($nameToCwid[$this->normName($x['director'])] ?? '') : '';
 
-            $label = '📅 '.$x['dateStr'].'　あと'.$x['daysLeft'].'日';
-            $groups[$label][] = '・'.ReminderMessage::caseName($x['content'], $x['client'])."\n"
-                .'　営業 '.ReminderMessage::who($x['sales'], $sId, '未記入')
-                .'　／　D '.ReminderMessage::who($x['director'], $sId === $dId && $sId !== '' ? '' : $dId);
+            $label = '👤 営業 '.ReminderMessage::who($x['sales'], $sId, '未記入');
+            $groups[$label][] = '・'.$x['dateStr'].'（あと'.$x['daysLeft'].'日）　'
+                .ReminderMessage::caseName($x['content'], $x['client'])."\n"
+                .'　D '.ReminderMessage::who($x['director'], $sId === $dId ? '' : $dId);
 
             if (! $sId && $x['sales'] !== '') {
                 $unknownNames[$x['sales']] = true;
@@ -277,12 +297,14 @@ class CountDeadlineReminderService
                 $unknownNames[$x['director']] = true;
             }
 
-            // D のタスク用に集約（CWIDがある人のみ）
-            if ($dId) {
-                if (! isset($taskTargets[$dId])) {
-                    $taskTargets[$dId] = ['name' => $x['director'], 'lines' => []];
+            // タスクは D に。D が決まっていない・チャットワークIDが無い（スタッフさん・AJさん）ときは営業さんに
+            // （2026-12-09 小沼さん）。
+            $to = $dId ?: $sId;
+            if ($to) {
+                if (! isset($taskTargets[$to])) {
+                    $taskTargets[$to] = ['name' => $dId ? $x['director'] : $x['sales'], 'lines' => []];
                 }
-                $taskTargets[$dId]['lines'][] = '・' . $x['dateStr'] . ' ' . $x['content']
+                $taskTargets[$to]['lines'][] = '・' . $x['dateStr'] . ' ' . $x['content']
                     . ($x['client'] !== '' ? '／' . $x['client'] : '');
             }
         }
@@ -291,13 +313,13 @@ class CountDeadlineReminderService
         return ReminderMessage::build(
             $isTest,
             ChatworkMentions::head(ChatworkRooms::COUNT_DEADLINE),
-            '📣 参加人数の確定のお願い（開催2週間前・'.count($cases).'件）',
+            ReminderMessage::officeTag($office).'📣 参加人数の確定のお願い（開催2週間前・'.count($cases).'件）',
             [
                 'クライアントに【参加人数】の回答状況をご確認ください。',
                 'まだ回答がなければ、ご督促をお願いします🙏',
             ],
             $groups,
-            ['📌 Dのみなさんには「参加人数の確定」のタスク（期限つき）もお付けします。よろしくお願いします😊'],
+            ['📌 Dさん（Dが決まっていない案件は営業さん）に「参加人数の確定」のタスク（期限つき）もお付けします。よろしくお願いします😊'],
         );
     }
 
