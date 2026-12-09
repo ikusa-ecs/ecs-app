@@ -131,9 +131,9 @@ class StaffAllowanceTest extends TestCase
         $this->post('/staff-allowances', ['staff_ids' => [$a->id, $b->id], 'project_id' => $prep->id, 'date' => '2026-10-17',
             'kind' => '宿泊手当', 'note' => '後泊'])->assertRedirect()->assertSessionHas('ok', '宿泊手当を2人に入れました。');
         $this->assertSame(2, StaffAllowance::where('kind', '宿泊手当')->count());
-        // 大型手当は1回2,000円（2026-10-13 baba）。金額を入れなくてよい。
+        // 大型手当は1回3,000円（2026-12-09 小沼さん訂正・前は2,000円）。金額を入れなくてよい。
         $this->postJson('/staff-allowances', ['staff_id' => $a->id, 'date' => '2026-10-18', 'kind' => '大型手当'])
-            ->assertOk()->assertJsonPath('item.amount', 2000);
+            ->assertOk()->assertJsonPath('item.amount', 3000);
 
         // メモはあとから書ける（自動で入った行にも）。
         $auto = StaffAllowance::where('kind', '前日設営手当')->whereNull('dismissed_at')->first();

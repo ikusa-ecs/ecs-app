@@ -46,7 +46,7 @@ class StaffInvoiceDraftTest extends TestCase
             // 自動で数えるMCと同じ日に手で入れても二重にしない。アサインに無い日は足す。
             $this->a('10/5', '2026-10-05', 'MC手当', 1000),
             $this->a('10/26', '2026-10-26', 'MC手当', 1000),
-            $this->a('10/11', '2026-10-11', '大型手当', 2000, '', '大型の手当'),
+            $this->a('10/11', '2026-10-11', '大型手当', 3000, '', '大型の手当'),
         ]);
 
         $labels = array_column($d['items'], 'label');
@@ -130,13 +130,13 @@ class StaffInvoiceDraftTest extends TestCase
             $this->c('2026-11-14', ['scale' => '大型', 'cancelled' => true]),
             $this->c('2026-11-15', ['scale' => '大型', 'dayType' => 'リハ']),
         ], '', [
-            $this->a('11/5', '2026-11-05', '大型手当', 2000, '大運動会'),   // 自動と同じ日＝足さない
-            $this->a('11/20', '2026-11-20', '大型手当', 2000, '別の大型'),  // アサインに無い日＝足す
+            $this->a('11/5', '2026-11-05', '大型手当', 3000, '大運動会'),   // 自動と同じ日＝足さない
+            $this->a('11/20', '2026-11-20', '大型手当', 3000, '別の大型'),  // アサインに無い日＝足す
         ]);
         $big = array_values(array_filter($d['items'], fn ($i) => str_starts_with($i['label'], '大型手当')));
         $this->assertCount(1, $big, '大型手当は1行にまとめる（手入力ぶんを別の行で二重に出さない）');
         $this->assertSame('大型手当：11/5、12、20', $big[0]['label']);
-        $this->assertSame(6000, $big[0]['amount']);
+        $this->assertSame(9000, $big[0]['amount']);   // 3回×3,000円（12/9 訂正）
         $this->assertStringContainsString('大型手当 11/5', implode("\n", $d['checks']));
     }
 }
