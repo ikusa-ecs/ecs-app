@@ -32,8 +32,15 @@
     }
     .s-header .app-name { font-size: 12px; opacity: .85; letter-spacing: 1px; }
     /* 請求書へのボタン（2026-12-09 小沼さん）。ヘッダーの右上＝どのタブからでも押せる。 */
-    .s-header .s-inv-link { position: absolute; right: 14px; top: 14px; color: #fff; font-size: 13px; font-weight: 700; text-decoration: none;
-      background: rgba(255,255,255,.22); padding: 6px 12px; border-radius: 999px; }
+    /* 12/9 小沼さん「わかりづらい」→ 白地のボタンにして、押せるものだと分かるように。 */
+    .s-header .s-inv-link { display: inline-block; margin-top: 8px; color: #1f3a68; font-size: 14px; font-weight: 800; text-decoration: none;
+      background: #fff; padding: 8px 14px; border-radius: 999px; box-shadow: 0 2px 6px rgba(0,0,0,.18); }
+    .s-header .s-inv-link:active { transform: translateY(1px); }
+    /* 請求書の案内（月はじめ・差し戻し）。 */
+    .s-inv-notice { margin: 8px 12px 0; padding: 10px 12px; border-radius: 8px; font-size: 14px; line-height: 1.6;
+      background: #fff6e0; border: 1px solid #f0c36d; color: #5a3d00; }
+    .s-inv-notice.returned { background: #fdecec; border-color: #e7a1a1; color: #7a1c1c; }
+    .s-inv-notice a { display: inline-block; margin-top: 4px; font-weight: 800; }
     .s-header .who { font-size: 19px; font-weight: 700; margin-top: 2px; display: flex; align-items: center; gap: 8px; }
     .s-header .who .role {
       font-size: 11px; font-weight: 600; background: rgba(255,255,255,.22);
@@ -869,8 +876,16 @@
       <div class="app-name">ECS スタッフ画面</div>
       <div class="who">{{ Auth::user()->name ?? 'スタッフ' }} さん <span class="role">スタッフ</span></div>
       {{-- 請求書（第1歩・下書き・2026-12-09 小沼さん）。ECSのアサインから明細を出し、交通費・立替を入れて保存する。 --}}
-      <a class="s-inv-link" href="/staff/invoice">🧾 請求書</a>
+      <a class="s-inv-link" href="/staff/invoice">🧾 請求書をつくる</a>
     </div>
+
+    {{-- 請求書の案内（2026-12-09 小沼さん「ボタンがわかりづらい」）。差し戻し中／1〜5日で未提出のときだけ出る。 --}}
+    @if (! empty($invoiceNotice))
+      <div class="s-inv-notice {{ $invoiceNotice['kind'] === 'returned' ? 'returned' : '' }}">
+        🧾 {{ $invoiceNotice['text'] }}<br>
+        <a href="/staff/invoice?ym={{ $invoiceNotice['ym'] }}">→ 請求書をひらく</a>
+      </div>
+    @endif
 
     {{-- 生年月日がまだの人だけに出す、控えめな案内（2026-12-09 小沼さん）。
          ⚠ 必須にはしない（入れなくても画面は使える）。入れたら出なくなる。

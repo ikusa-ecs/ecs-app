@@ -345,4 +345,16 @@ class StaffInvoiceSubmitTest extends TestCase
         $this->actingAsPerson($me)->post('/staff/invoice/item/'.$item->id.'/delete')->assertRedirect();
         $this->assertSame(1, StaffInvoiceItem::count());
     }
+
+    /** スタッフ画面の上の請求書の案内（12/9 小沼さん「ボタンがわかりづらい」）：差し戻し中なら出る・なければ出ない。 */
+    public function test_portal_shows_invoice_notice_when_returned(): void
+    {
+        $me = $this->staff();
+        $me->forceFill(['must_onboard' => false])->save();
+        Carbon::setTestNow('2026-12-20 10:00:00');
+        $this->actingAsPerson($me)->get('/staff-portal')->assertOk()->assertSee('請求書をつくる')->assertDontSee('差し戻されました');
+        StaffInvoice::create(['staff_id' => $me->id, 'ym' => '2026-11', 'status' => 'returned']);
+        $this->actingAsPerson($me)->get('/staff-portal')->assertOk()->assertSee('11月ぶんの請求書が差し戻されました')->assertSee('/staff/invoice?ym=2026-11', false);
+        Carbon::setTestNow();
+    }
 }

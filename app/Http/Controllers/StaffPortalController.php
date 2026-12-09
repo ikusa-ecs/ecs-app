@@ -212,6 +212,8 @@ class StaffPortalController extends Controller
             // 生年月日がまだの人だけ、画面の上に控えめな案内を出す（2026-12-09 小沼さん・必須にはしない）。
             // 見本アカウントは保存できないので出さない（押しても入れられない案内になる）。
             'needBirthDate' => $me && ! TestAccounts::isMockOnly($me) && empty($me->birth_date),
+            // 請求書の案内（2026-12-09 小沼さん「請求書のボタンがわかりづらい」）。差し戻し中／月はじめで未提出のときだけ。
+            'invoiceNotice' => $this->invoiceNotice($me),
             'prefPeriod' => $prefPeriod,                     // 稼働希望カレンダーの対象月（当月）
             'prefMeta' => $this->prefMeta($prefPeriod),      // その月の見出し・締切・日数・1日の曜日
             // その日のイベント件数（2026-10-07 スタッフ要望）。未公開も数える・件数だけ。正本＝StaffDayEventCount。
@@ -314,6 +316,46 @@ class StaffPortalController extends Controller
      * 設定タブ（プロフィール／できるポジション・スキル）の初期表示に使う、本人のDB値。
      * テスト用アカウント（DBに実体が無い）や未ログインのときは null＝画面は空欄で開く。
      */
+    /**
+     * 画面の上に出す請求書の案内（2026-12-09 小沼さん）。出さないときは null。
+     * ① 差し戻された請求書があれば、いつでも出す（直して出し直してもらう）。
+     * ② 1〜5日（締切＝翌月5日まで）で、前の月に確定の稼働があり、まだ提出していなければ出す。
+     * 見本アカウントは保存できないので出さない。
+     */
+    private function invoiceNotice($me): ?array
+    {
+        if (! $me || TestAccounts::isMockOnly($me)) {
+            return null;
+        }
+        try {
+            $returned = \App\Models\StaffInvoice::where('staff_id', $me->id)->where('status', 'returned')->orderByDesc('ym')->first();
+            if ($returned) {
+                $m = Carbon::createFromFormat('Y-m-d', $returned->ym.'-01');
+
+                return ['kind' => 'returned', 'ym' => $returned->ym, 'text' => $m->month.'月ぶんの請求書が差し戻されました。コメントを見て直し、もう一度提出してください。'];
+            }
+            $today = Carbon::today();
+            if ($today->day > 5) {
+                return null;
+            }
+            $month = $today->copy()->startOfMonth()->subMonth();
+            $inv = \App\Models\StaffInvoice::where('staff_id', $me->id)->where('ym', $month->format('Y-m'))->first();
+            if ($inv && ! in_array($inv->status, ['draft'], true)) {
+                return null;
+            }
+            if (empty(\App\Support\StaffInvoiceMonth::own($me, $month)['cases'])) {
+                return null;
+            }
+
+            return ['kind' => 'due', 'ym' => $month->format('Y-m'), 'text' => $month->month.'月ぶんの請求書の提出をお願いします（締切 '.$today->month.'/5）。'];
+        } catch (\Throwable $e) {
+            // 案内が出せなくても画面は開く（ほかのタブを止めない）。
+            Log::warning('invoiceNotice failed: '.$e->getMessage());
+
+            return null;
+        }
+    }
+
     private function myProfile($me): ?array
     {
         if (! $me || TestAccounts::isMockOnly($me)) {
