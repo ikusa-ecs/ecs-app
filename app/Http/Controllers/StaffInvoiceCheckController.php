@@ -308,8 +308,9 @@ class StaffInvoiceCheckController extends Controller
 
     /**
      * ECSが今つくる明細と、スタッフが提出した請求書（提出したときの写し）の差（2026-12-09 小沼さん）。
-     * 1行ずつ「品目名と金額」で見比べる。スタッフが足した品目・交通費・立替は両方に同じものが入るので、
-     * 差になるのは主に「提出のあとで社員がアサイン・手当を直した」ぶん。
+     * 1行ずつ「品目名と金額」で見比べる。交通費・立替は見比べない（ECSに金額が無い）。
+     * 本人が足した品目はECS側に入れない＝「請求書にだけある」として差に出る（12/9 小沼さん）。
+     * ほかに差になるのは「提出のあとで社員がアサイン・手当を直した」ぶん。
      * 返り値＝null（ECSで出していない）／['same'=>bool, 'onlyEcs'=>[...], 'onlyStaff'=>[...], 'ecsTotal'=>int, 'staffTotal'=>int]。
      */
     public static function ecsDiff(?StaffInvoice $inv, \App\Models\Person $p, string $ym): ?array
@@ -326,8 +327,12 @@ class StaffInvoiceCheckController extends Controller
             return null;
         }
         // 交通費は見比べない（12/9 小沼さん：ECSにはいくらかかるかが入っていない＝スタッフが入れたものしかない）。
-        $noTravel = fn (array $rows) => array_values(array_filter($rows, fn ($r) => ! str_starts_with((string) $r['label'], '交通費')));
-        $nowRows = $noTravel($now['rows']);
+        // 立替も同じ（ECSは金額を知らない）。
+        $noTravel = fn (array $rows) => array_values(array_filter($rows, fn ($r) => ! str_starts_with((string) $r['label'], '交通費')
+            && ! str_starts_with((string) $r['label'], '立替')));
+        // ECS側に「本人が足した品目」は入れない（12/9 小沼さん：足した品目があるのに「一致」と出ていた）
+        // ＝本人が足した品目は「請求書にだけある」として出る。
+        $nowRows = array_values(array_filter($noTravel($now['rows']), fn ($r) => empty($r['own'])));
         $subRows = $noTravel($inv->snapshot['rows']);
         $key = fn ($r) => (string) $r['label'].'｜'.(int) $r['amount'];
         $a = array_map($key, $nowRows);

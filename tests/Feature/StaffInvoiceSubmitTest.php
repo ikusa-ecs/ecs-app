@@ -410,6 +410,24 @@ class StaffInvoiceSubmitTest extends TestCase
         $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('＝ ECSと一致')->assertDontSee('⚠ ECSと差あり');
     }
 
+    /** 本人が足した品目はECSに無い＝差あり（12/9 小沼さん：運転手当を足したのに「一致」と出ていた）。立替は見比べない。 */
+    public function test_diff_shows_own_items_but_ignores_expenses(): void
+    {
+        $me = $this->readyStaff();
+        $emp = $this->employee();
+        $this->actingAsPerson($me)->post('/staff/invoice/item', ['ym' => '2026-11', 'label' => '運転手当：11/3', 'qty' => '1', 'unit' => '回', 'unit_price' => '2000', 'tax_type' => '10'])
+            ->assertSessionHasNoErrors();
+        $this->actingAsPerson($me)->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasNoErrors();
+        $inv = StaffInvoice::where('staff_id', $me->id)->first();
+        $snap = $inv->snapshot;
+        $snap['rows'][] = ['label' => '立替（昼食）：11/3', 'qty' => '1件', 'price' => 800, 'amount' => 800, 'tax' => '10'];
+        $inv->forceFill(['snapshot' => $snap])->save();
+
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()
+            ->assertSee('⚠ ECSと差あり')->assertDontSee('＝ ECSと一致')
+            ->assertSee('請求書にだけある：運転手当：11/3 2,000円')->assertDontSee('立替（昼食）：11/3 800円');
+    }
+
     /** 「手当を選ぶ」（12/9 小沼さん）：一覧が出る・社員が記録ずみの種類には印・本人が足すと社員側に「二重かも」。 */
     public function test_staff_can_pick_allowance_and_check_warns_duplicate(): void
     {
