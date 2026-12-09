@@ -89,6 +89,7 @@ class SettingsController extends Controller
             // ⚠ 正本＝App\Support\ChatworkMentions。画面にチャットワークIDを書かない。
             'mentionPeople' => ChatworkMentions::options(),
             'mentionDailyReport' => ChatworkMentions::mentionDailyReport(),
+            'autoReminders' => \App\Support\AutoReminders::on(),
             // 危険日をカレンダーに入れるときの文面（2026-09-16 baba要望）。
             // ⚠ 正本＝App\Support\DangerCalendar。画面に文面や時間を直書きしない。
             'dangerCalTitle' => DangerCalendar::title(),
@@ -248,8 +249,17 @@ class SettingsController extends Controller
         // 毎朝の「届きました」にもメンションを付けるか（既定＝付けない）。
         ChatworkMentions::saveMentionDailyReport($request->boolean('mention_daily_report'));
 
+        // 人数確定・収支未入力を平日10時に自動で送るか（2026-12-09 小沼さん・既定＝切）。正本＝AutoReminders。
+        $status = 'チャットワークの送り先とメンションを保存しました。';
+        if ($request->has('auto_reminders_shown')) {
+            $marked = \App\Support\AutoReminders::set($request->boolean('auto_reminders'));
+            if ($marked > 0) {
+                $status .= ' 自動送信を始めました（2週間前を過ぎてたまっていた人数確定の案件 '.$marked.' 件は、送ったことにしました）。';
+            }
+        }
+
         return back()
-            ->with('chatwork_rooms_status', 'チャットワークの送り先とメンションを保存しました。')
+            ->with('chatwork_rooms_status', $status)
             ->with('chatwork_rooms_rejected', $rejected);
     }
 

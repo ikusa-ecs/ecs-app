@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
@@ -16,6 +17,8 @@ use Tests\TestCase;
  */
 class ScheduledJobsTest extends TestCase
 {
+    use RefreshDatabase;
+
     /** いま自動で動いてよいもの。⚠ ここに無いものが動いていたらテストが落ちる。 */
     private const ALLOWED = [
         // 届かなかった日に知らせるだけ（誰かへ一斉送信はしない）。
@@ -27,6 +30,9 @@ class ScheduledJobsTest extends TestCase
         'sf-pull-all',
         // 車・機材カレンダーに載っている号機名で、案件の移動・音響を書き戻すだけ（誰にも送信しない・Googleには書かない）。2026-12-03 小沼さん。
         'gear-write-back',
+        // 人数確定・収支未入力リマインド。平日10時・設定画面のスイッチが入っているときだけ（既定＝切）。2026-12-09 小沼さん。
+        'count-deadline-reminder',
+        'finance-reminder',
     ];
 
     private function names(): array
@@ -49,18 +55,21 @@ class ScheduledJobsTest extends TestCase
     }
 
     /**
-     * ⚠ 人数確定リマインドは自動送信しない（2026-09-15 baba決定）。
-     * 送るのは 左メニュー「人数確定リマインド」から人が押したときだけ。
+     * 人数確定・収支未入力リマインドは、設定画面のスイッチが入っているときだけ平日10時に動く。
+     * （2026-09-15 baba「一旦やめたい」で止め → 2026-12-09 小沼さん「10時に自動で」。既定＝切）
      */
-    public function test_人数確定リマインドは自動送信しない(): void
+    public function test_リマインドはスイッチが切なら動かない(): void
     {
-        $this->assertNotContains('count-deadline-reminder', $this->names(),
-            '人数確定リマインドが自動送信に戻っています（押したときだけ送る決まりです）');
-    }
+        $events = collect(app(Schedule::class)->events())
+            ->filter(fn ($e) => in_array($e->description, ['count-deadline-reminder', 'finance-reminder'], true));
+        $this->assertCount(2, $events);
 
-    /** 収支未入力リマインドも自動送信しない（画面から押したときだけ）。 */
-    public function test_収支リマインドは自動送信しない(): void
-    {
-        $this->assertNotContains('finance-reminder', $this->names());
+        foreach ($events as $e) {
+            $this->assertSame('0 10 * * 1-5', $e->expression, $e->description.' は平日10時');
+            \App\Support\AutoReminders::set(false);
+            $this->assertFalse($e->filtersPass($this->app), $e->description.' が切なのに動く');
+            \App\Models\Setting::put(\App\Support\AutoReminders::KEY, '1');
+            $this->assertTrue($e->filtersPass($this->app), $e->description.' が入なのに動かない');
+        }
     }
 }

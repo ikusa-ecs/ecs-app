@@ -32,6 +32,18 @@ Artisan::command('reminder:count-deadline {mode=dry}', function (string $mode) {
 // Schedule::call(function () {
 //     (new CountDeadlineReminderService())->run('live');
 // })->weekdays()->at('09:00')->timezone('Asia/Tokyo')->name('count-deadline-reminder');
+//
+// ✅ 2026-12-09 小沼さん決定＝**平日10時に自動で送る**（人数確定・収支未入力の2つ）。
+//   ⚠ ただし設定画面の「自動で送る」スイッチが入っているときだけ（既定＝切）。正本＝App\Support\AutoReminders。
+//   スイッチを入れた瞬間、2週間前を過ぎてたまっている人数確定の案件は「送ったことに」なる（一気に飛ばない）。
+Schedule::call(fn () => (new CountDeadlineReminderService())->run('live'))
+    ->weekdays()->at(\App\Support\AutoReminders::AT)->timezone('Asia/Tokyo')
+    ->when(fn () => \App\Support\AutoReminders::on())
+    ->name('count-deadline-reminder');
+Schedule::call(fn () => (new \App\Support\FinanceReminderService())->run('live'))
+    ->weekdays()->at(\App\Support\AutoReminders::AT)->timezone('Asia/Tokyo')
+    ->when(fn () => \App\Support\AutoReminders::on())
+    ->name('finance-reminder');
 
 // ──────────────────────────────────────────────────────────────────────
 // アサイン表の自動取り込みの見張り（2026-09-15 baba要望）。

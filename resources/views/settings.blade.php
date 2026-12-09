@@ -410,6 +410,24 @@
             </div>
           </div>
 
+          {{-- 人数確定・収支未入力を平日10時に自動で送るか（2026-12-09 小沼さん・既定＝切）。正本＝AutoReminders。
+               ⚠ 営業さん・Dを部屋に招待し終えてから入れる。 --}}
+          <div class="set-row">
+            <div>
+              <span class="set-label">人数確定・収支未入力のリマインドを自動で送る（平日10時）</span>
+              <span class="set-note">切っているあいだは、それぞれの画面でボタンを押したときだけ送ります。
+                <b>営業さん・Dを送り先の部屋に招待してから入れてください。</b>
+                入れたとき、2週間前を過ぎてたまっている人数確定の案件は「送ったことに」します（最初の朝に一気に飛ばないため）。</span>
+            </div>
+            <div class="set-control">
+              <input type="hidden" name="auto_reminders_shown" value="1">
+              <label class="switch">
+                <input type="checkbox" name="auto_reminders" value="1" @checked($autoReminders ?? false)>
+                <span class="track"></span>
+              </label>
+            </div>
+          </div>
+
           <div style="padding:10px 0 2px;">
             <button type="submit" class="btn primary">この送り先・メンションにする</button>
           </div>
