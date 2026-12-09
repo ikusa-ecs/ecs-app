@@ -118,6 +118,7 @@ Route::middleware(['auth', 'twofa', 'onboarded'])->group(function () {
     // 立替の写真は本人か社員以上だけ（門は StaffInvoiceController::photo の中）。
     Route::get('/staff/invoice', [\App\Http\Controllers\StaffInvoiceController::class, 'index']);
     Route::post('/staff/invoice/travel', [\App\Http\Controllers\StaffInvoiceController::class, 'saveTravel']);
+    Route::post('/staff/invoice/absence', [\App\Http\Controllers\StaffInvoiceController::class, 'absence']);
     Route::post('/staff/invoice/expense', [\App\Http\Controllers\StaffInvoiceController::class, 'addExpense']);
     Route::post('/staff/invoice/expense/{id}/delete', [\App\Http\Controllers\StaffInvoiceController::class, 'deleteExpense'])->whereNumber('id');
     Route::get('/staff/invoice/photo/{id}', [\App\Http\Controllers\StaffInvoiceController::class, 'photo'])->whereNumber('id');

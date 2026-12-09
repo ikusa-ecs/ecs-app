@@ -410,6 +410,39 @@ class StaffInvoiceSubmitTest extends TestCase
         $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('＝ ECSと一致')->assertDontSee('⚠ ECSと差あり');
     }
 
+    /** 欠席した（12/9 小沼さん）：付けた仕事は報酬・交通費から外れ、社員側に「欠席の申告」・ECSとの差に出る。取り消せる。 */
+    public function test_staff_can_mark_absence(): void
+    {
+        $me = $this->readyStaff();   // 11/3 リアル
+        $emp = $this->employee();
+        $p2 = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-11-10', 'project_name' => '謎解きゲーム', 'format' => 'リアル']);
+        Assignment::create(['project_id' => $p2->id, 'staff_id' => $me->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-11-10']);
+        $this->actingAsPerson($me)->post('/staff/invoice/travel', ['ym' => '2026-11', 'travel' => [
+            ['date' => '2026-11-03', 'amount' => 1000], ['date' => '2026-11-10', 'amount' => 1200]]])->assertSessionHasNoErrors();
+        \App\Models\StaffAllowance::create(['staff_id' => $me->id, 'date' => '2026-11-10', 'kind' => '運転手当', 'count' => 1]);   // 案件の決まっていない手当も外れる
+        $key = '2026-11-10|'.$p2->id;
+
+        // ほかの人の仕事・でたらめな印は受け付けない
+        $this->post('/staff/invoice/absence', ['ym' => '2026-11', 'key' => '2026-11-11|P-XXXX'])->assertStatus(422);
+
+        $this->post('/staff/invoice/absence', ['ym' => '2026-11', 'key' => $key, 'reason' => '体調不良'])->assertRedirect();
+        $this->get('/staff/invoice?ym=2026-11')->assertOk()->assertSee('欠席にした仕事')->assertSee('（体調不良）');
+        $inv = StaffInvoice::where('staff_id', $me->id)->first();
+        $this->assertSame(['2026-11-03'], $inv->travels()->pluck('date')->map(fn ($d) => $d->format('Y-m-d'))->all());   // 11/10の交通費は消える
+        $own = \App\Support\StaffInvoiceMonth::own($me, \Illuminate\Support\Carbon::parse('2026-11-01'));
+        $this->assertSame(9000, $own['draft']['total'] ?? array_sum(array_column($own['draft']['items'], 'amount')));
+
+        $this->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasNoErrors();
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()
+            ->assertSee('🤒 欠席の申告あり')->assertSee('11/10 謎解きゲーム（体調不良）')->assertSee('⚠ ECSと差あり');
+
+        // 出したあとは付けられない／差し戻されたら取り消せる
+        $this->actingAsPerson($me)->post('/staff/invoice/absence', ['ym' => '2026-11', 'key' => $key, 'undo' => 1])->assertSessionHasErrors('locked');
+        $this->actingAsPerson($emp)->post('/staff-invoice-check/invoice/'.$inv->id.'/return', ['comment' => '確認します'])->assertSessionHasNoErrors();
+        $this->actingAsPerson($me)->post('/staff/invoice/absence', ['ym' => '2026-11', 'key' => $key, 'undo' => 1])->assertSessionHasNoErrors();
+        $this->assertSame([], $inv->fresh()->absences);
+    }
+
     /** 本人が足した品目はECSに無い＝差あり（12/9 小沼さん：運転手当を足したのに「一致」と出ていた）。立替は見比べない。 */
     public function test_diff_shows_own_items_but_ignores_expenses(): void
     {

@@ -33,7 +33,7 @@ class StaffInvoice extends Model
     {
         return [
             'submitted_at' => 'datetime', 'returned_at' => 'datetime', 'approved_at' => 'datetime', 'stored_at' => 'datetime',
-            'snapshot' => 'array', 'was_returned' => 'boolean',
+            'snapshot' => 'array', 'was_returned' => 'boolean', 'absences' => 'array',
         ];
     }
 

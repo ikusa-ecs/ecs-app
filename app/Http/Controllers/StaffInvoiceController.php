@@ -119,6 +119,9 @@ class StaffInvoiceController extends Controller
             'status' => $status,
             'statusLabel' => StaffInvoice::LABELS[$status] ?? $status,
             'editable' => ! $invoice || $invoice->isEditable(),
+            // 本人が「欠席した」を付けた仕事（2026-12-09 小沼さん）。
+            'absent' => $own['absent'],
+            'absenceReasons' => self::ABSENCE_REASONS,
             'lines' => $lines,
             // 請求元・振込先は「登録ずみか」だけ渡す（値は登録の画面でだけ出す）。
             'profileDone' => (bool) $profile?->isComplete(),
@@ -261,6 +264,55 @@ class StaffInvoiceController extends Controller
     }
 
     /** 交通費（日ごと）を保存。送られた日のぶんで丸ごと入れ替える（本人の分だけ）。 */
+    /** 欠席の理由の選択肢（2026-12-09 小沼さん「体調不良とかで欠席した場合」）。 */
+    public const ABSENCE_REASONS = ['体調不良', '本人の都合', 'その他'];
+
+    /**
+     * 「① 働いた日」で欠席を付ける・取り消す（2026-12-09 小沼さん）。
+     * 付けた仕事は報酬・その仕事の手当から外れ、その日にほかの仕事が無ければ交通費の行も消す。
+     * アサインそのものは消さない（請求書チェックに「欠席と申告」と出る＝社員が見て外す）。
+     */
+    public function absence(Request $request)
+    {
+        $me = Auth::user();
+        abort_if(ReadOnlyAccounts::isReadOnly($me), 403);
+        $data = $request->validate([
+            'ym' => ['required', 'date_format:Y-m'],
+            'key' => ['required', 'string', 'max:80', 'regex:/^\d{4}-\d{2}-\d{2}\|.+$/'],
+            'reason' => ['nullable', 'in:'.implode(',', self::ABSENCE_REASONS)],
+            'undo' => ['nullable', 'boolean'],
+        ]);
+        $month = $this->ownMonth($data['ym']);
+        if ($locked = $this->locked($me->id, $month)) {
+            return $locked;
+        }
+        // 自分の、この月の確定の仕事だけ（ほかの人・ほかの月の印は受け付けない）。
+        $own = StaffInvoiceMonth::own($me, $month, false);
+        $keys = array_map(fn ($c) => StaffInvoiceMonth::caseKey($c), $own['cases']);
+        abort_unless(in_array($data['key'], $keys, true), 422);
+        $date = substr($data['key'], 0, 10);
+        $undo = (bool) ($data['undo'] ?? false);
+
+        DB::transaction(function () use ($me, $month, $data, $undo, $date, $own) {
+            $inv = $this->invoiceFor($me->id, $month->format('Y-m'));
+            $rows = array_values(array_filter((array) ($inv->absences ?? []), fn ($r) => ($r['key'] ?? '') !== $data['key']));
+            if (! $undo) {
+                $rows[] = ['key' => $data['key'], 'reason' => (string) ($data['reason'] ?? '体調不良')];
+                // その日にほかの仕事が残っていなければ、その日の交通費も消す。
+                $absentKeys = array_flip(array_column($rows, 'key'));
+                $left = array_filter($own['cases'], fn ($c) => $c['ymd'] === $date && ! isset($absentKeys[StaffInvoiceMonth::caseKey($c)]));
+                if (! $left) {
+                    $inv->travels()->whereDate('date', $date)->delete();
+                }
+            }
+            $inv->absences = $rows;
+            $inv->save();
+        });
+
+        return redirect('/staff/invoice?ym='.$month->format('Y-m'))
+            ->with('ok', $undo ? Carbon::parse($date)->format('n/j').'の欠席を取り消しました。' : Carbon::parse($date)->format('n/j').'を欠席にしました。その日の報酬・手当・交通費は請求書に入りません。');
+    }
+
     public function saveTravel(Request $request)
     {
         $me = Auth::user();

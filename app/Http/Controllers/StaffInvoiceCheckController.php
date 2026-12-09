@@ -106,6 +106,8 @@ class StaffInvoiceCheckController extends Controller
                 'ownAllowDup' => self::ownAllowDup($ecs, $myAllow),
                 // ECSの今の計算と、スタッフが出した請求書の差（2026-12-09 小沼さん）。出していない人は null。
                 'diff' => self::ecsDiff($submitted->get($sid), $p, $ym),
+                // 本人が「欠席した」を付けた仕事（2026-12-09 小沼さん）＝社員が見てアサインを外す。
+                'absent' => self::absentList($submitted->get($sid), $cases),
                 'hasProfile' => $profiles->has($sid),
                 'hasRegNo' => (bool) $profiles->get($sid)?->has_reg_no,
                 'allowances' => $myAllow,
@@ -320,7 +322,7 @@ class StaffInvoiceCheckController extends Controller
         }
         try {
             $inv->loadMissing(['travels', 'expenses', 'items']);
-            $now = \App\Support\StaffInvoicePdf::lines(StaffInvoiceMonth::own($p, \App\Support\StaffInvoiceFlow::month($ym))['draft'], $inv);
+            $now = \App\Support\StaffInvoicePdf::lines(StaffInvoiceMonth::own($p, \App\Support\StaffInvoiceFlow::month($ym), false)['draft'], $inv);
         } catch (\Throwable $e) {
             report($e);
 
@@ -381,6 +383,24 @@ class StaffInvoiceCheckController extends Controller
         }
 
         return array_values($out);
+    }
+
+    /**
+     * 本人が付けた欠席を「11/14 謎解きゲーム（体調不良）」の形で。出した請求書が無ければ空。
+     *
+     * @return list<string>
+     */
+    public static function absentList(?StaffInvoice $inv, array $cases): array
+    {
+        $out = [];
+        foreach ((array) ($inv?->absences ?? []) as $r) {
+            $key = (string) ($r['key'] ?? '');
+            $c = collect($cases)->first(fn ($c) => StaffInvoiceMonth::caseKey($c) === $key);
+            $md = \Illuminate\Support\Carbon::parse(substr($key, 0, 10))->format('n/j');
+            $out[] = $md.' '.($c['name'] ?? 'アサインが外れた仕事').'（'.(string) ($r['reason'] ?? '').'）';
+        }
+
+        return $out;
     }
 
     private static function ecsInvoice(?StaffInvoice $inv): ?array

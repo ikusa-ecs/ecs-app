@@ -39,6 +39,14 @@
     .iv-day { border-top: 1px solid var(--line); padding: 7px 0; font-size: 13.5px; }
     .iv-day:first-of-type { border-top: 0; }
     .iv-day .d { font-weight: 700; margin-right: 6px; }
+    .iv-abs { display: inline-block; margin-left: 6px; font-size: 12px; }
+    .iv-abs > summary { cursor: pointer; color: var(--muted, #888); text-decoration: underline; list-style: none; display: inline; }
+    .iv-abs > summary::-webkit-details-marker { display: none; }
+    .iv-abs[open] { display: block; margin: 6px 0 2px; }
+    .iv-abs form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+    .iv-abs select { font-size: 14px; padding: 5px 6px; }
+    .iv-absent { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: #fff4e5; border: 1px solid #f0c48a; font-size: 13px; }
+    .iv-absent .row { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-top: 6px; }
     .iv-day .meta { color: var(--muted); font-size: 12px; }
     .iv-items { width: 100%; border-collapse: collapse; font-size: 13px; }
     .iv-items td { border-top: 1px solid var(--line); padding: 6px 4px; vertical-align: top; }
@@ -143,12 +151,42 @@
           @foreach ($d['cases'] as $c)
             <div>{{ $c['name'] }}
               <span class="meta">{{ implode('／', array_filter([$c['role'], $c['format'], in_array($c['dayType'], ['', '本番'], true) ? '' : $c['dayType']])) }}</span>
+              {{-- 欠席した（2026-12-09 小沼さん「体調不良とかで欠席した場合」）。付けるとその仕事の報酬・手当・交通費が外れる。 --}}
+              @if ($editable)
+                <details class="iv-abs">
+                  <summary>欠席した</summary>
+                  <form method="POST" action="/staff/invoice/absence">@csrf
+                    <input type="hidden" name="ym" value="{{ $ym }}">
+                    <input type="hidden" name="key" value="{{ \App\Support\StaffInvoiceMonth::caseKey($c) }}">
+                    <select name="reason">@foreach ($absenceReasons as $r)<option>{{ $r }}</option>@endforeach</select>
+                    <button type="submit" class="iv-btn sub">欠席にする</button>
+                  </form>
+                </details>
+              @endif
             </div>
           @endforeach
         </div>
       @empty
-        <p class="iv-sub">この月の確定したアサインはありません。</p>
+        @if (! $absent)<p class="iv-sub">この月の確定したアサインはありません。</p>@endif
       @endforelse
+      @if ($absent)
+        <div class="iv-absent">
+          <b>🤒 欠席にした仕事</b>（報酬・手当・交通費は請求書に入りません。担当にも伝わります）
+          @foreach ($absent as $c)
+            <div class="row">
+              <span><s>{{ $c['date'] }} {{ $c['name'] }}</s>（{{ $c['absentReason'] }}）</span>
+              @if ($editable)
+                <form method="POST" action="/staff/invoice/absence" style="margin:0;">@csrf
+                  <input type="hidden" name="ym" value="{{ $ym }}">
+                  <input type="hidden" name="key" value="{{ \App\Support\StaffInvoiceMonth::caseKey($c) }}">
+                  <input type="hidden" name="undo" value="1">
+                  <button type="submit" class="iv-btn sub">取り消す</button>
+                </form>
+              @endif
+            </div>
+          @endforeach
+        </div>
+      @endif
       @foreach ($notes as $n)
         <p class="iv-note">⚠ {{ $n }}</p>
       @endforeach
@@ -201,7 +239,7 @@
     {{-- ④ 立替（写真つき） --}}
     <details class="iv-card iv-fold" id="expenses" @if ($errors->any() && old('amount') !== null) open @endif>
       <summary><h2>④ 立替（その場で立て替えたお金）@if (count($expenses))<span class="iv-fold-n">（{{ count($expenses) }}件）</span>@endif</h2></summary>
-      <p class="iv-sub">めったにありませんが、立て替えた場合は<b>レシート・領収書の写真</b>を付けて入れてください（写真は会社の担当だけが見られます）。</p>
+      <p class="iv-sub">立て替えた場合は<b>レシート・領収書の写真</b>を付けて入れてください。<b>昼食費のレシートも含みます。</b>（写真は会社の担当だけが見られます）</p>
       @foreach ($expenses as $e)
         <div class="iv-ex">
           <span>{{ $e->date->format('n/j') }}</span>

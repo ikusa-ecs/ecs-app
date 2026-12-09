@@ -78,7 +78,7 @@ final class StaffInvoiceMonth
      *
      * @return array{person: Person, cases: list<array<string, mixed>>, all: list<array<string, mixed>>, allow: list<array<string, mixed>>, draft: array}
      */
-    public static function own(Person $me, Carbon $month): array
+    public static function own(Person $me, Carbon $month, bool $withAbsences = true): array
     {
         $mb = self::build([$me->id], $month);
         $all = $mb['byStaff']->get($me->id, []);
@@ -86,7 +86,51 @@ final class StaffInvoiceMonth
         $person = $mb['people']->get($me->id) ?? $me;
         $mine = array_values(array_filter($all, fn ($c) => $c['status'] === '確定' && empty($c['cancelled'])));
 
-        return ['person' => $person, 'cases' => $mine, 'all' => $all, 'allow' => $allow, 'draft' => self::draft($person, $mine, $allow)];
+        // 本人が「欠席した」を付けた仕事（2026-12-09 小沼さん）＝報酬・その仕事の手当から外す。
+        //   $withAbsences=false は「ECSの今の計算」（請求書チェックの差）＝欠席を見ない（社員がアサインを外すまで差に出る）。
+        $absent = [];
+        if ($withAbsences) {
+            $marks = self::absences($me->id, $month);
+            foreach ($mine as $i => $c) {
+                $k = self::caseKey($c);
+                if (isset($marks[$k])) {
+                    $absent[] = $c + ['absentReason' => $marks[$k]];
+                    unset($mine[$i]);
+                }
+            }
+            $mine = array_values($mine);
+            if ($absent) {
+                // その仕事の手当を外す。案件の決まっていない手当は、その日にほかの仕事が残っていなければ外す。
+                $gone = array_flip(array_map(fn ($c) => self::caseKey($c), $absent));
+                $workDays = array_flip(array_column($mine, 'ymd'));
+                $allow = array_values(array_filter($allow, fn ($a) => $a['projectId'] !== ''
+                    ? ! isset($gone[$a['date'].'|'.$a['projectId']])
+                    : (isset($workDays[$a['date']]) || ! in_array($a['date'], array_column($absent, 'ymd'), true))));
+            }
+        }
+
+        return ['person' => $person, 'cases' => $mine, 'absent' => $absent, 'all' => $all, 'allow' => $allow, 'draft' => self::draft($person, $mine, $allow)];
+    }
+
+    /** 1つの仕事の印（日付｜案件ID）。欠席の記録に使う。 */
+    public static function caseKey(array $c): string
+    {
+        return $c['ymd'].'|'.$c['projectId'];
+    }
+
+    /** 本人が付けた欠席 [日付｜案件ID => 理由]。 */
+    public static function absences(string $staffId, Carbon $month): array
+    {
+        $rows = \App\Models\StaffInvoice::where('staff_id', $staffId)->where('ym', $month->format('Y-m'))->value('absences');
+        $rows = is_string($rows) ? (json_decode($rows, true) ?: []) : (array) ($rows ?? []);
+        $out = [];
+        foreach ($rows as $r) {
+            if (is_array($r) && isset($r['key'])) {
+                $out[(string) $r['key']] = (string) ($r['reason'] ?? '');
+            }
+        }
+
+        return $out;
     }
 
     /**

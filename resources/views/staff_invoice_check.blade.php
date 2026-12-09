@@ -239,6 +239,7 @@
           @else<span class="si-phase ph-returned" title="ECSの明細と、スタッフの請求書に差があります（中を開くと差が出ます）">⚠ ECSと差あり</span>@endif
         @endif
         @if ($r['ownAllowDup'])<span class="si-phase ph-returned" title="本人が足した手当が、手当の記録にもあります（中を開くと出ます）">⚠ 手当が二重かも</span>@endif
+        @if ($r['absent'])<span class="si-phase ph-returned" title="本人が「欠席した」を付けた仕事があります（中を開くと出ます）">🤒 欠席の申告あり</span>@endif
         {{-- この月がはじめての稼働＝NEW（2026-12-09 小沼さん）。前の月までに確定が無い人。 --}}
         @if ($r['isNew'])<span class="si-new" title="この月がはじめての稼働（請求書にNEWを付ける）">NEW</span>@endif
         @if ($r['office'] !== '')<span class="si-who" style="display:inline; margin-left:6px;">{{ $r['office'] }}</span>@endif
@@ -270,6 +271,9 @@
             <a class="si-copy" style="margin:0; text-decoration:none;" href="/staff-invoice-check/invoice/{{ $ev['id'] }}/pdf" target="_blank" rel="noopener" data-name="{{ $r['name'] }}" onclick="return siPdfSide(this, this.dataset.name);">📄 PDFを開く{{ $isManager ? '' : '（確認用）' }}</a>
             @if ($r['ownAllowDup'])
               <div class="si-return" style="white-space:normal;"><b>⚠ 二重かも</b>：本人が足した {{ implode('・', $r['ownAllowDup']) }} は、手当の記録にも入っています。同じ日が二重になっていないか確かめてください。</div>
+            @endif
+            @if ($r['absent'])
+              <div class="si-return" style="white-space:normal;"><b>🤒 本人が欠席と申告</b>：{{ implode('／', $r['absent']) }}<br>この仕事の報酬・手当・交通費は請求書に入っていません。本当に休んだなら、アサインを外して案件の備考に一言書いてください（外すまで「ECSとの差」に出ます）。</div>
             @endif
             @if ($ev['ownRows'])
               <div class="si-ownrows">✍ <b>本人が足した品目</b>（ECSのアサインに無いもの・よく確かめてください）：
