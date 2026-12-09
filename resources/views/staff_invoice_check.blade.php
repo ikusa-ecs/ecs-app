@@ -218,6 +218,20 @@
                 <tr class="sum"><td>合計（交通費・ECSで分からない手当を除く）</td><td></td><td></td><td class="n">{{ number_format($r['draft']['total']) }}円</td></tr>
               </table>
             @endif
+            {{-- スタッフ本人がECSの「🧾 請求書」で入れた交通費・立替（下書き・見るだけ・2026-12-09 小沼さん）。正本＝StaffInvoiceView::forEmployee。 --}}
+            @if (! empty($r['own']))
+              <div class="si-own" style="margin-top:6px; font-size:12px;">
+                <b>📝 本人が入れた分（下書き・{{ $r['own']['updatedAt'] }}）</b>
+                交通費 {{ number_format($r['own']['travelTotal']) }}円（{{ $r['own']['travelDays'] }}日）
+                @if ($r['own']['overCap'])<span style="color:var(--warn);">⚠ 往復{{ number_format(\App\Support\StaffInvoiceDraft::TRAVEL_CAP) }}円超え：{{ implode('、', $r['own']['overCap']) }}</span>@endif
+                @if ($r['own']['expenses'])
+                  ／ 立替 {{ number_format($r['own']['expenseTotal']) }}円：
+                  @foreach ($r['own']['expenses'] as $ex)
+                    {{ $ex['md'] }} {{ number_format($ex['amount']) }}円{{ $ex['memo'] !== '' ? '（'.$ex['memo'].'）' : '' }} <a href="{{ $ex['photoUrl'] }}" target="_blank" rel="noopener">📷</a>@if (! $loop->last)、@endif
+                  @endforeach
+                @endif
+              </div>
+            @endif
             <ul class="si-checks">
               @foreach ($r['draft']['checks'] as $ck)
                 <li>⚠ {{ $ck }}</li>

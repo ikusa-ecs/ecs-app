@@ -6,14 +6,13 @@ use App\Models\Assignment;
 use App\Models\Person;
 use App\Models\Project;
 use App\Models\Setting;
-use App\Models\StaffAllowance;
 use App\Models\StaffInvoiceCheck;
 use App\Support\Lodging;
 use App\Support\OfficeScope;
-use App\Support\PersonMonthCases;
-use App\Support\ProjectContentName;
 use App\Support\StaffAllowances;
 use App\Support\StaffInvoiceDraft;
+use App\Support\StaffInvoiceMonth;
+use App\Support\StaffInvoiceView;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -46,22 +45,10 @@ class StaffInvoiceCheckController extends Controller
         $staffQuery = OfficeScope::applyToPeople(Person::staff(), $office);
         $staffIds = $staffQuery->pluck('id')->all();
 
-        // 前日設営・リハの手当を、アサインから手当の記録へ自動で入れておく（何度開いても同じ・消した行は入れ直さない）。
-        StaffAllowances::syncAuto($month, $month->copy()->endOfMonth()->startOfDay(), $staffIds);
-
-        // 手当の記録（運転・スライド・事前レクチャー・前日設営・リハ・その他・2026-10-13）。この月の日付のもの。消した行は出さない。
-        $allowances = StaffAllowance::whereIn('staff_id', $staffIds)->whereNull('dismissed_at')
-            ->whereDate('date', '>=', $month->format('Y-m-d'))
-            ->whereDate('date', '<=', $month->copy()->endOfMonth()->format('Y-m-d'))
-            ->orderBy('date')->orderBy('id')->get();
-
-        // 1人ぶんの明細の正本＝PersonMonthCases（社員別アサイン一覧と同じもの）。
-        $built = PersonMonthCases::build($staffIds, $month, $allowances->pluck('project_id')->filter()->all());
-        $byStaff = collect($built['byPerson']);
-        $projects = $built['projects'];
-        $contentNames = $built['contentNames'];
-        $people = Person::whereIn('id', $byStaff->keys()->merge($allowances->pluck('staff_id'))->unique())
-            ->get(['id', 'name', 'name_kana', 'office', 'nearest_station', 'daily_rate_real', 'daily_rate_online'])->keyBy('id');
+        // その月のアサイン明細＋手当の記録（集め方の正本＝StaffInvoiceMonth＝スタッフ本人の請求書画面と同じ・2026-12-09）。
+        $mb = StaffInvoiceMonth::build($staffIds, $month);
+        $byStaff = $mb['byStaff'];
+        $people = $mb['people'];
         $checks = StaffInvoiceCheck::where('ym', $ym)->get()->keyBy('staff_id');
 
         // NEW＝この月より前に「確定」の稼働が1つも無い人（2026-12-09 小沼さん「請求書にNEWを付ける」）。
@@ -73,11 +60,10 @@ class StaffInvoiceCheckController extends Controller
                 ->orWhereNotIn('project_id', Project::where('is_cancelled', true)->select('id')))
             ->distinct()->pluck('staff_id')->flip();
 
-        $projectNames = $projects->map(fn ($p) => ProjectContentName::of($p, $contentNames, (string) $p->project_name))->all();
-        $staffNames = $people->map(fn ($p) => (string) $p->name)->all();
-        $projectClients = $projects->map(fn ($p) => trim((string) ($p->client ?? '')))->all();
-        $allowRows = $allowances->map(fn ($a) => StaffAllowances::row($a, $projectNames, $staffNames, $projectClients))->values()->all();
-        $allowByStaff = collect($allowRows)->groupBy('staffId');
+        $allowRows = $mb['allowRows'];
+        $allowByStaff = $mb['allowByStaff'];
+        // スタッフが自分で入れた交通費・立替（下書き・2026-12-09 小沼さん）。見るだけ。
+        $ownInvoices = StaffInvoiceView::forEmployee($people->keys()->all(), $ym);
 
         $list = [];
         // アサインがある人＋手当だけある人（例：レクチャーだけの月）。
@@ -111,8 +97,9 @@ class StaffInvoiceCheckController extends Controller
                 'copyText' => self::copyText((string) $p->name, $month, $cases),
                 // 請求書に出てくるはずの品目（マニュアルの書き方・標準単価の目安）。正本＝StaffInvoiceDraft。
                 // 人ごとの日給が入っていれば、標準の代わりにそれで数える（2026-12-09 小沼さん）。
-                'draft' => StaffInvoiceDraft::build($cases, (string) ($p->nearest_station ?? ''), $myAllow,
-                    ['リアル' => $p->daily_rate_real, 'オンライン' => $p->daily_rate_online]),
+                'draft' => StaffInvoiceMonth::draft($p, $cases, $myAllow),
+                // スタッフ本人がECSで入れた交通費・立替（下書き・無ければ null・2026-12-09 小沼さん）。
+                'own' => $ownInvoices[$sid] ?? null,
                 'allowances' => $myAllow,
             ];
         }

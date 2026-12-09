@@ -114,6 +114,13 @@ Route::middleware(['auth', 'twofa', 'onboarded'])->group(function () {
     Route::post('/staff-portal/entry', [StaffPortalController::class, 'saveEntry']);
     // 連日イベントの全日程にまとめてエントリー（2026-10-16）。
     Route::post('/staff-portal/entry-series', [StaffPortalController::class, 'saveSeriesEntry']);
+    // スタッフ本人の請求書（第1歩・下書き・2026-12-09 小沼さん）。いつもログインしている本人の分だけ（URLに人のIDを持たせない）。
+    // 立替の写真は本人か社員以上だけ（門は StaffInvoiceController::photo の中）。
+    Route::get('/staff/invoice', [\App\Http\Controllers\StaffInvoiceController::class, 'index']);
+    Route::post('/staff/invoice/travel', [\App\Http\Controllers\StaffInvoiceController::class, 'saveTravel']);
+    Route::post('/staff/invoice/expense', [\App\Http\Controllers\StaffInvoiceController::class, 'addExpense']);
+    Route::post('/staff/invoice/expense/{id}/delete', [\App\Http\Controllers\StaffInvoiceController::class, 'deleteExpense'])->whereNumber('id');
+    Route::get('/staff/invoice/photo/{id}', [\App\Http\Controllers\StaffInvoiceController::class, 'photo'])->whereNumber('id');
     // サイズ一覧（靴・服・身長だけ・2026-11-02）。社員以上＋チェックされたスタッフ。
     // ⚠ tier を付けない＝スタッフも通す。門は SizeListController::canView の1か所。
     Route::get('/sizes', [\App\Http\Controllers\SizeListController::class, 'index']);

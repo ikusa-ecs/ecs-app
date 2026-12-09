@@ -31,6 +31,9 @@
       padding: 14px 18px 12px; position: sticky; top: 0; z-index: 10;
     }
     .s-header .app-name { font-size: 12px; opacity: .85; letter-spacing: 1px; }
+    /* 請求書へのボタン（2026-12-09 小沼さん）。ヘッダーの右上＝どのタブからでも押せる。 */
+    .s-header .s-inv-link { position: absolute; right: 14px; top: 14px; color: #fff; font-size: 13px; font-weight: 700; text-decoration: none;
+      background: rgba(255,255,255,.22); padding: 6px 12px; border-radius: 999px; }
     .s-header .who { font-size: 19px; font-weight: 700; margin-top: 2px; display: flex; align-items: center; gap: 8px; }
     .s-header .who .role {
       font-size: 11px; font-weight: 600; background: rgba(255,255,255,.22);
@@ -865,6 +868,8 @@
     <div class="s-header">
       <div class="app-name">ECS スタッフ画面</div>
       <div class="who">{{ Auth::user()->name ?? 'スタッフ' }} さん <span class="role">スタッフ</span></div>
+      {{-- 請求書（第1歩・下書き・2026-12-09 小沼さん）。ECSのアサインから明細を出し、交通費・立替を入れて保存する。 --}}
+      <a class="s-inv-link" href="/staff/invoice">🧾 請求書</a>
     </div>
 
     <!-- タブ -->
@@ -1131,6 +1136,12 @@
           {{-- 終わった案件（2026-09-07）。
                請求書を作るときに、自分がいつどこに入ったかを見返せるようにするためのもの
                （2026-09-04 まーみさんのご意見）。ふだんは閉じておく＝これからの予定の邪魔をしない。 --}}
+          {{-- 請求書（2026-12-09 小沼さん）。終わった案件を見返す流れのまま、請求書を作れるように。 --}}
+          <div class="m-card">
+            <h3>🧾 請求書をつくる</h3>
+            <p class="sub">確定したアサインから、明細と金額を自動で出します。交通費と立替を入れて下書き保存できます。</p>
+            <a class="pastToggle" href="/staff/invoice" style="display:block; box-sizing:border-box; text-align:center; text-decoration:none;">🧾 請求書をひらく</a>
+          </div>
           <div class="m-card" id="pastCard" style="display:none;">
             <h3>終わった案件</h3>
             <p class="sub">昨日までに終わった、あなたの確定アサインです（新しい順・約13か月ぶん）。<b>請求書を作るときの確認にお使いください。</b>タップすると当日の内容が見られます。</p>
