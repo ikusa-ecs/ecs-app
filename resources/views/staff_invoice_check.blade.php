@@ -349,7 +349,7 @@
                 @if ($r['own']['expenses'])
                   ／ 立替 {{ number_format($r['own']['expenseTotal']) }}円：
                   @foreach ($r['own']['expenses'] as $ex)
-                    {{ $ex['md'] }} ［{{ $ex['kind'] }}］{{ number_format($ex['amount']) }}円{{ $ex['memo'] !== '' ? '（'.$ex['memo'].'）' : '' }} <a href="{{ $ex['photoUrl'] }}" target="_blank" rel="noopener">📷</a>@if (! $loop->last)、@endif
+                    {{ $ex['md'] }} ［{{ $ex['kind'] }}］{{ number_format($ex['amount']) }}円{{ $ex['capNote'] ?? '' }}{{ $ex['memo'] !== '' ? '（'.$ex['memo'].'）' : '' }} <a href="{{ $ex['photoUrl'] }}" target="_blank" rel="noopener">📷</a>@if (! $loop->last)、@endif
                   @endforeach
                 @endif
                 @if (! empty($r['own']['items']))

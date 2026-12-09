@@ -163,12 +163,13 @@ class StaffInvoiceSubmitTest extends TestCase
         $inv->items()->create(['label' => '遅刻の減額', 'qty' => 1, 'unit' => '式', 'unit_price' => 1, 'tax_type' => '10']);
 
         $lines = StaffInvoiceFlow::lines($inv->fresh());
-        // 9,000 ＋ 昼食 800 ＋ 常勤 10,312（7.5×1,375＝10,312.5 → 切り捨て）＋ 1 ＝ 20,113（10%）／交通費 1,000 ＋ 立替の交通費 500 ＝ 1,500（非課税）
-        $this->assertSame(20113, $lines['taxable']);
-        $this->assertSame(intdiv(20113 * 10, 110), $lines['tax']);
-        $this->assertSame(1828, $lines['tax']);
+        // 9,000 ＋ 昼食 770（レシート800円・上限770円まで＝12/9 小沼さん）＋ 常勤 10,312（7.5×1,375＝10,312.5 → 切り捨て）＋ 1 ＝ 20,083（10%）／交通費 1,000 ＋ 立替の交通費 500 ＝ 1,500（非課税）
+        $this->assertSame(20083, $lines['taxable']);
+        $this->assertSame(intdiv(20083 * 10, 110), $lines['tax']);
+        $this->assertSame(1825, $lines['tax']);
         $this->assertSame(1500, $lines['free']);
-        $this->assertSame(21613, $lines['total']);
+        $this->assertSame(21583, $lines['total']);
+        $this->assertContains('立替（昼食費）：11/3（レシート800円・上限770円まで請求）', array_column($lines['rows'], 'label'));
         // 区間もPDFの行に書く（12/9 小沼さん）。
         $this->assertContains('交通費：11/3（新宿〜幕張本郷）', array_column($lines['rows'], 'label'));
         // マイナス（遅刻の減額）は10%対象から引く
@@ -178,7 +179,7 @@ class StaffInvoiceSubmitTest extends TestCase
         $data = StaffInvoicePdf::data($me, StaffBillingProfile::find($me->id), '2026-11', $lines, false);
         $html = StaffInvoicePdf::html($data);
         foreach (['株式会社IKUSA 御中', '2611請求書_山田太郎', '山田太郎_11月勤務分', '2026年11月30日', '2026年12月31日',
-            '20,113円（うち消費税 1,828円）', '1,500円', '21,613', '常勤勤務 11/5', '7.5時間', '登録番号 T1234567890123', 'みずほ銀行', '7654321'] as $txt) {
+            '20,083円（うち消費税 1,825円）', '1,500円', '21,583', '上限770円まで請求', '常勤勤務 11/5', '7.5時間', '登録番号 T1234567890123', 'みずほ銀行', '7654321'] as $txt) {
             $this->assertStringContainsString($txt, $html, $txt.' が無い');
         }
         // 社員向け（伏せた版）には住所・口座が無い
@@ -327,7 +328,7 @@ class StaffInvoiceSubmitTest extends TestCase
     public function test_expense_kind_and_lunch_cap_and_own_items(): void
     {
         $me = $this->readyStaff();
-        // 昼食費は上限（税込770円）を超えたら注意（保存はする）
+        // 昼食費は上限（税込770円）を超えたら注意（保存はする・請求は770円まで）
         $this->actingAsPerson($me)->post('/staff/invoice/expense', ['ym' => '2026-11', 'date' => '2026-11-03', 'amount' => '900', 'kind' => 'lunch',
             'photo' => UploadedFile::fake()->image('r.jpg')])->assertSessionHas('warn');
         $this->actingAsPerson($me)->post('/staff/invoice/expense', ['ym' => '2026-11', 'date' => '2026-11-03', 'amount' => '700', 'kind' => 'travel',
@@ -340,8 +341,8 @@ class StaffInvoiceSubmitTest extends TestCase
         $this->assertSame(10312, StaffInvoiceItem::where('label', '常勤勤務 11/5・12')->firstOrFail()->amount());
 
         $lines = StaffInvoiceFlow::lines(StaffInvoice::firstOrFail());
-        // 10%＝9,000＋昼食900＋常勤10,312／非課税＝立替の交通費700＋郵送代300
-        $this->assertSame(20212, $lines['taxable']);
+        // 10%＝9,000＋昼食770（レシート900円・上限まで）＋常勤10,312／非課税＝立替の交通費700＋郵送代300
+        $this->assertSame(20082, $lines['taxable']);
         $this->assertSame(1000, $lines['free']);
         $this->assertCount(2, array_filter($lines['rows'], fn ($r) => ! empty($r['own'])));
 

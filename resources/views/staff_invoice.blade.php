@@ -244,8 +244,8 @@
         <div class="iv-ex">
           <span>{{ $e->date->format('n/j') }}</span>
           <span>［{{ $expenseKinds[\App\Support\StaffInvoicePdf::expenseKind($e->kind)][0] }}］</span>
-          <span class="amt">{{ number_format($e->amount) }}円</span>
-          @if (($expenseKinds[\App\Support\StaffInvoicePdf::expenseKind($e->kind)][2] ?? null) && $e->amount > $expenseKinds[\App\Support\StaffInvoicePdf::expenseKind($e->kind)][2])<span style="color:var(--warn); font-size:12px;">⚠ 上限（税込{{ number_format($expenseKinds[\App\Support\StaffInvoicePdf::expenseKind($e->kind)][2]) }}円）超え</span>@endif
+          <span class="amt">{{ number_format(\App\Support\StaffInvoicePdf::expenseClaim($e)) }}円</span>
+          @if (($expenseKinds[\App\Support\StaffInvoicePdf::expenseKind($e->kind)][2] ?? null) && $e->amount > $expenseKinds[\App\Support\StaffInvoicePdf::expenseKind($e->kind)][2])<span style="color:var(--warn); font-size:12px;">⚠ レシート{{ number_format($e->amount) }}円・上限の{{ number_format($expenseKinds[\App\Support\StaffInvoicePdf::expenseKind($e->kind)][2]) }}円まで請求</span>@endif
           <span class="memo">{{ $e->memo }}</span>
           <a href="/staff/invoice/photo/{{ $e->id }}" target="_blank" rel="noopener">📷 写真</a>
           @if ($editable)

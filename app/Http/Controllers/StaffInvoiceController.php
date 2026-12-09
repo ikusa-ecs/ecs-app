@@ -111,7 +111,7 @@ class StaffInvoiceController extends Controller
             'expenses' => $expenses,
             'travelCap' => StaffInvoiceDraft::TRAVEL_CAP,
             'travelTotal' => (int) collect($travels)->sum(fn ($t) => (int) ($t['amount'] ?? 0)),
-            'expenseTotal' => (int) $expenses->sum('amount'),
+            'expenseTotal' => (int) $expenses->sum(fn ($e) => StaffInvoicePdf::expenseClaim($e)),
             'hasUnsaved' => collect($travels)->contains('prefilled', true),
             'savedAt' => $invoice?->updated_at?->format('n/j H:i'),
             'deadline' => $month->copy()->addMonth()->day(5)->format('n/j'),
@@ -390,11 +390,11 @@ class StaffInvoiceController extends Controller
         });
 
         $back = redirect('/staff/invoice?ym='.$month->format('Y-m').'#expenses')->with('ok', '立替を下書きに足しました。');
-        // 上限のある種類（昼食費＝税込770円）は、超えたら注意だけ出す（保存は止めない）。
+        // 上限のある種類（昼食費＝税込770円）は、超えたら上限までを請求する（レシートの金額は残す・2026-12-09 小沼さん）。
         $cap = StaffInvoicePdf::EXPENSE_KINDS[$data['kind']][2];
 
         return $cap !== null && (int) $data['amount'] > $cap
-            ? $back->with('warn', StaffInvoicePdf::EXPENSE_KINDS[$data['kind']][0].'の上限（税込'.number_format($cap).'円）を超えています。保存はしました。理由をメモに書いておいてください。')
+            ? $back->with('warn', StaffInvoicePdf::EXPENSE_KINDS[$data['kind']][0].'の上限（税込'.number_format($cap).'円）を超えています。請求できるのは'.number_format($cap).'円までなので、請求書には'.number_format($cap).'円で載ります（レシートの金額は注釈で残ります）。')
             : $back;
     }
 

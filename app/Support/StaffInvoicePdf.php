@@ -37,6 +37,27 @@ final class StaffInvoicePdf
         'other' => ['その他（物品など）', '10', null],
     ];
 
+    /**
+     * 立替で請求できる金額（2026-12-09 小沼さん）。上限のある種類（昼食費＝税込770円）は、超えたら上限まで。
+     * レシートの金額（amount）はそのまま残し、請求書には上限の金額を載せて注釈を付ける。
+     */
+    public static function expenseClaim($e): int
+    {
+        $cap = self::EXPENSE_KINDS[self::expenseKind($e->kind)][2] ?? null;
+
+        return $cap !== null ? min((int) $e->amount, (int) $cap) : (int) $e->amount;
+    }
+
+    /** 上限を超えたときの注釈（超えていなければ空）。 */
+    public static function expenseCapNote($e): string
+    {
+        $cap = self::EXPENSE_KINDS[self::expenseKind($e->kind)][2] ?? null;
+
+        return $cap !== null && (int) $e->amount > $cap
+            ? '（レシート'.number_format((int) $e->amount).'円・上限'.number_format($cap).'円まで請求）'
+            : '';
+    }
+
     public static function expenseKind(?string $kind): string
     {
         return isset(self::EXPENSE_KINDS[(string) $kind]) ? (string) $kind : 'other';
@@ -87,8 +108,9 @@ final class StaffInvoicePdf
         foreach ($inv ? $inv->expenses : [] as $e) {
             [$name, $tax] = self::EXPENSE_KINDS[self::expenseKind($e->kind)];
             $short = preg_replace('/（.*$/u', '', $name);
-            $rows[] = ['label' => '立替（'.$short.'）：'.$md($e->date).($e->memo ? ' '.$e->memo : ''), 'qty' => '1件',
-                'price' => (int) $e->amount, 'amount' => (int) $e->amount, 'tax' => $tax];
+            $claim = self::expenseClaim($e);
+            $rows[] = ['label' => '立替（'.$short.'）：'.$md($e->date).($e->memo ? ' '.$e->memo : '').self::expenseCapNote($e), 'qty' => '1件',
+                'price' => $claim, 'amount' => $claim, 'tax' => $tax];
         }
 
         return self::totals($rows);
