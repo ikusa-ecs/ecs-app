@@ -22,6 +22,14 @@
     .iv-body { padding: 12px; }
     .iv-card { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
     .iv-card h2 { font-size: 15px; margin: 0 0 8px; }
+    /* ④⑤は押すと開く（はじめは閉じる・2026-12-09 小沼さん）。 */
+    details.iv-fold > summary { cursor: pointer; list-style: none; }
+    details.iv-fold > summary::-webkit-details-marker { display: none; }
+    details.iv-fold > summary h2 { margin: 0; display: flex; align-items: center; gap: 4px; }
+    details.iv-fold > summary h2::before { content: '▶'; font-size: 11px; color: var(--muted, #888); transition: transform .15s; }
+    details.iv-fold[open] > summary h2::before { transform: rotate(90deg); }
+    details.iv-fold[open] > summary { margin-bottom: 8px; }
+    .iv-fold-n { font-size: 13px; font-weight: 500; color: var(--muted, #888); }
     .iv-sub { font-size: 12.5px; color: var(--muted); line-height: 1.7; margin: 0 0 8px; }
     .iv-month { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .iv-month select { font-size: 15px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-family: inherit; }
@@ -191,8 +199,8 @@
     </div>
 
     {{-- ④ 立替（写真つき） --}}
-    <div class="iv-card" id="expenses">
-      <h2>④ 立替（その場で立て替えたお金）</h2>
+    <details class="iv-card iv-fold" id="expenses" @if ($errors->any() && old('amount') !== null) open @endif>
+      <summary><h2>④ 立替（その場で立て替えたお金）@if (count($expenses))<span class="iv-fold-n">（{{ count($expenses) }}件）</span>@endif</h2></summary>
       <p class="iv-sub">めったにありませんが、立て替えた場合は<b>レシート・領収書の写真</b>を付けて入れてください（写真は会社の担当だけが見られます）。</p>
       @foreach ($expenses as $e)
         <div class="iv-ex">
@@ -227,11 +235,11 @@
         <div><button type="submit" class="iv-btn">＋ 立替を足す</button></div>
       </form>
       @endif
-    </div>
+    </details>
 
     {{-- ⑤ 自分で足す品目（常勤のぶんなど・2026-12-09 小沼さん）。金額＝数量×単価（円未満切り捨て）。 --}}
-    <div class="iv-card" id="items">
-      <h2>⑤ 自分で足す品目</h2>
+    <details class="iv-card iv-fold" id="items" @if ($errors->any() && old('label') !== null) open @endif>
+      <summary><h2>⑤ 自分で足す品目@if (count($items))<span class="iv-fold-n">（{{ count($items) }}件）</span>@endif</h2></summary>
       <p class="iv-sub">ECSのアサインに無いお仕事（例：<b>常勤勤務 11/5・12</b>、時給 1,375円 × 7.5時間）は、ここに自分で足してください。金額は「数量 × 単価」です（1円未満は切り捨て）。担当がチェックで確かめます。</p>
       @foreach ($items as $it)
         <div class="iv-item-row">
@@ -279,7 +287,7 @@
       @elseif (! count($items))
         <p class="iv-sub">足した品目はありません。</p>
       @endif
-    </div>
+    </details>
 
     {{-- ⑥ 合計 --}}
     <div class="iv-card" id="totalCard" data-base="{{ (int) $draft['total'] }}" data-expense="{{ $expenseTotal + $itemTotal }}" data-cap="{{ $travelCap }}">
@@ -323,6 +331,14 @@
 </div>
 @verbatim
 <script>
+  // ④⑤ははじめ閉じている。足した・消したあと（#expenses / #items で戻ってくる）はその欄を開いて見せる（2026-12-09 小沼さん）。
+  (function () {
+    try {
+      var id = (location.hash || '').slice(1);
+      var d = id ? document.getElementById(id) : null;
+      if (d && d.tagName === 'DETAILS') { d.open = true; d.scrollIntoView(); }
+    } catch (e) { console.error(e); }
+  })();
   // 交通費を打つたびに、合計と「往復の上限を超えた」の注意を出し直す（保存はボタンで）。
   (function () {
     try {
