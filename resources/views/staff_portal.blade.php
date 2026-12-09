@@ -1261,6 +1261,13 @@
               {{-- 入力欄・注意書きの正本は partials/birth_date_selects（入社年月日の部品とは別＝取り違え防止）。
                    ⚠ 選ばれている値を入れるのは下の loadProfile（保存済みの値はJSで受け取っているため）。 --}}
               @include('partials.birth_date_selects', ['value' => null, 'idPrefix' => 'pfBirth'])
+              {{-- 欄のすぐ下に保存ボタン（2026-12-09 小沼さん「保存ってボタンがあるほうが人間は安心する」）。
+                   ⚠ 下の「この内容で保存する」は欄から遠く、選んだだけで開き直して消えたと思われた。
+                   ここは生年月日だけを送る（ほかの欄は送らない＝サーバーは送られた項目だけ直す）。 --}}
+              <div style="margin-top:8px;">
+                <button type="button" class="submit-btn" style="width:auto; padding:8px 18px; margin:0;" onclick="saveBirthDate()">生年月日を保存</button>
+                <div class="saved-msg" id="pfBirthSavedMsg">✓ 保存しました</div>
+              </div>
             </div>
             <div class="field"><label>一言アピール</label><textarea id="pfAppeal" rows="2" placeholder="例）元気な進行が得意です！"></textarea></div>
             <div class="field"><label>好きなコンテンツ</label><input id="pfLike" type="text" placeholder="例）運動会・水合戦"></div>
@@ -2944,6 +2951,20 @@
           cb.checked = saved.indexOf(cb.dataset.val) >= 0;
         });
       });
+    }
+
+    // 「生年月日を保存」＝生年月日だけを送る（欄のすぐ下のボタン・2026-12-09 小沼さん）。
+    // ⚠ 3つとも選んでいないときは送らずに知らせる（日を選び忘れて保存できなかった、を防ぐ）。
+    function saveBirthDate() {
+      const vals = ['Y', 'M', 'D'].map(s => (document.getElementById('pfBirth' + s) || {}).value || '');
+      const msg = document.getElementById('pfBirthSavedMsg');
+      if (vals.some(v => !v)) {
+        if (msg) { msg.textContent = '⚠ 年・月・日をすべて選んでから保存してください。'; msg.style.display = 'block'; }
+        return;
+      }
+      const body = new URLSearchParams();
+      ['y', 'm', 'd'].forEach((k, i) => body.append('birth_' + k, vals[i]));
+      postSettings('/staff-portal/profile', body, 'pfBirthSavedMsg', birthHideNoticeIfFilled);
     }
 
     // 「この内容で保存する」→ DB（people）へ保存

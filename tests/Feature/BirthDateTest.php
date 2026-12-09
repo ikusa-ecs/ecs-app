@@ -200,6 +200,7 @@ class BirthDateTest extends TestCase
         $empty = $this->person('S-BD10', 'staff', 'staff');
         $html = $this->actingAsPerson($empty)->get('/staff-portal')->assertOk()->getContent();
         $this->assertStringContainsString('生年月日の登録をお願いします', $html);
+        $this->assertStringContainsString('生年月日を保存', $html, '欄のすぐ下の保存ボタン');
 
         $filled = $this->person('S-BD11', 'staff', 'staff', ['birth_date' => '1999-09-09']);
         $html = $this->actingAsPerson($filled)->get('/staff-portal')->assertOk()->getContent();
