@@ -50,6 +50,11 @@ class Person extends Model implements AuthenticatableContract
         static::saving(function (Person $person) {
             $person->name = \App\Support\StaffName::tidy($person->name, $person->role);
         });
+
+        // 編集履歴（先人 #48・2026-12-09）。どの画面から変えても残るよう、保存イベントの1か所で記録する。
+        static::created(fn (Person $person) => \App\Support\PersonHistoryRecorder::recordCreated($person));
+        static::updated(fn (Person $person) => \App\Support\PersonHistoryRecorder::recordUpdated($person));
+        static::deleted(fn (Person $person) => \App\Support\PersonHistoryRecorder::recordDeleted($person));
     }
 
     protected function casts(): array

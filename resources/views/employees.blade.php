@@ -34,6 +34,8 @@
 </script>
 {{-- 入社年月日の「勤続◯年◯か月」の案内。他の4画面と同じものを使う（正本は1か所）。 --}}
 @include('partials.hire_date_script')
+{{-- 編集履歴（先人 #48・2026-12-09）。開いたときに1人ぶんだけ読み込む。 --}}
+@include('partials.person_history')
 {{-- 所属バッジの色。色をJSやCSSに直書きせず、正本（Departments）から作る。 --}}
 <style>
     {!! \App\Support\Departments::badgeCss('.dept') !!}
@@ -323,6 +325,8 @@
             ${notEmployeeHtml(p, idx)}
 
             ${selfProfileHtml(p)}
+
+            ${window.ecsPersonHistory ? window.ecsPersonHistory.html(p.id) : ''}
 
             ${fresh ? `<div class="muted" style="font-size:12px; margin-top:12px;">🌱 入社半年以内の新人です。経験コンテンツとDの経験コンテンツを重点的に確認してください。</div>` : ''}
           </div>

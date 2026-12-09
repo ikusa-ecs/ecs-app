@@ -458,6 +458,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     // 生年月日を1人ぶんだけ取りに来る（名簿・社員名簿の詳細から・管理者以上・2026-12-09 小沼さん）。
     // ⚠ 一覧のデータには混ぜない（一覧を開いただけで全員の生年月日がページに入るため）。
     Route::get('/people/{id}/birth-date', [PersonController::class, 'birthDate'])->middleware('tier:manager');
+    // その人の編集履歴（名簿・社員名簿の詳細から・社員以上・先人 #48／2026-12-09 小沼さん）。開いたときに1人ぶんだけ取りに来る。
+    Route::get('/people/{id}/history', [PersonController::class, 'history']);
     // 社員名簿は DB（people テーブルの社員）から読む。
     Route::get('/employees', [PersonController::class, 'employees']);
     // 社員のサイズ（身長・靴・服）を保存（/employees 詳細パネルからAJAX）。

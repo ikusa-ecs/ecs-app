@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Content;
 use App\Models\Person;
+use App\Models\PersonHistory;
 use App\Models\StaffRelation;
 use App\Models\StaffRoleEligibility;
 use App\Support\BirthDate;
@@ -12,6 +13,7 @@ use App\Support\AssignmentRole;
 use App\Support\Departments;
 use App\Support\ExperienceCount;
 use App\Support\PersonAccess;
+use App\Support\PersonHistoryRecorder;
 use App\Support\LoginInvite;
 use App\Support\OfficeScope;
 use App\Support\SkillFilter;
@@ -525,6 +527,30 @@ class PersonController extends Controller
         return response()->json(['ok' => true, 'birth_date' => $person->birth_date?->format('Y-m-d')]);
     }
 
+    /**
+     * その人の編集履歴（新しい順・最大50件）。GET /people/{id}/history（社員以上・先人 #48／2026-12-09）。
+     * 名簿・社員名簿の詳細で「🕘 編集履歴」を開いたときに、その1人ぶんだけ取りに来る（一覧のデータには混ぜない）。
+     */
+    public function history(string $id)
+    {
+        if (! PersonHistoryRecorder::available()) {
+            return response()->json(['ok' => true, 'rows' => [], 'total' => 0]);
+        }
+        $q = PersonHistory::where('target_id', $id);
+        $total = (clone $q)->count();
+        $rows = $q->orderByDesc('id')->limit(50)->get()->map(fn (PersonHistory $h) => [
+            'at'     => optional($h->created_at)->timezone('Asia/Tokyo')->format('Y/m/d H:i'),
+            'action' => $h->action,
+            'field'  => $h->field_label,
+            'old'    => $h->old_value,
+            'new'    => $h->new_value,
+            'by'     => $h->person_name ?: 'システム',
+            'source' => $h->source,
+        ]);
+
+        return response()->json(['ok' => true, 'rows' => $rows, 'total' => $total]);
+    }
+
     /** 生年月日を見る・直せるのは管理者以上（それ以外は 403 の JSON）。 */
     private function denyBirthDate()
     {
@@ -623,6 +649,10 @@ class PersonController extends Controller
             $person->save();
         }
 
+        // 編集履歴（先人 #48）用に、入れ直す前のポジション・NGペアを覚えておく（人の表の外にあるため）。
+        $beforePositions = StaffRoleEligibility::where('staff_id', $person->id)->pluck('position')->sort()->values()->all();
+        $beforeNg = StaffRelation::where('staff_id', $person->id)->pluck('partner_name')->sort()->values()->all();
+
         DB::transaction(function () use ($person, $request, $data) {
             // 1) できるポジション：正規コードだけ受け付ける。
             //    managed_positions が来たら「その範囲だけ」入れ替える（範囲外の可否は温存）。来なければ全件置換。
@@ -686,6 +716,17 @@ class PersonController extends Controller
             }
             $person->save();
         });
+
+        // できるポジション・NGペアが変わったときだけ、前後を1行ずつ残す（先人 #48）。
+        $afterPositions = StaffRoleEligibility::where('staff_id', $person->id)->pluck('position')->sort()->values()->all();
+        $afterNg = StaffRelation::where('staff_id', $person->id)->pluck('partner_name')->sort()->values()->all();
+        $joinOrEmpty = fn (array $list) => $list ? implode('、', $list) : '（空）';
+        if ($beforePositions !== $afterPositions) {
+            PersonHistoryRecorder::recordNote($person, 'できるポジション', $joinOrEmpty($beforePositions), $joinOrEmpty($afterPositions));
+        }
+        if ($beforeNg !== $afterNg) {
+            PersonHistoryRecorder::recordNote($person, 'NGペア', $joinOrEmpty($beforeNg), $joinOrEmpty($afterNg));
+        }
 
         $message = $person->name.' さんの情報を保存しました。';
         if ($request->expectsJson()) {

@@ -51,6 +51,8 @@
 {{-- 生年月日の欄（管理者以上だけ・詳細を開いたときに1人ぶんだけ読み込む・2026-12-09 小沼さん）。
      ⚠ 一覧のデータ（ECS_PEOPLE）には生年月日を入れない＝個人情報。正本は partials/birth_date_admin。 --}}
 @include('partials.birth_date_admin', ['canEdit' => $canManageOffice ?? false])
+{{-- 編集履歴（先人 #48・2026-12-09）。詳細を開いて「🕘 編集履歴」を開いたときに1人ぶんだけ読み込む。 --}}
+@include('partials.person_history')
 @verbatim
   <style>
     /* ===== タブ切替（名簿／稼働状況） ===== */
@@ -596,6 +598,8 @@
             <div class="trait">${officeEditor(p)}</div>
 
             ${birthEditor(p)}
+
+            ${window.ecsPersonHistory ? window.ecsPersonHistory.html(p.id) : ''}
 
             <h4 style="margin-top:16px;">経験回数（自動集計）</h4>
             <div>${experienceHtml(p)}</div>

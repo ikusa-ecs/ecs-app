@@ -167,7 +167,12 @@ class AdminConsoleController extends Controller
             return back()->with('admin_status', 'イベプラで「社員」のままの人はいませんでした（変更なし）。');
         }
 
-        Person::whereIn('id', $targets->pluck('id'))->update(['permission' => 'manager']);
+        // 1人ずつ save する＝編集履歴（PersonHistoryRecorder・先人 #48）に「権限：社員 → 管理者」が残る。
+        //   まとめて update すると保存イベントを通らず、履歴に残らない。
+        Person::whereIn('id', $targets->pluck('id'))->get()->each(function (Person $p) {
+            $p->permission = 'manager';
+            $p->save();
+        });
         \Illuminate\Support\Facades\Log::info('イベプラをまとめて管理者に', ['by' => Auth::id(), 'ids' => $targets->pluck('id')->all()]);
 
         return back()->with('admin_status', 'イベプラの '.$targets->count().'名 を「社員」→「管理者」に変更しました：'.$targets->pluck('name')->implode('、'));

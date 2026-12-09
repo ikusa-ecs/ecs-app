@@ -49,6 +49,17 @@ final class HistorySource
         'mypage' => 'マイページ',
         'mypage-finance' => '収支入力',
         'finance-list' => '収支一覧',
+        // 人の編集履歴（先人 #48・2026-12-09）で使う画面。
+        'staff' => 'スタッフ名簿',
+        'employees' => '社員名簿',
+        'profile' => 'マイプロフィール',
+        'staff-portal' => 'スタッフ画面',
+        'onboarding' => '初回の初期設定',
+        'account-new' => 'アカウント発行',
+        'person-import' => '名簿CSV取込',
+        'admin-console' => 'Administratorページ',
+        'sizes' => 'サイズ一覧',
+        'staff-invoice-check' => '請求書チェック',
     ];
 
     /** 保存の送り先（* は何でも）。上から順に見る。 */
