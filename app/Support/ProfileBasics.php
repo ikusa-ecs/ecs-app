@@ -45,6 +45,8 @@ final class ProfileBasics
         'chatwork_id' => ['nullable', 'string', 'max:32', 'regex:/^[0-9]+$/'],
         'office' => ['nullable', 'string', 'max:50'],
         'hire_date' => ['nullable', 'date'],
+        // 生年月日（2026-12-09 小沼さん）。決まりの正本＝BirthDate（未来日・15歳未満・1920年より前・無い日はエラー）。
+        'birth_date' => BirthDate::RULE,
         'height' => ['nullable', 'string', 'max:20'],
         'shoe_size' => ['nullable', 'string', 'max:20'],
         'shirt_size' => ['nullable', 'string', 'max:20'],
@@ -63,6 +65,7 @@ final class ProfileBasics
         'chatwork_id' => 'チャットワークID',
         'office' => '事務所',
         'hire_date' => '入社年月日',
+        'birth_date' => '生年月日',
         'height' => '身長',
         'shoe_size' => '靴（足袋）のサイズ',
         'shirt_size' => '服（衣装）のサイズ',
@@ -75,7 +78,7 @@ final class ProfileBasics
     /** エラー文の言い換え。 */
     public const MESSAGES = [
         'chatwork_id.regex' => 'チャットワークIDは数字だけで入れてください。',
-    ];
+    ] + BirthDate::MESSAGES;
 
     /**
      * 画面から来た値を本人に入れる（保存はしない＝呼んだ側が save() する）。
@@ -95,6 +98,10 @@ final class ProfileBasics
                 $user->{$column} = trim((string) $input[$column]) ?: null;
             }
         }
+
+        // 生年月日（2026-12-09 小沼さん）。⚠ 上の TEXTS と違い「空で送られてきたら触らない」。
+        //   マイページの一部の欄だけ送る保存などで、入力済みの生年月日が消えないように。正本＝BirthDate::apply。
+        BirthDate::apply($user, $input);
 
         // 所属は社員だけ。⚠ 兼務は「選んだものだけ送られる」ので、
         //   `departments_sent` の印が来ていれば、1つも無くても「全部外した」として直す。

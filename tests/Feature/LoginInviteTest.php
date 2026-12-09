@@ -157,6 +157,8 @@ class LoginInviteTest extends TestCase
         $this->actingAsPerson($target)->post('/onboarding', [
             'name' => $target->name,
             'name_kana' => 'すたっふ はなこ',
+            // 生年月日はスタッフも社員も必須になった（2026-12-09 小沼さん・BirthDateTest）。
+            'birth_date' => '1995-05-05',
         ])->assertRedirect();
 
         $this->assertFalse((bool) $target->fresh()->must_onboard);

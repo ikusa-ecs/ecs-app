@@ -133,6 +133,14 @@
           <span class="hint">名簿の並び順（社歴の長い人が上）と、区分（新人／中堅／ベテラン）の計算に使います。日にちが分からなければ1日のままで構いません。</span>
         </div>
 
+        {{-- 生年月日（2026-12-09 小沼さん）＝スタッフも社員も必須。
+             飛行機・宿の手配に要る。返事が遅い方もいるので、あとから聞かずに最初の設定で入れてもらう。
+             ⚠ 入力欄・注意書きの正本は partials/birth_date_selects（入社年月日の部品とは別＝取り違え防止）。 --}}
+        <div class="field">
+          <label>生年月日 <span class="req">必須</span></label>
+          @include('partials.birth_date_selects', ['value' => $me->birth_date, 'required' => true])
+        </div>
+
         <div class="field-row3">
           <div class="field">
             <label>身長</label>

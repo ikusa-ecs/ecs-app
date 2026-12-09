@@ -209,6 +209,9 @@ class StaffPortalController extends Controller
             // 画面の上に注意を出す（2026-08-21 baba：保存されないのに応募できたように見えた）。
             'mockOnly' => (! $me || TestAccounts::isMockOnly($me)),
             'myProfile' => $this->myProfile($me),           // 設定タブの初期表示（本人のDB値）
+            // 生年月日がまだの人だけ、画面の上に控えめな案内を出す（2026-12-09 小沼さん・必須にはしない）。
+            // 見本アカウントは保存できないので出さない（押しても入れられない案内になる）。
+            'needBirthDate' => $me && ! TestAccounts::isMockOnly($me) && empty($me->birth_date),
             'prefPeriod' => $prefPeriod,                     // 稼働希望カレンダーの対象月（当月）
             'prefMeta' => $this->prefMeta($prefPeriod),      // その月の見出し・締切・日数・1日の曜日
             // その日のイベント件数（2026-10-07 スタッフ要望）。未公開も数える・件数だけ。正本＝StaffDayEventCount。
@@ -327,6 +330,8 @@ class StaffPortalController extends Controller
             'nearest_station' => $me->nearest_station,
             // IKUSAで働き始めた年月（2026-09-01 baba要望）。本人が直せるようにするため出す。
             'hire_date' => $me->hire_date?->format('Y-m-d'),
+            // 生年月日（2026-12-09 小沼さん）。⚠ 本人の画面にだけ渡す＝他の人の画面には出さない。
+            'birth_date' => $me->birth_date?->format('Y-m-d'),
             'appeal' => $me->appeal,
             'liked_contents' => $me->liked_contents,
             'disliked_contents' => $me->disliked_contents,
@@ -369,6 +374,8 @@ class StaffPortalController extends Controller
             // IKUSAで働き始めた年月（2026-09-01 baba要望）。
             // ⚠ これまで初回の初期設定でしか入れられず、間違えても本人が直せなかった。
             'hire_date' => ['nullable', 'date'],
+            // 生年月日（2026-12-09 小沼さん）。ここでは任意。決まりの正本＝App\Support\BirthDate。
+            'birth_date' => \App\Support\BirthDate::RULE,
             'appeal' => ['nullable', 'string', 'max:1000'],
             'liked_contents' => ['nullable', 'string', 'max:1000'],
             'disliked_contents' => ['nullable', 'string', 'max:1000'],
@@ -376,12 +383,16 @@ class StaffPortalController extends Controller
             'weak_positions' => ['nullable', 'string', 'max:1000'],
             // 本人の申告（2026-08-31 baba要望）。
             // ⚠ 決まりは書き写さない。正本＝App\Support\ProfileExtras::RULES。
-        ] + \App\Support\ProfileExtras::RULES);
+        ] + \App\Support\ProfileExtras::RULES, \App\Support\BirthDate::MESSAGES, \App\Support\BirthDate::LABELS);
 
         // スタッフ画面だけの項目（身長・アピール等）。Person は guarded=[] なので列名一致でそのまま入る。
         // ⚠ 本人の申告6項目は下の ProfileExtras に任せるので、ここでは触らない
         //   （2回入れると、片方の決まりだけ直したときに食い違う）。
-        $user->fill(array_diff_key($data, \App\Support\ProfileExtras::RULES));
+        // ⚠ 生年月日は fill で入れない＝空で送られたときに消えてしまうため。下の BirthDate::apply に任せる。
+        $user->fill(array_diff_key($data, \App\Support\ProfileExtras::RULES, ['birth_date' => true]));
+
+        // 生年月日：空なら触らない（入力済みの値を空で上書きしない）。正本＝App\Support\BirthDate。
+        \App\Support\BirthDate::apply($user, $request->all());
 
         // 本人の申告6項目。「送られてきた欄だけ直す」決まりの正本＝App\Support\ProfileExtras。
         \App\Support\ProfileExtras::apply($user, $request->all());

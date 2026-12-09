@@ -96,6 +96,8 @@ class SeniorityOrderTest extends TestCase
             'password' => 'password1234',
             'password_confirmation' => 'password1234',
             'hire_date' => '2019-04-01',
+            // 生年月日はスタッフも社員も必須になった（2026-12-09 小沼さん・BirthDateTest）。
+            'birth_date' => '1995-05-05',
         ])->assertRedirect();
 
         $this->assertSame('2019-04-01', $me->fresh()->hire_date->format('Y-m-d'));
@@ -174,6 +176,8 @@ class SeniorityOrderTest extends TestCase
             'password' => 'password1234',
             'password_confirmation' => 'password1234',
             'hire_date' => '2020-04-01',
+            // 生年月日はスタッフも社員も必須になった（2026-12-09 小沼さん・BirthDateTest）。
+            'birth_date' => '1995-05-05',
         ])->assertRedirect();
 
         $this->assertSame('やまだ たろう', $me->fresh()->name_kana);
@@ -251,6 +255,8 @@ class SeniorityOrderTest extends TestCase
             'name_kana' => 'やまだ はなこ',   // ふりがなは社員・スタッフとも必須
             'password' => 'password1234',
             'password_confirmation' => 'password1234',
+            // 生年月日はスタッフも社員も必須になった（2026-12-09 小沼さん・BirthDateTest）。
+            'birth_date' => '1995-05-05',
         ])->assertSessionHasNoErrors();
     }
 }

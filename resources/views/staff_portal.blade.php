@@ -872,6 +872,17 @@
       <a class="s-inv-link" href="/staff/invoice">🧾 請求書</a>
     </div>
 
+    {{-- 生年月日がまだの人だけに出す、控えめな案内（2026-12-09 小沼さん）。
+         ⚠ 必須にはしない（入れなくても画面は使える）。入れたら出なくなる。
+         「プロフィールへ」は設定タブを開いて、生年月日の欄まで送る。JSが動かなくても #tab-settings で設定タブが開く。 --}}
+    @if (! empty($needBirthDate))
+      <div id="birthNotice" style="margin:8px 12px 0; padding:8px 12px; border-radius:8px; background:var(--surface-2, #f4f6fa);
+           border:1px solid var(--line, #dde3ec); font-size:13px; line-height:1.6;">
+        生年月日の登録をお願いします（飛行機・宿の手配に使います）→
+        <a href="#tab-settings" onclick="return goBirthField();" style="font-weight:700;">プロフィールへ</a>
+      </div>
+    @endif
+
     <!-- タブ -->
     <div class="s-tabs">
       {{-- タブ名は画面幅で長短を出し分ける（lb-l＝PC用の長い名前／lb-s＝スマホ用の短い名前）。
@@ -1226,6 +1237,15 @@
               <span class="sub" style="display:block; margin-top:4px;">
                 名簿の並び順と、区分（新人／中堅／ベテラン）の計算に使います。日にちが分からなければ1日のままで構いません。
               </span>
+            </div>
+            <!-- 生年月日（2026-12-09 小沼さん「飛行機の手配で要る」）。ここでは任意。
+                 ⚠ 個人情報＝この画面（本人だけが見る）とマイプロフィールにだけ出す。
+                 ⚠ 空のまま保存しても、入っている生年月日は消さない（正本＝App\Support\BirthDate::apply）。 -->
+            <div class="field" id="pfBirthField">
+              <label>生年月日</label>
+              {{-- 入力欄・注意書きの正本は partials/birth_date_selects（入社年月日の部品とは別＝取り違え防止）。
+                   ⚠ 選ばれている値を入れるのは下の loadProfile（保存済みの値はJSで受け取っているため）。 --}}
+              @include('partials.birth_date_selects', ['value' => null, 'idPrefix' => 'pfBirth'])
             </div>
             <div class="field"><label>一言アピール</label><textarea id="pfAppeal" rows="2" placeholder="例）元気な進行が得意です！"></textarea></div>
             <div class="field"><label>好きなコンテンツ</label><input id="pfLike" type="text" placeholder="例）運動会・水合戦"></div>
@@ -2785,6 +2805,14 @@
       // URLの末尾にタブ名を残す＝月を切り替えて開き直しても同じタブに戻れる（2026-08-21）。
       try { history.replaceState(null, '', '#' + btn.dataset.tab); } catch (e) {}
     }
+    // 画面上の案内の「プロフィールへ」：設定タブを開き、生年月日の欄まで送る（2026-12-09）。
+    function goBirthField() {
+      const btn = document.querySelector('.s-tabs button[data-tab="tab-settings"]');
+      if (btn) switchTab(btn);
+      const field = document.getElementById('pfBirthField');
+      if (field && field.scrollIntoView) field.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return false;   // リンク本来の飛び先（#tab-settings）へは飛ばない＝ここで開いたので十分
+    }
     // 開いたとき、URLの末尾（#tab-pref など）で指定されたタブを開く。
     (function openTabFromHash(){
       const h = (location.hash || '').replace('#', '');
@@ -2795,7 +2823,8 @@
 
     // ===== 設定タブ：DB保存の共通処理 =====
     // 入力内容を本物のDB（people）へ保存する。localStorage はやめてサーバに送る。
-    function postSettings(url, body, msgId) {
+    // onOk … 保存できたあとに呼ぶ処理（省略可）。
+    function postSettings(url, body, msgId, onOk) {
       const msg = document.getElementById(msgId);
       fetch(url, {
         method: 'POST',
@@ -2806,15 +2835,31 @@
         },
         body: body.toString()
       })
-      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then(r => {
+        if (r.ok) return r.json();
+        // 入力の不備（422）は、サーバーの日本語の説明をそのまま見せる（2026-12-09）。
+        // ⚠ 「保存に失敗しました（422）」だけだと、生年月日の選び間違いなど何を直せばよいか分からない。
+        if (r.status === 422) {
+          return r.json().then(j => {
+            const errs = (j && j.errors) ? Object.values(j.errors) : [];
+            const first = (errs.length && errs[0] && errs[0][0]) ? errs[0][0] : ((j && j.message) || '入力内容を確かめてください。');
+            return Promise.reject(first);
+          }, () => Promise.reject(r.status));
+        }
+        return Promise.reject(r.status);
+      })
       .then(res => {
+        if (res && res.ok && typeof onOk === 'function') onOk();
         if (!msg) return;
         msg.textContent = (res && res.ok ? '✓ ' : '⚠ ') + ((res && res.message) || '保存しました');
         msg.style.display = 'block';
         setTimeout(() => { msg.style.display = 'none'; }, 3000);
       })
       .catch(err => {
-        if (msg) { msg.textContent = '保存に失敗しました（' + err + '）'; msg.style.display = 'block'; }
+        if (msg) {
+          msg.textContent = (typeof err === 'string') ? '⚠ ' + err : '保存に失敗しました（' + err + '）';
+          msg.style.display = 'block';
+        }
       });
     }
 
@@ -2842,6 +2887,27 @@
       if (d) d.value = m ? String(+m[3]) : '1';
     }
 
+    // 生年月日（年・月・日の3つのプルダウン）を読み書きする（2026-12-09 小沼さん）。
+    // ⚠ 入社年月日と違い、日は空のまま＝必ず本人に選んでもらう。組み立てはサーバー側（NormalizeBirthDate）。
+    function birthSetFromDate(date) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(date || ''));
+      const y = document.getElementById('pfBirthY');
+      const mo = document.getElementById('pfBirthM');
+      const d = document.getElementById('pfBirthD');
+      if (y) y.value = m ? String(+m[1]) : '';
+      if (mo) mo.value = m ? String(+m[2]) : '';
+      if (d) d.value = m ? String(+m[3]) : '';
+      if (window.ecsBirthDateRefresh) window.ecsBirthDateRefresh();   // 「○歳」の表示を合わせる
+    }
+
+    // 生年月日を入れたら、画面上の「登録をお願いします」の案内を消す（読み込み直さなくても分かるように）。
+    function birthHideNoticeIfFilled() {
+      const ids = ['pfBirthY', 'pfBirthM', 'pfBirthD'];
+      const filled = ids.every(id => { const el = document.getElementById(id); return el && el.value; });
+      const box = document.getElementById('birthNotice');
+      if (filled && box) box.style.display = 'none';
+    }
+
     // DBに保存済みの本人プロフィールを各欄に入れる
     function loadProfile() {
       const d = window.ECS_MY_PROFILE || {};
@@ -2850,6 +2916,7 @@
         if (el && d[PF_MAP[id]] != null) el.value = d[PF_MAP[id]];
       });
       hireSetFromDate(d.hire_date);
+      birthSetFromDate(d.birth_date);
       // チェックボックス（保存済みの値と同じものにチェックを入れる）
       Object.keys(PF_CHECKS).forEach(id => {
         const box = document.getElementById(id);
@@ -2873,6 +2940,12 @@
         const el = document.getElementById('pfHire' + s);
         if (el) body.append('hire_' + 'ymd'.charAt(i), el.value);
       });
+      // 生年月日も年・月・日の3つで送る（組み立てと確かめはサーバー側）。
+      // ⚠ 空のまま送っても、サーバーは入っている生年月日を消さない（BirthDate::apply）。
+      ['Y', 'M', 'D'].forEach((s, i) => {
+        const el = document.getElementById('pfBirth' + s);
+        if (el) body.append('birth_' + 'ymd'.charAt(i), el.value);
+      });
       // チェックが入っているものだけ送る。1つも無いときは「空で送った」と伝えるため印を付ける
       // （何も送らないと「欄ごと無かった」ことになり、前の内容が消せなくなる）。
       Object.keys(PF_CHECKS).forEach(id => {
@@ -2884,7 +2957,7 @@
           if (cb.checked) body.append(name + '[]', cb.dataset.val);
         });
       });
-      postSettings('/staff-portal/profile', body, 'pfSavedMsg');
+      postSettings('/staff-portal/profile', body, 'pfSavedMsg', birthHideNoticeIfFilled);
     }
 
     // ===== 設定タブ：できるポジション・スキル =====

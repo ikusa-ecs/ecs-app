@@ -69,6 +69,15 @@
   </span>
 </div>
 
+{{-- 生年月日（2026-12-09 小沼さん「飛行機の手配で要る」）。ここでは任意（初回の初期設定では必須）。
+     ⚠ 入力欄・注意書きの正本は partials/birth_date_selects。入社年月日の部品とは別にしてある（取り違え防止）。
+     ⚠ 空のまま保存しても、入っている生年月日は消さない（正本＝App\Support\BirthDate::apply）。
+     ⚠ 個人情報なので、名簿の一覧などには出ない＝本人と管理者以上だけが見る。 --}}
+<div class="form-row">
+  <label>生年月日</label>
+  @include('partials.birth_date_selects', ['value' => $me->birth_date])
+</div>
+
 <div class="form-row">
   <label>身長</label>
   <input type="text" name="height" value="{{ $me->height }}" placeholder="例）170（cm）">

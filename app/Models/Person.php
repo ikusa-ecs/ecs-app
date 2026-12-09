@@ -32,6 +32,9 @@ class Person extends Model implements AuthenticatableContract
         'remember_token',
         'two_factor_secret',
         'two_factor_recovery_codes',
+        // 生年月日（2026-12-09 小沼さん）＝個人情報。うっかり JSON（API・画面へのデータ渡し）に混ざらないよう隠す。
+        // ⚠ 画面に出すときは、本人のプロフィールと管理者以上の編集欄で ->birth_date を名指しで読む。
+        'birth_date',
     ];
 
     /**
@@ -54,6 +57,7 @@ class Person extends Model implements AuthenticatableContract
         return [
             'password' => 'hashed',   // 代入時に自動で暗号化（平文を保存しない）
             'hire_date' => 'date',
+            'birth_date' => 'date',   // 生年月日（飛行機・宿の手配用・2026-12-09）。正本＝App\Support\BirthDate
             'rookie_wishes' => 'array',   // 新人の「参加したいイベント」＝コンテンツIDの並び（2026-10-17）
             'rookie_overrides' => 'array',   // 新人の経験を手で直した印（done/none）。正本＝App\Support\RookieFcPlan
             'rookie_training' => 'array',

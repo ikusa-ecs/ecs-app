@@ -45,6 +45,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // ⚠ 入れられる画面が4つあるので、組み立てはここ1か所に集める（各画面に書き写すと食い違う）。
         $middleware->web(append: [
             \App\Http\Middleware\NormalizeHireDate::class,
+            // 生年月日も同じく3つのプルダウン → birth_date 1本に組み立て直す（2026-12-09 小沼さん）。
+            // ⚠ 入社年月日とは決まりが違う（日を必ず選ぶ・無い日はエラー）ので、別のミドルウェアにしてある。
+            \App\Http\Middleware\NormalizeBirthDate::class,
             // ログイン中の画面はブラウザに写しを取らせない（2026-10-15 FBシートNo.24・25＝古い画面・別の人の画面が一瞬見えた）。
             \App\Http\Middleware\NoStoreWhenSignedIn::class,
             // 退職にした人は、ログイン中でもその場でログアウトさせる（2026-10-16 baba要望）。

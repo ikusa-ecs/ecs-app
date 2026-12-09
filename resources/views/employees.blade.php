@@ -34,6 +34,9 @@
 </script>
 {{-- 入社年月日の「勤続◯年◯か月」の案内。他の4画面と同じものを使う（正本は1か所）。 --}}
 @include('partials.hire_date_script')
+{{-- 生年月日の欄（管理者以上だけ・詳細を開いたときに1人ぶんだけ読み込む・2026-12-09 小沼さん）。
+     ⚠ 一覧のデータには生年月日を入れない＝個人情報。正本は partials/birth_date_admin。 --}}
+@include('partials.birth_date_admin', ['canEdit' => $canManageOffice ?? false])
 {{-- 所属バッジの色。色をJSやCSSに直書きせず、正本（Departments）から作る。 --}}
 <style>
     {!! \App\Support\Departments::badgeCss('.dept') !!}
@@ -307,6 +310,7 @@
           <div>
             ${identityEditorHtml(p, idx)}
             ${hireDateHtml(p, idx)}
+            ${birthDateHtml(p, idx)}
             ${officeEditorHtml(p, idx)}
             <h4>サイズ（当日の衣装・ユニフォーム準備の参考）</h4>
             <div class="size-row">
@@ -553,6 +557,44 @@
       <hr style="border:none; border-top:1px dashed var(--line); margin:14px 0;">`;
   }
 
+  // 生年月日（管理者以上だけ・2026-12-09 小沼さん）。飛行機・宿の手配に使う個人情報。
+  // ⚠ 値は一覧のデータに入っていない＝詳細を開いたときに ecsBirthAdmin.load で1人ぶんだけ受け取る。
+  // ⚠ 入力欄・注意書きは partials/birth_date_selects と同じもの（部品の正本は partials/birth_date_admin）。
+  function birthDateHtml(p, idx){
+    if (!window.ECS_CAN_MANAGE_OFFICE || !window.ecsBirthAdmin) return '';
+    return '<h4>生年月日（管理者以上だけに見えます）</h4>'
+      + '<div class="birth-admin" id="birthBox-' + idx + '" data-person-id="' + escAttr(p.id) + '">'
+      + window.ecsBirthAdmin.html()
+      + '</div>'
+      + '<div class="save-row" style="margin-top:10px;">'
+      + '<button class="btn primary sm" onclick="saveBirthDate(' + idx + ', this)">生年月日を保存</button>'
+      + '</div>'
+      + '<hr style="border:none; border-top:1px dashed var(--line); margin:14px 0;">';
+  }
+
+  // 生年月日だけを保存する（/employees/{id}/profile は「送られてきた項目だけ直す」作りなので、他の欄は消えない）。
+  function saveBirthDate(idx, btn){
+    const p = employees[idx];
+    const box = document.getElementById('birthBox-' + idx);
+    const body = new URLSearchParams();
+    // ⚠ 読み込みが終わっていないときは何も足されない＝空で送らない。
+    if (window.ecsBirthAdmin) window.ecsBirthAdmin.append(box, body);
+    if (!body.toString()) { alert('生年月日を読み込み中です。少し待ってから保存してください。'); return; }
+    if (btn) btn.disabled = true;
+    fetch('/employees/' + encodeURIComponent(p.id) + '/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF },
+      body: body.toString()
+    })
+    .then(r => r.json().then(j => ({ ok: r.ok, j })))
+    .then(({ ok, j }) => {
+      if (btn) btn.disabled = false;
+      if (!ok) { alert((j && j.message) || '保存できませんでした。'); return; }
+      alert('生年月日を保存しました。');
+    })
+    .catch(() => { alert('保存に失敗しました。通信を確認して、もう一度お試しください。'); if (btn) btn.disabled = false; });
+  }
+
   function saveHireDate(idx, btn){
     const p = employees[idx];
     const val = id => (document.getElementById(id + '-' + idx) || {}).value || '';
@@ -710,6 +752,9 @@
     if (toggle) toggle.innerHTML = open ? '詳細 ▴' : '詳細 ▾';
     // 入社年月日の「勤続◯年◯か月」を出し直す（詳細は開いたときに作られるため）。
     if (window.ecsHireDateRefresh) window.ecsHireDateRefresh();
+    // 生年月日は開いたときに1人ぶんだけ取りに行く（一覧には入れていない＝個人情報・2026-12-09）。
+    const birthBox = open ? dr.querySelector('.birth-admin') : null;
+    if (birthBox && window.ecsBirthAdmin) window.ecsBirthAdmin.load(birthBox, birthBox.dataset.personId);
   }
 
   // ===== 経験コンテンツ／Dの経験コンテンツの編集 =====

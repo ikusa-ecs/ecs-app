@@ -455,6 +455,9 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::get('/staff/export.csv', [PersonController::class, 'exportStaffCsv']);
     // スタッフの「できるポジション・NGペア・専属・人柄・メモ」を保存（/staff 詳細パネルからAJAX）。
     Route::post('/staff/{id}/edit', [PersonController::class, 'staffUpdate']);
+    // 生年月日を1人ぶんだけ取りに来る（名簿・社員名簿の詳細から・管理者以上・2026-12-09 小沼さん）。
+    // ⚠ 一覧のデータには混ぜない（一覧を開いただけで全員の生年月日がページに入るため）。
+    Route::get('/people/{id}/birth-date', [PersonController::class, 'birthDate'])->middleware('tier:manager');
     // 社員名簿は DB（people テーブルの社員）から読む。
     Route::get('/employees', [PersonController::class, 'employees']);
     // 社員のサイズ（身長・靴・服）を保存（/employees 詳細パネルからAJAX）。

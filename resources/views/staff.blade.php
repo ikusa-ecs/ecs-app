@@ -48,6 +48,9 @@
     return (window.ECS_PEOPLE || []).filter(function (p) { return p.role === 'staff'; });
   };
 </script>
+{{-- 生年月日の欄（管理者以上だけ・詳細を開いたときに1人ぶんだけ読み込む・2026-12-09 小沼さん）。
+     ⚠ 一覧のデータ（ECS_PEOPLE）には生年月日を入れない＝個人情報。正本は partials/birth_date_admin。 --}}
+@include('partials.birth_date_admin', ['canEdit' => $canManageOffice ?? false])
 @verbatim
   <style>
     /* ===== タブ切替（名簿／稼働状況） ===== */
@@ -417,6 +420,17 @@
       </div>`;
   }
 
+  // 生年月日（管理者以上だけ・2026-12-09 小沼さん）。飛行機・宿の手配に使う個人情報。
+  // ⚠ 値は一覧のデータに入っていない＝詳細を開いたときに ecsBirthAdmin.load で1人ぶんだけ受け取る。
+  // ⚠ 保存は下の「保存する」（saveStaff）で他の項目と一緒に送る。読み込めていないときは送らない。
+  function birthEditor(p){
+    if (!window.ECS_CAN_MANAGE_OFFICE || !window.ecsBirthAdmin) return '';
+    return '<h4 style="margin-top:16px;">生年月日（管理者以上だけに見えます）</h4>'
+      + '<div class="trait birth-admin" data-person-id="' + escAttrS(p.id) + '" style="display:block;">'
+      + window.ecsBirthAdmin.html()
+      + '</div>';
+  }
+
   function officeEditor(p){
     const cur = p.office || '';
     if (!window.ECS_CAN_MANAGE_OFFICE) {
@@ -580,6 +594,8 @@
 
             <h4 style="margin-top:16px;">拠点（事務所）</h4>
             <div class="trait">${officeEditor(p)}</div>
+
+            ${birthEditor(p)}
 
             <h4 style="margin-top:16px;">経験回数（自動集計）</h4>
             <div>${experienceHtml(p)}</div>
@@ -775,6 +791,9 @@
     // 矢印の向き
     const toggle = tbody.querySelector(`tr.main-row[data-idx="${idx}"] .row-toggle`);
     if (toggle) toggle.innerHTML = open ? '詳細 ▴' : '詳細 ▾';
+    // 生年月日は開いたときに1人ぶんだけ取りに行く（一覧には入れていない＝個人情報・2026-12-09）。
+    const birthBox = open ? dr.querySelector('.birth-admin') : null;
+    if (birthBox && window.ecsBirthAdmin) window.ecsBirthAdmin.load(birthBox, birthBox.dataset.personId);
   }
 
   // 絞り込み
@@ -898,6 +917,9 @@
     const nameEl = dr.querySelector('.edit-name');
     const nameChanged = !!(nameEl && nameEl.value.trim() !== '' && nameEl.value.trim() !== p.name);
     if (nameEl) body.append('name', nameEl.value);
+    // 生年月日（管理者以上だけ欄が出る）。⚠ 読み込みが終わっていないときは送らない（空で送らない）。
+    const birthBox = dr.querySelector('.birth-admin');
+    if (birthBox && window.ecsBirthAdmin) window.ecsBirthAdmin.append(birthBox, body);
     if (btn) btn.disabled = true;
     if (statusEl) { statusEl.textContent = '保存中…'; statusEl.style.color = 'var(--muted)'; }
     fetch(`/staff/${encodeURIComponent(p.id)}/edit`, {
@@ -905,7 +927,8 @@
       headers: { 'X-CSRF-TOKEN': window.ECS_CSRF || '', 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString()
     })
-    .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    // 入力の不備（422：生年月日の選び間違いなど）は、サーバーの日本語の説明をそのまま見せる（2026-12-09）。
+    .then(r => r.ok ? r.json() : r.json().then(j => Promise.reject((j && j.message) || r.status), () => Promise.reject(r.status)))
     .then(() => {
       ['OP','MC','SP'].forEach(k => { p.pos[k] = posSel.includes(k); });
       p.opOnline = opOnline; p.opReal = opReal;

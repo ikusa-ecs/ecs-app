@@ -6,6 +6,7 @@ use App\Models\Content;
 use App\Models\Person;
 use App\Models\StaffRelation;
 use App\Models\StaffRoleEligibility;
+use App\Support\BirthDate;
 use App\Support\RoleScale;
 use App\Support\AssignmentRole;
 use App\Support\Departments;
@@ -212,12 +213,23 @@ class PersonController extends Controller
             // 入社年月日。2026-08-28 baba要望＝これまで画面のどこにも出ておらず、
             // 「新入社員がベテランになっている」の原因を確認も修正もできなかった。
             'hire_date' => ['nullable', 'date'],
-        ], [], [
+            // 生年月日（2026-12-09 小沼さん）。決まりの正本＝App\Support\BirthDate。
+            'birth_date' => BirthDate::RULE,
+        ], BirthDate::MESSAGES, [
             'name' => '氏名',
             'name_kana' => 'ふりがな',
             'department' => '主な所属',
             'hire_date' => '入社年月日',
-        ]);
+        ] + BirthDate::LABELS);
+
+        // 生年月日＝管理者以上だけ（個人情報・2026-12-09 小沼さん）。本人はマイプロフィールから直す。
+        // ⚠ 空で送られてきたら触らない（入力済みの値を消さない・BirthDate::apply）。
+        if ($request->has('birth_date')) {
+            if ($deny = $this->denyBirthDate()) {
+                return $deny;
+            }
+            BirthDate::apply($person, $data);
+        }
 
         // 送られてきた項目だけ更新（空文字は「クリア」として保存する）。
         if ($request->has('height')) {
@@ -503,6 +515,36 @@ class PersonController extends Controller
     }
 
     /**
+     * 生年月日を1人ぶんだけ返す（GET /people/{id}/birth-date・管理者以上）。2026-12-09 小沼さん。
+     *
+     * ⚠ なぜ別の入口にしたか：スタッフ名簿・社員名簿は「一覧ぶんのデータを全部、画面に埋めて」作っている。
+     *   そこに生年月日を混ぜると、一覧を開いただけで全員の生年月日がページの中身に入ってしまう（個人情報）。
+     *   なので詳細を開いたときに、その1人ぶんだけ取りに来る形にしている。
+     */
+    public function birthDate(string $id)
+    {
+        if ($deny = $this->denyBirthDate()) {
+            return $deny;
+        }
+        $person = Person::find($id);
+        if (! $person) {
+            return response()->json(['ok' => false, 'message' => 'その人が見つかりませんでした。'], 404);
+        }
+
+        return response()->json(['ok' => true, 'birth_date' => $person->birth_date?->format('Y-m-d')]);
+    }
+
+    /** 生年月日を見る・直せるのは管理者以上（それ以外は 403 の JSON）。 */
+    private function denyBirthDate()
+    {
+        if (! in_array(optional(Auth::user())->permission, ['manager', 'admin'], true)) {
+            return response()->json(['ok' => false, 'message' => '生年月日を見る・直せるのは管理者以上です。ご自身のぶんはマイプロフィールから直せます。'], 403);
+        }
+
+        return null;
+    }
+
+    /**
      * スタッフ編集の保存先（POST /staff/{id}/edit）。/staff の詳細パネルからAJAXで呼ばれる。
      * ポジション可否・NGペアは「この人の分を作り直す（全消し→入れ直し）」。専属・人柄・メモは people を更新。
      */
@@ -535,7 +577,19 @@ class PersonController extends Controller
             //   ここで弾くと画面用のリダイレクトが返り、fetch している画面が受け取れない。
             //   空かどうかは下で見て、はっきりしたお知らせを返す。
             'name' => ['sometimes', 'nullable', 'string', 'max:50'],
-        ]);
+            // 生年月日（2026-12-09 小沼さん）。決まりの正本＝App\Support\BirthDate。
+            'birth_date' => BirthDate::RULE,
+        ], BirthDate::MESSAGES, BirthDate::LABELS);
+
+        // 生年月日＝管理者以上だけ（個人情報・2026-12-09 小沼さん）。
+        // ⚠ 欄が出るのも管理者以上だけ。空で送られてきたら触らない（入力済みの値を消さない・BirthDate::apply）。
+        if ($request->has('birth_date')) {
+            if ($deny = $this->denyBirthDate()) {
+                return $deny;
+            }
+            BirthDate::apply($person, $data);
+            $person->save();
+        }
 
         // 氏名の変更＝Administratorだけ（baba選択）。呼び名は名簿・アサイン表・出勤の
         // すべてに出るので、直せる人を絞る。

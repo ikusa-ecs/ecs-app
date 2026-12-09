@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Support\BirthDate;
 use App\Support\TestAccounts;
 
 /**
@@ -42,13 +43,16 @@ class OnboardingController extends Controller
                 ? ['nullable', 'min:8', 'confirmed']
                 : ['required', 'min:8', 'confirmed'],
             'hire_date' => [$user->role === 'employee' ? 'required' : 'nullable', 'date'],
-        ], [], [
+            // 生年月日＝スタッフも社員も必須（2026-12-09 小沼さん・飛行機や宿の手配に要る）。
+            // 決まり（未来日・15歳未満・1920年より前・無い日はエラー）の正本＝BirthDate::RULE。
+            'birth_date' => array_merge(['required'], BirthDate::RULE),
+        ], BirthDate::MESSAGES, [
             'name'      => '氏名',
             'name_kana' => 'ふりがな',
             'email'     => 'メールアドレス',
             'password'  => '新しいパスワード',
             'hire_date' => $user->role === 'staff' ? 'IKUSAで働き始めた年月' : '入社年月日',
-        ]);
+        ] + BirthDate::LABELS);
 
         // テスト用アカウントはDBに実体が無い → セッションで「設定済み」にしてデモを先へ進める。
         if (TestAccounts::isTest($user)) {
@@ -77,6 +81,8 @@ class OnboardingController extends Controller
         $user->nearest_station = $request->input('nearest_station');
         // 入社年月日（未入力なら今まで入っていた値をそのまま残す）。
         $user->hire_date       = $request->input('hire_date') ?: $user->hire_date;
+        // 生年月日（上で必須にしてあるので、ここに来るときは必ず入っている）。
+        BirthDate::apply($user, $request->all());
 
         // スタッフの一言アピール（任意）
         if ($user->role === 'staff') {
