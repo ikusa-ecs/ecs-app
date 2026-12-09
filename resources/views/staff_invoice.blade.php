@@ -64,8 +64,8 @@
     .iv-ex .amt { font-weight: 700; }
     .iv-ex .memo { color: var(--muted); flex: 1; min-width: 120px; }
     .iv-ex form { margin: 0; }
-    .iv-add { display: grid; gap: 8px; margin-top: 8px; }
-    .iv-add label { font-size: 13px; display: grid; gap: 3px; }
+    .iv-add { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+    .iv-add label { font-size: 13px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; min-width: 0; }
     .iv-total { display: flex; justify-content: space-between; font-size: 13.5px; padding: 3px 0; }
     .iv-state { border-radius: 10px; padding: 10px 12px; font-size: 13.5px; line-height: 1.7; border: 1px solid var(--line); margin-bottom: 10px; }
     .iv-state.returned { background: var(--warn-soft); border-color: var(--warn); }
@@ -273,6 +273,16 @@
       @if ($editable)
         <form method="POST" action="/staff/invoice/item" class="iv-add">@csrf
           <input type="hidden" name="ym" value="{{ $ym }}">
+          {{-- 手当を選ぶ（2026-12-09 小沼さん）。選ぶと品目名・単位・単価・税が入る＝あとは日付と回数だけ。 --}}
+          <label>手当を選ぶ（手当のときだけ）
+            <select id="ivAllowPick" onchange="ivPickAllowance(this)" style="width:100%; max-width:100%; box-sizing:border-box;">
+              <option value="">― 手当ではない（自由に書く）―</option>
+              @foreach ($allowanceOptions as $ao)
+                <option value="{{ $ao['kind'] }}" data-amount="{{ $ao['amount'] ?? '' }}" data-recorded="{{ $ao['recorded'] ? '1' : '' }}">{{ $ao['kind'] }}{{ $ao['amount'] ? '（'.number_format($ao['amount']).'円）' : '（金額は自分で）' }}</option>
+              @endforeach
+            </select>
+          </label>
+          <p class="iv-note" id="ivAllowWarn" style="display:none;"></p>
           <label>品目<input type="text" name="label" required maxlength="150" placeholder="例 常勤勤務 11/5・12" value="{{ old('label') }}"></label>
           <div class="iv-grid2">
             <label>数量<input type="text" name="qty" required inputmode="decimal" placeholder="例 7.5" value="{{ old('qty') }}"></label>
@@ -331,6 +341,27 @@
 </div>
 @verbatim
 <script>
+  // 「手当を選ぶ」（2026-12-09 小沼さん）。選んだ手当の名前・金額を入れて、日付を書いてもらう。
+  // すでに社員が手当の記録に入れている種類なら、二重にならないように注意を出す。
+  function ivPickAllowance(sel) {
+    try {
+      var f = sel.form, o = sel.options[sel.selectedIndex], warn = document.getElementById('ivAllowWarn');
+      warn.style.display = 'none';
+      if (!sel.value) return;
+      f.label.value = sel.value + '：';
+      f.unit.value = '回';
+      if (!f.qty.value) f.qty.value = '1';
+      f.unit_price.value = o.getAttribute('data-amount') || '';
+      f.tax_type.value = '10';
+      f.label.placeholder = '例 ' + sel.value + '：11/3、10';
+      if (o.getAttribute('data-recorded')) {
+        warn.textContent = '⚠ ' + sel.value + 'は、担当がもう入れている日があります（上の「② 報酬・手当」に出ています）。入っていない日だけ足してください。';
+        warn.style.display = 'block';
+      }
+      f.label.focus();
+      f.label.setSelectionRange(f.label.value.length, f.label.value.length);
+    } catch (e) { console.error(e); }
+  }
   // ④⑤ははじめ閉じている。足した・消したあと（#expenses / #items で戻ってくる）はその欄を開いて見せる（2026-12-09 小沼さん）。
   (function () {
     try {

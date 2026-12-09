@@ -409,4 +409,21 @@ class StaffInvoiceSubmitTest extends TestCase
 
         $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('＝ ECSと一致')->assertDontSee('⚠ ECSと差あり');
     }
+
+    /** 「手当を選ぶ」（12/9 小沼さん）：一覧が出る・社員が記録ずみの種類には印・本人が足すと社員側に「二重かも」。 */
+    public function test_staff_can_pick_allowance_and_check_warns_duplicate(): void
+    {
+        $me = $this->readyStaff();   // 11/3
+        $emp = $this->employee();
+        \App\Models\StaffAllowance::create(['staff_id' => $me->id, 'date' => '2026-11-03', 'kind' => '運転手当', 'count' => 1]);
+
+        $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()
+            ->assertSee('手当を選ぶ')->assertSee('value="運転手当"', false)->assertSee('data-recorded="1"', false);
+
+        $this->actingAsPerson($me)->post('/staff/invoice/item', ['ym' => '2026-11', 'label' => '運転手当：11/3', 'qty' => '1', 'unit' => '回', 'unit_price' => '2000', 'tax_type' => '10'])
+            ->assertSessionHasNoErrors();
+        $this->actingAsPerson($me)->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasNoErrors();
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()
+            ->assertSee('⚠ 手当が二重かも')->assertSee('本人が足した 運転手当 は、手当の記録にも入っています');
+    }
 }

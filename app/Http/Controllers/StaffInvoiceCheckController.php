@@ -101,7 +101,9 @@ class StaffInvoiceCheckController extends Controller
                 'draft' => StaffInvoiceMonth::draft($p, $cases, $myAllow),
                 // スタッフ本人がECSで入れた交通費・立替（下書き・無ければ null・2026-12-09 小沼さん）。
                 'own' => $ownInvoices[$sid] ?? null,
-                'ecs' => self::ecsInvoice($submitted->get($sid)),
+                'ecs' => $ecs = self::ecsInvoice($submitted->get($sid)),
+                // 本人が足した手当のうち、社員の手当の記録にも同じ種類があるもの（二重かも・2026-12-09 小沼さん）。
+                'ownAllowDup' => self::ownAllowDup($ecs, $myAllow),
                 // ECSの今の計算と、スタッフが出した請求書の差（2026-12-09 小沼さん）。出していない人は null。
                 'diff' => self::ecsDiff($submitted->get($sid), $p, $ym),
                 'hasProfile' => $profiles->has($sid),
@@ -350,6 +352,30 @@ class StaffInvoiceCheckController extends Controller
             'ecsTotal' => (int) array_sum(array_column($nowRows, 'amount')),
             'staffTotal' => (int) array_sum(array_column($subRows, 'amount')),
         ];
+    }
+
+    /**
+     * 本人が足した品目のうち「手当の名前：…」で始まり、社員の手当の記録にも同じ種類がある手当の名前（2026-12-09 小沼さん）。
+     *
+     * @param  list<array<string, mixed>>  $allow
+     * @return list<string>
+     */
+    public static function ownAllowDup(?array $ecs, array $allow): array
+    {
+        if (! $ecs || empty($ecs['ownRows'])) {
+            return [];
+        }
+        $recorded = array_unique(array_map(fn ($a) => (string) ($a['kind'] ?? ''), $allow));
+        $out = [];
+        foreach ($ecs['ownRows'] as $or) {
+            foreach ($recorded as $kind) {
+                if ($kind !== '' && str_starts_with((string) $or['label'], $kind.'：')) {
+                    $out[$kind] = $kind;
+                }
+            }
+        }
+
+        return array_values($out);
     }
 
     private static function ecsInvoice(?StaffInvoice $inv): ?array

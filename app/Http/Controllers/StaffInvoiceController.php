@@ -128,7 +128,27 @@ class StaffInvoiceController extends Controller
             'itemUnits' => StaffInvoiceItem::UNITS,
             'itemTotal' => $invoice ? (int) $invoice->items->sum(fn ($i) => $i->amount()) : 0,
             'taxTypes' => StaffInvoiceItem::TAX_TYPES,
+            // 「手当を選ぶ」（2026-12-09 小沼さん：社員が手当を全部入れているとは限らない＝本人が足せるように）。
+            'allowanceOptions' => self::allowanceOptions($month, $own['allow']),
         ]);
+    }
+
+    /**
+     * 「手当を選ぶ」の一覧（2026-12-09 小沼さん）。金額はその月の1日の金額（手当の種類と金額タブの正本＝StaffAllowances）。
+     * recorded＝社員がこの月の手当の記録にもう入れている種類（選ぶと二重の注意を出す）。止めた手当は出さない。
+     *
+     * @param  list<array<string, mixed>>  $allow  本人のこの月の手当の記録
+     * @return list<array{kind: string, amount: ?int, recorded: bool}>
+     */
+    public static function allowanceOptions(Carbon $month, array $allow): array
+    {
+        $recorded = array_flip(array_map(fn ($a) => (string) ($a['kind'] ?? ''), $allow));
+        $out = [];
+        foreach (\App\Support\StaffAllowances::kinds() as $kind => $_) {
+            $out[] = ['kind' => (string) $kind, 'amount' => \App\Support\StaffAllowances::amountOn((string) $kind, $month->copy()), 'recorded' => isset($recorded[$kind])];
+        }
+
+        return $out;
     }
 
     /** 本人の請求書PDF（下書きでも見られる＝出す前に形を確かめる）。 */
