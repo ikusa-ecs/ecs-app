@@ -2289,6 +2289,11 @@ class PastProjectImportController extends Controller
         if ($this->contentsOf($name, false)['unknown'] !== []) {
             unset($attrs['project_name'], $attrs['content_ids'], $attrs['content_names']);
         }
+        // 音響機材は、ECSに入っていればECSが正（2026-12-09 小沼さん）。ECSは号数つき（サンワ1号など＝車・音響の空き /gear と
+        //   カレンダーでつながっている）、アサイン表は号数を書かない＝取り込むと号数が消えていた。ECSが空のときだけシートの値を入れる。
+        if (trim((string) $target->audio_equipment) !== '') {
+            unset($attrs['audio_equipment']);
+        }
         // 日程種別（本番／前日設営／予備日／リハ日）は、シートが「本番以外」と言っているときだけ直す（2026-09-29 baba報告）。
         // ⚠ 月ごとのアサイン表には日程種別の欄が無い＝何も書いていなければ「本番」になる。そのまま上書きすると、
         //   ECSで「前日設営」と登録した案件（例 11/2 板橋区）が取り込むたびに本番へ戻っていた。

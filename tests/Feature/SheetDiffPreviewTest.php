@@ -189,6 +189,27 @@ class SheetDiffPreviewTest extends TestCase
      * ⚠ シートに人が並んでいないときは「人が外れる」と言わない。
      *   取込はシートに出てくる役割の行しか消さないので、言うと嘘の警告になる。
      */
+    /**
+     * 音響機材はECSが正（2026-12-09 小沼さん）。ECSに入っていれば、シートが違っても差分に出さず、取込でも書き換えない。
+     * ECSは号数つき（サンワ1号）・アサイン表は号数なし（サンワ）＝取り込むと号数が消えていた。
+     */
+    public function test_audio_equipment_in_ecs_is_kept(): void
+    {
+        $me = $this->manager();
+        $this->actingAsPerson($me)->post('/past-import', ['csv' => $this->csv([$this->row([34 => 'サンワ'])])])
+            ->assertRedirect('/past-import');
+        $p = \App\Models\Project::query()->firstOrFail();
+        $this->assertSame('サンワ', $p->audio_equipment, 'ECSが空のときはシートの音響が入る');
+
+        $p->update(['audio_equipment' => 'サンワ1号']);
+        $diff = $this->actingAsPerson($me)->post('/past-import/preview', ['csv' => $this->csv([$this->row([34 => 'サンワ'])])])
+            ->assertOk()->json('rows.0.diff');
+        $this->assertSame('same', $diff['kind'], '音響の号数の違いが差分に出ています。');
+
+        $this->actingAsPerson($me)->post('/past-import', ['csv' => $this->csv([$this->row([34 => 'CLASSIC PRO中'])])]);
+        $this->assertSame('サンワ1号', $p->fresh()->audio_equipment, '取込でECSの音響が書き換わりました。');
+    }
+
     public function test_an_empty_staff_column_does_not_report_removals(): void
     {
         $me = $this->manager();
@@ -251,8 +272,8 @@ class SheetDiffPreviewTest extends TestCase
         $this->actingAsPerson($me)->post('/past-import', ['csv' => $this->csv([$this->row([46 => '前日設営 リハあり'])])])
             ->assertRedirect('/past-import');
         // ECSの画面で直すと改行の書き方（CRLF）や全角スペースが変わる＝中身は同じ。
-        \App\Models\Project::query()->update(['note' => "前日設営
-　リハあり 
+        \App\Models\Project::query()->update(['note' => "前日設営
+　リハあり 
 "]);
 
         $diff = $this->actingAsPerson($me)->post('/past-import/preview', ['csv' => $this->csv([$this->row([46 => '前日設営 リハあり'])])])
