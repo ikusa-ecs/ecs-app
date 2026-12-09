@@ -2868,7 +2868,10 @@
         if (!msg) return;
         msg.textContent = (res && res.ok ? '✓ ' : '⚠ ') + ((res && res.message) || '保存しました');
         msg.style.display = 'block';
-        setTimeout(() => { msg.style.display = 'none'; }, 3000);
+        msg.style.color = '';
+        // ⚠ 保存できたときだけ3秒で消す。できなかった知らせは残す（2026-12-09 小沼さん「生年月日が開き直すと消える」＝
+        //   日を選ばずに保存して断られた知らせが3秒で消え、保存できたと思って開き直していた）。
+        if (res && res.ok) setTimeout(() => { msg.style.display = 'none'; }, 3000);
       })
       .catch(err => {
         if (msg) {
