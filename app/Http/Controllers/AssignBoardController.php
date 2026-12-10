@@ -1461,11 +1461,14 @@ class AssignBoardController extends Controller
             $candIds = collect($applicantIds)->merge($assignedIds)->unique()->values();
             $dateStr = $p->start_date ? $p->start_date->format('Y-m-d') : null;
 
-            $entrants = $candIds->map(function ($sid) use ($people, $availSet, $dateStr, $entryNotes) {
+            $entrants = $candIds->map(function ($sid) use ($people, $availSet, $dateStr, $entryNotes, $applicantIds) {
                 $person = $people->get($sid);
 
                 return [
                     'id' => $sid,                                  // 保存用（案件×人）
+                    // 本人がエントリーしているか（2026-12-10 小沼さん「複数エントリーの人に色」）。
+                    // 候補者プールにはエントリーせずに入れたメンバーも混ざるので、色はこれで数える。
+                    'applied' => in_array($sid, $applicantIds, true),
                     'name' => $person->name ?? $sid,
                     'pos' => $this->primaryPos($person),
                     'roleCode' => $this->primaryPosCode($person),  // 担当役割の初期値

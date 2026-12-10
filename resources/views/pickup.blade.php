@@ -102,9 +102,13 @@
     .pk-mem .e-pos.key { background:#d9e3ef; color:#3d5a8a; }
     .pk-mem .m-spacer { flex:1; }
     /* 複数の案件（複数日など）に入っている人＝色つき。1案件だけの人は白のまま */
-    .pk-mem.multi { background:#fbf1da; }
-    .pk-mem.multi .m-name { color:#3a2d20; }
-    .pk-mem .multi-flag { color:#b07d1a; font-size:10.5px; font-weight:700; margin-left:6px; }
+    /* 選んだ案件のうち2件以上にエントリーしている人（2026-12-10 小沼さん）。
+       希望者のまま＝青／メンバーに入れた＝緑。色の変数は黒テーマでも値がある（style.css）。 */
+    .pk-mem.multi-entry { background:var(--info-soft); }
+    .pk-mem.multi-entry .multi-flag { color:var(--info-ink); }
+    .pk-mem.multi-done { background:var(--ok-soft); }
+    .pk-mem.multi-done .multi-flag { color:var(--ok-ink); }
+    .pk-mem .multi-flag { font-size:10.5px; font-weight:700; margin-left:6px; white-space:nowrap; }
     /* 本人がエントリーのときに書いた一言。行の下に折り返して出す（2026-08-28 baba指摘）。 */
     .pk-mem.has-note { flex-wrap:wrap; }
     .pk-mem .pk-entnote { flex-basis:100%; font-size:11px; color:#6b5544; margin-top:2px; line-height:1.5; overflow-wrap:anywhere; }
@@ -212,9 +216,6 @@
     html[data-theme="dark"] .pk-mem .m-name { color:var(--ink); }
     html[data-theme="dark"] .pk-mem .e-pos { background:var(--chip-bg); color:var(--chip-ink); }
     html[data-theme="dark"] .pk-mem .e-pos.key { background:var(--info-soft); color:var(--info-ink); }
-    html[data-theme="dark"] .pk-mem.multi { background:var(--warn-soft); }
-    html[data-theme="dark"] .pk-mem.multi .m-name { color:var(--ink); }
-    html[data-theme="dark"] .pk-mem .multi-flag { color:var(--warn-ink); }
     html[data-theme="dark"] .pk-mem .pk-entnote { color:var(--muted); }
 
     /* 稼働バッジ */
@@ -643,15 +644,20 @@
     return CASES.filter(c => selected.has(c.id)).sort((a,b) => a.off - b.off);
   }
 
-  // 選んだ案件のうち「メンバー（アサイン済み）が2件以上」の人＝複数の案件（複数日など）に入っている人
-  // ※同じイベントの複数日では同じ人を継続して入れたい＝むしろ良い状態。色つきで目立たせる。
-  function repeatMap(){
-    const map = {};
+  // 選んだ案件のうち「2件以上にエントリーしている人」（2026-12-10 小沼さん）。人のID → エントリー件数。
+  // アサインのかぶりではなく、エントリーで数える。エントリーせずに入れたメンバー（applied=false）は数えない。
+  // ※見本（applied が無い）はエントリー扱い。色＝希望者のまま青／メンバーに入れたら緑。
+  function entryMap(){
+    const cnt = {};
     selectedCases().forEach(c => {
-      ensureRoster(c).forEach(m => { (map[m.name] = map[m.name] || []).push(c); });
+      entrantsOf(c).forEach(e => {
+        if (e.applied === false) return;
+        const k = entId(e);
+        cnt[k] = (cnt[k] || 0) + 1;
+      });
     });
     const rep = {};
-    Object.keys(map).forEach(n => { if (map[n].length >= 2) rep[n] = map[n]; });
+    Object.keys(cnt).forEach(k => { if (cnt[k] >= 2) rep[k] = cnt[k]; });
     return rep;
   }
 
@@ -677,14 +683,14 @@
       memTotal  += mem;
       wishTotal += (total - mem);
     });
-    const rep = repeatMap();
+    const rep = entryMap();
     const repNames = Object.keys(rep);
 
     sumBox.innerHTML = `
       <div class="sum-card"><div class="num">${sel.length}</div><div class="lbl">選択中の案件</div></div>
       <div class="sum-card"><div class="num">${memTotal}</div><div class="lbl">メンバー（アサイン済み・延べ）</div></div>
       <div class="sum-card"><div class="num">${wishTotal}</div><div class="lbl">希望者（未割当・延べ）</div></div>
-      <div class="sum-card"><div class="num">${repNames.length}</div><div class="lbl">複数の案件に入っている人</div></div>`;
+      <div class="sum-card"><div class="num">${repNames.length}</div><div class="lbl">複数の案件にエントリーしている人</div></div>`;
 
     dupBox.innerHTML = '';
 
@@ -707,10 +713,10 @@
 
       // メンバー行＝名前＋役割セレクト＋担当メモ（datalist）＋巡回数。変更でrosterに反映。
       const memRow = (m) => {
-        const isMulti = !!rep[m.name];   // 複数の案件に入っている人＝色つき
+        const nEnt = rep[m.id] || 0;   // 2件以上エントリーしている人＝メンバーに入れたので緑
         return `
-          <div class="pk-mem pk-mem-edit ${isMulti ? 'multi' : ''}">
-            <span class="m-name">${esc(m.name)}${isMulti ? '<span class="multi-flag">複数日</span>' : ''}</span>
+          <div class="pk-mem pk-mem-edit ${nEnt ? 'multi-done' : ''}">
+            <span class="m-name">${esc(m.name)}${nEnt ? `<span class="multi-flag">エントリー${nEnt}件・アサイン済</span>` : ''}</span>
             ${roleSelectHtml(c.id, m)}
             ${role2SelectHtml(c.id, m)}
             <input type="text" class="pk-mem-note" list="pk-note-list" placeholder="担当メモ"
@@ -736,9 +742,10 @@
         //   （2026-08-28 baba指摘）。判断材料なので必ず見せる。
         const note = (e.note || '').trim();
         const noteHtml = note ? `<div class="pk-entnote" title="本人からの一言">💬 ${esc(note)}</div>` : '';
+        const nEnt = rep[entId(e)] || 0;   // 2件以上エントリーしている人＝まだ希望者なので青
         return `
-          <div class="pk-mem${note ? ' has-note' : ''}">
-            <span class="m-name">${esc(e.name)}</span>
+          <div class="pk-mem${note ? ' has-note' : ''}${nEnt ? ' multi-entry' : ''}">
+            <span class="m-name">${esc(e.name)}${nEnt ? `<span class="multi-flag">エントリー${nEnt}件</span>` : ''}</span>
             <span class="${posClass}">${esc(e.pos)}</span>
             <span class="m-spacer"></span>
             ${avail}
