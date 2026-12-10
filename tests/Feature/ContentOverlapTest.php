@@ -235,4 +235,115 @@ class ContentOverlapTest extends TestCase
     {
         $this->actingAsPerson($this->emp('東京', 'staff'))->get('/content-overlap')->assertRedirect('/staff-portal');
     }
+
+    // ---- 調整メモ（案件ごと・2026-12-10 小沼さん） ----
+
+    private function saveNote(Person $me, string $pid, array $data)
+    {
+        return $this->actingAsPerson($me)->postJson('/content-overlap/note', array_merge(['project_id' => $pid], $data));
+    }
+
+    public function test_調整メモを保存できて_要調整のバッジとカレンダーの印が出る(): void
+    {
+        $a = $this->mk('かぶりA社', '2027-03-14');
+        $this->mk('かぶりB社', '2027-03-14');
+        $me = $this->emp();
+
+        $this->saveNote($me, $a->id, ['items_manual' => 'チャンバラ刀', 'note' => '東北から20本借りる', 'status' => '要調整'])
+            ->assertOk()->assertJson(['ok' => true, 'cleared' => false, 'note' => ['status' => '要調整', 'items' => 'チャンバラ刀', 'by' => $me->name]]);
+        $this->assertDatabaseHas('project_overlap_notes', [
+            'project_id' => $a->id, 'items_manual' => 'チャンバラ刀', 'note' => '東北から20本借りる', 'status' => '要調整', 'updated_by' => $me->id, 'items_auto' => null,
+        ]);
+
+        $html = $this->actingAsPerson($me)->get('/content-overlap?month='.self::YM)->assertOk()->getContent();
+        $this->assertStringContainsString('東北から20本借りる', $html);
+        $this->assertStringContainsString('<span class="co-badge adj">要調整</span>', $html);
+        $this->assertMatchesRegularExpression('/class="co-card[^"]*has-adj/', $html);
+        $this->assertStringContainsString('data-co-adj-day', $html);   // カレンダーのマスの印
+        $this->assertStringContainsString('✎ 調整メモ', $html);
+    }
+
+    public function test_調整済みは薄く_印はカレンダーに出ない(): void
+    {
+        $a = $this->mk('かぶりA社', '2027-03-14');
+        $this->mk('かぶりB社', '2027-03-14');
+        $me = $this->emp();
+        $this->saveNote($me, $a->id, ['note' => '済んだ', 'status' => '調整済み'])->assertOk();
+
+        $html = $this->actingAsPerson($me)->get('/content-overlap?month='.self::YM)->assertOk()->getContent();
+        $this->assertStringContainsString('✓調整済み', $html);
+        $this->assertMatchesRegularExpression('/<li class="[^"]*co-done/', $html);
+        $this->assertStringNotContainsString('data-co-adj-day', $html);
+        $this->assertDoesNotMatchRegularExpression('/class="co-card[^"]*has-adj/', $html);
+    }
+
+    public function test_全部空にすると消える(): void
+    {
+        $a = $this->mk('かぶりA社', '2027-03-14');
+        $me = $this->emp();
+        $this->saveNote($me, $a->id, ['note' => 'あとで', 'status' => '要調整'])->assertOk();
+        $this->assertDatabaseCount('project_overlap_notes', 1);
+
+        $this->saveNote($me, $a->id, ['items_manual' => '', 'note' => ' ', 'status' => ''])->assertOk()->assertJson(['ok' => true, 'cleared' => true]);
+        $this->assertDatabaseCount('project_overlap_notes', 0);
+    }
+
+    public function test_知らない状態は422(): void
+    {
+        $a = $this->mk('かぶりA社', '2027-03-14');
+        $this->saveNote($this->emp(), $a->id, ['status' => 'あとで'])->assertStatus(422);
+        $this->assertDatabaseCount('project_overlap_notes', 0);
+    }
+
+    public function test_ほかの拠点の案件は一般社員は書けない_管理者は書ける_画面は読むだけ(): void
+    {
+        $this->mk('かぶりA社', '2027-03-14');
+        $nagoya = $this->mk('名古屋の会社', '2027-03-15', ['CT-900'], ['office' => '名古屋']);
+
+        $this->saveNote($this->emp('東京'), $nagoya->id, ['note' => 'だめ'])->assertStatus(403);
+        $this->assertDatabaseCount('project_overlap_notes', 0);
+
+        // 運営する拠点の社員は書ける。
+        $this->saveNote($this->emp('名古屋'), $nagoya->id, ['note' => '名古屋のメモ', 'status' => '要調整'])->assertOk();
+        // 管理者はどれでも。
+        $this->saveNote($this->emp('大阪', 'manager'), $nagoya->id, ['note' => '管理者のメモ', 'status' => '要調整'])->assertOk();
+
+        // 東京の一般社員の画面：名古屋の案件のメモは見えるが、入力欄は出ない（東京の案件にだけ出る）。
+        $html = $this->actingAsPerson($this->emp('東京'))->get('/content-overlap?month='.self::YM)->assertOk()->getContent();
+        $this->assertStringContainsString('管理者のメモ', $html);
+        preg_match_all('/<li[^>]*data-co-pid="([^"]+)"[^>]*>(.*?)<\/li>/s', $html, $m, PREG_SET_ORDER);
+        $this->assertNotEmpty($m);
+        foreach ($m as $li) {
+            if ($li[1] === (string) $nagoya->id) {
+                $this->assertStringNotContainsString('data-co-f=', $li[2]);   // 他拠点＝入力欄なし
+                $this->assertStringContainsString('管理者のメモ', $li[2]);
+            } else {
+                $this->assertStringContainsString('data-co-f="note"', $li[2]);   // 自拠点＝入力欄あり
+            }
+        }
+    }
+
+    public function test_巻き取った拠点の社員が書ける(): void
+    {
+        $p = $this->mk('かぶりA社', '2027-03-14');
+        ProjectShare::create(['project_id' => $p->id, 'office' => '名古屋', 'kind' => '巻き取り']);
+        $this->saveNote($this->emp('東京'), $p->id, ['note' => 'x'])->assertStatus(403);
+        $this->saveNote($this->emp('名古屋'), $p->id, ['note' => 'x'])->assertOk();
+    }
+
+    public function test_見るだけアカウントは書けない(): void
+    {
+        $a = $this->mk('かぶりA社', '2027-03-14');
+        $ro = PersonFactory::new()->create(['permission' => 'admin', 'office' => '東京', 'must_onboard' => false, 'email' => \App\Support\ReadOnlyAccounts::EMAILS[0]]);
+        $this->saveNote($ro, $a->id, ['note' => 'x'])->assertStatus(403);
+        $this->assertDatabaseCount('project_overlap_notes', 0);
+    }
+
+    public function test_自動入力の物品が入っていれば空で保存しても行は残り_自動の値は消さない(): void
+    {
+        $a = $this->mk('かぶりA社', '2027-03-14');
+        \App\Models\ProjectOverlapNote::create(['project_id' => $a->id, 'items_auto' => '玉入れ']);
+        $this->saveNote($this->emp(), $a->id, ['items_manual' => '', 'note' => '', 'status' => ''])->assertOk();
+        $this->assertDatabaseHas('project_overlap_notes', ['project_id' => $a->id, 'items_auto' => '玉入れ']);
+    }
 }

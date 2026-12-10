@@ -56,8 +56,27 @@
   .co-detail { margin-top: 14px; }
   .co-detail h3 { font-size: 14px; margin: 0 0 8px; }
   .co-detail-box[hidden] { display: none; }
+  /* 調整メモ（2026-12-10 小沼さん）：要調整＝目立たせる／調整済み＝薄く＋✓ */
+  .co-badge.adj { background: var(--danger-soft); color: var(--danger-ink); border-color: var(--danger-line); }
+  .co-badge.done { background: var(--ok-soft); color: var(--ok-ink); border-color: var(--ok-line); }
+  .co-card.has-adj { box-shadow: 0 0 0 2px var(--danger-line) inset; }
+  .co-items li.co-done > :not(.co-note):not(.co-st) { opacity: .55; }
+  .co-note { flex: 1 0 100%; font-size: 12px; }
+  .co-note-sum { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .co-note-sum[hidden] { display: none; }
+  .co-note-by { color: var(--muted); font-size: 11px; }
+  .co-note-edit summary { cursor: pointer; color: var(--muted); font-size: 12px; width: max-content; }
+  .co-note-form { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: flex-start; padding: 6px 0 4px; }
+  .co-note-form label { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--muted); }
+  .co-note-form input, .co-note-form textarea, .co-note-form select { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+  .co-note-form input { width: 220px; max-width: 100%; }
+  .co-note-form textarea { width: 300px; max-width: 100%; }
+  .co-note-msg { font-size: 11.5px; align-self: center; color: var(--ok-ink); }
+  .co-note-msg.err { color: var(--danger-ink); font-weight: 700; }
+  .co-cell .adj { font-size: 10.5px; font-weight: 700; color: var(--danger-ink); background: var(--danger-soft); border: 1px solid var(--danger-line); border-radius: 4px; padding: 0 3px; width: max-content; max-width: 100%; white-space: nowrap; overflow: hidden; }
   @media (max-width: 640px) {
     .co-cell { min-height: 52px; padding: 2px; }
+    .co-cell .adj { font-size: 9.5px; padding: 0 2px; }
     .co-chip, .co-sub { display: none; }
     .co-cell .mark { font-size: 10.5px; font-weight: 700; color: var(--danger-ink); }
   }
@@ -127,8 +146,15 @@
           @php
             $coList = $byDay[$c['ymd']] ?? [];
             $coInner = false;
+            // その日に「要調整」の案件があるか（調整メモ・2026-12-10 小沼さん）。
+            $coAdjDay = false;
             foreach ($coList as $coX) {
                 $coInner = $coInner || $coX['group']['inner'];
+                foreach ($coX['group']['items'] as $coI) {
+                    if ($coI['ymd'] === $c['ymd'] && (($notes[$coI['id']]['status'] ?? '') === '要調整')) {
+                        $coAdjDay = true;
+                    }
+                }
             }
           @endphp
           <div class="co-cell {{ $c['dow'] === 0 ? 'sun' : '' }} {{ $c['dow'] === 6 ? 'sat' : '' }} {{ $coList ? 'has' : '' }} {{ $coList && ! $coInner ? 'only-cross' : '' }}"
@@ -136,6 +162,7 @@
             <span class="n">{{ $c['day'] }}</span>
             @if ($coList)
               <span class="mark">⚠{{ count($coList) }}種</span>
+              @if ($coAdjDay)<span class="adj" data-co-adj-day>要調整</span>@endif
               @foreach (array_slice($coList, 0, 3) as $x)
                 {{-- ⚠ 件数は「その日の件数」と「まとまり全体（期間）の件数」を分けて書く。
                      全体の件数だけだと「1日に4件かぶってる！？」と読まれる（小沼さん 12/10）。 --}}
@@ -168,6 +195,9 @@
 
 <script>
 (function () {
+  // 調整メモの保存先と CSRF（都度保存で使う）。
+  window.ECS_CSRF = @json(csrf_token());
+
   // タブの切り替え。URL の ?view= と、月・幅のリンクにも今のタブを引き継ぐ（開き直しても同じタブ）。
   var tabs = document.querySelectorAll('[data-co-tab]');
   function showTab(name) {
@@ -201,6 +231,68 @@
   document.querySelectorAll('[data-co-day]').forEach(function (c) {
     c.addEventListener('click', function () { showDay(c.getAttribute('data-co-day')); });
     c.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showDay(c.getAttribute('data-co-day')); } });
+  });
+
+  // 調整メモ（案件ごと・2026-12-10 小沼さん）。保存ボタンは無く、入力をやめたら（change）その案件の3つをまとめて保存する。
+  // 同じ案件は一覧とカレンダーの中身（や別のまとまり）に何回も出るので、保存できたら同じ案件の行を全部そろえる。
+  // ⚠ カード見出しの「要調整N件」・カレンダーのマスの印は、開き直したときに出る（ここでは行だけ直す）。
+  function coEsc(t) {
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; });
+  }
+  function coPaint(pid, n, from) {
+    document.querySelectorAll('li[data-co-pid]').forEach(function (li) {
+      try {
+        if (li.getAttribute('data-co-pid') !== pid) return;
+        var st = n ? (n.status || '') : '';
+        li.classList.toggle('co-done', st === '調整済み');
+        var stBox = li.querySelector('[data-co-st]');
+        if (stBox) stBox.innerHTML = st === '要調整' ? '<span class="co-badge adj">要調整</span>' : (st === '調整済み' ? '<span class="co-badge done">✓調整済み</span>' : '');
+        var sum = li.querySelector('[data-co-sum]');
+        if (sum) {
+          var h = '';
+          if (n && n.items) h += '<b>物品：</b>' + coEsc(n.items) + '　';
+          if (n && n.note) h += '<b>メモ：</b>' + coEsc(n.note);
+          if (h && (n.by || n.at)) h += ' <span class="co-note-by">（' + coEsc(n.by) + ' ' + coEsc(n.at) + '）</span>';
+          sum.innerHTML = h;
+          sum.hidden = h === '';
+        }
+        // ほかの場所に出ている同じ案件の入力欄も同じ値に（自分が打っている欄はそのまま）。
+        if (li !== from) {
+          li.querySelectorAll('[data-co-f]').forEach(function (f) {
+            var k = f.getAttribute('data-co-f');
+            f.value = n ? (n[k] || '') : '';
+          });
+        }
+      } catch (e) { console.error(e); }
+    });
+  }
+  function coSave(li) {
+    var msg = li.querySelector('[data-co-msg]');
+    var body = { project_id: li.getAttribute('data-co-pid') };
+    li.querySelectorAll('[data-co-f]').forEach(function (f) { body[f.getAttribute('data-co-f')] = f.value; });
+    if (msg) { msg.classList.remove('err'); msg.textContent = '保存中…'; }
+    fetch('/content-overlap/note', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF, 'Accept': 'application/json' },
+      body: JSON.stringify(body)
+    })
+      .then(function (r) { return r.json().catch(function () { return { ok: false }; }).then(function (j) { j = j || {}; if (!r.ok && !j.message) j.message = r.status === 403 ? 'この案件のメモは書けません。' : (r.status === 422 ? '入力の形がちがいます。' : ''); if (!r.ok) j.ok = false; return j; }); })
+      .then(function (res) {
+        if (!(res && res.ok)) {
+          if (msg) { msg.classList.add('err'); msg.textContent = '保存できませんでした。' + (res && res.message ? res.message : ''); }
+          return;
+        }
+        coPaint(body.project_id, res.cleared ? null : res.note, li);
+        if (msg) { msg.textContent = res.cleared ? '空にしました' : '保存しました'; setTimeout(function () { if (msg.textContent !== '保存中…') msg.textContent = ''; }, 2500); }
+      })
+      .catch(function () { if (msg) { msg.classList.add('err'); msg.textContent = '通信エラーで保存できませんでした。'; } });
+  }
+  document.querySelectorAll('li[data-co-pid] [data-co-f]').forEach(function (f) {
+    try {
+      f.addEventListener('change', function () {
+        try { coSave(f.closest('li[data-co-pid]')); } catch (e) { console.error(e); }
+      });
+    } catch (e) { console.error(e); }
   });
 })();
 </script>
