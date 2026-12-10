@@ -165,6 +165,8 @@
     .ent-table tr.fromcal td { background:#fbfbfd; }
     .ecase-counts .c.filtered { color:var(--warn-ink); font-weight:700; }
     .ent-note { font-size:12px; color:#6b5a48; max-width:180px; }
+    .ent-withdraw { font-family:inherit; font-size:11px; padding:2px 8px; border:1px solid #d9a0a0; border-radius:6px; background:#fff; color:#b03a3a; cursor:pointer; }
+    .ent-withdraw:hover { background:#fbeaea; }
     .ent-remark { font-family:inherit; font-size:12px; padding:2px 6px; border:1px solid #d8c8b6; border-radius:6px; width:150px; background:#fff; }
     .ent-remark:focus { outline:2px solid var(--brand-soft); border-color:var(--brand); }
 
@@ -1139,6 +1141,9 @@
           <td>${e.assigned
             ? `<input class="ent-remark" value="${escAttr(e.remark||'')}" placeholder="担当メモ" title="アサインの備考と同じ（他のアサイン画面と同期します）" onchange="saveEntryMemo('${c.id}','${e.id}', this.value)">`
             : '<span class="muted" style="font-size:11px;">アサインすると記入</span>'}</td>
+          <td>${((e.src || 'entry') === 'entry' && e.id)
+            ? `<button type="button" class="ent-withdraw" title="この人のエントリーを外します（アサインはそのまま）" onclick="withdrawEntry('${c.id}','${e.id}')">外す</button>`
+            : ''}</td>
         </tr>`).join('');
       return `
         <div class="ecase" id="ent-${c.id}">
@@ -1158,8 +1163,8 @@
             ${ents.length !== all.length ? `<span class="c filtered">絞り込み中：<b>${ents.length}</b>名を表示</span>` : ''}
           </div>
           <table class="ent-table">
-            <thead><tr><th>No</th><th>名前</th><th>出どころ</th><th>その日の希望</th><th>区分</th><th>できるポジション</th><th>状態</th><th>本人メモ</th><th>担当メモ</th></tr></thead>
-            <tbody>${rows || '<tr><td colspan="9" class="muted" style="text-align:center;padding:14px 0;">絞り込みに合う人がいません。</td></tr>'}</tbody>
+            <thead><tr><th>No</th><th>名前</th><th>出どころ</th><th>その日の希望</th><th>区分</th><th>できるポジション</th><th>状態</th><th>本人メモ</th><th>担当メモ</th><th>エントリー</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="10" class="muted" style="text-align:center;padding:14px 0;">絞り込みに合う人がいません。</td></tr>'}</tbody>
           </table>
         </div>`;
     }).join('');
@@ -1369,6 +1374,31 @@
     .then(r => r.json())
     .then(res => { if (res && res.ok){ if (e) e.remark = val; } else { alert((res && res.message) || '担当メモの保存に失敗しました。'); } })
     .catch(() => alert('通信エラーで担当メモを保存できませんでした。'));
+  }
+
+  // スタッフのエントリーを社員が外す（2026-12-10 小沼さん）。applications の1行だけ消す＝アサインはそのまま。
+  // 外したら表からその人を消して描き直す。アサイン済みの人はメンバーとして残るので、読み直して正しい形で出す。
+  function withdrawEntry(pid, sid){
+    const src = (window.ECS_ENTRIES_CASES && window.ECS_ENTRIES_CASES.length) ? window.ECS_ENTRIES_CASES : window.ECS_CASES;
+    const c = src.find(x => String(x.id) === String(pid));
+    const e = c && Array.isArray(c.entrants) ? c.entrants.find(x => String(x.id) === String(sid)) : null;
+    const who = e ? e.name + 'さん' : 'この人';
+    const msg = who + 'のエントリーを外しますか？\n（スタッフ画面でも「エントリーしていない」状態に戻ります）'
+      + (e && e.assigned ? '\n※アサインはそのままです。メンバーから外すときは別に外してください。' : '');
+    if (!confirm(msg)) return;
+    fetch('/entries/withdraw', {
+      method: 'POST',
+      headers: { 'Content-Type':'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF, 'Accept':'application/json' },
+      body: JSON.stringify({ project_id: pid, staff_id: sid })
+    })
+    .then(r => r.json())
+    .then(res => {
+      if (!res || !res.ok){ alert((res && res.message) || 'エントリーを外せませんでした。'); return; }
+      if (e && e.assigned){ location.reload(); return; }
+      if (c && Array.isArray(c.entrants)) c.entrants = c.entrants.filter(x => String(x.id) !== String(sid));
+      render();
+    })
+    .catch(() => alert('通信エラーでエントリーを外せませんでした。'));
   }
 
   // ===== 月ごとの表：セルをクリックしてアサイン↔解除（A案・即保存） =====

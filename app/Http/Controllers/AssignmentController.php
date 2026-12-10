@@ -672,6 +672,44 @@ class AssignmentController extends Controller
     }
 
     /**
+     * スタッフのエントリーを社員が外す（POST /entries/withdraw）。2026-12-10 小沼さん
+     * 「スタッフ側じゃなくてアサイン側でもエントリーをとりはずしできるように」。
+     *
+     * ・消すのは applications の1行（その人×その案件）だけ。スタッフ画面の「取り消す」と同じ結果。
+     * ・アサイン（assignments）には触らない＝アサイン済みの人はメンバーのまま（外すのは別の操作）。
+     * ・拠点の門は quickToggle と同じ（他拠点の案件はURL直打ちでも消せない）。
+     * ・誰が外したかを記録に残す（「エントリーが消えた」と言われたときに追えるように）。
+     */
+    public function withdrawEntry(Request $request)
+    {
+        $data = $request->validate([
+            'project_id' => ['required', 'string'],
+            'staff_id' => ['required', 'string'],
+        ]);
+
+        $project = Project::find($data['project_id']);
+        if (! $project) {
+            return response()->json(['ok' => false, 'message' => '案件が見つかりません。'], 404);
+        }
+        if ($deny = ProjectAccess::denyJson($project)) {
+            return $deny;
+        }
+
+        $deleted = Application::where('project_id', $project->id)
+            ->where('staff_id', $data['staff_id'])
+            ->delete();
+
+        \Illuminate\Support\Facades\Log::info('entry withdrawn by employee', [
+            'by' => Auth::id(),
+            'staff_id' => $data['staff_id'],
+            'project_id' => $project->id,
+            'deleted' => $deleted,
+        ]);
+
+        return response()->json(['ok' => true, 'withdrawn' => $deleted > 0]);
+    }
+
+    /**
      * この案件のメンバーを全員「確定」にする（POST /projects/confirm-members）。2026-08-26 baba要望。
      *
      * 【なぜ要るか】
