@@ -245,14 +245,18 @@
   .acard.editing .mrow .pos-badge,
   .acard.editing .mrow .m-kenin,
   .acard.editing .mrow .m-tag { display: none; }
+  /* 自動の空き枠（MC・FCなどの仮うめ）は選ぶ欄が無いので、✎編集でもポジションの札を残す（2026-12-10 小沼さん「表示されていない」）。 */
+  .acard.editing .mrow.auto-slot .pos-badge.slot-pos { display: inline-block; }
   /* 兼任（サブ役割）のバッジ。役割バッジの下に小さく（2026-12-10）。 */
   .mrow .m-kenin { display: block; font-size: 9px; font-weight: 700; color: #6b4fa0; line-height: 1.3; white-space: nowrap; }
   .mrow .m-role2 { font-size: 10px; padding: 1px 2px; border: 1px solid var(--line); border-radius: 5px;
     background: var(--surface-3); max-width: 46px; font-family: inherit; margin-top: 2px; }
   .acard.editing .mblk .m-role2 { width: 100%; max-width: 100%; display: block; }
-  /* 空き枠の「派遣」の印を選ぶ欄（2026-12-10）。名前の欄の上に小さく。 */
-  .mrow .m-mark { font-size: 10px; padding: 1px 2px; border: 1px solid var(--line); border-radius: 5px;
-    background: var(--surface-3); font-family: inherit; margin-bottom: 2px; }
+  /* 空き枠の「派遣」の印を選ぶ欄（2026-12-10）。名前の欄の下に、目立たない小さな文字で（小沼さん「そんなに主張されたらじゃま」）。
+     枠のない薄い文字にして、マウスを乗せたときだけ枠を出す。 */
+  .mrow .m-mark { font-size: 9px; padding: 0 1px; border: 1px solid transparent; border-radius: 4px;
+    background: transparent; color: var(--muted, #9aa3ad); font-family: inherit; margin-top: 1px; opacity: .7; cursor: pointer; }
+  .mrow .m-mark:hover, .mrow .m-mark:focus { border-color: var(--line); opacity: 1; }
   .mrow .m-role { font-size: 10px; padding: 1px 2px; border: 1px solid var(--line); border-radius: 5px;
     background: var(--surface-3); max-width: 46px; font-family: inherit; }
   .mrow .m-note { width: 70px; font-size: 10px; padding: 1px 4px; border: 1px solid var(--line);

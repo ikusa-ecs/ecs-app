@@ -57,11 +57,12 @@
     @else
     {{-- 「派遣」の印（2026-12-10 小沼さん）＝この枠は派遣で埋める、の目印。会社・人数はまだ決めない。
          頼むときは今までどおり日別ボード・派遣一覧から（そこで頼んだ分が「派遣○名」の行になる）。 --}}
+    <input class="m-edit m-addname" type="text" list="sheetPickList" placeholder="＋名前を打つ" autocomplete="off" title="社員・スタッフを入れます（仮で入ります）。名前を少し打つと候補が出ます（この案件の希望者が上）" onfocus="ecsSheetFillPick(this)" onchange="ecsSheetAddMember(this)">
+    {{-- 印は名前の下に小さく（2026-12-10 小沼さん「そんなに主張されたらじゃま」）。 --}}
     <select class="m-edit m-mark" title="この枠の印（選ぶと保存）" onchange="ecsSheetSaveSlot(this,'placeholder',this.value)">
-      <option value="">印なし</option>
+      <option value="">派遣の印</option>
       <option value="{{ \App\Support\AssignSlots::DISPATCH }}" {{ $sMark === \App\Support\AssignSlots::DISPATCH ? 'selected' : '' }}>{{ \App\Support\AssignSlots::DISPATCH }}</option>
     </select>
-    <input class="m-edit m-addname" type="text" list="sheetPickList" placeholder="＋名前を打つ" autocomplete="off" title="社員・スタッフを入れます（仮で入ります）。名前を少し打つと候補が出ます（この案件の希望者が上）" onfocus="ecsSheetFillPick(this)" onchange="ecsSheetAddMember(this)">
     @endif
   </span>
   <span class="c-p">
