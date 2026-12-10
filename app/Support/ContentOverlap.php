@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Project;
+use App\Support\ClientName;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -154,13 +155,21 @@ final class ContentOverlap
                     $labels[$k['key']] ??= $k['label'];
                     $byKey[$k['key']][] = [
                         'id' => (string) $p->id,
-                        'root' => (string) ($p->parent_project_id ?: $p->id),
+                        // かぶりは「ちがう会社の案件どうし」だけ数える（小沼さん 12/10「同じ会社さんで同じコンテンツのみなら表示しなくていい」）。
+                        // 会社名が空なら、これまでどおりイベント（連日は親）単位。
+                        'root' => ($cl = ClientName::normalize((string) ($p->client ?? ''))) !== null && $cl !== ''
+                            ? 'client:' . $cl
+                            : 'event:' . ($p->parent_project_id ?: $p->id),
                         'date' => $date,
                         'ymd' => $date->format('Y-m-d'),
                         'office' => $office,
                         'name' => $k['name'],
                         'client' => (string) ($p->client ?? ''),
                         'title' => (string) ($p->project_name ?? ''),
+                        // D・人数・チーム数も出す（小沼さん 12/10）。
+                        'director' => (string) ($p->director?->name ?? ''),
+                        'guests' => $p->guest_count !== null ? (string) $p->guest_count : '',
+                        'teams' => $p->team_count !== null ? (string) $p->team_count : '',
                     ];
                 }
             } catch (\Throwable $e) {

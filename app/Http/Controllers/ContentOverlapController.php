@@ -41,8 +41,8 @@ class ContentOverlapController extends Controller
             ->where(fn ($q) => $q->whereNull('status')->orWhereNotIn('status', ['完了', '下書き']))
             ->whereDate('start_date', '>=', $monthStart->copy()->subDays(ContentOverlap::MARGIN_DAYS)->format('Y-m-d'))
             ->whereDate('start_date', '<=', $monthEnd->copy()->addDays(ContentOverlap::MARGIN_DAYS)->format('Y-m-d'))
-            ->with('shares:id,project_id,office,kind')
-            ->get(['id', 'project_name', 'client', 'office', 'start_date', 'content_ids', 'content_names', 'parent_project_id', 'status']);
+            ->with(['shares:id,project_id,office,kind', 'director:id,name'])
+            ->get(['id', 'project_name', 'client', 'office', 'start_date', 'content_ids', 'content_names', 'parent_project_id', 'status', 'director_id', 'guest_count', 'team_count']);
 
         $master = Content::pluck('content_name', 'id');
         $sections = ContentOverlap::compute($projects, $days, $officeScope, $ym, $master, OfficeScope::options());

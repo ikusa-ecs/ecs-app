@@ -36,6 +36,7 @@
   .co-items li.other { color: var(--muted); }
   .co-d { min-width: 74px; font-variant-numeric: tabular-nums; }
   .co-client { font-size: 12px; color: var(--muted); }
+  .co-meta { font-size: 12px; color: var(--ink); white-space: nowrap; }
   /* カレンダー */
   .co-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
   .co-cal .dow { font-size: 11.5px; text-align: center; color: var(--muted); padding: 2px 0; }
@@ -78,7 +79,7 @@
     <b>同じコンテンツ（道具）を使う案件が近い日に重なっていないか</b>を、月ごとに見る画面です。道具の取り合い・移動の準備に気づくために使います。<br>
     いまは<b>{{ $days === \App\Support\ContentOverlap::SAME_DAY ? '同じ日だけ' : '日付の差が'.$coGap.'日以内' }}</b>をかぶりとして出しています。
     <span class="co-badge inner">拠点内</span>＝同じ拠点の案件どうし／<span class="co-badge cross">他拠点とも</span>＝ほかの拠点にも同じコンテンツの案件があります。
-    運動会・NEW運動会・戦国運動会・防災運動会は同じ道具なので1つにまとめて数えます。キャンセル・下書き・完了の案件は出しません。
+    運動会・NEW運動会・戦国運動会・防災運動会は同じ道具なので1つにまとめて数えます。同じ会社の案件どうしだけなら出しません。各案件にD・人数・チーム数も出ます。キャンセル・下書き・完了の案件は出しません。
   </p>
 
   @include('partials.office_switch')

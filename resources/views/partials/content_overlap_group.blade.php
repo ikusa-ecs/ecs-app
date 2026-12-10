@@ -19,6 +19,8 @@
           <span>{{ $it['name'] }}</span>
         @endif
         <span class="co-client">{{ \App\Support\ClientName::withSama($it['client']) }}</span>
+        @if (($it['guests'] ?? '') !== '' || ($it['teams'] ?? '') !== '')<span class="co-meta">{{ ($it['guests'] ?? '') !== '' ? $it['guests'].'名' : '' }}{{ ($it['guests'] ?? '') !== '' && ($it['teams'] ?? '') !== '' ? '・' : '' }}{{ ($it['teams'] ?? '') !== '' ? $it['teams'].'チーム' : '' }}</span>@endif
+        <span class="co-meta">D：{{ ($it['director'] ?? '') !== '' ? $it['director'] : '未定' }}</span>
         @unless ($it['own'])<span class="co-badge cross small">{{ $it['office'] }}</span>@endunless
       </li>
     @endforeach

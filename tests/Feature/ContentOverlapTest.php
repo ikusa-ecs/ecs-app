@@ -69,6 +69,28 @@ class ContentOverlapTest extends TestCase
         $this->assertSame('テスト謎', $g['label']);
     }
 
+    public function test_同じ会社の同じコンテンツだけなら出さない_別の会社が入れば出す(): void
+    {
+        $this->mk('おなじD社', '2027-03-10');
+        $this->mk('おなじD社 様', '2027-03-11');
+        $this->assertSame([], $this->sections($this->emp()));
+
+        $this->mk('べつのE社', '2027-03-12');
+        $s = $this->sections($this->emp());
+        $this->assertCount(1, $s[0]['groups']);
+        $this->assertSame(3, $s[0]['groups'][0]['count']);
+    }
+
+    public function test_Dと人数とチーム数を出す_Dが無ければ未定(): void
+    {
+        $d = PersonFactory::new()->create(['name' => 'かぶりディレクター']);
+        $this->mk('人数F社', '2027-03-14', ['CT-900'], ['director_id' => $d->id, 'guest_count' => 120, 'team_count' => 20]);
+        $this->mk('人数G社', '2027-03-14');
+
+        $this->actingAsPerson($this->emp())->get('/content-overlap?month='.self::YM)
+            ->assertSee('D：かぶりディレクター')->assertSee('120名・20チーム')->assertSee('D：未定');
+    }
+
     public function test_かぶりが無い月は出ない(): void
     {
         $this->mk('ひとりA社', '2027-03-01');
