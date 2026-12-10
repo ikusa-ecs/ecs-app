@@ -12,6 +12,7 @@
        （この画面は layouts.app を使わない独立ページなので、ここにも書く必要がある）。 --}}
   <script>window.ECS_WEEK_START = @json(\App\Support\WeekStart::current());</script>
   @include('partials.week_start_js')
+  @include('partials.client_sama_js')
   @verbatim
   <style>
     /* ===== スタッフ用ポータル（スマホ・PC両対応＝レスポンシブ） ===== */
@@ -984,7 +985,7 @@
                   {{-- ⚠ 企業名（お客様）も出す（baba「同じコンテンツが同日にあるかもしれないから」）。
                        案件名だけだと、同じ日に同じコンテンツが2件あると見分けられない。 --}}
                   <span class="news-name">
-                    @if ($n['client'])<span class="news-client">{{ $n['client'] }}</span>@endif{{ $n['name'] }}@if ($n['date'])（{{ \Illuminate\Support\Carbon::parse($n['date'])->format('n/j') }}）@endif
+                    @if ($n['client'])<span class="news-client">{{ \App\Support\ClientName::withSama($n['client']) }}</span>@endif{{ $n['name'] }}@if ($n['date'])（{{ \Illuminate\Support\Carbon::parse($n['date'])->format('n/j') }}）@endif
                   </span>
                   @if ($n['mine'])<span class="news-mine">あなたの案件</span>@endif
                   @if ($n['action'] === 'created')
@@ -1764,7 +1765,7 @@
       bg.onclick = function (e) { if (e.target === bg) closeSeriesModal(); };
       bg.innerHTML = '<div class="sr-modal" role="dialog" aria-modal="true">'
         + '<h3>🗓 ' + escAttr(j.content) + '（全' + days.length + '日）</h3>'
-        + '<div class="sr-lead">' + escAttr(j.client) + '　出られる日にチェックを入れて「保存する」を押してください。'
+        + '<div class="sr-lead">' + escAttr(window.ecsSama(j.client)) + '　出られる日にチェックを入れて「保存する」を押してください。'
         + (mainDayCount(j) > 1 ? '<br><b>全日程に出られる方を優先します。</b>' : '')
         + '<br>チェックを外すと、その日のエントリーを取り消します。</div>'
         + (canCount > 1 ? '<div style="margin-bottom:8px;"><button type="button" class="apply-btn-sm cancel" onclick="srPickAll(true)">すべて選ぶ</button> <button type="button" class="apply-btn-sm cancel" onclick="srPickAll(false)">すべて外す</button></div>' : '')
@@ -1988,7 +1989,7 @@
           ${j.groupDays ? `<div class="sr-ribbon">${escAttr(groupTitle(j))}<span>この日は ${escAttr((groupDaysOf(j).find(d => d.id === j.id) || {}).label || '')}</span></div>` : ''}
           <div class="jr-head">
             <span class="jr-date">${dateStr}</span>
-            <span class="jr-title">${(j.dayType === '予備日' || j.dayType === 'リハ') ? '<span style="color:var(--muted);">↳ </span>' : ''}${j.content}<span class="jr-client">${j.client}</span>${j.applied ? '<span class="applied-mark">✅ ' + (j.groupDays ? 'この日' : '') + 'エントリー済み</span>' : ''}</span>
+            <span class="jr-title">${(j.dayType === '予備日' || j.dayType === 'リハ') ? '<span style="color:var(--muted);">↳ </span>' : ''}${j.content}<span class="jr-client">${window.ecsSama(j.client)}</span>${j.applied ? '<span class="applied-mark">✅ ' + (j.groupDays ? 'この日' : '') + 'エントリー済み</span>' : ''}</span>
             <span class="j-badge ${sb.c}">${sb.t}</span>
           </div>
           <div class="jr-tags">${tags}</div>
@@ -2024,7 +2025,7 @@
     }
 
     function renderJobs() {
-      const kw    = document.getElementById('jobKw').value.trim();
+      const kw    = window.ecsNoSama(document.getElementById('jobKw').value.trim());
       const area  = document.getElementById('jobArea').value;
       const state = jobStateFilter;
       const fromStr = document.getElementById('jobFrom').value;
@@ -2234,7 +2235,7 @@
           b.innerHTML = '<span class="jc-nm">' + (j.applied ? '✅ ' : '') + escAttr(j.content) + '</span>'
             + '<span class="jc-sub">🕘 ' + escAttr(jcTime) + '</span>'
             + (j.place ? '<span class="jc-sub">📍 ' + escAttr(j.place) + '</span>' : '');
-          b.title = j.content + '／' + j.client + '／' + jcTime + '／' + (j.place || '場所未定')
+          b.title = j.content + '／' + window.ecsSama(j.client) + '／' + jcTime + '／' + (j.place || '場所未定')
             + '（' + (stateBadge[j.state] || stateBadge.open).t + (j.applied ? '・エントリー済み' : '') + '）';
           b.onclick = function (ev) { ev.stopPropagation(); openJobDetail(j.id); };
           cell.appendChild(b);
@@ -2253,7 +2254,7 @@
           b.className = 'jc-job confirmed';
           b.innerHTML = '<span class="jc-nm">✅ ' + escAttr(c.content) + '</span>'
             + '<span class="jc-sub">確定</span>';
-          b.title = '確定アサイン：' + c.content + '／' + c.client
+          b.title = '確定アサイン：' + c.content + '／' + window.ecsSama(c.client)
             + '（押すと「確定アサイン」タブが開いて、持ち物や集合場所が見られます）';
           b.onclick = function (ev) { ev.stopPropagation(); goToAssignTab(); };
           cell.appendChild(b);
@@ -2267,7 +2268,7 @@
           b.innerHTML = '<span class="jc-nm">' + s.kind + '</span>'
             + '<span class="jc-sub">' + escAttr(s.c.content) + '</span>'
             + (s.kind === '前泊' && s.c.stayPreMeet ? '<span class="jc-sub">🕘 集合 ' + escAttr(s.c.stayPreMeet) + '</span>' : '');
-          b.title = s.kind + '：' + s.c.content + '／' + s.c.client
+          b.title = s.kind + '：' + s.c.content + '／' + window.ecsSama(s.c.client)
             + (s.kind === '前泊' ? '（次の日が本番です）' : '（前の日が本番です）')
             + (String(s.c.lodging || '').includes('一部') ? '※一部前泊＝泊まるかは担当に確認してください' : '');
           b.onclick = function (ev) { ev.stopPropagation(); goToAssignTab(); };
@@ -2571,7 +2572,7 @@
         return `<div class="assign-item" onclick="toggleAssignDetail('${key}')">
           <div class="assign-date"><div class="d">${(d.getMonth()+1)}/${d.getDate()}</div><div class="dow">${DOW_CIRCLE[d.getDay()]}</div></div>
           <div class="assign-info">
-            <div class="t">${escAttr(j.content)} ${escAttr(j.client)} <span class="ai-pub">★公開されました</span>${roleText ? ' ／ <span class="ai-role">あなたの担当：'+roleText+'</span>' : ''}</div>
+            <div class="t">${escAttr(j.content)} ${escAttr(window.ecsSama(j.client))} <span class="ai-pub">★公開されました</span>${roleText ? ' ／ <span class="ai-role">あなたの担当：'+roleText+'</span>' : ''}</div>
             <div class="meta">集合 ${escAttr(j.meet)}〜${escAttr(j.leave)}　／　${escAttr(j.meetPlace)}　／　${escAttr(j.place)}</div>
             <div class="meta ai-tap">タップすると持ち物・注意事項が見られます</div>
           </div>
@@ -2654,7 +2655,7 @@
         return head + `<div class="assign-item past" onclick="toggleAssignDetail('${key}')">
           <div class="assign-date"><div class="d">${(d.getMonth()+1)}/${d.getDate()}</div><div class="dow">${DOW_CIRCLE[d.getDay()]}</div></div>
           <div class="assign-info">
-            <div class="t">${escAttr(j.content)} ${escAttr(j.client)}${roleText ? ' ／ <span class="ai-role-past">担当：'+roleText+'</span>' : ''}</div>
+            <div class="t">${escAttr(j.content)} ${escAttr(window.ecsSama(j.client))}${roleText ? ' ／ <span class="ai-role-past">担当：'+roleText+'</span>' : ''}</div>
             <div class="meta">集合 ${escAttr(j.meet)}〜${escAttr(j.leave)}　／　${escAttr(j.place)}</div>
           </div>
           <div class="assign-arrow">›</div>
@@ -2701,12 +2702,12 @@
     //    別の月の確定アサインが同じ日番号のマスに「イベント」として出ていた。
     (window.ECS_PUBLISHED || []).forEach(j => {
       const d = addDays(today, j.off);
-      if (inPrefMonth(d)) eventDays[d.getDate()] = j.content + ' ' + j.client;
+      if (inPrefMonth(d)) eventDays[d.getDate()] = j.content + ' ' + window.ecsSama(j.client);
     });
     // ⚠ ★は「自分が応募した日」なので applied で拾う（満員になっても★は消さない）。
     jobs.filter(j => j.applied).forEach(j => {
       const d = ECS_caseDate(j.offset);
-      if (inPrefMonth(d) && !eventDays[d.getDate()]) entryDays[d.getDate()] = j.content + ' ' + j.client;
+      if (inPrefMonth(d) && !eventDays[d.getDate()]) entryDays[d.getDate()] = j.content + ' ' + window.ecsSama(j.client);
     });
     // 本人がDBに保存済みの希望（date "Y-M-D" => ok/ng/maybe）。無ければ空＝全部「未定」で開く。
     const savedPrefs = window.ECS_MY_PREFS || {};
@@ -2760,7 +2761,7 @@
         const lg = String(j.lodging || '');
         const put = (off, kind) => {
           const d = addDays(today, off);
-          if (inPrefMonth(d)) (stayDays[d.getDate()] = stayDays[d.getDate()] || []).push(kind + '：' + j.content + ' ' + j.client
+          if (inPrefMonth(d)) (stayDays[d.getDate()] = stayDays[d.getDate()] || []).push(kind + '：' + j.content + ' ' + window.ecsSama(j.client)
             + (kind === '前泊' && j.stayPreMeet ? '（集合 ' + j.stayPreMeet + '）' : ''));
         };
         if (ECS_PRE_STAY_WORDS.some(w => lg.includes(w)))  put(j.off - 1, '前泊');
@@ -2814,13 +2815,13 @@
       const cell = dayCellByNum(d);
       if (!cell || cell.classList.contains('s-event')) return;   // 確定アサイン日は触らない
       if (applied) {
-        entryDays[d] = j.content + ' ' + j.client;
+        entryDays[d] = j.content + ' ' + window.ecsSama(j.client);
         paintEntry(cell, d, entryDays[d]);
       } else {
         // 同じ日にまだ別のエントリーが残っていれば★は消さない
         const other = jobs.find(x => x !== j && x.applied
           && (() => { const od = ECS_caseDate(x.offset); return inPrefMonth(od) && od.getDate() === d; })());
-        if (other) { entryDays[d] = other.content + ' ' + other.client; paintEntry(cell, d, entryDays[d]); }
+        if (other) { entryDays[d] = other.content + ' ' + window.ecsSama(other.client); paintEntry(cell, d, entryDays[d]); }
         else { delete entryDays[d]; paintEditable(cell, d); }
       }
     }

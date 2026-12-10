@@ -149,7 +149,7 @@
               <span class="days-late {{ ($c['daysLate'] ?? 0) >= 7 ? 'bad' : '' }}">{{ $c['daysLate'] }}日</span>
             </td>
             <td>{{ $c['content'] !== '' ? $c['content'] : '(未記入)' }}</td>
-            <td>{{ $c['client'] !== '' ? $c['client'] : '—' }}</td>
+            <td>{{ $c['client'] !== '' ? \App\Support\ClientName::withSama($c['client']) : '—' }}</td>
             <td class="{{ $c['director'] === '' ? 'cwid-miss' : '' }}">{{ $c['director'] !== '' ? $c['director'] : '(D未定＝タスクを付けられません)' }}</td>
             <td>{{ $c['sales'] !== '' ? $c['sales'] : '(未記入)' }}</td>
             <td>

@@ -291,7 +291,7 @@ class PastProjectImportController extends Controller
                         : null;
                     if (! (is_array($chg) && (string) ($chg['to'] ?? '') === $ecsId)) {
                         $idWeak = '🔴 シートの100行目のID「'.$ecsId.'」の案件（'.optional($byId->start_date)->format('n/j')
-                            .'『'.$byId->project_name.'』'.($byId->client ? '／'.$byId->client : '').'）とは、日付しか合いません（コンテンツも顧客も違います）。'
+                            .'『'.$byId->project_name.'』'.($byId->client ? '／'.\App\Support\ClientName::withSama($byId->client) : '').'）とは、日付しか合いません（コンテンツも顧客も違います）。'
                             .'別の案件のIDが残っているかもしれないので、はじめは取り込みません。同じ案件ならチェックを入れてください。'
                             .'違う案件なら「別の案件＝ECSに無いので新しく登録する」を選んでください';
                     }
@@ -698,7 +698,7 @@ class PastProjectImportController extends Controller
                         ->map(fn (Project $p) => [
                             'id' => $p->id,
                             'label' => $p->id.'『'.$p->project_name.'』'
-                                .(trim((string) $p->client) !== '' ? $p->client : '顧客名なし')
+                                .(trim((string) $p->client) !== '' ? \App\Support\ClientName::withSama($p->client) : '顧客名なし')
                                 .(trim((string) $p->start_time) !== '' ? '・集合'.$p->start_time : '')
                                 .(($p->date_type ?? '本番') !== '本番' ? '・'.$p->date_type : '')
                                 .(($p->office ?? '') !== '' ? '・'.$p->office : ''),
@@ -846,7 +846,7 @@ class PastProjectImportController extends Controller
                 continue;   // 受信箱にその月が無い（missing で知らせる）／表にある
             }
             $label = $p->id.'『'.$p->project_name.'』'
-                .(trim((string) $p->client) !== '' ? $p->client : '顧客名なし')
+                .(trim((string) $p->client) !== '' ? \App\Support\ClientName::withSama($p->client) : '顧客名なし')
                 .'・'.(trim((string) $p->office) ?: OfficeScope::DEFAULT_OFFICE);
 
             // 名前違いで表にある「かもしれない」もの＝書かずに人に見せる。

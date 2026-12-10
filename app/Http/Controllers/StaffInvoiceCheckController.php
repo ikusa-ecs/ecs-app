@@ -246,7 +246,7 @@ class StaffInvoiceCheckController extends Controller
         foreach ($list as $r) {
             foreach ($r['cases'] as $c) {
                 $out[$c['projectId']] ??= ['id' => $c['projectId'], 'ymd' => $c['ymd'],
-                    'label' => $c['date'].' '.$c['name'].($c['client'] !== '' ? '／'.$c['client'] : ''), 'staff' => []];
+                    'label' => $c['date'].' '.$c['name'].($c['client'] !== '' ? '／'.\App\Support\ClientName::withSama($c['client']) : ''), 'staff' => []];
                 $out[$c['projectId']]['staff'][$r['id']] = ['id' => $r['id'], 'name' => $r['name'],
                     'role' => preg_replace('/（.*?）/u', '', $c['role'])];
             }
@@ -264,7 +264,7 @@ class StaffInvoiceCheckController extends Controller
         $lines = [$name.'さん '.$month->format('n月').'のアサイン '.(count($cases) - $stopped).'件'
             .($stopped ? '（ほかに中止 '.$stopped.'件）' : '')];
         foreach ($cases as $c) {
-            $lines[] = $c['date'].' '.$c['name'].($c['client'] !== '' ? '／'.$c['client'] : '')
+            $lines[] = $c['date'].' '.$c['name'].($c['client'] !== '' ? '／'.\App\Support\ClientName::withSama($c['client']) : '')
                 .($c['dayType'] !== '' && $c['dayType'] !== '本番' ? '［'.$c['dayType'].'］' : '')
                 .'　'.$c['role'].($c['status'] !== '確定' ? '（'.$c['status'].'）' : '')
                 .($c['cancelled'] ? '【案件中止】' : '')

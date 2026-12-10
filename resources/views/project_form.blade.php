@@ -2290,7 +2290,7 @@
     if (!sel || !Array.isArray(window.ECS_PARENTS)) return;
     // いま選んでいる案件（編集・複製で開いたときは保存されている親）は、絞り込みで消さない。
     const keep = sel.value || ((window.ECS_EDIT || {}).parent_project_id || '');
-    const q = ((document.getElementById('parentSearch') || {}).value || '').trim();
+    const q = window.ecsNoSama(((document.getElementById('parentSearch') || {}).value || '').trim());
     const past = !!(document.getElementById('parentShowPast') || {}).checked;
     const clientEl = document.getElementById('client');
     const norm = function (t) { return String(t || '').replace(/[\s　]/g, '').replace(/(株式会社|（株）|\(株\)|有限会社|様)/g, ''); };

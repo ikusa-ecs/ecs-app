@@ -476,7 +476,7 @@
     const roleShort = (code) => (RL[code] || code || '').replace(/（.*?）/g, '');
     const role = (id in MY_ASSIGN) ? ('アサイン：' + roleShort(MY_ASSIGN[id])) : '営業担当';
     const head = document.getElementById('caseHead');
-    head.textContent = c.name + '（' + c.client + '）';
+    head.textContent = c.name + '（' + window.ecsSama(c.client) + '）';
     // 種別で見出しの左に色帯＋横に種別バッジ（マイページと同配色）。
     const ti = typeInfo(c);
     head.className = 'case-head ' + ti.cls;

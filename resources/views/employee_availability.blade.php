@@ -590,7 +590,7 @@
   function bigLabel(a){
     if (a.client === '') return a.content || '大型案件';
     // ⚠ ECSは末尾の「様・御中」を外して保存しているので付け直す。すでに付いている人は二重にしない。
-    return /(様|御中)$/.test(a.client) ? a.client : (a.client + '様');
+    return window.ecsSama(a.client);
   }
   // マウスを乗せたときに出す詳しい文字（会社名＋コンテンツ名）。
   function bigTitle(list){
@@ -643,7 +643,7 @@
     return list.map(function(a){
       const bits = [a.name];
       if (a.roleLabel) bits.push('（' + a.roleLabel + '）');
-      if (a.client) bits.push(' / ' + a.client + '様');
+      if (a.client) bits.push(' / ' + window.ecsSama(a.client));
       if (a.time) bits.push(' / ' + a.time);
       return bits.join('');
     }).join('\n');

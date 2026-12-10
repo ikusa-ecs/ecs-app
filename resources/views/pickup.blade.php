@@ -514,7 +514,7 @@
     return '<div class="ecs-dsp">' + list.map(function (d) {
       return '<div class="ecs-dsp-row ' + (d.cancelled ? 'off' : '') + '" title="' + escAttr(d.tip || '') + '">'
         + '<span class="ecs-dsp-mark">派</span>'
-        + '<span class="ecs-dsp-agency">' + esc(d.agency) + '</span>'
+        + '<span class="ecs-dsp-agency">' + esc(window.ecsSama(d.agency)) + '</span>'
         + '<span class="ecs-dsp-count">派遣 ' + esc(d.count) + '名</span>'
         + (d.role ? '<span class="ecs-dsp-role">' + esc(d.role) + '</span>' : '')
         + '<span class="ecs-dsp-st ' + esc(d.cls || 'asked') + '">' + esc(d.status) + '</span>'
@@ -548,7 +548,7 @@
   }
 
   function filteredList(){
-    const kw = (document.getElementById('fKeyword').value || '').trim();
+    const kw = window.ecsNoSama((document.getElementById('fKeyword').value || '').trim());
     const ff = document.getElementById('fFormat').value;
     const fd = document.getElementById('fDayType').value;
     const from = document.getElementById('fFrom').value;
@@ -592,7 +592,7 @@
             <span class="pk-row-line1">
               <span class="pk-row-date">${dateLabel(c.off)}</span>
               <span class="pk-row-name">${c.content || c.name}</span>
-              <span class="pk-row-client">${c.client || ''}</span>
+              <span class="pk-row-client">${window.ecsSama(c.client || '')}</span>
               ${dt}${seriesBadge(c)}
               <span class="pk-row-prog ${short ? 'short' : ''}">アサイン <b>${filled}</b>/${c.need}</span>
             </span>
@@ -775,7 +775,7 @@
             <span class="pk-case-name">${USING_DB
               ? `<a href="/project-form?project=${encodeURIComponent(c.id)}" title="案件の詳細・編集を開く">${esc(c.content || c.name)}</a>`
               : esc(c.content || c.name)}</span>
-            <span class="pk-case-client">${c.client || ''}</span>
+            <span class="pk-case-client">${window.ecsSama(c.client || '')}</span>
             ${dt}${seriesBadge(c)}
           </div>
           ${parent ? `<div class="pk-case-parent">${parent}</div>` : ''}

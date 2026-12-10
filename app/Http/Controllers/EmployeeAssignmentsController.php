@@ -109,7 +109,7 @@ class EmployeeAssignmentsController extends Controller
         $lines = [$name.'さん '.$month->format('n月').'のアサイン '.$main.'件'
             .($extra ? '（ほかに'.implode('・', $extra).'）' : '')];
         foreach ($cases as $c) {
-            $lines[] = $c['date'].' '.$c['name'].($c['client'] !== '' ? '／'.$c['client'] : '')
+            $lines[] = $c['date'].' '.$c['name'].($c['client'] !== '' ? '／'.\App\Support\ClientName::withSama($c['client']) : '')
                 .($c['dayType'] !== '' && $c['dayType'] !== '本番' ? '［'.$c['dayType'].'］' : '')
                 .'　'.$c['role'].($c['status'] !== '確定' ? '（'.$c['status'].'）' : '')
                 .($c['cancelled'] ? '【案件中止】' : '')

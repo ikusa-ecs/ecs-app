@@ -191,7 +191,7 @@ final class ProjectEventCalendar
                             // 黙って外さず「どの案件につながっているか」を見せる（なぜ出ないか分かるように）。
                             $hidden[] = ['summary' => $c['summary'], 'when' => $c['when'],
                                 'owner' => ($other->start_date ? $other->start_date->format('n/j').' ' : '').ProjectContentName::of($other)
-                                    .(trim((string) $other->client) !== '' ? '（'.trim((string) $other->client).'）' : '')];
+                                    .(trim((string) $other->client) !== '' ? '（'.\App\Support\ClientName::withSama((string) $other->client).'）' : '')];
 
                             continue;
                         }
@@ -749,7 +749,7 @@ final class ProjectEventCalendar
             }
             $out['checked']++;
             $name = ($p->start_date ? $p->start_date->format('n/j').' ' : '').ProjectContentName::of($p)
-                .(trim((string) $p->client) !== '' ? '（'.trim((string) $p->client).'）' : '');
+                .(trim((string) $p->client) !== '' ? '（'.\App\Support\ClientName::withSama((string) $p->client).'）' : '');
             try {
                 $plan = self::plan($p);
                 if (! $plan['ok'] || ProjectCalendarEvent::where('project_id', $p->id)->exists()) {

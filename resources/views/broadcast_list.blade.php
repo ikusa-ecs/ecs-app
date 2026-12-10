@@ -125,7 +125,7 @@
               </td>
               <td>
                 <a href="/project-assign?project={{ urlencode($r['id']) }}">{{ $r['content'] }}</a>
-                @if ($r['client'] !== '')<div class="bc-sub">{{ $r['client'] }}</div>@endif
+                @if ($r['client'] !== '')<div class="bc-sub">{{ \App\Support\ClientName::withSama($r['client']) }}</div>@endif
                 @if ($officeScope === null && $r['office'] !== '')<div class="bc-sub">{{ $r['office'] }}</div>@endif
               </td>
               <td>{{ $r['place'] !== '' ? $r['place'] : '—' }}</td>

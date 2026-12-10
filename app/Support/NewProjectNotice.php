@@ -83,7 +83,7 @@ final class NewProjectNotice
         $lines[] = '開催日：'.self::dateText($project->start_date, $extraDays, $lastDate);
         $lines[] = '案件名：'.((string) $project->project_name ?: '（未入力）');
         foreach ([
-            'クライアント' => ProjectFieldLabels::display('client', $project->client),
+            'クライアント' => ClientName::withSama(ProjectFieldLabels::display('client', $project->client)),
             'コンテンツ' => $content !== '' ? $content : '（空）',
             '実施形態' => ProjectFieldLabels::display('format', $project->format),
             '運営人数' => ProjectFieldLabels::display('required_count', $project->required_count),

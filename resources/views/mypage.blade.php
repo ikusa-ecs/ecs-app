@@ -1002,7 +1002,7 @@
       : '<button class="cal-btn" onclick="addCal(\'' + c.id + '\')">📅 登録</button>' + stayCalLinks(c);
     return '<tr class="' + rowClass(c).trim() + '">' +
       '<td>' + fmtDate(c.off) + '</td>' +
-      '<td><strong>' + c.name + '</strong>' + caseTags(c) + '<br><span class="sub-loc">' + c.client + '</span>' + lodgingTag(c) + '</td>' +
+      '<td><strong>' + c.name + '</strong>' + caseTags(c) + '<br><span class="sub-loc">' + window.ecsSama(c.client) + '</span>' + lodgingTag(c) + '</td>' +
       '<td>' + posTag(c.myPos) + '</td>' +
       '<td>' + (c.meet || '—') + '〜' + (c.leave || '—') + '</td>' +
       '<td>' + (c.placeShort || '—') + '</td>' +
@@ -1015,7 +1015,7 @@
     return '<tr class="' + rowClass(c).trim() + '">' +
       '<td>' + fmtDate(c.off) + '</td>' +
       // 案件名を押すと編集画面へ（2026-11-20 小沼さん）。収支入力は右のボタンのまま。
-      '<td><a href="/project-form?project=' + encodeURIComponent(c.id) + '" title="この案件の編集画面を開きます"><strong>' + c.name + '</strong></a>' + caseTags(c) + '<br><span class="sub-loc">' + c.client + '</span>' + lodgingTag(c) + '</td>' +
+      '<td><a href="/project-form?project=' + encodeURIComponent(c.id) + '" title="この案件の編集画面を開きます"><strong>' + c.name + '</strong></a>' + caseTags(c) + '<br><span class="sub-loc">' + window.ecsSama(c.client) + '</span>' + lodgingTag(c) + '</td>' +
       '<td>' + (c.dir || '—') + '</td>' +
       '<td>' + (c.meet || '—') + '〜' + (c.leave || '—') + '</td>' +
       '<td>' + (c.placeShort || '—') + '</td>' +
@@ -1050,7 +1050,7 @@
   // 案件1件 → Googleカレンダー予定追加URL
   function gcalUrl(c) {
     const d = dateOf(c.off);
-    const title = c.content + '（' + c.client + '）｜' + roleLabel(c.myPos);
+    const title = c.content + '（' + window.ecsSama(c.client) + '）｜' + roleLabel(c.myPos);
     const loc = (c.place && c.place !== '（未定）') ? c.place : (c.placeShort || '');
     const hasTime = c.meet && c.leave && c.meet !== '—' && c.leave !== '—';
 
@@ -1069,7 +1069,7 @@
     }
 
     const lines = [
-      '顧客名：' + c.client,
+      '顧客名：' + window.ecsSama(c.client),
       '営業担当：' + (c.sales || '—'),
       'ディレクター：' + (c.dir || '—'),
       '自分の役割：' + roleLabel(c.myPos),
@@ -1100,7 +1100,7 @@
     const e = new Date(s); e.setDate(e.getDate() + 1);
     const loc = (c.place && c.place !== '（未定）') ? c.place : (c.placeShort || '');
     const lines = [
-      (kind === '前泊' ? '次の日' : '前の日') + 'が本番：' + c.content + '（' + c.client + '）' + fmtDate(c.off),
+      (kind === '前泊' ? '次の日' : '前の日') + 'が本番：' + c.content + '（' + window.ecsSama(c.client) + '）' + fmtDate(c.off),
       '自分の役割：' + roleLabel(c.myPos)
     ];
     if (kind === '前泊' && c.stayPreMeet) lines.push('前泊の集合時間：' + c.stayPreMeet);
@@ -1114,7 +1114,7 @@
       dates = calStamp(st) + '/' + calStamp(en);
     }
     const q = new URLSearchParams({
-      action: 'TEMPLATE', text: kind + '｜' + c.content + '（' + c.client + '）',
+      action: 'TEMPLATE', text: kind + '｜' + c.content + '（' + window.ecsSama(c.client) + '）',
       dates: dates, details: lines.join('\n'), location: loc, ctz: 'Asia/Tokyo'
     });
     return 'https://calendar.google.com/calendar/render?' + q.toString();
@@ -1140,7 +1140,7 @@
       ? list.map(c =>
           '<div class="bulk-row">' +
             '<span class="bulk-date">' + fmtDate(c.off) + '</span>' +
-            '<span class="bulk-name"><strong>' + c.content + '</strong>（' + c.client + '）' +
+            '<span class="bulk-name"><strong>' + c.content + '</strong>（' + window.ecsSama(c.client) + '）' +
               '<br><span class="sub-loc">' + roleLabel(c.myPos) + ' / ' + (c.placeShort || '—') + '</span></span>' +
             '<a class="cal-btn" href="' + gcalUrl(c).replace(/&/g, '&amp;') + '" target="_blank" rel="noopener">📅 登録</a>' +
             stayCalLinks(c) +

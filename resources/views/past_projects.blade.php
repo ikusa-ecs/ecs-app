@@ -117,7 +117,7 @@
         <div class="pp-case {{ $c['cancelled'] ? 'cancel' : '' }}">
           <div class="pp-line">
             <span class="pp-date">{{ $c['dateLabel'] }}{{ $c['dowLabel'] }}</span>
-            <span class="pp-client">{{ $c['client'] !== '' ? $c['client'] : '（会社名なし）' }}</span>
+            <span class="pp-client">{{ $c['client'] !== '' ? \App\Support\ClientName::withSama($c['client']) : '（会社名なし）' }}</span>
             <span class="pp-content">{{ $c['content'] }}</span>
             @if ($c['cancelled'])
               <span class="pp-tag cancel">キャンセル</span>

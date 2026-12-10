@@ -184,7 +184,7 @@
 
         <table class="si-table">
           <tr><th>開催日</th><td>{!! $p['date'] ? e($p['date']) : '<span class="si-red">空欄（未定）</span>' !!}@if ($p['days'] && $p['days'] >= 2) <span class="si-red">（{{ $p['days'] }}日間）</span>@endif</td></tr>
-          <tr><th>お客様名</th><td>{!! $p['client'] ? e($p['client']) : '<span class="si-dim">空欄</span>' !!}@if ($p['agency'])<span class="si-sub">（代理店：{{ $p['agency'] }}）</span>@endif</td></tr>
+          <tr><th>お客様名</th><td>{!! $p['client'] ? e(\App\Support\ClientName::withSama($p['client'])) : '<span class="si-dim">空欄</span>' !!}@if ($p['agency'])<span class="si-sub">（代理店：{{ \App\Support\ClientName::withSama($p['agency']) }}）</span>@endif</td></tr>
           <tr><th>拠点</th><td>
             @if ($p['office'])
               @if (! empty($p['office_from_sales']))

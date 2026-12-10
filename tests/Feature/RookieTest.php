@@ -417,7 +417,7 @@ class RookieTest extends TestCase
         $this->assertStringContainsString('【新人】新人F（OJT：先輩OJT）', $r['copyText']);
         // 見出しのあとで改行（2026-10-19 baba）。
         $this->assertStringContainsString("（OJT：先輩OJT）\n".Carbon::today()->startOfMonth()->format('n月').'のアサイン確認', $r['copyText']);
-        $this->assertStringContainsString('水合戦／A社　FC（仮）', $r['copyText']);
+        $this->assertStringContainsString('水合戦／A社様　FC（仮）', $r['copyText']);
         // D／FC／これから入れる案に分かれ、最後に確認のお願い（2026-10-13 baba）。
         $this->assertStringContainsString("■ D（ディレクター）\n（なし）", $r['copyText']);
         $this->assertStringContainsString('■ これからFCで入れる案（まだ入っていません）', $r['copyText']);

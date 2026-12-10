@@ -677,7 +677,7 @@
   // 案件の呼び名＝「企業名／案件名」（2026-09-09 baba要望）。
   // ⚠ 案件名だけだと同じコンテンツ名が並んで、どのお客様の案件か分からない
   //   （「謎解き」が何本も横に並ぶ）。企業名を必ず添えて見分けられるようにする。
-  function caseLabel(c){ return (c.client ? c.client + '／' : '') + (c.name || ''); }
+  function caseLabel(c){ return (c.client ? window.ecsSama(c.client) + '／' : '') + (c.name || ''); }
 
   // 募集状態（モック簡易ルール）：確定 or 必要人数を満たした → 締切／それ以外 → 募集中
   function recruitState(c){
@@ -725,7 +725,7 @@
   function passFilter(c){
     const from = document.getElementById('fFromDate').value;   // "YYYY-MM-DD"（空なら制限なし）
     const days = daysFilter();                                  // 見たい日（複数・空なら制限なし）
-    const kw  = document.getElementById('fKeyword').value.trim();
+    const kw  = window.ecsNoSama(document.getElementById('fKeyword').value);   // 「〇〇様」と打っても見つかる（2026-12-10）
     const rec = document.getElementById('fRecruit').value;
     const pos = document.getElementById('fPos').value;
     const iso = isoOf(caseDate(c.off));
@@ -965,7 +965,7 @@
     const rows = document.querySelectorAll('#view-feed tr.ef-row');
     if (!rows.length) return;
     const days = daysFilter();
-    const kw = document.getElementById('fKeyword').value.trim();
+    const kw = window.ecsNoSama(document.getElementById('fKeyword').value);
     const st = staffFilter();
     let shown = 0;
     rows.forEach(tr => {
@@ -1150,7 +1150,7 @@
           <div class="ecase-head">
             <span class="ecase-date">${dateLabel(c.off)}</span>
             <span class="ecase-name">${esc(c.name)}</span>
-            <span class="ecase-client">${esc(c.client)}</span>
+            <span class="ecase-client">${esc(window.ecsSama(c.client))}</span>
             <span class="e-badge cat-${c.cat}">${c.cat}</span>
             ${dt} ${sr} ${repeatBadge(c)} ${recBadge(c)} ${stateBadge(c)}
           </div>
@@ -1274,7 +1274,7 @@
         // ⚠ 企業名（お客様）を必ず出す。案件名だけだと同じコンテンツ名が横に並んで
         //   どの案件か分からない（2026-09-09 baba要望）。企業名が空のときだけ省く。
         head += `<th title="${escAttr(caseLabel(c))}"><span class="coldate">${dateLabel(c.off)}</span><br>`
-          + (c.client ? `<span class="colclient" title="${escAttr(c.client)}">${esc(c.client)}</span><br>` : '')
+          + (c.client ? `<span class="colclient" title="${escAttr(window.ecsSama(c.client))}">${esc(window.ecsSama(c.client))}</span><br>` : '')
           + `<span class="colname">${esc(c.name)}</span><br>`
           + (c.groupDays
               ? `<span class="colseries" title="同じイベントの日：${escAttr(groupDaysText(c))}／全日＝全部の日にエントリーしている人数">🗓 ${esc(groupLabelOf(c))}・全日${all.filter(e => (e.seriesOn || []).length >= groupTotal(c)).length}名</span><br>`

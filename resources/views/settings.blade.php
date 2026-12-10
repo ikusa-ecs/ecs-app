@@ -988,7 +988,7 @@
                 || (typeof DANGER_ALL !== 'undefined' && DANGER_ALL.indexOf(e.date) !== -1);
       // 企業名（クライアント）と拠点も出す＝同じコンテンツが並ぶとどの案件か分からないため
       // （2026-08-26 baba要望）。未入力なら出さない。
-      const client = e.client ? ('<span class="bclient">' + setEsc(e.client) + '</span>') : '';
+      const client = e.client ? ('<span class="bclient">' + setEsc(window.ecsSama(e.client)) + '</span>') : '';
       const office = e.office ? ('<span class="boffice">' + setEsc(e.office) + '</span>') : '';
       return '<div class="big-row">' +
         '<span class="bdate">' + e.label + '</span>' +

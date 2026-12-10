@@ -159,7 +159,7 @@
               </td>
               <td>
                 <a href="/project-assign?project={{ urlencode($r['projectId']) }}">{{ $r['projectName'] }}</a>
-                <div class="dl-sub">{{ $r['client'] }}@if ($r['contents'])／{{ $r['contents'] }}@endif</div>
+                <div class="dl-sub">{{ \App\Support\ClientName::withSama($r['client']) }}@if ($r['contents'])／{{ $r['contents'] }}@endif</div>
               </td>
               <td>
                 {{ $r['place'] !== '' ? $r['place'] : '—' }}

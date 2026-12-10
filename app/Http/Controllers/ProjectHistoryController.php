@@ -161,6 +161,6 @@ class ProjectHistoryController extends Controller
         $date = $project->start_date ? LineGroupText::dateLabel($project) : '日付未定';
         $client = trim((string) $project->client);
 
-        return $client === '' ? $date : $date.'・'.$client;
+        return $client === '' ? $date : $date.'・'.\App\Support\ClientName::withSama($client);
     }
 }

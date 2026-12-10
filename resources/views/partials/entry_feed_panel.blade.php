@@ -143,7 +143,7 @@
             <b>{{ $r['date'] }}（{{ $r['dow'] }}）</b> {{ $r['projectName'] }}
             @if ($r['isExtra'])<span class="tag extra">追加</span>@endif
             @unless ($r['published'])<span class="tag todo" title="スタッフ公開ボードで公開していません">未公開</span>@endunless
-            <div class="ef-note">{{ $r['client'] }}@if ($r['office'])／{{ $r['office'] }}@endif</div>
+            <div class="ef-note">{{ \App\Support\ClientName::withSama($r['client']) }}@if ($r['office'])／{{ $r['office'] }}@endif</div>
           </td>
           <td class="ef-note">{{ $r['note'] !== '' ? $r['note'] : '—' }}</td>
           <td>

@@ -85,7 +85,7 @@
         {{-- ヨミ（確度）の札。カードの中・受信箱と同じ部品（値が無ければ何も出さない）。 --}}
         @if (! empty($p['yomi']))<span class="sfm-sum-yomi">@include('partials.sf_yomi_badge', ['yomi' => $p['yomi']])</span>@endif
         @if (! empty($p['has_edits']))<span class="sfx-edited" title="「✏ 編集」で直した内容をとっておいてあります">✏ 直しあり</span>@endif
-        <span>{{ $p['client'] ?? 'お客様名なし' }}</span>
+        <span>{{ ($p['client'] ?? '') !== '' ? \App\Support\ClientName::withSama($p['client']) : 'お客様名なし' }}</span>
         <span class="sfm-sub">{{ $p['sf_name'] ?? '（商談名なし）' }}</span>
         <span class="sfm-sum-ct">@if ($p){{ collect($p['contents'] ?? [])->pluck('content_name')->unique()->merge(collect($p['unmatched'] ?? [])->pluck('name'))->implode('・') ?: 'コンテンツなし' }}@endif</span>
       </summary>
@@ -104,7 +104,7 @@
         @include('partials.sf_edits_info', ['p' => $p, 'item' => $item, 'clearUrl' => '/mypage/sf-inbox/'.$item->id.'/clear-edits'])
         <table class="sfm-tbl">
           <tr><th>開催日</th><td>{!! $p['date'] ? e($p['date']) : '<span class="sfm-red">空欄（未定）</span>' !!}@if ($p['days'] && $p['days'] >= 2) <span class="sfm-red">（{{ $p['days'] }}日間）</span>@endif</td></tr>
-          <tr><th>お客様名</th><td>{{ $p['client'] ?? '空欄' }}@if ($p['agency'])<span class="sfm-sub">（代理店：{{ $p['agency'] }}）</span>@endif</td></tr>
+          <tr><th>お客様名</th><td>{{ ($p['client'] ?? '') !== '' ? \App\Support\ClientName::withSama($p['client']) : '空欄' }}@if ($p['agency'])<span class="sfm-sub">（代理店：{{ \App\Support\ClientName::withSama($p['agency']) }}）</span>@endif</td></tr>
           <tr><th>拠点</th><td>
             @if ($p['office'])
               {{ $p['office'] }} <span class="sfm-sub">（{{ ! empty($p['office_from_sales']) ? 'Salesforceの担当拠点が無いので営業担当の拠点・参考' : 'Salesforceの担当拠点・参考' }}）</span>

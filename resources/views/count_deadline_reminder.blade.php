@@ -152,7 +152,7 @@
               @endif
             </td>
             <td>{{ $c['content'] !== '' ? $c['content'] : '(未記入)' }}</td>
-            <td>{{ $c['client'] !== '' ? $c['client'] : '—' }}</td>
+            <td>{{ $c['client'] !== '' ? \App\Support\ClientName::withSama($c['client']) : '—' }}</td>
             <td class="{{ $c['sales'] === '' ? 'cwid-miss' : '' }}">{{ $c['sales'] !== '' ? $c['sales'] : '(未記入)' }}</td>
             <td class="{{ $c['director'] === '' ? 'cwid-miss' : '' }}">{{ $c['director'] !== '' ? $c['director'] : '(D未定)' }}</td>
             <td>

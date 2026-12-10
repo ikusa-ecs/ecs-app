@@ -1407,7 +1407,7 @@ final class GearCalendars
     /** 案件の名前（日付なし。「コンテンツ名（企業名）」）。空き一覧の案件ごとの表で使う。 */
     public static function nameOf(Project $p): string
     {
-        return ProjectContentName::of($p).(trim((string) $p->client) !== '' ? '（'.trim((string) $p->client).'）' : '');
+        return ProjectContentName::of($p).(trim((string) $p->client) !== '' ? '（'.\App\Support\ClientName::withSama((string) $p->client).'）' : '');
     }
 
     /**
@@ -1434,7 +1434,7 @@ final class GearCalendars
     private static function name(Project $p): string
     {
         return ($p->start_date ? $p->start_date->format('n/j').' ' : '').ProjectContentName::of($p)
-            .(trim((string) $p->client) !== '' ? '（'.trim((string) $p->client).'）' : '');
+            .(trim((string) $p->client) !== '' ? '（'.\App\Support\ClientName::withSama((string) $p->client).'）' : '');
     }
 
     /** Googleの返事の番号 → 日本語の案内（D招待・カレンダー登録と同じ言い方）。 */

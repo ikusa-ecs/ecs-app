@@ -418,7 +418,7 @@
           <td class="l">{{ $d['dateStr'] }}</td>
           <td class="l">{{ $d['office'] }}</td>
           <td class="l">{{ $d['content'] }}</td>
-          <td class="l">{{ $d['client'] !== '' ? $d['client'] : '—' }}</td>
+          <td class="l">{{ $d['client'] !== '' ? \App\Support\ClientName::withSama($d['client']) : '—' }}</td>
           <td>{{ $d['guest'] !== null ? $d['guest'] : '—' }}</td>
           <td>{{ $d['teamsCalc'] !== null ? $d['teamsCalc'] : '—' }}</td>
           <td>{{ $d['sheets'] }}</td>

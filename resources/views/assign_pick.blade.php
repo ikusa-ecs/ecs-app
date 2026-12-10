@@ -142,7 +142,7 @@
         '<span class="dow">(' + esc(c.dow) + ')</span>' +
         '<span class="off">' + esc(offTxt) + '</span></div>' +
         '<div class="pname">' + esc(c.name) + '</div>' +
-        (c.client ? '<div class="client">' + esc(c.client) + '</div>' : '') +
+        (c.client ? '<div class="client">' + esc(window.ecsSama(c.client)) + '</div>' : '') +
         '<div class="meta">' +
           '<span class="badge-cat">' + esc(c.cat) + '</span>' +
           (c.dir ? '<span>D：<b>' + esc(c.dir) + '</b></span>' : '') +

@@ -61,7 +61,7 @@
           <button type="button" class="ea-copy" onclick="eaCopy(this)">📋 コピー</button><span class="ea-small"></span>
           <ul class="ea-cases">
             @foreach ($r['cases'] as $c)
-              <li>{{ $c['date'] }}　<a href="/project-assign?project={{ urlencode($c['projectId']) }}">{{ $c['name'] }}</a>{{ $c['client'] !== '' ? '／'.$c['client'] : '' }}{{ $c['dayType'] !== '' && $c['dayType'] !== '本番' ? '［'.$c['dayType'].'］' : '' }}　<b>{{ $c['role'] }}</b>
+              <li>{{ $c['date'] }}　<a href="/project-assign?project={{ urlencode($c['projectId']) }}">{{ $c['name'] }}</a>{{ $c['client'] !== '' ? '／'.\App\Support\ClientName::withSama($c['client']) : '' }}{{ $c['dayType'] !== '' && $c['dayType'] !== '本番' ? '［'.$c['dayType'].'］' : '' }}　<b>{{ $c['role'] }}</b>
                 @if ($c['status'] !== '確定')<span class="st">（{{ $c['status'] }}）</span>@endif
                 @if ($c['cancelled'])<span class="cx">案件中止</span>@endif
                 @if ($c['format'] !== '' || $c['meet'] !== '' || $c['leave'] !== '' || $c['place'] !== '')

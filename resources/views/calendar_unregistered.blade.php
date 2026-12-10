@@ -69,7 +69,7 @@
             <tr>
               <td class="nw">{{ $r['day'] }}</td>
               <td class="nw">{{ $r['office'] }}</td>
-              <td><a href="/project-form?project={{ urlencode($r['id']) }}"><b>{{ $r['content'] }}</b></a><br><span class="cu-title">{{ $r['client'] }}</span></td>
+              <td><a href="/project-form?project={{ urlencode($r['id']) }}"><b>{{ $r['content'] }}</b></a><br><span class="cu-title">{{ \App\Support\ClientName::withSama($r['client']) }}</span></td>
               <td class="nw">{{ $r['yomi'] }}</td>
               <td class="nw">{{ $r['sales'] }}</td>
               <td class="cu-title">{{ $r['title'] }}</td>

@@ -306,11 +306,11 @@
       const pj = SZ_DAY.projects.find(function (p) { return p.id === SZ_DAY.pid; });
       // パンくず：日付 › 案件
       crumb.innerHTML = (pj ? '<a onclick="szDayPick(\'\')">' + szDayLabel(SZ_DAY.date) + '</a>' : '<span class="cur">' + szDayLabel(SZ_DAY.date) + '</span>')
-        + (pj ? '<span class="sep">›</span><span class="cur">' + szEsc(pj.name) + (pj.client ? '（' + szEsc(pj.client) + '）' : '') + '</span>' : '');
+        + (pj ? '<span class="sep">›</span><span class="cur">' + szEsc(pj.name) + (pj.client ? '（' + szEsc(window.ecsSama(pj.client)) + '）' : '') + '</span>' : '');
       if (!SZ_DAY.projects.length) { list.innerHTML = '<span class="sz-none">この日の案件はありません。</span>'; body.innerHTML = ''; return; }
       list.innerHTML = SZ_DAY.projects.map(function (p) {
         return '<button type="button" class="sz-pj' + (p.id === SZ_DAY.pid ? ' on' : '') + '" onclick="szDayPick(\'' + szEsc(p.id) + '\')">'
-          + '<b>' + szEsc(p.name) + '</b>' + (p.client ? '（' + szEsc(p.client) + '）' : '')
+          + '<b>' + szEsc(p.name) + '</b>' + (p.client ? '（' + szEsc(window.ecsSama(p.client)) + '）' : '')
           + '<span class="sz-small">' + (p.meet ? '集合 ' + szEsc(p.meet) + '・' : '') + p.members.length + '人</span></button>';
       }).join('');
       if (!pj) { body.innerHTML = '<span class="sz-none">案件を選ぶと、入っている人が出ます。</span>'; return; }

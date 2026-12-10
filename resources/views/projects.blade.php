@@ -1449,12 +1449,12 @@
       const clientTrim = (p.client || '').trim();
       const isRepeatClient = !!(window.ECS_REPEAT_CLIENTS && clientTrim && window.ECS_REPEAT_CLIENTS[clientTrim]);
       const clientNameHtml = isRepeatClient
-        ? `<a href="/assign-history?client=${encodeURIComponent(clientTrim)}" onclick="event.stopPropagation()">${p.client}</a>`
-        : (p.client || '');
+        ? `<a href="/assign-history?client=${encodeURIComponent(clientTrim)}" onclick="event.stopPropagation()">${window.ecsSama(p.client)}</a>`
+        : window.ecsSama(p.client || '');
       // リピートの印は「同じ企業名の案件が2件以上ある」か「登録時にリピートへチェックした」かのどちらか。
       // 以前は企業名だけで判定しており、チェックを入れてもバッジが出ず食い違っていた（2026-08-21 baba）。
       const repeatBadge = (isRepeatClient || p.repeat) ? '<span class="tag-mini repeat">リピート</span>' : '';
-      const clientLine = (p.agency ? `${clientNameHtml}（${p.agency}）` : clientNameHtml) + repeatBadge;
+      const clientLine = (p.agency ? `${clientNameHtml}（${window.ecsSama(p.agency)}）` : clientNameHtml) + repeatBadge;
 
       tr.innerHTML = `
         <td class="caret-cell"><span class="caret" id="caret-${p._i}">▸</span></td>
@@ -1763,7 +1763,7 @@
       if (okTab) total++;
       const okCxl = !(hideCxl && isCxl);
       if (okTab && !okCxl) cancelledHidden++;
-      const okKw  = !kw     || tr.dataset.name.includes(kw);
+      const okKw  = !kw     || tr.dataset.name.includes(window.ecsNoSama(kw));
       const okYo  = !yomi   || tr.dataset.yomi === yomi;
       const okFmt = formatMatches(tr.dataset.format, format);
       const okToc = !toc    || (toc === 'toc' ? tr.dataset.toc === '1' : tr.dataset.toc === '0');
@@ -1922,7 +1922,7 @@
         const tip = [
           fmtMD(p.date) + '(' + DOW[p.date.getDay()] + ') ' + (p.content || '（案件名なし）'),
           p.office  ? '拠点：' + p.office : '',
-          p.client  ? 'クライアント：' + p.client : '',
+          p.client  ? 'クライアント：' + window.ecsSama(p.client) : '',
           p.place   ? '会場：' + p.place : '',
           (p.meet && p.meet !== '—') ? '集合' + p.meet + '〜解散' + (p.leave || '—') : '時間未定',
           p.need    ? '運営' + (p.tentative ? '仮' : '') + p.need + '名' + (p.needIkusaNote || '') : '',
@@ -2289,7 +2289,7 @@
     const lines = ['【' + d + '】' + expCell(p.content) + of];
     const l2 = [];
     if (place)  l2.push('会場：' + place);
-    if (client) l2.push('クライアント：' + client);
+    if (client) l2.push('クライアント：' + window.ecsSama(client));
     if (l2.length) lines.push('　' + l2.join('／'));
     const l3 = [];
     if (meet && leave) l3.push('集合' + meet + '〜解散' + leave);

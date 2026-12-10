@@ -148,7 +148,7 @@
                   @if ($r['dayType'] !== '本番')<span class="pill day">{{ $r['dayType'] }}</span>@endif
                 </td>
                 <td class="nm" title="{{ $r['projectName'] }}">{{ $r['name'] }}</td>
-                <td>{{ $r['client'] !== '' ? $r['client'] : '—' }}</td>
+                <td>{{ $r['client'] !== '' ? \App\Support\ClientName::withSama($r['client']) : '—' }}</td>
                 <td>{{ $r['director'] !== '' ? $r['director'] : '—' }}</td>
                 <td>{{ $r['sales'] !== '' ? $r['sales'] : '—' }}</td>
                 <td class="num">{{ $r['hasRevenue'] ? '¥' . number_format($r['revenue']) : '—' }}@if (! empty($r['revenueSf']))<span class="fl-sf-tag" title="Salesforceの金額（税込）から税抜きで仮に入れた売上です。収支入力で確かめて保存すると消えます">仮(SF)</span>@endif</td>

@@ -263,7 +263,7 @@
                 @foreach ($r['cases'] as $cs)
                   <tr>
                     <td class="rk-num">{{ \Illuminate\Support\Carbon::parse($cs['date'])->format('n/j') }}@if ($cs['dayType'] && $cs['dayType'] !== '本番')<div class="rk-small">{{ $cs['dayType'] }}</div>@endif</td>
-                    <td><a href="/project-assign?project={{ $cs['projectId'] }}">{{ $cs['name'] }}</a><div class="rk-small">{{ $cs['client'] }}</div></td>
+                    <td><a href="/project-assign?project={{ $cs['projectId'] }}">{{ $cs['name'] }}</a><div class="rk-small">{{ \App\Support\ClientName::withSama($cs['client']) }}</div></td>
                     <td>{{ $cs['role'] }}</td>
                     <td>{{ $cs['status'] }}</td>
                   </tr>
@@ -329,7 +329,7 @@
           @foreach ($r['myPicks'] as $p)
             <tr data-project="{{ $p['projectId'] }}" data-staff="{{ $r['id'] }}">
               <td class="rk-num">{{ \Illuminate\Support\Carbon::parse($p['date'])->format('n/j') }}@if (($p['dayType'] ?? '本番') !== '本番')<div class="rk-small">{{ $p['dayType'] }}</div>@endif</td>
-              <td><a href="/project-assign?project={{ $p['projectId'] }}">{{ $p['name'] }}</a><div class="rk-small">{{ $p['client'] }}</div></td>
+              <td><a href="/project-assign?project={{ $p['projectId'] }}">{{ $p['name'] }}</a><div class="rk-small">{{ \App\Support\ClientName::withSama($p['client']) }}</div></td>
               <td>{{ $p['mark'] ?: '' }}</td>
               <td class="rk-small">{{ $p['why'] }}</td>
               <td><button class="rk-btn" type="button" onclick="rkAssign([this.closest('tr')])">入れる</button><span class="rk-small rk-done"></span></td>
@@ -358,7 +358,7 @@
         <tr data-rookie="{{ $c['rookieId'] }}">
           <td class="rk-num">{{ \Illuminate\Support\Carbon::parse($c['date'])->format('n/j') }}<div class="rk-small">{{ ['日','月','火','水','木','金','土'][\Illuminate\Support\Carbon::parse($c['date'])->dayOfWeek] }}{{ $c['dayType'] && $c['dayType'] !== '本番' ? '・'.$c['dayType'] : '' }}</div></td>
           <td><b>{{ $c['rookie'] }}</b></td>
-          <td><a href="/project-assign?project={{ $c['projectId'] }}">{{ $c['name'] }}</a><div class="rk-small">{{ $c['client'] }}</div></td>
+          <td><a href="/project-assign?project={{ $c['projectId'] }}">{{ $c['name'] }}</a><div class="rk-small">{{ \App\Support\ClientName::withSama($c['client']) }}</div></td>
           <td>{{ $c['status'] }}</td>
         </tr>
       @endforeach
@@ -453,7 +453,7 @@
       </select>
       <select class="rk-in" id="rkAddCase" onchange="rkAddCheck()" style="max-width:420px;">
         @foreach ($openCases as $c)
-          <option value="{{ $c['projectId'] }}" data-date="{{ $c['date'] }}">{{ \Illuminate\Support\Carbon::parse($c['date'])->format('n/j') }}{{ $c['dayType'] !== '本番' ? '（'.$c['dayType'].'）' : '' }} {{ $c['name'] }}{{ $c['client'] !== '' ? '／'.$c['client'] : '' }}（空き{{ $c['room'] }}）</option>
+          <option value="{{ $c['projectId'] }}" data-date="{{ $c['date'] }}">{{ \Illuminate\Support\Carbon::parse($c['date'])->format('n/j') }}{{ $c['dayType'] !== '本番' ? '（'.$c['dayType'].'）' : '' }} {{ $c['name'] }}{{ $c['client'] !== '' ? '／'.\App\Support\ClientName::withSama($c['client']) : '' }}（空き{{ $c['room'] }}）</option>
         @endforeach
       </select>
       <button class="rk-btn main" type="button" onclick="rkAddOne()">入れる</button>
@@ -467,7 +467,7 @@
       <tr class="rk-pick" data-project="{{ $p['projectId'] }}" data-staff="{{ $p['rookieId'] }}">
         <td><input type="checkbox" class="rk-pick-cb"></td>
         <td class="rk-num">{{ \Illuminate\Support\Carbon::parse($p['date'])->format('n/j') }}@if (($p['dayType'] ?? '本番') !== '本番')<div class="rk-small">{{ $p['dayType'] }}</div>@endif</td>
-        <td><a href="/project-assign?project={{ $p['projectId'] }}">{{ $p['name'] }}</a><div class="rk-small">{{ $p['client'] }}@if (! empty($p['preStay']))・<b>前泊あり</b>@endif</div></td>
+        <td><a href="/project-assign?project={{ $p['projectId'] }}">{{ $p['name'] }}</a><div class="rk-small">{{ \App\Support\ClientName::withSama($p['client']) }}@if (! empty($p['preStay']))・<b>前泊あり</b>@endif</div></td>
         <td>@if (! empty($p['mark']))<b class="{{ $p['mark'] === '必修' ? 'rk-short' : '' }}">{{ $p['mark'] }}</b>@if (! empty($p['first']))<div class="rk-small">初めて</div>@endif @endif</td>
         <td class="rk-num">{{ $p['difficulty'] ?? '—' }}</td>
         <td class="rk-num">{{ $p['room'] }}名</td>

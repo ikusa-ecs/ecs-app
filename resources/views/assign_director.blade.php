@@ -923,7 +923,7 @@
     return h;
   }
   function caseSub(c){
-    const base = c.client ? ('🏢' + c.client) : (c.content ? ('🎯' + c.content) : '');
+    const base = c.client ? ('🏢' + window.ecsSama(c.client)) : (c.content ? ('🎯' + c.content) : '');
     return base + caseTags(c);
   }
 

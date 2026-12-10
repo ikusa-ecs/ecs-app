@@ -319,7 +319,7 @@
         var needTxt = (it.need === '' || it.need == null) ? '未定' : (it.need + '名');
         var meta = [
           esc(it.format || '実施形態未設定'),
-          esc(it.client || 'クライアント未定'),
+          esc(it.client ? window.ecsSama(it.client) : 'クライアント未定'),
           '営業：' + esc(it.sales || '—'),
           esc(tm),
           '必要人数：<b>' + esc(needTxt) + '</b>',
@@ -393,7 +393,7 @@
         var tipLines = items.map(function(it){
           var tm = (it.meet && it.meet !== '—') ? (it.meet + '〜' + (it.leave || '—')) : '時間未定';
           return '・' + (it.name || '（案件名なし）') +
-                 '／' + (it.client || 'クライアント未定') +
+                 '／' + (it.client ? window.ecsSama(it.client) : 'クライアント未定') +
                  '／営業:' + (it.sales || '—') +
                  '／' + tm;
         });

@@ -42,7 +42,7 @@ final class DirectorCalendarInvite
             }
             $out['checked']++;
             $name = ($p->start_date ? $p->start_date->format('n/j').' ' : '').ProjectContentName::of($p)
-                .(trim((string) $p->client) !== '' ? '（'.trim((string) $p->client).'）' : '');
+                .(trim((string) $p->client) !== '' ? '（'.\App\Support\ClientName::withSama((string) $p->client).'）' : '');
             try {
                 $res = self::one($token, $p);
                 $key = $res[0];

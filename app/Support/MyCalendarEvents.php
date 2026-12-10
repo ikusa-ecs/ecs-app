@@ -53,7 +53,7 @@ final class MyCalendarEvents
     public static function ofProject(Project $p, string $role, string $content): array
     {
         $date = $p->start_date->copy()->startOfDay();
-        $client = (string) ($p->client ?? '');
+        $client = \App\Support\ClientName::withSama((string) ($p->client ?? ''));
         $label = AssignmentRole::label($role);
         $title = '【'.preg_replace('/（.*）$/u', '', $label).'】_'.$content.'_'.$client;
         $loc = trim((string) ($p->location ?? ''));

@@ -219,7 +219,7 @@ class EntryCheck
                 $date = $v['start_date'];
             }
         }
-        $client = trim($v['client']) !== '' ? '／'.trim($v['client']) : '';
+        $client = trim($v['client']) !== '' ? '／'.\App\Support\ClientName::withSama($v['client']) : '';
 
         return $head.'）'.$date.' '.trim($v['project_name']).$client;
     }

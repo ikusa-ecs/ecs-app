@@ -122,7 +122,7 @@
   @else
     @foreach ($dups as $g)
       <div class="ec-grp">
-        <div class="ec-grp-h">{{ $g['date'] }}　{{ $g['client'] }}　／　{{ $g['content'] }}</div>
+        <div class="ec-grp-h">{{ $g['date'] }}　{{ \App\Support\ClientName::withSama($g['client']) }}　／　{{ $g['content'] }}</div>
         <div class="ec-scroll"><table class="ec-table">
           <thead><tr><th>案件</th><th>拠点</th><th>集合・開始</th><th>状態</th><th>登録した日時</th><th>エントリー</th><th>アサイン</th></tr></thead>
           <tbody>

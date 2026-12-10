@@ -317,7 +317,7 @@
           <button type="button" class="si-copy" onclick="siCopy(this)">📋 コピー</button><span class="si-saving"></span>
           <ul class="si-cases">
             @foreach ($r['cases'] as $c)
-              <li>{{ $c['date'] }}　<a href="/project-assign?project={{ urlencode($c['projectId']) }}">{{ $c['name'] }}</a>{{ $c['client'] !== '' ? '／'.$c['client'] : '' }}{{ $c['dayType'] !== '' && $c['dayType'] !== '本番' ? '［'.$c['dayType'].'］' : '' }}　{{ $c['role'] }}
+              <li>{{ $c['date'] }}　<a href="/project-assign?project={{ urlencode($c['projectId']) }}">{{ $c['name'] }}</a>{{ $c['client'] !== '' ? '／'.\App\Support\ClientName::withSama($c['client']) : '' }}{{ $c['dayType'] !== '' && $c['dayType'] !== '本番' ? '［'.$c['dayType'].'］' : '' }}　{{ $c['role'] }}
                 @if ($c['status'] !== '確定')<span class="st">（{{ $c['status'] }}）</span>@endif
                 @if ($c['cancelled'])<span class="cx">案件中止</span>@endif
                 {{-- 実施形態・宿泊（前泊など・2026-11-02）・集合／解散・会場住所（2026-10-13） --}}
@@ -443,7 +443,7 @@
         <tr class="al-row" data-name="{{ $a['staff'] }}" data-kana="{{ $staffKana[$a['staffId']] ?? '' }}">
           <td>{{ $a['md'] }}</td>
           <td>{{ $a['project'] !== '' ? $a['project'] : '—' }}</td>
-          <td class="hide-sp">{{ $a['client'] }}</td>
+          <td class="hide-sp">{{ \App\Support\ClientName::withSama($a['client']) }}</td>
           <td>{{ $a['staff'] }}</td>
           <td>
             @if ($a['auto'])<span class="si-auto" title="アサイン（前日設営・リハ日）から自動で入りました。いらなければ「消す」">自動</span>@endif

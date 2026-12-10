@@ -124,6 +124,6 @@ class EntryMoveController extends Controller
     {
         $d = $p->start_date ? \Carbon\Carbon::parse($p->start_date)->format('Y/n/j') : '日付なし';
 
-        return $d.'　'.trim(($p->client ? $p->client.'／' : '').$p->project_name);
+        return $d.'　'.trim(($p->client ? \App\Support\ClientName::withSama($p->client).'／' : '').$p->project_name);
     }
 }

@@ -34,6 +34,7 @@ final class ReminderMessage
     /** 案件の名前（コンテンツ（企業名））。 */
     public static function caseName(string $content, string $client): string
     {
+        $client = ClientName::withSama($client);
         if ($content === '') {
             return $client !== '' ? $client : '(案件名なし)';
         }

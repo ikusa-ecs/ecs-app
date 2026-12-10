@@ -195,7 +195,7 @@ final class OpsSheetPrefill
         }
         foreach (['prefecture' => $holder->prefecture, 'place' => $holder->location, 'client' => $holder->client] as $k => $s) {
             if (trim((string) $s) !== '') {
-                $v[$k] = trim((string) $s);
+                $v[$k] = $k === 'client' ? \App\Support\ClientName::withSama((string) $s) : trim((string) $s);
             }
         }
 

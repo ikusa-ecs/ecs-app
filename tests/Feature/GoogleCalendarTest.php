@@ -42,7 +42,7 @@ class GoogleCalendarTest extends TestCase
         $this->assertSame(['move-before', 'main', 'move-after', 'stay-pre', 'stay-post'], $ev->keys()->all());
         $this->assertSame('移動', $ev['move-before']['title']);
         $this->assertSame('08:00', $ev['move-before']['start']->format('H:i'));
-        $this->assertSame('【D】_謎解き_A社', $ev['main']['title']);
+        $this->assertSame('【D】_謎解き_A社様', $ev['main']['title']);
         $this->assertSame('09:00-18:30', $ev['main']['start']->format('H:i').'-'.$ev['main']['end']->format('H:i'));
         $this->assertSame('19:30', $ev['move-after']['end']->format('H:i'));
         $this->assertSame($date->copy()->subDay()->format('Y-m-d').' 19:00', $ev['stay-pre']['start']->format('Y-m-d H:i'));

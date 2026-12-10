@@ -272,7 +272,7 @@
     <div class="s-days">
       @foreach ($unpublished as $up)
         @php($ud = \Illuminate\Support\Carbon::parse($up['date']))
-        <span class="s-day s-proj off" title="{{ $up['client'] }}">
+        <span class="s-day s-proj off" title="{{ \App\Support\ClientName::withSama($up['client']) }}">
           <span class="dt">{{ $ud->format('n/j') }}</span>{{ $up['name'] }}<span class="cn">必{{ $up['need'] }}</span>
         </span>
       @endforeach
@@ -374,7 +374,7 @@
           <tr class="{{ $row['stillShort'] > 0 ? 'short' : '' }}">
             <td>
               <b>{{ $row['name'] }}</b><span class="am-ord" title="この計画で{{ $row['order'] }}番目に埋めました">{{ $row['order'] }}</span><br>
-              <span class="am-none">{{ $row['client'] }}</span>
+              <span class="am-none">{{ \App\Support\ClientName::withSama($row['client']) }}</span>
               {{-- 必要ポジション（コンテンツ×規模）。⚠ 空のときは理由を出す。
                    出さないと「なぜ役割が付かないのか」が分からない。 --}}
               <div class="am-tpl">

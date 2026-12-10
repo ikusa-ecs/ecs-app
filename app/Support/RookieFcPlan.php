@@ -334,7 +334,7 @@ final class RookieFcPlan
             $far = Prefectures::isFarFromKanto($r['pref'] ?? '', $c['info']['pref'] ?? '') ? '⚠【遠方】' : '';
 
             return $far.$d->format('n/j').'('.self::WEEK[$d->dayOfWeek].') '.$c['name']
-                .($c['client'] !== '' ? '／'.$c['client'] : '')
+                .($c['client'] !== '' ? '／'.\App\Support\ClientName::withSama($c['client']) : '')
                 .($c['dayType'] !== '' && $c['dayType'] !== '本番' ? '［'.$c['dayType'].'］' : '')
                 .$tail;
         };

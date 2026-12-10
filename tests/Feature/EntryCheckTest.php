@@ -112,7 +112,7 @@ class EntryCheckTest extends TestCase
 
         // 全体LINEに貼る一覧：ガラッとの案件だけ・元と今の日付／案件名／クライアントだけ・スタッフ名は出さない
         $text = EntryCheck::announceText(EntryCheck::rows(Carbon::parse('2026-09-01'))['changed']);
-        $this->assertSame("元）11/8(日) アルファ社 運動会／A社\n今）11/8(日) ベータ商事 脱出ゲーム／A社", $text);
+        $this->assertSame("元）11/8(日) アルファ社 運動会／A社様\n今）11/8(日) ベータ商事 脱出ゲーム／A社様", $text);
         $this->assertStringNotContainsString('名前が変わった人', $text);
     }
 

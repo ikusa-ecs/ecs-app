@@ -837,7 +837,7 @@
         @php $cliMiss = ($c['client'] === '' && $c['agency'] === '') ? \App\Support\ProjectRequiredFields::levelOfRow(['client']) : ''; @endphp
         <div class="arow hl pe-row {{ $cliMiss !== '' ? 'miss-later' : '' }}">
           <span class="lbl">顧客</span>
-          <span class="val pe-read">@if ($c['client'] !== '' || $c['agency'] !== ''){{ $c['client'] }}@if ($c['agency'] !== '')（{{ $c['agency'] }}）@endif @else<span class="unfilled later">未入力</span>@endif</span>
+          <span class="val pe-read">@if ($c['client'] !== '' || $c['agency'] !== ''){{ \App\Support\ClientName::withSama($c['client']) }}@if ($c['agency'] !== '')（{{ \App\Support\ClientName::withSama($c['agency']) }}）@endif @else<span class="unfilled later">未入力</span>@endif</span>
           <span class="val pe-edit">
             <input class="pe-in" type="text" value="{{ $c['client'] }}" placeholder="顧客" title="顧客（入れると保存）" onchange="ecsSheetSaveProject(this,'client',this.value)">
             <span class="pe-sep">／</span>
@@ -1522,7 +1522,7 @@
   // サーバーで作ったカードを画面側で見せ隠しするだけ（開き直し不要で軽い）。
   function ecsSheetFilter() {
     // 空白は抜いて比べる（人の名前の「姓 名」の間の空白を気にせず探せるように・2026-11-09）。
-    var q = (document.getElementById('sheetSearch').value || '').replace(/[\s　]+/g, '').toLowerCase();
+    var q = window.ecsNoSama(document.getElementById('sheetSearch').value || '').replace(/[\s　]+/g, '').toLowerCase();
     var shortOnly = document.getElementById('sheetShort').checked;
     var cards = document.querySelectorAll('#sheetRow .acard');
     var shown = 0;

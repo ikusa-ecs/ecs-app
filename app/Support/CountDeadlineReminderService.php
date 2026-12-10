@@ -307,7 +307,7 @@ class CountDeadlineReminderService
                     $taskTargets[$to] = ['name' => $dId ? $x['director'] : $x['sales'], 'lines' => []];
                 }
                 $taskTargets[$to]['lines'][] = '・' . $x['dateStr'] . ' ' . $x['content']
-                    . ($x['client'] !== '' ? '／' . $x['client'] : '');
+                    . ($x['client'] !== '' ? '／' . \App\Support\ClientName::withSama($x['client']) : '');
             }
         }
 

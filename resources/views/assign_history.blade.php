@@ -100,7 +100,7 @@
     <select name="client" id="clientSel" onchange="this.form.submit()">
       <option value="">すべてのお客様</option>
       @foreach ($clientNames as $c)
-        <option value="{{ $c['value'] }}" @selected($selectedClient === $c['value'])>{{ $c['label'] }}</option>
+        <option value="{{ $c['value'] }}" @selected($selectedClient === $c['value'])>{{ \App\Support\ClientName::withSama($c['label']) }}</option>
       @endforeach
     </select>
     @if ($selectedClient !== '')
@@ -120,7 +120,7 @@
   @foreach ($clients as $client)
     <div class="client-card">
       <div class="client-head">
-        <span class="cname">{{ $client['label'] }}</span>
+        <span class="cname">{{ \App\Support\ClientName::withSama($client['label']) }}</span>
         <span class="cmeta">案件 {{ count($client['projects']) }} 件</span>
       </div>
 
