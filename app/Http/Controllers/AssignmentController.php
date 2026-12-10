@@ -269,7 +269,7 @@ class AssignmentController extends Controller
                     continue;
                 }
                 $roles = array_filter([$info['role'] ?? '', $info['role2'] ?? '']);
-                $employeePatrol += (int) ($info['patrol'] ?? 0);
+                $employeePatrol += \App\Support\PatrolCount::of($info['patrol'] ?? null, $info['note'] ?? '');
                 $employeeRows[] = [
                     'name' => $emps[$sid],
                     'role' => implode('兼', $roles),   // 「D」「SD兼OP」のように短い記号のまま（アサイン表のコピーと同じ）

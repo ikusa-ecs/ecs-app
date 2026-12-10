@@ -621,8 +621,15 @@
     if (!wrap) return;
     let sum = parseInt(wrap.dataset.base || '0', 10) || 0;
     document.querySelectorAll('input[name="staff_ids[]"]:checked').forEach(cb => {
-      const inp = cb.closest('.staff-row')?.querySelector('input.patrol-in');
-      sum += inp ? (parseInt(inp.value, 10) || 0) : 0;
+      const row = cb.closest('.staff-row');
+      const inp = row?.querySelector('input.patrol-in');
+      const note = row?.querySelector('.note-in');
+      // 巡回欄が空なら、担当欄の「4」「巡4」も巡回として数える（正本 App\Support\PatrolCount・2026-12-10）
+      const pv = inp ? String(inp.value).trim() : '';
+      if (pv !== '') { sum += Math.max(0, parseInt(pv, 10) || 0); return; }
+      const nv = (note ? String(note.value) : '').replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0)).trim();
+      const m = nv.match(/^(巡回?)?\s*(\d+)\s*回?$/);
+      sum += m ? parseInt(m[2], 10) : 0;
     });
     document.getElementById('patrolSum').textContent = sum;
     const teams = parseInt(wrap.dataset.teams || '0', 10) || 0;
@@ -636,7 +643,7 @@
       need.textContent = '（チーム数 未入力）';
     }
   }
-  document.querySelectorAll('input.patrol-in').forEach(inp => inp.addEventListener('input', updatePatrol));
+  document.querySelectorAll('input.patrol-in, .note-in').forEach(inp => inp.addEventListener('input', updatePatrol));
   // 役割を選んだら＝その人を自動でアサイン（チェックを付ける）。「役割＝アサイン」で1アクション化。
   // ※役割なしでアサインしたいとき（ポジション枠の無い案件・役割未定で先に押さえる等）は、
   //   従来どおりチェックだけでOK。役割を「—」に戻してもチェックは自動では外さない（誤操作防止）。

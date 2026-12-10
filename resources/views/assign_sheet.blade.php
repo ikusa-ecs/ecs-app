@@ -1006,7 +1006,7 @@
           @php
             $pSum = 0;
             foreach ($c['blockLines'] as $line) {
-                if ($line['kind'] === 'member') { $pSum += (int) ($line['m']['patrol'] ?? 0); }
+                if ($line['kind'] === 'member') { $pSum += \App\Support\PatrolCount::of($line['m']['patrol'] ?? null, $line['m']['note'] ?? ''); }
             }
             $pTeams = (int) ($c['teams'] !== '' ? $c['teams'] : 0);
           @endphp
@@ -1399,11 +1399,21 @@
   }
   // カードの「💬 コピー」：その案件1件を、詳しい版＋メンバーの文章にしてコピーする。
   // 巡回の合計を数え直す（2026-12-07）。人の入っている行（data-staff あり）の巡回欄だけ足す。
+  // 1人ぶんの巡回の数（正本 App\Support\PatrolCount と同じ決め）：巡回欄が空なら、担当欄の「4」「巡4」も数える。
+  function ecsPatrolOf(patrol, note) {
+    if (String(patrol).trim() !== '') return Math.max(0, parseInt(patrol, 10) || 0);
+    var n = String(note || '').replace(/[０-９]/g, function (d) { return String.fromCharCode(d.charCodeAt(0) - 0xFEE0); }).trim();
+    var m = n.match(/^(巡回?)?\s*(\d+)\s*回?$/);
+    return m ? parseInt(m[2], 10) : 0;
+  }
   function ecsPatrolSum(card) {
     var row = card && card.querySelector('.patrol-sum');
     if (!row) return;
     var sum = 0;
-    card.querySelectorAll('.mrow[data-staff] .m-patrol').forEach(function (inp) { sum += parseInt(inp.value, 10) || 0; });
+    card.querySelectorAll('.mrow[data-staff]').forEach(function (r) {
+      var p = r.querySelector('.m-patrol'), n = r.querySelector('.m-note');
+      sum += ecsPatrolOf(p ? p.value : '', n ? n.value : '');
+    });
     row.querySelector('.ps-num').textContent = sum;
     var teams = parseInt(row.dataset.teams || '0', 10) || 0;
     var rest = row.querySelector('.ps-rest');
@@ -1414,7 +1424,7 @@
     }
   }
   document.addEventListener('change', function (e) {
-    if (e.target.matches && e.target.matches('.mrow[data-staff] .m-patrol')) ecsPatrolSum(e.target.closest('.acard'));
+    if (e.target.matches && e.target.matches('.mrow[data-staff] .m-patrol, .mrow[data-staff] .m-note')) ecsPatrolSum(e.target.closest('.acard'));
   });
 
   function ecsCardCopy(btn) {
