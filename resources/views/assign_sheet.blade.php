@@ -243,7 +243,13 @@
   .mrow .m-edit { display: none; }
   .acard.editing .mrow .m-edit { display: inline-flex; }
   .acard.editing .mrow .pos-badge,
+  .acard.editing .mrow .m-kenin,
   .acard.editing .mrow .m-tag { display: none; }
+  /* 兼任（サブ役割）のバッジ。役割バッジの下に小さく（2026-12-10）。 */
+  .mrow .m-kenin { display: block; font-size: 9px; font-weight: 700; color: #6b4fa0; line-height: 1.3; white-space: nowrap; }
+  .mrow .m-role2 { font-size: 10px; padding: 1px 2px; border: 1px solid var(--line); border-radius: 5px;
+    background: var(--surface-3); max-width: 46px; font-family: inherit; margin-top: 2px; }
+  .acard.editing .mblk .m-role2 { width: 100%; max-width: 100%; display: block; }
   .mrow .m-role { font-size: 10px; padding: 1px 2px; border: 1px solid var(--line); border-radius: 5px;
     background: var(--surface-3); max-width: 46px; font-family: inherit; }
   .mrow .m-note { width: 70px; font-size: 10px; padding: 1px 4px; border: 1px solid var(--line);
@@ -365,6 +371,7 @@
        そのぶん横幅を取るので、案件項目は1行に1つずつ縦に積む。 */
     .acard.editing .pe-in,
     .acard.editing .m-role,
+    .acard.editing .m-role2,
     .acard.editing .m-note,
     .acard.editing .m-remark,
     .acard.editing .m-swapin,
@@ -963,6 +970,18 @@
                     <option value="{{ $code }}" {{ $m['roleCode'] === $code ? 'selected' : '' }}>{{ $code }}</option>
                   @endforeach
                 </select>
+                {{-- 兼任（サブ役割）＝1人で2役（例：D兼OP）。人数は1人のまま。
+                     保存先は assignments.role2＝日別ボード・案件別アサイン・ピックアップの「＋兼任」と同じ欄（2026-12-10 小沼さん）。
+                     補ったD行（mirrorOnly）はアサインの行が無く保存できないので出さない。 --}}
+                @if (($m['roleCode2'] ?? '') !== '')<span class="m-kenin">兼{{ $m['roleCode2'] }}</span>@endif
+                @if (empty($m['mirrorOnly']))
+                <select class="m-edit m-role2" title="兼任（1人で2役こなすときに選ぶ・選ぶと保存）" onchange="ecsSheetSave(this,'role2',this.value)">
+                  <option value="">兼任なし</option>
+                  @foreach ($roleOptions as $code => $label)
+                    <option value="{{ $code }}" {{ ($m['roleCode2'] ?? '') === $code ? 'selected' : '' }}>兼{{ $code }}</option>
+                  @endforeach
+                </select>
+                @endif
               </span>
               <span class="c-jn">
                 @if ($m['note'] !== '' || $m['patrol'] !== null)<span class="m-tag">{{ $m['note'] }}@if ($m['patrol'] !== null) {{ $m['note'] !== '' ? ' ' : '' }}巡{{ $m['patrol'] }}@endif</span>@endif
@@ -1258,7 +1277,7 @@
     sel.disabled = true;
     post({
       project_id: pid, staff_id: val, action: 'assign', status: '仮',
-      role: pick('.m-role'), note: pick('.m-note'), patrol: pick('.m-patrol'), remark: pick('.m-remark')
+      role: pick('.m-role'), role2: pick('.m-role2'), note: pick('.m-note'), patrol: pick('.m-patrol'), remark: pick('.m-remark')
     })
       .then(function (res) {
         if (!(res && res.ok)) { reset(); alert('入れ替えられませんでした。' + (res && res.message ? '\n' + res.message : '')); return; }

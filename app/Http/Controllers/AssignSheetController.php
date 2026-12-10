@@ -130,7 +130,7 @@ class AssignSheetController extends Controller
             ? collect()
             : Assignment::whereIn('project_id', $projectIds)
                 ->where('status', '!=', 'キャンセル')
-                ->get(['project_id', 'staff_id', 'role', 'status', 'note', 'patrol', 'remark']);
+                ->get(['project_id', 'staff_id', 'role', 'role2', 'status', 'note', 'patrol', 'remark']);
 
         // 関係する人の名前・区分・拠点をまとめて引く（毎回引かない）。拠点はヘルプ表示に使う。
         $people = Person::whereIn('id', $assignments->pluck('staff_id')->unique()->all())
@@ -196,6 +196,8 @@ class AssignSheetController extends Controller
                         'staffId' => $a->staff_id,
                         'roleCode' => $a->role ?: '',
                         'pos' => self::POS_LABELS[$a->role] ?? ($a->role ?: '—'),
+                        // 兼任（サブ役割）＝1人で2役（D兼OP等）。他のアサイン画面と同じ assignments.role2（2026-12-10 小沼さん）。
+                        'roleCode2' => $a->role2 ?: '',
                         'note' => $a->note ?? '',   // 担当メモ（軍師/サポ 等）
                         'patrol' => $a->patrol,     // 巡回数（数値/null）
                         'remark' => $a->remark ?? '',   // 備考（一言・自由記述）。他のアサイン画面と同じ欄（2026-08-21 baba）
@@ -217,6 +219,7 @@ class AssignSheetController extends Controller
                     'staffId' => $p->director_id,
                     'roleCode' => 'D',
                     'pos' => 'D',
+                    'roleCode2' => '',
                     'note' => '',
                     'patrol' => null,
                     'remark' => '',
