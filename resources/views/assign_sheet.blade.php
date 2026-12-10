@@ -252,6 +252,10 @@
   .mrow .m-role2 { font-size: 10px; padding: 1px 2px; border: 1px solid var(--line); border-radius: 5px;
     background: var(--surface-3); max-width: 46px; font-family: inherit; margin-top: 2px; }
   .acard.editing .mblk .m-role2 { width: 100%; max-width: 100%; display: block; }
+  /* ✎編集中はP列を広げる（2026-12-10 小沼さん「矢印かぶってて見えない」＝40pxだと「FC」「MC」が▼に隠れた）。
+     見出しの列も同じ幅になる（どちらも .c-p）。中のプルダウンは右の余白を詰めて、文字と▼を並べる。 */
+  .acard.editing .mblk .c-p { flex-basis: 58px; }
+  .acard.editing .mblk .c-p select { padding: 1px 0 1px 2px; font-size: 10.5px; }
   /* 空き枠の「派遣」の印を選ぶ欄（2026-12-10）。名前の欄の下に、目立たない小さな文字で（小沼さん「そんなに主張されたらじゃま」）。
      枠のない薄い文字にして、マウスを乗せたときだけ枠を出す。 */
   .mrow .m-mark { font-size: 9px; padding: 0 1px; border: 1px solid transparent; border-radius: 4px;
