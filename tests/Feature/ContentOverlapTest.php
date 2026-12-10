@@ -88,7 +88,22 @@ class ContentOverlapTest extends TestCase
         $this->mk('人数G社', '2027-03-14');
 
         $this->actingAsPerson($this->emp())->get('/content-overlap?month='.self::YM)
-            ->assertSee('D：かぶりディレクター')->assertSee('120名・20チーム')->assertSee('D：未定');
+            ->assertSee('D：かぶりディレクター')->assertSee('120名・20チーム')->assertSee('D：未定')
+            ->assertDontSee('SD：');
+
+        $sd = PersonFactory::new()->create(['name' => 'かぶりサブ']);
+        $this->mk('人数K社', '2027-03-14', ['CT-900'], ['sd_id' => $sd->id]);
+        $this->actingAsPerson($this->emp())->get('/content-overlap?month='.self::YM)->assertSee('SD：かぶりサブ');
+    }
+
+    public function test_カレンダーはその日の件数と期間の合計を分けて出す(): void
+    {
+        $this->mk('カレA社', '2027-03-14');
+        $this->mk('カレB社', '2027-03-17');
+        $html = $this->actingAsPerson($this->emp())->get('/content-overlap?month='.self::YM.'&view=cal')->assertOk()->getContent();
+        $this->assertStringContainsString("<b>この日1件</b>", $html);
+        $this->assertStringContainsString('前後で計2件', $html);
+        $this->assertStringContainsString('3/14〜3/17で計2件', $html);   // マスの title（マウスを乗せると出る）
     }
 
     public function test_あそ研のかぶりも出し_その案件のほかのコンテンツを並べる(): void

@@ -52,12 +52,13 @@
   .co-chip { font-size: 10.5px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .co-chip.cross { color: var(--info-ink); }
   .co-chip.inner { color: var(--warn-ink); font-weight: 700; }
+  .co-sub { font-size: 10px; line-height: 1.2; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .co-detail { margin-top: 14px; }
   .co-detail h3 { font-size: 14px; margin: 0 0 8px; }
   .co-detail-box[hidden] { display: none; }
   @media (max-width: 640px) {
     .co-cell { min-height: 52px; padding: 2px; }
-    .co-chip { display: none; }
+    .co-chip, .co-sub { display: none; }
     .co-cell .mark { font-size: 10.5px; font-weight: 700; color: var(--danger-ink); }
   }
   @media (min-width: 641px) { .co-cell .mark { display: none; } }
@@ -80,7 +81,7 @@
     <b>同じコンテンツ（道具）を使う案件が近い日に重なっていないか</b>を、月ごとに見る画面です。道具の取り合い・移動の準備に気づくために使います。<br>
     いまは<b>{{ $days === \App\Support\ContentOverlap::SAME_DAY ? '同じ日だけ' : '日付の差が'.$coGap.'日以内' }}</b>をかぶりとして出しています。
     <span class="co-badge inner">拠点内</span>＝同じ拠点の案件どうし／<span class="co-badge cross">他拠点とも</span>＝ほかの拠点にも同じコンテンツの案件があります。
-    運動会・NEW運動会・戦国運動会・防災運動会は同じ道具なので1つにまとめて数えます。同じ会社の案件どうしだけなら出しません。各案件にD・人数・チーム数と、その案件のほかのコンテンツ（＋○○）も出ます。キャンセル・下書き・完了の案件は出しません。
+    運動会・NEW運動会・戦国運動会・防災運動会は同じ道具なので1つにまとめて数えます。同じ会社の案件どうしだけなら出しません。各案件にD（SDがいればSDも）・人数・チーム数と、その案件のほかのコンテンツ（＋○○）も出ます。キャンセル・下書き・完了の案件は出しません。
   </p>
 
   @include('partials.office_switch')
@@ -134,9 +135,16 @@
                @if ($coList) data-co-day="{{ $c['ymd'] }}" role="button" tabindex="0" @endif>
             <span class="n">{{ $c['day'] }}</span>
             @if ($coList)
-              <span class="mark">⚠{{ count($coList) }}</span>
+              <span class="mark">⚠{{ count($coList) }}種</span>
               @foreach (array_slice($coList, 0, 3) as $x)
-                <span class="co-chip {{ $x['group']['inner'] ? 'inner' : 'cross' }}" title="{{ $x['group']['label'] }}">@if ($showOffice){{ $x['office'] }} @endif{{ $x['group']['label'] }} {{ $x['group']['count'] }}件</span>
+                {{-- ⚠ 件数は「その日の件数」と「まとまり全体（期間）の件数」を分けて書く。
+                     全体の件数だけだと「1日に4件かぶってる！？」と読まれる（小沼さん 12/10）。 --}}
+                @php
+                  $coDayN = count(array_filter($x['group']['items'], fn ($i) => $i['ymd'] === $c['ymd']));
+                  $coSpan = \Illuminate\Support\Carbon::parse($x['group']['from'])->format('n/j') . '〜' . \Illuminate\Support\Carbon::parse($x['group']['to'])->format('n/j');
+                @endphp
+                <span class="co-chip {{ $x['group']['inner'] ? 'inner' : 'cross' }}" title="{{ $x['group']['label'] }}：この日{{ $coDayN }}件（{{ $coSpan }}で計{{ $x['group']['count'] }}件）">@if ($showOffice){{ $x['office'] }} @endif{{ $x['group']['label'] }}</span>
+                <span class="co-sub"><b>この日{{ $coDayN }}件</b>・前後で計{{ $x['group']['count'] }}件</span>
               @endforeach
               @if (count($coList) > 3)<span class="co-chip">ほか{{ count($coList) - 3 }}</span>@endif
             @endif

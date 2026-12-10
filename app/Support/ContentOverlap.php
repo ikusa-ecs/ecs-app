@@ -172,6 +172,7 @@ final class ContentOverlap
                         // その案件のほかのコンテンツ（主のコンテンツが分かるように。例：あそ研とセットの謎）（小沼さん 12/10）。
                         'others' => array_values(array_filter($allNames, fn ($n) => $n !== $k['name'])),
                         'director' => (string) ($p->director?->name ?? ''),
+                        'sd' => (string) ($p->subDirector?->name ?? ''),   // SDがいるときだけ画面に出す（小沼さん 12/10）
                         'guests' => $p->guest_count !== null ? (string) $p->guest_count : '',
                         'teams' => $p->team_count !== null ? (string) $p->team_count : '',
                     ];
