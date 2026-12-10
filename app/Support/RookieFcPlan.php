@@ -347,7 +347,10 @@ final class RookieFcPlan
             ? array_filter([$ojt !== '' ? $ojt.'（イベプラ）' : '', $ojtSales !== '' ? $ojtSales.'（セールス）' : ''])
             : array_filter([$ojt]);
         $who = array_filter([$ojts ? 'OJT：'.implode('・', $ojts) : '', $leader !== '' ? 'リーダー：'.$leader : '']);
-        $lines = ['【新人】'.$r['name'].(str_ends_with((string) $r['name'], 'さん') ? '' : 'さん').'　'.$month->format('n月').'のアサイン確認'];
+        // 1人ぶんをチャットワークの枠（[info]）で囲み、名前と月は枠の題名（[title]）にする（2026-12-10 小沼さん
+        //   「全員分をまとめてコピーしたときに1人ずつで区切れるように」）。題名の直後・枠の閉じの前に改行を入れない＝空行が出ない。
+        $title = '[info][title]【新人】'.$r['name'].(str_ends_with((string) $r['name'], 'さん') ? '' : 'さん').'　'.$month->format('n月').'のアサイン確認[/title]';
+        $lines = [];
         if ($who) {
             $lines[] = implode('　', $who);
         }
@@ -411,10 +414,9 @@ final class RookieFcPlan
                 array_push($lines, ...$detail($p));
             }
         }
-        $lines[] = '';
-        $lines[] = 'この内容で問題ないか確認をお願いします。';
 
-        return implode("\n", $lines);
+        // お願いの一文は枠の外（枠の中は確認してほしい中身だけ）。
+        return $title.implode("\n", $lines)."[/info]\nこの内容で問題ないか確認をお願いします。";
     }
 
     private const WEEK = ['日', '月', '火', '水', '木', '金', '土'];

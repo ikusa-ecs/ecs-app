@@ -417,13 +417,14 @@ class RookieTest extends TestCase
         // 2026-12-10 小沼さん「ごちゃごちゃして読みづらい」で並べ直した形（1行目＝名前と月・2行目＝OJT・件数つき見出し・番号）。
         $this->assertStringContainsString('【新人】新人Fさん　'.Carbon::today()->startOfMonth()->format('n月').'のアサイン確認', $r['copyText']);
         // 見出しのあとで改行（2026-10-19 baba）。
-        $this->assertStringContainsString("のアサイン確認\nOJT：先輩OJT\n", $r['copyText']);
+        $this->assertStringContainsString("のアサイン確認[/title]OJT：先輩OJT\n", $r['copyText']);
         $this->assertStringContainsString('■ FC・そのほか 1件', $r['copyText']);
         $this->assertMatchesRegularExpression('/\n1\. \d+\/\d+\(.\) 水合戦（A社様） FC［仮］/u', $r['copyText']);
         // D／FC／これから入れる案に分かれ、最後に確認のお願い（2026-10-13 baba）。
         $this->assertStringContainsString("■ D（ディレクター） 0件\n\n", $r['copyText']);
         $this->assertStringContainsString('■ これからFCで入れる案（まだ入っていません）', $r['copyText']);
-        $this->assertStringEndsWith('この内容で問題ないか確認をお願いします。', $r['copyText']);
+        $this->assertStringEndsWith("[/info]\nこの内容で問題ないか確認をお願いします。", $r['copyText']);
+        $this->assertStringStartsWith('[info][title]【新人】新人Fさん', $r['copyText']);
         $this->assertSame(1, $r['monthFc']);
         $this->assertSame(1, $r['pickInMonth']);
         $this->assertSame(2, $r['afterFc'], 'いま1件＋案1件');
@@ -542,7 +543,7 @@ class RookieTest extends TestCase
         $this->assertSame($ojtS->id, $sales->fresh()->rookie_ojt_sales_id);
 
         $rows = collect(\App\Support\RookieFcPlan::build(Carbon::today()->startOfMonth(), '東京')['rookies']);
-        $this->assertStringContainsString("【新人】新人Sさん　".Carbon::today()->startOfMonth()->format('n月')."のアサイン確認\nOJT：イベOJT（イベプラ）・セルOJT（セールス）\n", $rows->firstWhere('id', $sales->id)['copyText']);
+        $this->assertStringContainsString("【新人】新人Sさん　".Carbon::today()->startOfMonth()->format('n月')."のアサイン確認[/title]OJT：イベOJT（イベプラ）・セルOJT（セールス）\n", $rows->firstWhere('id', $sales->id)['copyText']);
         // 先頭にメンション（2026-10-19 baba）＝本人＋OJT。リーダーには付けない。
         // セールスの新人はセールス側のOJTだけ（イベプラ側には付けない）。IDの無い人は cwMissing に出る。
         $leader = PersonFactory::new()->create(['name' => 'リーダーL', 'role' => 'employee', 'office' => '東京', 'chatwork_id' => '999']);
@@ -552,7 +553,7 @@ class RookieTest extends TestCase
         $this->post('/rookies/ojt', ['id' => $sales->id, 'ojt' => $ojtP->id, 'leader' => $leader->id])->assertRedirect();
         $rows = collect(\App\Support\RookieFcPlan::build(Carbon::today()->startOfMonth(), '東京')['rookies']);
         $r = $rows->firstWhere('id', $sales->id);
-        $this->assertStringStartsWith("[To:111]新人Sさん\n【新人】新人S", $r['copyText'], 'イベプラ側OJT・リーダーには付けない');
+        $this->assertStringStartsWith("[To:111]新人Sさん\n[info][title]【新人】新人S", $r['copyText'], 'イベプラ側OJT・リーダーには付けない');
         $this->assertSame(['セルOJT'], $r['cwMissing']);
         $ojtS->update(['chatwork_id' => '333']);
         $r = collect(\App\Support\RookieFcPlan::build(Carbon::today()->startOfMonth(), '東京')['rookies'])->firstWhere('id', $sales->id);

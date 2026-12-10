@@ -371,11 +371,11 @@
      文はサーバーが作ったもの（RookieFcPlan::copyText）をそのまま使う＝画面で組み立てない。 --}}
 <div class="rk-card" data-tab="people">
   <h3>💬 OJT・本人への確認（チャットワーク用の文）</h3>
-  <p class="sub">新人ごとに「Dで入っている案件／FC・そのほか／これからFCで入れる案」をまとめた文です。「コピー」を押してチャットワークに貼ってください。
+  <p class="sub">新人ごとに「Dで入っている案件／FC・そのほか／これからFCで入れる案」をまとめた文です。「コピー」を押してチャットワークに貼ってください。1人ぶんは枠（[info]）で囲まれ、「全員分をまとめてコピー」では人と人の間に区切り線（[hr]）が入ります。
     FCの案を「入れる」と、次に開いたときは「FC・そのほか」に移ります。</p>
   @if ($rookies)
     <div class="rk-bar" style="margin-bottom:8px;">
-      <textarea class="rk-copy" readonly style="position:absolute; left:-9999px; width:1px; height:1px;">{{ collect($rookies)->pluck('copyText')->implode("\n\n") }}</textarea>
+      <textarea class="rk-copy" readonly style="position:absolute; left:-9999px; width:1px; height:1px;">{{ collect($rookies)->pluck('copyText')->implode("\n[hr]\n") }}</textarea>
       <button class="rk-btn main" type="button" onclick="rkCopy(this)">📋 全員分をまとめてコピー</button><span class="rk-small rk-copied"></span>
     </div>
     @foreach ($rookies as $r)
