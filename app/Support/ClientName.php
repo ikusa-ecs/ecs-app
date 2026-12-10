@@ -43,6 +43,35 @@ class ClientName
     }
 
     /**
+     * 人に見せるときの会社名＝末尾に「様」（2026-12-10 小沼さん「会社名の後は絶対に様」）。
+     *
+     * ・保存は様なし（normalize）なので、**見せる場所では必ずこれを通す**。JSは layouts/app の window.ecsSama（同じ決め）。
+     * ・すでに「様」「御中」が入っている名前（「A様（B様）」など古いデータ）はそのまま＝「様様」にしない。
+     * ・「顧客名なし」「未定」など会社名ではないもの・空には付けない。
+     * ⚠ LINEのグループ名・CSV出力・外部API・見比べ用のキーには使わない（小沼さん決定）。
+     */
+    public static function withSama(?string $name): string
+    {
+        $s = self::trimSpaces((string) $name);
+        if ($s === '' || preg_match('/様|御中|さま\z|サマ\z/u', $s) || self::isUnknown($s)) {
+            return $s;
+        }
+
+        return $s.'様';
+    }
+
+    /**
+     * 検索に打たれた言葉から、会社名の敬称（様・御中・さま）を落とす（2026-12-10）。
+     * 保存は様なしなので、「〇〇株式会社様」と打っても見つかるように。言葉ごと（空白区切り）に落とす。
+     */
+    public static function stripForSearch(?string $q): string
+    {
+        $s = self::trimSpaces((string) $q);
+
+        return self::trimSpaces(preg_replace('/(様|御中|さま|サマ)(?=[\s\x{3000}]|\z)/u', '', $s) ?? $s);
+    }
+
+    /**
      * お客様の名前が「決まっていない」あつかいか（空・顧客名なし・未定・不明・なし・？だけ）。
      * リピート（前回）の判定で使う。これを同じお客様として数えると、関係ない案件どうしがつながる。
      */

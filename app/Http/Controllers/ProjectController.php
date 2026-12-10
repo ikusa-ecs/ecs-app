@@ -87,7 +87,8 @@ class ProjectController extends Controller
         $isThisMonth = $month->isSameMonth($today);
         // キーワード検索（2026-10-28）：?q= があれば、月に関係なく全期間から探す（案件名・クライアント名）。
         // 一致した案件だけを返す（新しい順に上限まで）。⚠ 検索語の % _ \ はそのまま探す。
-        $searchQ = trim((string) $request->query('q', ''));
+        // 「〇〇株式会社様」と打っても見つかるよう、言葉の末尾の様・御中は落として探す（保存は様なし・2026-12-10）。
+        $searchQ = ClientName::stripForSearch((string) $request->query('q', ''));
         $searchLimit = 200;
         $searchTruncated = false;
         $withRelations = Project::with(['director:id,name', 'subDirector:id,name', 'goodsOwner:id,name']);

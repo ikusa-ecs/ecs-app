@@ -303,8 +303,9 @@ TXT;
     {
         // ⚠ ここは概要文なので、baba が送っている文面どおり「様」を付けたまま出す
         //   （様を外すのはアイコンとグループ名だけ＝文字数の都合）。
-        $client = trim((string) ($project->client ?? ''));
-        $agency = trim((string) ($project->agency ?? ''));
+        // 2026-12-10：コメントのとおり「様」を付ける（実際は付いていなかった・小沼さん「会社名の後は絶対に様」）。
+        $client = ClientName::withSama($project->client);
+        $agency = ClientName::withSama($project->agency);
 
         if ($client === '' && $agency === '') {
             return '—';

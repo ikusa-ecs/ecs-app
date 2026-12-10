@@ -178,7 +178,8 @@ class AssignHistoryController extends Controller
      */
     public function lookup(Request $request)
     {
-        $client = trim((string) $request->query('client', ''));
+        // 保存と同じ形（様なし）にそろえて比べる（2026-12-10）。「〇〇様」と打っても前回が出るように。
+        $client = \App\Support\ClientName::normalize((string) $request->query('client', '')) ?? '';
 
         if ($client === '') {
             return response()->json(['isRepeat' => false, 'count' => 0, 'entries' => []]);

@@ -484,6 +484,10 @@ class AssignSheetController extends Controller
                 '無', '0', 'false' => false,
                 default            => null,
             };
+        } elseif ($field === 'client' || $field === 'agency') {
+            // 会社名は様なしで保存（正本 ClientName・2026-12-10）。ここだけ通っておらず「〇〇様」で残り、
+            // リピート判定（会社名の完全一致）で別のお客様になっていた。
+            $project->{$field} = \App\Support\ClientName::normalize($value);
         } else {
             $project->{$field} = ($value === '') ? null : $value;
         }
