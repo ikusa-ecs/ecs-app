@@ -2882,6 +2882,13 @@
     (function openTabFromHash(){
       const h = (location.hash || '').replace('#', '');
       if (!h) return;
+      // #birth＝設定タブを開いて生年月日の欄まで送る（2026-12-10 小沼さん「URLを押したら登録の画面に飛ぶ」＝チャットで配るURL）。
+      // ⚠ 開いた直後はなめらかスクロールが効かないことがある＝欄が画面の下に隠れる。少し待ってから一気に送る。
+      if (h === 'birth') {
+        goBirthField();
+        setTimeout(function () { const f = document.getElementById('pfBirthField'); if (f) f.scrollIntoView({ block: 'center' }); }, 600);
+        return;
+      }
       const btn = document.querySelector('.s-tabs button[data-tab="' + h + '"]');
       if (btn) switchTab(btn);
     })();
