@@ -207,6 +207,9 @@
             <option value="ready">ログインできる</option>
             <option value="notready">まだログインできない人（まとめて）</option>
           </select>
+          <!-- メールをもらった人へまとめて案内を送る画面（2026-12-10）。案内を送れる人（管理者以上）にだけ出す。 -->
+          <a id="peBulkLink" href="/people-email-bulk" style="display:none; font-size:12px; align-self:center;">メールをまとめて付けて案内を送る</a>
+          <script>if (window.ECS_CAN_INVITE) document.getElementById('peBulkLink').style.display = '';</script>
           <div class="spacer"></div>
           <a class="btn primary" href="/account-new?role=staff"
              title="アカウント発行画面が開きます。スタッフのログインアカウントはそこで発行します。">＋ スタッフを招待</a>

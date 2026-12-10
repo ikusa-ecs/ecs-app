@@ -123,6 +123,13 @@
     </div>
   </div>
 
+  {{-- すでに名簿にいる人（メール無しで登録した人）に、フォームで集めたメールを付けて案内を送るのは別の画面（2026-12-10）。 --}}
+  <div class="pi-card">
+    <h2>すでに名簿にいる人にメールを付けるとき</h2>
+    <a class="btn ghost" href="/people-email-bulk">📧 メールをまとめて付けて案内を送る</a>
+    <span style="font-size:12px; color:#6b5c49;">（Googleフォームの回答を貼り付けるだけ。この画面で取り込むと同じ人が2人になります）</span>
+  </div>
+
   <div class="pi-card">
     <h2>① テンプレート</h2>
     <button type="button" class="btn ghost" onclick="piDownloadTemplate()">⬇ テンプレートをダウンロード</button>

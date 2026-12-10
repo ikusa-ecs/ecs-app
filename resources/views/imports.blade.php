@@ -33,6 +33,7 @@
       <h2>名簿（社員・スタッフ）</h2>
       <p>社員・スタッフをまとめて名簿に登録します。種別／氏名／メール／事務所／所属／入社日など。</p>
       <a class="btn primary" href="/person-import">開く</a>
+      <a href="/people-email-bulk" style="font-size:12px; margin-top:6px;">名簿にいる人にメールをまとめて付けて案内を送る</a>
     </div>
 
     <div class="im-card">
