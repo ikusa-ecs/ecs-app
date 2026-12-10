@@ -41,10 +41,11 @@
     <div class="pb-flash ok">
       <b>ログイン案内を {{ session('bulk_result')['sent'] }} 名に送りました。</b>
       @if (count(session('bulk_result')['failed']) > 0)
-        <div style="margin-top:6px;">送らなかった方（{{ count(session('bulk_result')['failed']) }}件）：</div>
+        <div style="margin-top:6px;"><b>送らなかった方（{{ count(session('bulk_result')['failed']) }}人）</b>：
+          <a href="/people-email-bulk/csv">理由をCSVで出す</a></div>
         <ul>
-          @foreach (session('bulk_result')['failed'] as $msg)
-            <li>{{ $msg }}</li>
+          @foreach (session('bulk_result')['failed'] as $f)
+            <li>{{ $f['name'] !== '' ? $f['name'].' さん' : '（名前なし）' }}：{{ $f['reason'] }}</li>
           @endforeach
         </ul>
       @endif
@@ -87,6 +88,18 @@
         ℹ 送り直しできる {{ $counts['info'] ?? 0 }} ／
         ⚠ 送らない {{ $counts['warn'] ?? 0 }}
       </p>
+      {{-- 送らない人を名前と理由で先に並べる（表の中から探さなくてよいように・2026-12-10 小沼さん要望）。 --}}
+      @if (! empty($notSent))
+        <div class="pb-flash err">
+          <b>送らない方（{{ count($notSent) }}人）</b>：
+          <a href="/people-email-bulk/csv">理由をCSVで出す</a>
+          <ul>
+            @foreach ($notSent as $f)
+              <li>{{ $f['name'] !== '' ? $f['name'].' さん' : '（名前なし）' }}：{{ $f['reason'] }}</li>
+            @endforeach
+          </ul>
+        </div>
+      @endif
       <form method="POST" action="/people-email-bulk">
         @csrf
         <div class="pb-scroll">

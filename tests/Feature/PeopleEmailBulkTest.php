@@ -222,6 +222,51 @@ class PeopleEmailBulkTest extends TestCase
         $this->actingAsPerson($emp)->post('/people-email-bulk', ['pick' => []])->assertForbidden();
     }
 
+    public function test_下見で送らない人を名前と理由で出し_CSVでも出せる(): void
+    {
+        $this->staff('S-001', '山田花子');
+        $mgr = $this->manager();
+        $paste = "お名前（氏名）\tよみがな\tメールアドレス\t所属\n"
+            ."山田花子\tやまだはなこ\thanako@example.jp\t東京\n"
+            ."架空太郎\tかくうたろう\tkakuu@example.jp\t大阪\n"
+            ."佐藤次郎\tさとうじろう\tまちがい\t東京";
+
+        $this->actingAsPerson($mgr)->post('/people-email-bulk/preview', ['pasted' => $paste])
+            ->assertOk()->assertSee('送らない方（2人）')->assertSee('架空太郎 さん：名簿にいません', false);
+
+        $res = $this->actingAsPerson($mgr)->get('/people-email-bulk/csv');
+        $res->assertOk();
+        $csv = $res->streamedContent();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $csv);
+        $this->assertStringContainsString('架空太郎,かくうたろう,kakuu@example.jp,大阪,名簿にいません', $csv);
+        $this->assertStringContainsString('佐藤次郎', $csv);
+        $this->assertStringNotContainsString('山田花子', $csv);
+    }
+
+    public function test_送ったあとも送らなかった人を名前と理由で出し_CSVでも出せる(): void
+    {
+        Mail::fake();
+        $this->staff('S-001', '山田花子');
+        $other = $this->staff('S-002', '鈴木一郎');
+        $other->email = 'hanako@example.jp';
+        $other->save();
+        $mgr = $this->manager();
+
+        $this->actingAsPerson($mgr)->post('/people-email-bulk', [
+            'pick' => ['0'],
+            'rows' => [['person_id' => 'S-001', 'name' => '山田花子', 'email' => 'hanako@example.jp', 'office' => '東京']],
+        ])->assertSessionHas('bulk_result', fn ($r) => $r['failed'][0]['name'] === '山田花子' && $r['failed'][0]['reason'] !== '');
+
+        $this->actingAsPerson($mgr)->get('/people-email-bulk')->assertSee('山田花子 さん：', false)->assertSee('理由をCSVで出す');
+        $csv = $this->actingAsPerson($mgr)->get('/people-email-bulk/csv')->streamedContent();
+        $this->assertStringContainsString('山田花子,,hanako@example.jp,東京,', $csv);
+    }
+
+    public function test_下見の前にCSVを押したら画面に戻る(): void
+    {
+        $this->actingAsPerson($this->manager())->get('/people-email-bulk/csv')->assertRedirect('/people-email-bulk');
+    }
+
     public function test_画面が開く(): void
     {
         $this->actingAsPerson($this->manager())->get('/people-email-bulk')->assertOk()->assertSee('下見する');

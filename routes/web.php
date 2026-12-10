@@ -227,7 +227,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/person-import', [PersonImportController::class, 'import'])->middleware('tier:manager');
     // 名簿にいる人へ、フォームで集めたメールをまとめて付けてログイン案内を送る（2026-12-10）。権限は名簿取込と同じ。
     Route::get('/people-email-bulk', [\App\Http\Controllers\PeopleEmailBulkController::class, 'show'])->middleware('tier:manager');
-    Route::post('/people-email-bulk/preview', [\App\Http\Controllers\PeopleEmailBulkController::class, 'preview'])->middleware('tier:manager');
+    Route::get('/people-email-bulk/csv', [\App\Http\Controllers\PeopleEmailBulkController::class, 'csv'])->middleware('tier:manager');
+    Route::post('/people-email-bulk/preview',[\App\Http\Controllers\PeopleEmailBulkController::class, 'preview'])->middleware('tier:manager');
     Route::post('/people-email-bulk', [\App\Http\Controllers\PeopleEmailBulkController::class, 'run'])->middleware('tier:manager');
 
     // CSV一括取込。サイドバーは「CSV一括取込」1項目→ハブ(/imports)から各取込へ。名簿取込と同じく管理者以上のみ。

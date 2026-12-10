@@ -8,6 +8,7 @@ use App\Support\LoginInvite;
 use App\Support\PeopleEmailBulk;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * メールをまとめて付けて、ログイン案内をまとめて送る画面（2026-12-10 小沼さん）。
@@ -23,6 +24,9 @@ use Illuminate\Http\Request;
  */
 class PeopleEmailBulkController extends Controller
 {
+    /** 「送らなかった人」のCSVの元（最後の下見／送信結果）をしまうセッションの名前。 */
+    private const CSV_KEY = 'people_email_bulk_csv';
+
     public function show()
     {
         return view('people_email_bulk', ['rows' => null, 'pasted' => '']);
@@ -50,8 +54,18 @@ class PeopleEmailBulkController extends Controller
                 ->with('bulk_error', '読める行がありませんでした。フォームの回答シートを見出しの行ごとコピーして貼り付けてください。');
         }
 
+        // 送らない人（⚠）を名前と理由で並べる。CSVでも出せるように覚えておく（2026-12-10 小沼さん要望）。
+        $notSent = [];
+        foreach ($rows as $row) {
+            if (PeopleEmailBulk::STATUSES[$row['status']]['kind'] === 'warn') {
+                $notSent[] = self::notSentRow($row, PeopleEmailBulk::STATUSES[$row['status']]['label']);
+            }
+        }
+        session()->put(self::CSV_KEY, ['kind' => '下見', 'rows' => $notSent]);
+
         return view('people_email_bulk', [
             'rows' => $rows,
+            'notSent' => $notSent,
             'counts' => PeopleEmailBulk::counts($rows),
             'pasted' => $request->hasFile('csv') ? '' : (string) $request->input('pasted', ''),
         ]);
@@ -90,7 +104,6 @@ class PeopleEmailBulkController extends Controller
                 'email' => PeopleEmailBulk::cleanEmail((string) ($r['email'] ?? '')),
                 'office' => trim((string) ($r['office'] ?? '')),
             ];
-            $label = $row['name'] !== '' ? $row['name'].' さん' : '（名前なし）';
 
             // もう一度、名簿と突き合わせる。下見のときと同じ人に当たり、送れる判定のときだけ進む。
             $j = PeopleEmailBulk::judge($row, $ctx);
@@ -99,7 +112,7 @@ class PeopleEmailBulkController extends Controller
                 $why = $person && $person->id !== (string) ($r['person_id'] ?? '')
                     ? '下見のときと別の人に当たったため送りませんでした'
                     : PeopleEmailBulk::STATUSES[$j['status']]['label'];
-                $failed[] = $label.'：'.$why;
+                $failed[] = self::notSentRow($row, $why);
 
                 continue;
             }
@@ -107,7 +120,7 @@ class PeopleEmailBulkController extends Controller
             // 同じ送信の中で、同じ人・同じメールが2回出たら2回目は止める。
             $lower = mb_strtolower($row['email']);
             if (isset($seenPeople[$person->id]) || isset($seenEmails[$lower])) {
-                $failed[] = $label.'：同じ人またはメールがこの中で2回選ばれていたため、1回だけ送りました';
+                $failed[] = self::notSentRow($row, '同じ人またはメールがこの中で2回選ばれていたため、1回だけ送りました');
 
                 continue;
             }
@@ -120,7 +133,7 @@ class PeopleEmailBulkController extends Controller
                     $person->save();
                 } catch (QueryException $e) {
                     // 同じメールが直前に別の人へ登録された（名簿のメールは重複できない）。
-                    $failed[] = $label.'：そのメールは別の人が使っています';
+                    $failed[] = self::notSentRow($row, 'そのメールは別の人が使っています');
 
                     continue;
                 }
@@ -128,14 +141,63 @@ class PeopleEmailBulkController extends Controller
                 $ctx['emailOwner'][$lower] = $person->id;
             }
 
-            $toSend[] = $person;
+            $toSend[] = ['person' => $person, 'row' => $row];
         }
 
-        $result = $toSend ? LoginInvite::sendMany($toSend) : ['sent' => 0, 'skipped' => []];
+        // 1人ずつ送る（sendMany と同じ中身）。だれが送れなかったかを理由つきで残すため。
+        $sent = 0;
+        foreach ($toSend as $t) {
+            $res = LoginInvite::send($t['person']);
+            if ($res['ok']) {
+                $sent++;
+            } else {
+                $failed[] = self::notSentRow($t['row'], $res['message']);
+            }
+        }
+        session()->put(self::CSV_KEY, ['kind' => '送信結果', 'rows' => $failed]);
 
         return redirect('/people-email-bulk')->with('bulk_result', [
-            'sent' => $result['sent'],
-            'failed' => array_merge($failed, $result['skipped']),
+            'sent' => $sent,
+            'failed' => $failed,
         ]);
+    }
+
+    /**
+     * 送らなかった人の一覧をCSVで出す（2026-12-10 小沼さん要望）。GET /people-email-bulk/csv
+     * 中身＝いちばん最後の「下見」または「送信結果」で送らなかった人。Excelで化けないようにBOMを付ける。
+     */
+    public function csv()
+    {
+        $data = session(self::CSV_KEY);
+        if (! is_array($data) || empty($data['rows'])) {
+            return redirect('/people-email-bulk')->with('bulk_error', '出せる「送らなかった人」がありません。先に下見をしてください。');
+        }
+
+        $name = '案内を送らなかった人_'.$data['kind'].'_'.now()->format('Ymd_Hi').'.csv';
+
+        return new StreamedResponse(function () use ($data) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['お名前', 'よみがな', 'メールアドレス', '所属', '理由']);
+            foreach ($data['rows'] as $r) {
+                fputcsv($out, [$r['name'], $r['kana'], $r['email'], $r['office'], $r['reason']]);
+            }
+            fclose($out);
+        }, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename*=UTF-8''".rawurlencode($name),
+        ]);
+    }
+
+    /** 送らなかった1行（画面とCSVで同じ形）。理由の頭の「⚠ 」は外す。 */
+    private static function notSentRow(array $row, string $reason): array
+    {
+        return [
+            'name' => (string) ($row['name'] ?? ''),
+            'kana' => (string) ($row['kana'] ?? ''),
+            'email' => (string) ($row['email'] ?? ''),
+            'office' => (string) ($row['office'] ?? ''),
+            'reason' => trim((string) preg_replace('/^⚠\s*/u', '', $reason)),
+        ];
     }
 }
