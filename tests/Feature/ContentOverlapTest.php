@@ -157,7 +157,7 @@ class ContentOverlapTest extends TestCase
         $this->mk('NEW運動会社', '2027-03-18', ['CT-102']);
 
         $g = $this->sections($this->emp())[0]['groups'][0];
-        $this->assertSame('運動会（NEW・戦国ふくむ）', $g['label']);
+        $this->assertSame('運動会（NEW・戦国・防災ふくむ）', $g['label']);
         $this->assertSame(['運動会', 'NEW運動会'], array_column($g['items'], 'name'));
     }
 
