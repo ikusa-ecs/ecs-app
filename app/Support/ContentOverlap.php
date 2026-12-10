@@ -151,7 +151,9 @@ final class ContentOverlap
                 }
                 $date = Carbon::parse($p->start_date)->startOfDay();
                 $office = self::operatingOffice($p);
-                foreach (self::keysOf($p, $master, $nameToId) as $k) {
+                $keys = self::keysOf($p, $master, $nameToId);
+                $allNames = array_column($keys, 'name');
+                foreach ($keys as $k) {
                     $labels[$k['key']] ??= $k['label'];
                     $byKey[$k['key']][] = [
                         'id' => (string) $p->id,
@@ -167,6 +169,8 @@ final class ContentOverlap
                         'client' => (string) ($p->client ?? ''),
                         'title' => (string) ($p->project_name ?? ''),
                         // D・人数・チーム数も出す（小沼さん 12/10）。
+                        // その案件のほかのコンテンツ（主のコンテンツが分かるように。例：あそ研とセットの謎）（小沼さん 12/10）。
+                        'others' => array_values(array_filter($allNames, fn ($n) => $n !== $k['name'])),
                         'director' => (string) ($p->director?->name ?? ''),
                         'guests' => $p->guest_count !== null ? (string) $p->guest_count : '',
                         'teams' => $p->team_count !== null ? (string) $p->team_count : '',

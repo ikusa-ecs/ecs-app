@@ -91,6 +91,18 @@ class ContentOverlapTest extends TestCase
             ->assertSee('D：かぶりディレクター')->assertSee('120名・20チーム')->assertSee('D：未定');
     }
 
+    public function test_あそ研のかぶりも出し_その案件のほかのコンテンツを並べる(): void
+    {
+        Content::create(['id' => 'CT-950', 'content_name' => 'あそ研']);
+        $this->mk('あそH社', '2027-03-14', ['CT-950', 'CT-900']);
+        $this->mk('あそI社', '2027-03-15', ['CT-950', 'CT-901']);
+
+        $labels = array_column($this->sections($this->emp())[0]['groups'], 'label');
+        $this->assertContains('あそ研', $labels);
+        $this->actingAsPerson($this->emp())->get('/content-overlap?month='.self::YM)
+            ->assertSee('＋テスト謎')->assertSee('＋べつの謎');
+    }
+
     public function test_かぶりが無い月は出ない(): void
     {
         $this->mk('ひとりA社', '2027-03-01');
