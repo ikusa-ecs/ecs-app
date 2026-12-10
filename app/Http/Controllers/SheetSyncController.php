@@ -49,6 +49,22 @@ class SheetSyncController extends Controller
     public const ID_ROW = 100;
 
     /**
+     * 拠点ごとに書き戻す行を変えるとき（2026-12-10 大阪＝135行目。げんきさん回答）。
+     * 大阪の表は100行目が「エントリーしてくれた人の枠」とかぶるため。ここに無い拠点は ID_ROW（100）。
+     * ⚠ GASは ECS が返す idRow の行に書くので、ここを直せばGASは直さなくてよい。
+     */
+    public const ID_ROWS = ['大阪' => 135];
+
+    /** この拠点のアサイン表で、案件IDを書き戻す行（1はじまり）。 */
+    public static function idRowFor(?string $office): int
+    {
+        return self::ID_ROWS[(string) $office] ?? self::ID_ROW;
+    }
+
+    /** いま受け取っている表の、案件IDの行（receive で拠点が決まったら入れる）。 */
+    private int $idRow = self::ID_ROW;
+
+    /**
      * 毎朝スプレッドシートから届く入口（ログインの外側）。
      *
      * 送ってもらう形（JSON）：
@@ -137,6 +153,7 @@ class SheetSyncController extends Controller
         // ⚠ 100行目（ECSが書き戻す案件ID）は「中身が変わったか」に数えない（2026-09-30 baba
         //   「全部取り込んだのにまた差分が出てる」）。取り込んだあとGASがIDを書くと、次の朝それだけで
         //   「変わった」になり、受信箱が同じ月をまた「確認が要る」に戻していた。
+        $this->idRow = self::idRowFor($office);
         $fingerprint = $this->fingerprintOf($rows);
         $now = Carbon::now();
 
@@ -156,11 +173,11 @@ class SheetSyncController extends Controller
         $ids = $this->idsForSheet($rows, $period, (array) ($sync->project_ids ?? []), (array) ($sync->id_changes ?? []), $sheetSame);
         $stored = $rows;
         if ($ids !== []) {
-            $stored[self::ID_ROW - 1] = array_pad($stored[self::ID_ROW - 1] ?? [], max(array_map('intval', array_keys($ids))) + 1, '');
+            $stored[$this->idRow - 1] = array_pad($stored[$this->idRow - 1] ?? [], max(array_map('intval', array_keys($ids))) + 1, '');
             foreach ($ids as $col => $id) {
-                $stored[self::ID_ROW - 1][(int) $col] = (string) $id;
+                $stored[$this->idRow - 1][(int) $col] = (string) $id;
             }
-            for ($r = 0; $r < self::ID_ROW - 1; $r++) {
+            for ($r = 0; $r < $this->idRow - 1; $r++) {
                 $stored[$r] ??= [];   // 100行目より上の行が足りないときの穴埋め（読み取りは行の並びで見るため）
             }
             ksort($stored);
@@ -196,7 +213,7 @@ class SheetSyncController extends Controller
             //   取り込んだあとにブロックを足す・並べ替えると、前回の「列 → ID」がずれて隣のブロックに付いていた。
             //   合わないIDが書かれている列には '' を返す＝GASがその欄を空にする（次の取込で正しいIDが入る）。
             'projectIds' => (object) $ids,
-            'idRow' => self::ID_ROW,
+            'idRow' => $this->idRow,
             // 名簿の「希望」の列（2026-11-04 小沼さん要望）。GASは row 行目・col 列目（どちらも1はじまり）から下へ values を書く。
             // ⚠ スタッフだけ。社員・見つからない名前は ''。見出しが「希望」でなければ values は空＝何も書かない。
             'wishes' => [
@@ -213,7 +230,7 @@ class SheetSyncController extends Controller
     /** シートの中身の指紋（100行目＝ECSが書き戻す案件IDは除く）。 */
     private function fingerprintOf(array $rows): string
     {
-        unset($rows[self::ID_ROW - 1]);
+        unset($rows[$this->idRow - 1]);
         // ⚠ K列（希望）・L列（割合）の名簿はECSが毎朝書く数なので、「変わった」に数えない（2026-11-04）。
         $rows = SheetWishColumn::blankOut($rows);
 
@@ -242,7 +259,7 @@ class SheetSyncController extends Controller
         // 決められなければ、どれも消さない（取込の下見で人が決める＝取り込むと id_changes で直る）。
         $colsById = [];
         foreach ($cases as $case) {
-            $v = trim((string) ($rows[self::ID_ROW - 1][(int) ($case['col'] ?? -1)] ?? ''));
+            $v = trim((string) ($rows[$this->idRow - 1][(int) ($case['col'] ?? -1)] ?? ''));
             if ($v !== '') {
                 $colsById[$v][] = $case;
             }
@@ -285,7 +302,7 @@ class SheetSyncController extends Controller
             //   ブロック（列）を並べ替えると、IDはブロックと一緒に動く。一方「前回の列 → ID」の記録は古い位置のまま。
             //   同じ日のブロックどうしを入れ替えると、古い記録のIDも「日付が同じ＝合っている」に見えるので、
             //   記録を先に使うと正しいIDを隣のIDで上書きしてしまう（2026-09-30 に見つけた）。
-            $onSheet = trim((string) ($rows[self::ID_ROW - 1][$col] ?? ''));
+            $onSheet = trim((string) ($rows[$this->idRow - 1][$col] ?? ''));
             // 取込で「このIDから別の案件へ」つなぎ直した列（手でつないだ等）。まだ古いIDが書いてあれば書き換える。
             // ⚠ 古いIDがもう無い（ブロックが動いた）ときは触らない。
             $chg = $changes[(string) $col] ?? ($changes[$col] ?? null);

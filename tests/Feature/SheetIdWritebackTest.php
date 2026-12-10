@@ -148,6 +148,43 @@ class SheetIdWritebackTest extends TestCase
         $this->assertNotEmpty($res->json('projectIds'), '対応表が返っていない');
     }
 
+    /** 大阪の表は100行目がエントリーの枠とかぶるので135行目（2026-12-10 げんきさん回答）。ほかの拠点は100のまま。 */
+    public function test_大阪は135行目_ほかの拠点は100行目(): void
+    {
+        $this->assertSame(135, \App\Http\Controllers\SheetSyncController::idRowFor('大阪'));
+        $this->assertSame(100, \App\Http\Controllers\SheetSyncController::idRowFor('東京'));
+        $this->assertSame(100, \App\Http\Controllers\SheetSyncController::idRowFor('名古屋'));
+        $this->assertSame(100, \App\Http\Controllers\SheetSyncController::idRowFor(null));
+
+        config(['ecs.sheet_sync_token' => self::TOKEN]);
+        $this->postJson('/sheet-sync', [
+            'token' => self::TOKEN, 'tab' => '202609', 'office' => '大阪', 'rows' => $this->monthlyRows(),
+        ])->assertOk()->assertJsonPath('idRow', 135);
+    }
+
+    /** 大阪：取り込んだあと次の朝に届いた表は、ECSが持つ写しにも135行目にIDを入れる（100行目には入れない）。 */
+    public function test_大阪は受け取った表の135行目にIDを入れて持つ(): void
+    {
+        $me = $this->manager();
+        config(['ecs.sheet_sync_token' => self::TOKEN]);
+        $rows = $this->monthlyRows();
+        $post = fn () => $this->postJson('/sheet-sync', [
+            'token' => self::TOKEN, 'tab' => '202609', 'office' => '大阪', 'rows' => $rows,
+        ])->assertOk();
+        $post();
+        $sync = SheetSync::firstOrFail();
+        $this->actingAsPerson($me)->post('/past-import', ['sync' => $sync->id])->assertRedirect('/past-import');
+        $ids = $sync->fresh()->project_ids;
+        $this->assertCount(2, $ids);
+
+        $post();
+        $stored = $sync->fresh()->rows;
+        foreach ($ids as $col => $id) {
+            $this->assertSame($id, $stored[134][(int) $col] ?? null, '135行目にIDが入っていない');
+            $this->assertSame('', (string) ($stored[99][(int) $col] ?? ''), '大阪なのに100行目にIDが入った');
+        }
+    }
+
     /** ⚠ 取り込む前は空（まだECSにIDが無いので、書き戻すものが無い）。 */
     public function test_取り込む前は対応表を返さない(): void
     {

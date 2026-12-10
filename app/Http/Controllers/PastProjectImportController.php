@@ -156,6 +156,8 @@ class PastProjectImportController extends Controller
         // ⚠ ファイルを選ぶ・貼り付けるのと**まったく同じ道**を通す＝読み取りの決まりを増やさない。
         //   届いた中身は「行×列」の形でそのまま持ってあるので、CSVを読んだ結果と同じ形になる。
         $sync = $this->syncFromRequest($request);
+        // 案件IDの行は拠点で違う（大阪＝135行目・2026-12-10）。受信箱からならその拠点、そうでなければ取り込み先の拠点。
+        $this->idRow = SheetSyncController::idRowFor($sync ? $sync->office : $this->targetOffice($request));
 
         // 入れ方は2通り（2026-08-27 baba要望）。
         //   ①ファイルを選ぶ … スプレッドシートからCSVで落としたもの
@@ -2327,13 +2329,16 @@ class PastProjectImportController extends Controller
         return [$manual, null];
     }
 
-    /** シートの100行目（ECSが書き戻した案件ID）から、そのブロックのIDを読む。無ければ null。 */
+    /** アサイン表で案件IDが書いてある行（東京など＝100・大阪＝135）。読み取りの最初に決める。 */
+    private int $idRow = SheetSyncController::ID_ROW;
+
+    /** シートの案件IDの行（ECSが書き戻した案件ID・ふつう100行目）から、そのブロックのIDを読む。無ければ null。 */
     private function ecsIdAt(array $rows, ?int $col): ?string
     {
         if ($col === null) {
             return null;
         }
-        $v = trim((string) ($rows[SheetSyncController::ID_ROW - 1][$col] ?? ''));
+        $v = trim((string) ($rows[$this->idRow - 1][$col] ?? ''));
 
         return preg_match('/^P-\d{4}-\d+$/', $v) === 1 ? $v : null;
     }
