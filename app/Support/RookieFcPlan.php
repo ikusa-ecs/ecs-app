@@ -328,13 +328,16 @@ final class RookieFcPlan
 
     private static function copyText(array $r, string $ojt, Carbon $month, string $leader = '', string $ojtSales = ''): string
     {
-        // 関東の外から来る人は、関東の会場のとき行頭に⚠【遠方】を付ける（2026-10-28）。
-        $line = function (array $c, string $tail) use ($r) {
+        // 2026-12-10 小沼さん「文章がごちゃごちゃして読みづらい」「番号ふったら何件ってすぐわかる」で並べ直した。
+        //   ・かたまり（D／FC・そのほか／案）の間に空行・見出しに件数・案件は 1. 2. と番号
+        //   ・時間と会場は別の行。何も入っていない案件は「まだ入っていません」の1行だけ（「未入力」を並べない）
+        //   ・⚠遠方・前泊は案件の下の行（日付を行の頭にそろえる）
+        // 案件の1行目＝番号・日付・案件名（顧客様）・［リハ等］・後ろに付けるもの。
+        $line = function (int $no, array $c, string $tail) {
             $d = Carbon::parse($c['date']);
-            $far = Prefectures::isFarFromKanto($r['pref'] ?? '', $c['info']['pref'] ?? '') ? '⚠【遠方】' : '';
 
-            return $far.$d->format('n/j').'('.self::WEEK[$d->dayOfWeek].') '.$c['name']
-                .($c['client'] !== '' ? '／'.\App\Support\ClientName::withSama($c['client']) : '')
+            return $no.'. '.$d->format('n/j').'('.self::WEEK[$d->dayOfWeek].') '.$c['name']
+                .($c['client'] !== '' ? '（'.\App\Support\ClientName::withSama($c['client']).'）' : '')
                 .($c['dayType'] !== '' && $c['dayType'] !== '本番' ? '［'.$c['dayType'].'］' : '')
                 .$tail;
         };
@@ -344,56 +347,71 @@ final class RookieFcPlan
             ? array_filter([$ojt !== '' ? $ojt.'（イベプラ）' : '', $ojtSales !== '' ? $ojtSales.'（セールス）' : ''])
             : array_filter([$ojt]);
         $who = array_filter([$ojts ? 'OJT：'.implode('・', $ojts) : '', $leader !== '' ? 'リーダー：'.$leader : '']);
-        // 名前・OJT・リーダーのあとで改行（2026-10-19 baba「1行でわかりにくい」）。
-        $lines = ['【新人】'.$r['name'].($who ? '（'.implode('／', $who).'）' : ''), $month->format('n月').'のアサイン確認'];
+        $lines = ['【新人】'.$r['name'].(str_ends_with((string) $r['name'], 'さん') ? '' : 'さん').'　'.$month->format('n月').'のアサイン確認'];
+        if ($who) {
+            $lines[] = implode('　', $who);
+        }
         if ($r['target']) {
             $t = $r['target'];
-            $lines[] = '目標：イベント'.$t['events'].'件'.($t['dFree'] ? '（DとFC合わせて）' : '（うちD'.$t['d'].'件）')
-                .'／いま：D '.$r['monthD'].'件・FC '.$r['monthFc'].'件';
+            $lines[] = '目標 '.$t['events'].'件'.($t['dFree'] ? '（DとFC合わせて）' : '（うちD '.$t['d'].'件）')
+                .'　いま D '.$r['monthD'].'件・FC '.$r['monthFc'].'件';
         }
 
-        // 案件の下に出す、集合・解散・本番終了・会場・前泊（2026-10-28 baba）。
-        $detail = function (array $c) {
+        // 案件の下に出す行＝⚠遠方・前泊／時間／会場（2026-10-28 baba の項目のまま）。
+        // 関東の外から来る人が関東の会場に行くときは「⚠ 遠方」（2026-10-28）。
+        $detail = function (array $c) use ($r) {
             $i = $c['info'] ?? [];
+            $out = [];
+            $note = array_filter([
+                Prefectures::isFarFromKanto($r['pref'] ?? '', $i['pref'] ?? '') ? '⚠ 遠方' : '',
+                ! empty($i['preStay']) ? '前泊あり（前日の集合 '.(($i['preMeet'] ?? '') !== '' ? $i['preMeet'] : '未定').'）' : '',
+            ]);
+            if ($note) {
+                $out[] = '　'.implode('　', $note);
+            }
             if (! $i) {
-                return [];
+                return $out;
             }
-            $t = fn (string $v) => $v !== '' ? $v : '未入力';
-            $out = ['　集合 '.$t($i['meet']).'・解散 '.$t($i['leave']).'・本番終了 '.$t($i['end']).'／'.$t($i['where'])];
-            if ($i['preStay']) {
-                $out[] = '　前泊あり（前日の集合 '.$t($i['preMeet']).'）';
+            $times = [(string) ($i['meet'] ?? ''), (string) ($i['leave'] ?? ''), (string) ($i['end'] ?? '')];
+            $where = (string) ($i['where'] ?? '');
+            if (implode('', $times) === '' && $where === '') {
+                $out[] = '　時間・会場：まだ入っていません';
+
+                return $out;
             }
+            $u = fn (string $v) => $v !== '' ? $v : '未定';
+            $out[] = '　時間：集合 '.$u($times[0]).'／解散 '.$u($times[1]).'／本番終了 '.$u($times[2]);
+            $out[] = '　会場：'.$u($where);
 
             return $out;
         };
 
-        $lines[] = '■ D（ディレクター）';
-        foreach ($r['dCases'] as $c) {
-            $lines[] = $line($c, '（'.$c['status'].'）');
+        $lines[] = '';
+        $lines[] = '■ D（ディレクター） '.count($r['dCases']).'件';
+        foreach (array_values($r['dCases']) as $n => $c) {
+            $lines[] = $line($n + 1, $c, '［'.$c['status'].'］');
             array_push($lines, ...$detail($c));
-        }
-        if (! $r['dCases']) {
-            $lines[] = '（なし）';
         }
 
         $others = array_values(array_filter($r['cases'], fn ($c) => $c['role'] !== 'D'));
-        $lines[] = '■ FC・そのほか';
-        foreach ($others as $c) {
-            $lines[] = $line($c, '　'.$c['role'].'（'.$c['status'].'）');
+        $lines[] = '';
+        $lines[] = '■ FC・そのほか '.count($others).'件';
+        foreach ($others as $n => $c) {
+            $lines[] = $line($n + 1, $c, ' '.$c['role'].'［'.$c['status'].'］');
             array_push($lines, ...$detail($c));
-        }
-        if (! $others) {
-            $lines[] = '（なし）';
         }
 
         if ($r['myPicks']) {
-            $lines[] = '■ これからFCで入れる案（まだ入っていません）';
-            foreach ($r['myPicks'] as $p) {
-                $tags = array_filter([$p['mark'], $p['first'] ? '初めて' : '', $p['preStay'] ? '前泊' : '']);
-                $lines[] = $line($p, $tags ? '［'.implode('・', $tags).'］' : '');
+            $lines[] = '';
+            $lines[] = '■ これからFCで入れる案（まだ入っていません） '.count($r['myPicks']).'件';
+            foreach (array_values($r['myPicks']) as $n => $p) {
+                // 前泊は下の行に出すので、案件の行の［］には入れない（会場情報が無いときだけ残す）。
+                $tags = array_filter([$p['mark'], $p['first'] ? '初めて' : '', ($p['preStay'] && empty($p['info']['preStay'])) ? '前泊' : '']);
+                $lines[] = $line($n + 1, $p, $tags ? '［'.implode('・', $tags).'］' : '');
                 array_push($lines, ...$detail($p));
             }
         }
+        $lines[] = '';
         $lines[] = 'この内容で問題ないか確認をお願いします。';
 
         return implode("\n", $lines);

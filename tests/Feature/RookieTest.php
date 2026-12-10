@@ -414,12 +414,14 @@ class RookieTest extends TestCase
         $r = collect(RookieFcPlan::build(Carbon::today(), '東京')['rookies'])->firstWhere('id', $rookie->id);
         $this->assertCount(1, $r['cases']);
         $this->assertSame('水合戦', $r['cases'][0]['name']);
-        $this->assertStringContainsString('【新人】新人F（OJT：先輩OJT）', $r['copyText']);
+        // 2026-12-10 小沼さん「ごちゃごちゃして読みづらい」で並べ直した形（1行目＝名前と月・2行目＝OJT・件数つき見出し・番号）。
+        $this->assertStringContainsString('【新人】新人Fさん　'.Carbon::today()->startOfMonth()->format('n月').'のアサイン確認', $r['copyText']);
         // 見出しのあとで改行（2026-10-19 baba）。
-        $this->assertStringContainsString("（OJT：先輩OJT）\n".Carbon::today()->startOfMonth()->format('n月').'のアサイン確認', $r['copyText']);
-        $this->assertStringContainsString('水合戦／A社様　FC（仮）', $r['copyText']);
+        $this->assertStringContainsString("のアサイン確認\nOJT：先輩OJT\n", $r['copyText']);
+        $this->assertStringContainsString('■ FC・そのほか 1件', $r['copyText']);
+        $this->assertMatchesRegularExpression('/\n1\. \d+\/\d+\(.\) 水合戦（A社様） FC［仮］/u', $r['copyText']);
         // D／FC／これから入れる案に分かれ、最後に確認のお願い（2026-10-13 baba）。
-        $this->assertStringContainsString("■ D（ディレクター）\n（なし）", $r['copyText']);
+        $this->assertStringContainsString("■ D（ディレクター） 0件\n\n", $r['copyText']);
         $this->assertStringContainsString('■ これからFCで入れる案（まだ入っていません）', $r['copyText']);
         $this->assertStringEndsWith('この内容で問題ないか確認をお願いします。', $r['copyText']);
         $this->assertSame(1, $r['monthFc']);
@@ -447,7 +449,7 @@ class RookieTest extends TestCase
         Assignment::create(['project_id' => $done->id, 'staff_id' => $rookie->id, 'role' => 'D', 'status' => '確定', 'date' => $d1->format('Y-m-d')]);
         $r = collect(RookieFcPlan::build(Carbon::today(), '東京')['rookies'])->firstWhere('id', $rookie->id);
         $this->assertCount(1, $r['dCases']);
-        $this->assertStringContainsString("■ D（ディレクター）\n".$d1->format('n/j'), $r['copyText']);
+        $this->assertStringContainsString("■ D（ディレクター） 1件\n1. ".$d1->format('n/j'), $r['copyText']);
         $this->actingAsPerson($ojt)->get('/rookies')->assertOk()
             ->assertSee('🎬 Dの一覧')->assertSee('全員分をまとめてコピー');
     }
@@ -509,10 +511,10 @@ class RookieTest extends TestCase
         $rows = collect(RookieFcPlan::build(Carbon::today()->startOfMonth(), '東京')['rookies']);
 
         $text = $rows->firstWhere('id', $far->id)['copyText'];
-        $this->assertStringContainsString('⚠【遠方】', $text);
-        $this->assertStringContainsString('　集合 09:00・解散 18:00・本番終了 17:00／東京都千代田区', $text);
-        $this->assertStringContainsString('　前泊あり（前日の集合 20:00）', $text);
-        $this->assertStringNotContainsString('⚠【遠方】', $rows->firstWhere('id', $near->id)['copyText']);
+        $this->assertStringContainsString('　⚠ 遠方　前泊あり（前日の集合 20:00）', $text);
+        $this->assertStringContainsString('　時間：集合 09:00／解散 18:00／本番終了 17:00', $text);
+        $this->assertStringContainsString('　会場：東京都千代田区', $text);
+        $this->assertStringNotContainsString('⚠ 遠方', $rows->firstWhere('id', $near->id)['copyText']);
     }
 
     public function test_ARENA場所貸しは外す(): void
@@ -540,7 +542,7 @@ class RookieTest extends TestCase
         $this->assertSame($ojtS->id, $sales->fresh()->rookie_ojt_sales_id);
 
         $rows = collect(\App\Support\RookieFcPlan::build(Carbon::today()->startOfMonth(), '東京')['rookies']);
-        $this->assertStringContainsString('【新人】新人S（OJT：イベOJT（イベプラ）・セルOJT（セールス））', $rows->firstWhere('id', $sales->id)['copyText']);
+        $this->assertStringContainsString("【新人】新人Sさん　".Carbon::today()->startOfMonth()->format('n月')."のアサイン確認\nOJT：イベOJT（イベプラ）・セルOJT（セールス）\n", $rows->firstWhere('id', $sales->id)['copyText']);
         // 先頭にメンション（2026-10-19 baba）＝本人＋OJT。リーダーには付けない。
         // セールスの新人はセールス側のOJTだけ（イベプラ側には付けない）。IDの無い人は cwMissing に出る。
         $leader = PersonFactory::new()->create(['name' => 'リーダーL', 'role' => 'employee', 'office' => '東京', 'chatwork_id' => '999']);
@@ -584,7 +586,7 @@ class RookieTest extends TestCase
         $this->assertSame($leader->id, $new->fresh()->rookie_leader_id);
         $this->assertSame($me->id, $new->fresh()->rookie_ojt_id, 'OJT担当はそのまま');
         $r = collect(\App\Support\RookieFcPlan::build(Carbon::today()->startOfMonth(), '東京')['rookies'])->firstWhere('id', $new->id);
-        $this->assertStringContainsString('／リーダー：リーダー丸）', $r['copyText']);
+        $this->assertStringContainsString('　リーダー：リーダー丸', $r['copyText']);
         // OJT担当・チームリーダーは名前を打つと候補が出る欄（2026-10-14 baba）。いまの人の名前が入っていて、候補と引き当て表に社員が出る。
         $this->get('/rookies')->assertOk()
             ->assertSee('list="rkEmpList"', false)->assertSee('value="リーダー丸"', false)
