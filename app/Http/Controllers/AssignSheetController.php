@@ -20,6 +20,7 @@ use App\Support\PositionTemplate;
 use App\Support\ProjectAccess;
 use App\Support\ProjectContentName;
 use App\Support\ProjectScale;
+use App\Support\ShiftWish;
 use App\Support\WorkSpan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -148,6 +149,11 @@ class AssignSheetController extends Controller
                 ->get(['project_id', 'staff_id', 'note'])
                 ->mapWithKeys(fn ($a) => [$a->project_id.'|'.$a->staff_id => (string) $a->note]);
 
+        // 名前の欄の「希望者」（2026-12-10 小沼さん「アサイン表でもスタッフを選べるように」）。
+        // 決まり＝エントリーした人 または その日を〇にした人（案件別アサイン・月まとめ自動アサインと同じ。[[ecs-candidate-gate]]）。
+        // 候補の上に並べるだけ＝ほかのスタッフも下に出る（選べなくはしない・小沼さん 12/10「両方」）。
+        $wishIdsByProject = $this->wishIdsByProject($monthProjects);
+
         // 派遣依頼（2026-09-16）。メンバー欄の下に「派遣会社＋人数＋状況（依頼中など）」を出す。
         // ⚠ 名簿（people）には入らない人たちなので、assignments からは絶対に出てこない。
         //   読み方と見せ方の正本＝App\Support\DispatchRows。
@@ -184,7 +190,7 @@ class AssignSheetController extends Controller
             ->map(fn ($rows) => $rows->flatMap(fn ($r) => [$r->kind, $r->category,
                 $r->must ? '新人必修' : null, $r->recommend ? '新人推奨' : null])->filter()->unique()->values()->all());
 
-        $cards = $monthProjects->map(function (Project $p, int $i) use ($contentTags, $membersByProject, $dispatchesByProject, $slotsByProject, $people, $contentNames, $reqByContent, $sharesByProject, $myOffice, $canManageShare, $entryNotes) {
+        $cards = $monthProjects->map(function (Project $p, int $i) use ($contentTags, $membersByProject, $dispatchesByProject, $slotsByProject, $people, $contentNames, $reqByContent, $sharesByProject, $myOffice, $canManageShare, $entryNotes, $wishIdsByProject) {
             // メンバー行（assignments → {name, pos, status, type}）。Dが先頭に来るよう優先順で並べる。
             $members = ($membersByProject->get($p->id) ?? collect())
                 ->map(function ($a) use ($people, $entryNotes) {
@@ -257,6 +263,7 @@ class AssignSheetController extends Controller
             return [
                 'id'          => $p->id,
                 'no'          => $i + 1,
+                'wishIds'     => $wishIdsByProject[$p->id] ?? [],   // 名前の欄の候補の上に出す希望者（スタッフ）
                 'projectName' => $this->clean($p->project_name),   // 編集用の生の案件名（見出しはコンテンツ名優先で出す）
                 // ---- 拠点まわり ----
                 'office'        => $ownerOffice,                              // 登録拠点（依頼元）
@@ -386,6 +393,9 @@ class AssignSheetController extends Controller
             //   拠点ごとのまとまりで出し、いま見ている拠点をいちばん上にする。
             //   入れた人には、メンバー欄に「○○ヘルプ」が付く（今までどおり）。
             'employeeGroups' => $this->employeeGroups($officeScope),
+            // 名前の欄（空き行・入れ替え）で選べるスタッフ（2026-12-10 小沼さん）。並びは社員と同じ＝いま見ている拠点が上。
+            // ⚠ 上の「社員だけ」の決まりはメンバーの名前の欄では解いた。物品担当・D枠は今までどおり社員だけ。
+            'staffGroups' => $this->employeeGroups($officeScope, 'staff'),
             // 拠点バッジは「全拠点」表示のときだけ出す（単体拠点なら自明なので出さない・baba 2026-07-29）。
             'showOfficeBadge' => $officeScope === null,
         ]);
@@ -744,10 +754,10 @@ class AssignSheetController extends Controller
      *
      * @return array<int, array{office: string, people: array<int, array{id: string, name: string}>}>
      */
-    private function employeeGroups(?string $officeScope): array
+    private function employeeGroups(?string $officeScope, string $role = 'employee'): array
     {
         $groups = [];
-        Person::where('role', 'employee')->where('active', true)->byKana()->get(['id', 'name', 'office', 'department', 'departments', 'hire_date'])
+        Person::where('role', $role)->where('active', true)->byKana()->get(['id', 'name', 'office', 'department', 'departments', 'hire_date'])
             ->each(function ($e) use (&$groups) {
                 $off = trim((string) $e->office) !== '' ? trim((string) $e->office) : OfficeScope::DEFAULT_OFFICE;
                 // planner・hire＝D枠の候補を「イベプラが上・その中は歴順」に並べるため（日別ボードの＋社員と同じ・2026-11-30）。
@@ -768,6 +778,41 @@ class AssignSheetController extends Controller
         });
 
         return collect($groups)->map(fn ($people, $office) => ['office' => $office, 'people' => $people])->values()->all();
+    }
+
+    /**
+     * 案件ID → 希望者（スタッフ）のIDの並び。エントリーした人が先、その日を〇にした人があと。
+     * ⚠ その日をNG・希望休にした人は〇の側からは出さない（ShiftWish の 'ok' だけ）。
+     *
+     * @return array<int|string, list<string>>
+     */
+    private function wishIdsByProject(Collection $projects): array
+    {
+        if ($projects->isEmpty()) {
+            return [];
+        }
+        $apps = \App\Models\Application::whereIn('project_id', $projects->pluck('id'))
+            ->get(['project_id', 'staff_id'])
+            ->groupBy('project_id')
+            ->map(fn ($g) => $g->pluck('staff_id')->all());
+        $staffIds = Person::where('role', 'staff')->where('active', true)->pluck('id')->all();
+        $days = $projects->map(fn ($p) => optional($p->start_date)->format('Y-m-d'))->filter()->unique()->values()->all();
+        $wish = ShiftWish::forDays($staffIds, $days);
+        $okByDay = [];
+        foreach ($wish as $key => $code) {
+            if ($code === 'ok') {
+                [$sid, $day] = explode('|', $key, 2);
+                $okByDay[$day][] = (string) $sid;
+            }
+        }
+        $out = [];
+        foreach ($projects as $p) {
+            $day = optional($p->start_date)->format('Y-m-d');
+            $ids = array_merge($apps[$p->id] ?? [], $okByDay[$day] ?? []);
+            $out[$p->id] = array_values(array_unique(array_map('strval', $ids)));
+        }
+
+        return $out;
     }
 
     private function clean(?string $v): string

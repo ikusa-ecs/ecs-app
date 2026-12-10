@@ -1765,7 +1765,7 @@
         const kind = role === 'D' ? 'employee' : 'staff';
         const tip = 'アサイン表に書いた枠です。「＋スタッフ」「＋社員」かダブルクリックで人を入れると、'
           + (label ? label + 'で入り、' : '') + '備考はその人に引き継がれます';
-        const memo = [s.note, s.patrol !== null && s.patrol !== undefined && s.patrol !== '' ? '巡' + s.patrol : '', s.remark].filter(Boolean).join(' ');
+        const memo = [s.mark ? '【' + s.mark + '】' : '', s.note, s.patrol !== null && s.patrol !== undefined && s.patrol !== '' ? '巡' + s.patrol : '', s.remark].filter(Boolean).join(' ');
         return `<div class="mem-row auto-slot memo-slot" data-role="${escAttr(role)}" data-slot="${c.id}|${key}" title="${escAttr(tip)}" ondblclick="slotOpen('${c.id}','${kind}','${escAttr(role)}','${key}', true)">`
           + `<span class="m-no">空</span><span class="m-name as-name">${escHtml(memo || '空き')}</span>`
           + (label ? `<span class="m-pos">${escHtml(label)}</span>` : '')

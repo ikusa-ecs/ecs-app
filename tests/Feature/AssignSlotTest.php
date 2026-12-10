@@ -236,7 +236,7 @@ class AssignSlotTest extends TestCase
 
         // 日別ボード（空き枠の取り直し）に出る
         $memo = $this->actingAsPerson($me)->getJson('/assign/auto-slots?id='.$p->id)->assertOk()->json('memoSlots');
-        $this->assertSame([['id' => $id, 'role' => 'FC', 'note' => '', 'patrol' => null, 'remark' => '山田さんに声かけ中']], $memo);
+        $this->assertSame([['id' => $id, 'role' => 'FC', 'note' => '', 'patrol' => null, 'remark' => '山田さんに声かけ中', 'mark' => '']], $memo);
 
         // そこから人を入れる＝役割と備考を引き継ぎ、枠は消える
         $staff = PersonFactory::new()->create(['office' => '東京', 'must_onboard' => false]);

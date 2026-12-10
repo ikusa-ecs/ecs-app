@@ -250,6 +250,9 @@
   .mrow .m-role2 { font-size: 10px; padding: 1px 2px; border: 1px solid var(--line); border-radius: 5px;
     background: var(--surface-3); max-width: 46px; font-family: inherit; margin-top: 2px; }
   .acard.editing .mblk .m-role2 { width: 100%; max-width: 100%; display: block; }
+  /* 空き枠の「派遣」の印を選ぶ欄（2026-12-10）。名前の欄の上に小さく。 */
+  .mrow .m-mark { font-size: 10px; padding: 1px 2px; border: 1px solid var(--line); border-radius: 5px;
+    background: var(--surface-3); font-family: inherit; margin-bottom: 2px; }
   .mrow .m-role { font-size: 10px; padding: 1px 2px; border: 1px solid var(--line); border-radius: 5px;
     background: var(--surface-3); max-width: 46px; font-family: inherit; }
   .mrow .m-note { width: 70px; font-size: 10px; padding: 1px 4px; border: 1px solid var(--line);
@@ -758,6 +761,8 @@
       @endphp
       <div class="acard"
            data-project="{{ $c['id'] }}"
+           {{-- 名前の欄の候補の上に出す希望者（エントリー or その日〇のスタッフ・2026-12-10）。 --}}
+           data-wish="{{ implode(',', $c['wishIds'] ?? []) }}"
            {{-- 人の名前でも探せる（2026-11-09）＝メンバー・営業・物品も入れる。空白は抜く（「西本 蓮太郎」も「西本蓮太郎」で当たるように）。 --}}
            data-search="{{ preg_replace('/[\s　]+/u', '', mb_strtolower($c['content'] . '|' . ($c['contentTags'] ?? '') . '|' . $c['client'] . '|' . $c['agency'] . '|' . $c['sales'] . '|' . $c['goods'] . '|' . implode('|', array_column($c['members'], 'name')))) }}"
            data-short="{{ $short ? '1' : '0' }}"
@@ -959,7 +964,7 @@
                      2026-11-12 から写しがアサインを追いかける（DirectorSync::queueRefresh）ので、その理由は無くなった。 --}}
                 @if ($mSwap)
                 {{-- 名前を少し打つと候補が出る（2026-11-11 小沼さん）。候補は #sheetEmpList（画面に1つ）。 --}}
-                <span class="m-swapname"><input class="m-swapin" type="text" list="sheetEmpList" placeholder="{{ $m['name'] }}" data-oldname="{{ $m['name'] }}" title="別の社員に入れ替える（名前を打つと候補が出ます）" autocomplete="off" onchange="ecsSheetSwapMember(this)"><button type="button" class="m-out" title="この人を外す" onclick="ecsSheetSwapMember(this, true)">✕</button></span>
+                <span class="m-swapname"><input class="m-swapin" type="text" list="sheetPickList" placeholder="{{ $m['name'] }}" data-oldname="{{ $m['name'] }}" title="別の人に入れ替える（名前を打つと候補が出ます。この案件の希望者が上）" autocomplete="off" onfocus="ecsSheetFillPick(this)" onchange="ecsSheetSwapMember(this)"><button type="button" class="m-out" title="この人を外す" onclick="ecsSheetSwapMember(this, true)">✕</button></span>
                 @endif
               </span>
               <span class="c-p">
@@ -1075,6 +1080,17 @@
     ->map($labelOf)->values();
 @endphp
 <datalist id="sheetEmpList">@foreach ($empLabel as $label => $id)<option value="{{ $label }}"></option>@endforeach</datalist>
+{{-- メンバーの名前の欄（空き行・入れ替え）の候補＝社員＋スタッフ（2026-12-10 小沼さん）。
+     中身は欄を押したときに JS（ecsSheetFillPick）が「そのカードの希望者 → 社員 → ほかのスタッフ」の順で入れる。 --}}
+@php
+  $staffAll = collect($staffGroups)->flatMap(fn ($g) => collect($g['people'])->map(fn ($e) => $e + ['office' => $g['office'], 'type' => 'staff']));
+  $pickAll = $empAll->map(fn ($e) => $e + ['type' => 'emp'])->concat($staffAll)->values();
+  $pickDup = $pickAll->countBy('name')->filter(fn ($k) => $k > 1)->keys()->all();
+  $pickLabelOf = fn ($e) => in_array($e['name'], $pickDup, true) ? $e['name'].'（'.$e['office'].($e['type'] === 'emp' ? '・社員' : '').'）' : $e['name'];
+  $pickRows = $pickAll->map(fn ($e) => [$e['id'], $pickLabelOf($e), $e['type'] === 'emp' ? 1 : 0])->values();
+@endphp
+<datalist id="sheetPickList"></datalist>
+<script>window.ECS_SHEET_PICK = @json($pickRows);</script>
 <datalist id="sheetDirList">@foreach ($dirLabels as $label)<option value="{{ $label }}"></option>@endforeach</datalist>
 <script>window.ECS_SHEET_EMP = @json($empLabel);</script>
 @verbatim
@@ -1087,6 +1103,41 @@
     // 空白の有無の違いは同じ人とみなす（「西本 蓮太郎」と「西本蓮太郎」）
     var flat = name.replace(/[\s　]+/g, '');
     for (var k in map) { if (k.replace(/[\s　]+/g, '') === flat) return map[k]; }
+    return '';
+  }
+  // メンバーの名前の欄（空き行・入れ替え）の候補を、押したカードに合わせて入れ直す（2026-12-10 小沼さん）。
+  // 並び＝そのカードの希望者（エントリー or その日〇）→ 社員 → ほかのスタッフ。すでにこのカードに入っている人は出さない。
+  // ⚠ 名前の表記は window.ECS_SHEET_PICK の2番目（同じ名前の人は「名前（拠点）」）＝ecsSheetPickId と同じ。
+  function ecsSheetFillPick(inp) {
+    var list = document.getElementById('sheetPickList');
+    var rows = window.ECS_SHEET_PICK || [];
+    if (!list) return;
+    var card = inp.closest('.acard');
+    var wish = {}, inCard = {};
+    ((card && card.getAttribute('data-wish')) || '').split(',').forEach(function (id, i) { if (id) wish[id] = i + 1; });
+    if (card) card.querySelectorAll('.mrow[data-staff]').forEach(function (r) { inCard[r.getAttribute('data-staff')] = 1; });
+    var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); };
+    var top = [], emp = [], rest = [];
+    rows.forEach(function (r) {
+      var id = String(r[0]);
+      if (inCard[id]) return;
+      if (wish[id]) top.push(r);
+      else if (r[2]) emp.push(r);
+      else rest.push(r);
+    });
+    top.sort(function (a, b) { return wish[String(a[0])] - wish[String(b[0])]; });
+    var opt = function (r, note) { return '<option value="' + esc(r[1]) + '" label="' + esc(note) + '"></option>'; };
+    list.innerHTML = top.map(function (r) { return opt(r, '★希望'); }).join('')
+      + emp.map(function (r) { return opt(r, '社員'); }).join('')
+      + rest.map(function (r) { return opt(r, 'スタッフ'); }).join('');
+  }
+  // 打った名前 → 人のID（社員＋スタッフ・window.ECS_SHEET_PICK）。見つからなければ空。
+  function ecsSheetPickId(name) {
+    var rows = window.ECS_SHEET_PICK || [];
+    name = (name || '').trim();
+    var flat = name.replace(/[\s　]+/g, '');
+    for (var i = 0; i < rows.length; i++) { if (rows[i][1] === name) return String(rows[i][0]); }
+    for (var j = 0; j < rows.length; j++) { if (String(rows[j][1]).replace(/[\s　]+/g, '') === flat) return String(rows[j][0]); }
     return '';
   }
   // 案件カードを「編集モード」に切り替える（役割/担当/巡回の入力欄を出す）。
@@ -1193,8 +1244,10 @@
   function ecsSheetAddMember(sel) {
     var row = sel.closest('.mrow');
     if (!row || !sel.value.trim()) return;
-    var id = ecsSheetEmpId(sel.value);
-    if (!id) { alert('「' + sel.value + '」は社員名簿に見つかりません。候補から選んでください。'); sel.value = ''; return; }
+    // D枠は社員だけ（sheetDirList）／ほかの空き行は社員＋スタッフ（sheetPickList・2026-12-10）。
+    var isD = sel.classList.contains('d-addname');
+    var id = isD ? ecsSheetEmpId(sel.value) : ecsSheetPickId(sel.value);
+    if (!id) { alert('「' + sel.value + '」は' + (isD ? '社員' : '') + '名簿に見つかりません。候補から選んでください。'); sel.value = ''; return; }
     sel.disabled = true;
     fetch(window.ECS_QUICK_URL, {
       method: 'POST',
@@ -1234,9 +1287,9 @@
     var wrap = el.closest('.m-swapname');
     var sel = wrap ? wrap.querySelector('.m-swapin') : el;   // 名前の入力欄（候補つき・2026-11-11）
     if (!row || !sel) return;
-    var val = remove ? '__remove' : ecsSheetEmpId(sel.value);
+    var val = remove ? '__remove' : ecsSheetPickId(sel.value);   // 社員＋スタッフ（2026-12-10）
     if (!remove && !sel.value.trim()) return;
-    if (!val) { alert('「' + sel.value + '」は社員名簿に見つかりません。候補から選んでください。'); sel.value = ''; return; }
+    if (!val) { alert('「' + sel.value + '」は名簿に見つかりません。候補から選んでください。'); sel.value = ''; return; }
     var pid = row.getAttribute('data-project');
     var oldId = row.getAttribute('data-staff');
     var oldName = sel.getAttribute('data-oldname') || '';

@@ -172,7 +172,8 @@ class AssignBoardController extends Controller
     {
         $out = [];
         foreach ($slots as $s) {
-            if ((string) ($s['placeholder'] ?? '') !== '') {
+            // ⚠ 出さないのはイベプラの印だけ。派遣の印の枠（2026-12-10）は出して、頭に「派遣」と付ける。
+            if ((string) ($s['placeholder'] ?? '') === AssignSlots::EVENT_PLANNER) {
                 continue;
             }
             $out[] = [
@@ -181,6 +182,7 @@ class AssignBoardController extends Controller
                 'note' => (string) ($s['note'] ?? ''),
                 'patrol' => $s['patrol'] ?? null,
                 'remark' => (string) ($s['remark'] ?? ''),
+                'mark' => (string) ($s['placeholder'] ?? ''),   // 「派遣」の印（無ければ空）
             ];
         }
 

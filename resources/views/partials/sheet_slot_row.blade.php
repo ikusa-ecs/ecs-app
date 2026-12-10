@@ -7,8 +7,9 @@
 
   ⚠ 見るだけのときは、書いてある内容だけを出す（空き行は罫線だけ）。
     編集モード（カードに .editing）のときに入力欄が出る＝他の行と同じ考え方。
-  ⚠ 名前の欄から入れられるのは**社員だけ**。スタッフは日別ボード・案件別アサインから
-    （希望や上限を見ながら決める場所なので、ここでは入れない）。
+  ⚠ 名前の欄から社員もスタッフも入れられる（2026-12-10 小沼さん。それまでは社員だけ）。
+    候補はそのカードの希望者（エントリー or その日〇）が上・ほかの人も下に出る（ecsSheetFillPick）。
+    D枠だけは今までどおり社員（イベプラが上）。
   ⚠ 人を入れる保存先は assignments（/entries/assign）＝誰がアサインされているかの正本は1つ。
 --}}
 @php
@@ -54,7 +55,13 @@
         @if ($dAuto)<button type="button" class="dslot-btn" onclick="ecsSheetAddDirectorSlot(this)" title="人はまだ決めず、「イベプラで決める」枠にします（D決めの画面にも目印が出ます）">イベプラ</button>@endif
       </span>
     @else
-    <input class="m-edit m-addname" type="text" list="sheetEmpList" placeholder="＋社員（名前を打つ）" autocomplete="off" title="社員を入れます（仮で入ります）。名前を少し打つと候補が出ます" onchange="ecsSheetAddMember(this)">
+    {{-- 「派遣」の印（2026-12-10 小沼さん）＝この枠は派遣で埋める、の目印。会社・人数はまだ決めない。
+         頼むときは今までどおり日別ボード・派遣一覧から（そこで頼んだ分が「派遣○名」の行になる）。 --}}
+    <select class="m-edit m-mark" title="この枠の印（選ぶと保存）" onchange="ecsSheetSaveSlot(this,'placeholder',this.value)">
+      <option value="">印なし</option>
+      <option value="{{ \App\Support\AssignSlots::DISPATCH }}" {{ $sMark === \App\Support\AssignSlots::DISPATCH ? 'selected' : '' }}>{{ \App\Support\AssignSlots::DISPATCH }}</option>
+    </select>
+    <input class="m-edit m-addname" type="text" list="sheetPickList" placeholder="＋名前を打つ" autocomplete="off" title="社員・スタッフを入れます（仮で入ります）。名前を少し打つと候補が出ます（この案件の希望者が上）" onfocus="ecsSheetFillPick(this)" onchange="ecsSheetAddMember(this)">
     @endif
   </span>
   <span class="c-p">

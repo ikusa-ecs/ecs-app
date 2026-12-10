@@ -25,7 +25,10 @@ use Illuminate\Support\Collection;
 class AssignSlots
 {
     /** 「人は未定だが、誰が出すかは決まっている」ときの印。⚠ 画面に文字を直書きしない。 */
-    public const PLACEHOLDERS = ['イベプラ'];
+    public const PLACEHOLDERS = ['イベプラ', '派遣'];
+
+    /** 「この枠は派遣で埋める」の印（2026-12-10 小沼さん）。会社・人数はまだ決めない目印だけ。人数には数えない。 */
+    public const DISPATCH = '派遣';
 
     /** Dが決まっていないときに入れる印（baba 2026-09-28）。 */
     public const EVENT_PLANNER = 'イベプラ';
