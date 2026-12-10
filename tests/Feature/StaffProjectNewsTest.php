@@ -175,6 +175,18 @@ class StaffProjectNewsTest extends TestCase
         $this->assertFalse($news[0]['mine']);
     }
 
+    /** 公開でも「募集しない（この人数で確定）」の案件は新しい募集として出さない（2026-12-10 小沼さん）。 */
+    public function test_公開でも募集しない案件は新しい募集に出さない(): void
+    {
+        $me = $this->staff();
+        ProjectFactory::new()->published()->create([
+            'start_date' => Carbon::today()->addDays(7)->format('Y-m-d'),
+            'project_name' => '募集しない案件', 'office' => '東京', 'is_recruiting' => false,
+        ]);
+
+        $this->assertCount(0, StaffProjectNews::forPerson($me));
+    }
+
     /** ⚠ 終わった案件の変更は出さない。 */
     public function test_past_projects_are_not_shown(): void
     {

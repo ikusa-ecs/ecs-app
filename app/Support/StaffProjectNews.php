@@ -104,7 +104,12 @@ final class StaffProjectNews
         // ⚠ 公開は拠点ごと（2026-09-30）＝自分の拠点で公開された案件だけ（正本＝OfficePublish）。
         // ＋東北の案件は東北で公開中なら東京のスタッフにも出す（2026-11-20）。募集中タブと同じ正本 StaffOfficeReach を通す
         //   （ここだけ別の式にすると、募集タブに出ている東北の案件の変更がお知らせに出ない）。
+        // ⚠ 募集一覧（StaffPortalController の募集中タブ）と同じく「募集する」案件だけ（2026-12-10 小沼さん）。
+        //   公開でも「募集しない（この人数で確定）」の案件は募集一覧に出ないのに、ここにだけ
+        //   「🆕 新しい募集が出ました」と出ていた（12/9 かんき出版 3/19・サバ研 2/10）。
         $open = StaffOfficeReach::scopeVisibleToStaff(Project::query(), $office)
+            ->where('is_recruiting', true)
+            ->whereNotIn('status', ['完了', '下書き'])
             ->whereNotNull('start_date')
             ->whereDate('start_date', '>=', $today->format('Y-m-d'))
             ->notCancelled()->needsAssign()
@@ -120,7 +125,7 @@ final class StaffProjectNews
             ->whereNotNull('start_date')
             ->whereDate('start_date', '>=', $today->format('Y-m-d'))
             ->notCancelled()->needsAssign()
-            ->get(['id', 'project_name', 'start_date', 'client', 'staff_published'])
+            ->get(['id', 'project_name', 'start_date', 'client', 'staff_published', 'is_recruiting'])
             ->keyBy('id');
 
         if ($projects->isEmpty()) {
@@ -155,7 +160,7 @@ final class StaffProjectNews
             // ⚠ 「新しく出た案件」は、いま公開中のものだけ知らせる。
             //   下書きのまま登録された案件を「案件が追加されました」と出すと、
             //   スタッフには見えない案件の話になってしまう。
-            if ($h->action === 'created' && ! $p->staff_published) {
+            if ($h->action === 'created' && (! $p->staff_published || ! $p->is_recruiting)) {
                 continue;
             }
 
@@ -165,7 +170,7 @@ final class StaffProjectNews
             //     （調整中に戻しただけのことが多く、スタッフを不安にさせるだけ）。
             $action = $h->action;
             if ($h->action === 'updated' && $h->field === 'staff_published') {
-                if ((string) $h->new_value !== self::PUBLISHED_WORD || ! $p->staff_published) {
+                if ((string) $h->new_value !== self::PUBLISHED_WORD || ! $p->staff_published || ! $p->is_recruiting) {
                     continue;
                 }
                 $action = 'created';
