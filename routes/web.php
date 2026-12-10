@@ -524,6 +524,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/calendar-registered/{id}/unmark', [\App\Http\Controllers\ProjectCalendarController::class, 'unmark']);
     Route::post('/calendar-registered/{id}/remove', [\App\Http\Controllers\ProjectCalendarController::class, 'remove']);
     Route::get('/calendar-registered', [\App\Http\Controllers\ProjectCalendarController::class, 'registered']);
+    // コンテンツのかぶり（2026-12-10 小沼さん）＝同じコンテンツ（道具）を使う案件が近い日に重なっていないか。正本＝App\Support\ContentOverlap。社員以上（このグループが tier:employee）。
+    Route::get('/content-overlap', [\App\Http\Controllers\ContentOverlapController::class, 'index']);
     // 車・音響機材の予約＝Googleのリソースカレンダーへの招待（2026-12-02 小沼さん）。正本＝App\Support\GearCalendars。
     // 予約の正はGoogleカレンダー（ECSは表を持たない）。押さえる・外すは案件を直せる人か営業担当（コントローラで確かめる）。
     Route::get('/gear', [\App\Http\Controllers\GearController::class, 'index']);

@@ -35,6 +35,8 @@
              ⚠ 2つとも「管理」から「案件」へ移した（12/3 小沼さん）。門は社員以上（ルートが tier:employee）。 --}}
         <a class="{{ ($active ?? '') === 'calendar_unregistered' ? 'active' : '' }}" href="/calendar-unregistered"><span class="nav-icon">{!! \App\Support\NavIcon::svg('calendar') !!}</span> カレンダー未登録の案件</a>
         <a class="{{ ($active ?? '') === 'gear' ? 'active' : '' }}" href="/gear"><span class="nav-icon">{!! \App\Support\NavIcon::svg('radio') !!}</span> 車・音響機材の空き</a>
+        {{-- コンテンツのかぶり（2026-12-10 小沼さん）＝同じコンテンツの案件が近い日に重なっていないか（道具の取り合い）。正本＝App\Support\ContentOverlap。 --}}
+        <a class="{{ ($active ?? '') === 'content_overlap' ? 'active' : '' }}" href="/content-overlap"><span class="nav-icon">{!! \App\Support\NavIcon::svg('zap') !!}</span> コンテンツのかぶり</a>
         <a class="{{ ($active ?? '') === 'assign_publish' ? 'active' : '' }}" href="/assign-publish"><span class="nav-icon">{!! \App\Support\NavIcon::svg('megaphone') !!}</span> スタッフ公開ボード</a>
         {{-- 編集履歴＝「誰がいつ何を変えたか」。複数人で同じ案件を触るときの言った言わないを防ぐ。 --}}
         <a class="{{ ($active ?? '') === 'project_history' ? 'active' : '' }}" href="/project-history"><span class="nav-icon">{!! \App\Support\NavIcon::svg('history') !!}</span> 編集履歴</a>

@@ -28,14 +28,14 @@ class MyMenu
         'eventplus' => [
             'label' => 'イベプラ向け',
             'keys' => ['/dashboard', '/mypage', '/employee-availability', '/assign-sheet', '/sizes', '/gear', '/assign', '/assign-director',
-                '/entries', '/staff', '/employees', '/dispatch-list', '/broadcast-list', '/experience', '/paper-stock', '/finance-reminder', '/guide'],
+                '/entries', '/staff', '/employees', '/dispatch-list', '/broadcast-list', '/experience', '/paper-stock', '/content-overlap', '/finance-reminder', '/guide'],
         ],
         'assign' => [
             'label' => 'アサイン担当向け',
             'keys' => ['/dashboard', '/mypage', '/employee-availability', '/assign-sheet', '/assign-publish', '/assign-dashboard', '/assign',
                 '/assign-detail', '/pickup', '/assign-director', '/entries', '/auto-assign-month', '/rookies', '/dispatch-list', '/experience',
                 '/staff', '/employees', '/gear', '/projects', '/past-projects', '/project-history', '/finance-reminder', '/broadcast-list',
-                'popup:assign-wishlist', '/paper-stock', '/sizes', '/calendar-unregistered', '/account-new', '/imports', '/sf-inbox',
+                'popup:assign-wishlist', '/paper-stock', '/content-overlap', '/sizes', '/calendar-unregistered', '/account-new', '/imports', '/sf-inbox',
                 '/settings', '/guide'],
         ],
     ];

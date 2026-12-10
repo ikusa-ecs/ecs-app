@@ -46,6 +46,7 @@ class OfficeSwitchCoverageTest extends TestCase
         '/calendar-registered',   // カレンダー登録済みの案件（2026-12-01 に追加）
         '/admin-console',         // Administrator（権限の変更）（2026-12-02 に追加・小沼さん「全拠点と拠点ごとを選べるように」）
         '/gear',                  // 車・音響機材の空き一覧（2026-12-02 に追加）
+        '/content-overlap',       // コンテンツのかぶり（2026-12-10 に追加）
     ];
 
     private function admin(): Person
