@@ -372,10 +372,11 @@
       @if (!empty($driveFolder['url']))
         <a href="{{ $driveFolder['url'] }}" target="_blank" rel="noopener noreferrer" style="display:inline-block; padding:6px 14px; border:2px solid #15803d; border-radius:8px; background:#fff; color:#15803d; font-weight:700; text-decoration:none;">📁 ドライブのフォルダを開く</a>
       @elseif (!empty($driveFolder['allowed']) && !empty($driveFolder['canCreate']))
-        <form method="POST" action="/project-drive-folder/{{ urlencode($driveFolder['id']) }}/create" style="margin:0;" onsubmit="return confirm('ドライブにこの案件のフォルダを作り、運営シートなどのひな形をコピーします。よろしいですか？');">
-          @csrf
-          <button type="submit" class="btn" style="padding:6px 14px; border:2px solid #15803d; color:#15803d; font-weight:700;">📁 ドライブのフォルダを作る</button>
-        </form>
+        {{-- ⚠ ここは案件フォーム（projForm）の中。<form> を入れ子にすると、ブラウザは内側の </form> で
+             案件フォームまで閉じてしまい、これより下の欄（開催日・運営人数など）が「確定」で送られなくなる
+             （2026-12-04〜12-14 に実際に起きた）。フォーム本体は projForm の外（下の driveFolderForm）に置き、
+             ボタンは form="driveFolderForm" でそちらを送る。 --}}
+        <button type="submit" form="driveFolderForm" class="btn" style="padding:6px 14px; border:2px solid #15803d; color:#15803d; font-weight:700;">📁 ドライブのフォルダを作る</button>
         <span style="font-size:12px;">あなたのGoogle名義で作ります（コンテンツの親フォルダの中に作り、ひな形をコピー）</span>
       @elseif (!empty($driveFolder['allowed']) && !empty($driveFolder['configured']))
         <a href="/google-calendar/connect?back={{ urlencode('/project-form?project='.$driveFolder['id']) }}" style="font-size:12px;">📁 フォルダも作るには、Googleと連携し直してください</a>
@@ -1206,6 +1207,12 @@
       </div>
 @endverbatim
 </form>
+{{-- 「📁 ドライブのフォルダを作る」の送り先。⚠ 案件フォームの中に入れない（入れ子で案件フォームが途中で切れる）。 --}}
+@if (!empty($driveFolder) && empty($driveFolder['url']) && !empty($driveFolder['allowed']) && !empty($driveFolder['canCreate']))
+<form id="driveFolderForm" method="POST" action="/project-drive-folder/{{ urlencode($driveFolder['id']) }}/create" style="display:none;" onsubmit="return confirm('ドライブにこの案件のフォルダを作り、運営シートなどのひな形をコピーします。よろしいですか？');">
+  @csrf
+</form>
+@endif
 
 {{-- ===== 編集履歴（先-1・2026-08-18）=====
      編集で開いたときだけ出す。複製で開いたときは「元の案件」の履歴になってしまうので出さない。
