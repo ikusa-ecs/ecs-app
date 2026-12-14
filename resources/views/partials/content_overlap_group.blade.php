@@ -7,9 +7,10 @@
   $coNotes = $notes ?? [];
   $coAdjN = count(array_filter($g['items'], fn ($i) => (($coNotes[$i['id']]['status'] ?? '') === '要調整')));
 @endphp
-<div class="co-card {{ $g['inner'] ? 'is-inner' : 'is-cross' }} {{ $coAdjN ? 'has-adj' : '' }}">
+<div class="co-card {{ $g['inner'] ? 'is-inner' : 'is-cross' }} {{ ($g['kind'] ?? '') === 'goods' ? 'is-goods' : '' }} {{ $coAdjN ? 'has-adj' : '' }}">
   <div class="co-head">
     <span class="co-when">{{ \App\Http\Controllers\ContentOverlapController::dayLabel($g['from']) }}@if ($g['to'] !== $g['from'])〜{{ \App\Http\Controllers\ContentOverlapController::dayLabel($g['to']) }}@endif</span>
+    @if (($g['kind'] ?? '') === 'goods')<span class="co-badge goods">同じ物品</span>@endif
     <b class="co-name">{{ $g['label'] }}</b>
     <span class="co-count">{{ $g['count'] }}件</span>
     @if ($g['inner'])<span class="co-badge inner">拠点内</span>@endif
@@ -17,6 +18,13 @@
     @if ($coAdjN)<span class="co-badge adj">要調整{{ $coAdjN > 1 ? ' '.$coAdjN.'件' : '' }}</span>@endif
     @if ($showOffice)<span class="co-office">{{ $office }}</span>@endif
   </div>
+  @if (($g['kind'] ?? '') === 'goods' && ! empty($g['goods']))
+    @php
+      $coShowN = \App\Support\ContentOverlap::GOODS_SHOW;
+      $coRest = count($g['goods']) - $coShowN;
+    @endphp
+    <div class="co-goods" title="{{ implode('・', $g['goods']) }}"><b>かぶる物品：</b>{{ implode('・', array_slice($g['goods'], 0, $coShowN)) }}@if ($coRest > 0) ほか{{ $coRest }}件@endif</div>
+  @endif
   <ul class="co-items">
     @foreach ($g['items'] as $it)
       @php

@@ -23,6 +23,14 @@
   .co-empty { background: var(--panel); border: 1px dashed var(--line); border-radius: 10px; padding: 18px; font-size: 13px; color: var(--muted); }
   .co-card { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-left: 5px solid var(--warn); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; }
   .co-card.is-cross { border-left-color: var(--info-line); }
+  /* 物品のかぶり（別のコンテンツ・2026-12-14）：左の帯を点線にして、同じコンテンツのかぶりと見分ける */
+  .co-card.is-goods { border-left-style: dashed; }
+  .co-badge.goods { background: var(--brand-soft); color: var(--brand-ink); border-color: var(--brand); }
+  .co-goods { font-size: 12.5px; margin-top: 6px; color: var(--ink); }
+  .co-goods b { color: var(--muted); font-weight: 700; }
+  .co-subh { font-size: 13px; margin: 14px 0 6px; color: var(--ink); }
+  .co-subh small { font-weight: 400; color: var(--muted); }
+  .co-chip.goods { font-style: italic; }
   .co-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13.5px; }
   .co-when { font-weight: 700; }
   .co-count { font-weight: 700; color: var(--danger-ink); }
@@ -100,7 +108,8 @@
     <b>同じコンテンツ（道具）を使う案件が近い日に重なっていないか</b>を、月ごとに見る画面です。道具の取り合い・移動の準備に気づくために使います。<br>
     いまは<b>{{ $days === \App\Support\ContentOverlap::SAME_DAY ? '同じ日だけ' : '日付の差が'.$coGap.'日以内' }}</b>をかぶりとして出しています。
     <span class="co-badge inner">拠点内</span>＝同じ拠点の案件どうし／<span class="co-badge cross">他拠点とも</span>＝ほかの拠点にも同じコンテンツの案件があります。
-    運動会・NEW運動会・戦国運動会・防災運動会は同じ道具なので1つにまとめて数えます。同じ会社の案件どうしだけなら出しません。各案件にD（SDがいればSDも）・人数・チーム数と、その案件のほかのコンテンツ（＋○○）も出ます。キャンセル・下書き・完了の案件は出しません。
+    運動会・NEW運動会・戦国運動会・防災運動会は同じ道具なので1つにまとめて数えます。
+    <span class="co-badge goods">同じ物品</span>＝コンテンツはちがうけれど、物品マスタで同じ物品（刀・のぼり・テントなど）を使う案件です（一覧では各拠点の下のほうにまとめて出ます）。椅子・机・音響などどこにでもある物は数えません。同じ会社の案件どうしだけなら出しません。各案件にD（SDがいればSDも）・人数・チーム数と、その案件のほかのコンテンツ（＋○○）も出ます。キャンセル・下書き・完了の案件は出しません。
   </p>
 
   @include('partials.office_switch')
@@ -128,7 +137,12 @@
     @foreach ($sections as $s)
       <div class="co-sec">
         @if ($showOffice)<h3>{{ $s['office'] }}（{{ count($s['groups']) }}）</h3>@endif
+        @php $coGoodsHead = false; @endphp
         @foreach ($s['groups'] as $g)
+          @if (($g['kind'] ?? '') === 'goods' && ! $coGoodsHead)
+            @php $coGoodsHead = true; @endphp
+            <h4 class="co-subh">同じ物品を使う（別のコンテンツ）<small>　コンテンツはちがうけれど、同じ物品を使います</small></h4>
+          @endif
           @include('partials.content_overlap_group', ['g' => $g, 'office' => $s['office'], 'showOffice' => false, 'canSeeAll' => $canSeeAll])
         @endforeach
       </div>
@@ -170,7 +184,7 @@
                   $coDayN = count(array_filter($x['group']['items'], fn ($i) => $i['ymd'] === $c['ymd']));
                   $coSpan = \Illuminate\Support\Carbon::parse($x['group']['from'])->format('n/j') . '〜' . \Illuminate\Support\Carbon::parse($x['group']['to'])->format('n/j');
                 @endphp
-                <span class="co-chip {{ $x['group']['inner'] ? 'inner' : 'cross' }}" title="{{ $x['group']['label'] }}：この日{{ $coDayN }}件（{{ $coSpan }}で計{{ $x['group']['count'] }}件）">@if ($showOffice){{ $x['office'] }} @endif{{ $x['group']['label'] }}</span>
+                <span class="co-chip {{ $x['group']['inner'] ? 'inner' : 'cross' }} {{ ($x['group']['kind'] ?? '') === 'goods' ? 'goods' : '' }}" title="{{ ($x['group']['kind'] ?? '') === 'goods' ? '同じ物品：' : '' }}{{ $x['group']['label'] }}：この日{{ $coDayN }}件（{{ $coSpan }}で計{{ $x['group']['count'] }}件）">@if ($showOffice){{ $x['office'] }} @endif{{ ($x['group']['kind'] ?? '') === 'goods' ? '物品：' : '' }}{{ $x['group']['label'] }}</span>
                 <span class="co-sub"><b>この日{{ $coDayN }}件</b>・前後で計{{ $x['group']['count'] }}件</span>
               @endforeach
               @if (count($coList) > 3)<span class="co-chip">ほか{{ count($coList) - 3 }}</span>@endif

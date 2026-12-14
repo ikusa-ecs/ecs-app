@@ -25,6 +25,11 @@ use Illuminate\Support\Collection;
  *    （同じキットを続けて使うだけなので）。かぶりは「ちがうイベントが2つ以上」のときだけ。
  *  ・拠点は「運営する拠点」＝巻き取りがあれば巻き取った拠点、無ければ登録した拠点（空は東京）。
  *    拠点内＝その拠点の案件どうしでかぶり／他拠点とも＝ほかの拠点の案件とも幅以内で重なる。
+ *
+ * 【物品のかぶり（別のコンテンツ）】2026-12-14 小沼さん
+ *  ・ちがうコンテンツでも、物品マスタ（GoodsMaster）でしぼった物品が1つ以上同じなら、その2つのコンテンツの組で同じように見る
+ *    （幅・拠点・同じ会社どうしは出さない、の決めは上と同じ）。カードは kind=goods・かぶる物品名は goods。
+ *  ・同じコンテンツ（なかま）を使う案件どうしは上のカードで出ているので、物品のほうでは数えない。
  */
 final class ContentOverlap
 {
@@ -36,11 +41,16 @@ final class ContentOverlap
 
     /**
      * 同じ道具を使う「なかま」。ここに入れたコンテンツは、別々の名前でも同じものとして数える。
-     * ⚠ 組を足すときはここに1行。CT-140 防災運動会も入れる（小沼さん 2026-12-10）。
+     * ⚠ 組を足すときはここに1行。防災運動会も入れる（小沼さん 2026-12-10）。
+     * ⚠ コンテンツの**名前**で書く（2026-12-14）。はじめはIDで書いていたが、手元のDBと本番でIDの中身がちがい
+     *   （本番は CT-001＝会議室・運動会＝CT-112 など。ContentGenre::INITIAL 参照）、本番では別のコンテンツがなかまになっていたため。
      */
     public const GROUPS = [
-        '運動会' => ['label' => '運動会（NEW・戦国・防災ふくむ）', 'ids' => ['CT-001', 'CT-102', 'CT-129', 'CT-140']],
+        '運動会' => ['label' => '運動会（NEW・戦国・防災ふくむ）', 'names' => ['運動会', 'NEW運動会', '戦国運動会', '防災運動会']],
     ];
+
+    /** 物品のかぶりのカードに出す物品名の数（多いときは「ほか○件」）。 */
+    public const GOODS_SHOW = 6;
 
     /** 月のはじめ・終わりをまたぐかぶりも拾うため、前後に読む日数。 */
     public const MARGIN_DAYS = 14;
@@ -57,16 +67,39 @@ final class ContentOverlap
         return preg_replace('/[\s\x{3000}]+/u', '', trim($name)) ?? trim($name);
     }
 
-    /** そのコンテンツIDが入っている「なかま」のキー（無ければ null）。 */
-    public static function groupOf(string $id): ?string
+    /** そのコンテンツ名が入っている「なかま」のキー（無ければ null）。名前は空白を無視して合わせる。 */
+    public static function groupOf(string $name): ?string
     {
+        $n = self::normName($name);
+        if ($n === '') {
+            return null;
+        }
         foreach (self::GROUPS as $key => $g) {
-            if (in_array($id, $g['ids'], true)) {
-                return $key;
+            foreach ($g['names'] as $gn) {
+                if (self::normName($gn) === $n) {
+                    return $key;
+                }
             }
         }
 
         return null;
+    }
+
+    /**
+     * かぶりを見るキーが使う物品（品名の形 → 品名）。なかまは全員ぶんを合わせる。正本は GoodsMaster。
+     */
+    public static function goodsOfKey(string $key, string $name): array
+    {
+        if (str_starts_with($key, 'g:')) {
+            $out = [];
+            foreach (self::GROUPS[substr($key, 2)]['names'] ?? [] as $gn) {
+                $out += GoodsMaster::goodsFor($gn);
+            }
+
+            return $out;
+        }
+
+        return GoodsMaster::goodsFor($name);
     }
 
     /** 案件を運営する拠点（巻き取りがあれば巻き取った拠点・無ければ登録した拠点・空は東京）。 */
@@ -92,10 +125,14 @@ final class ContentOverlap
         $out = [];
         $add = function (?string $id, string $name) use (&$out, $master) {
             if ($id !== null && $id !== '') {
-                $g = self::groupOf($id);
+                $g = self::groupOf((string) ($master[$id] ?? $name));
                 $key = $g !== null ? 'g:'.$g : 'id:'.$id;
                 $label = $g !== null ? self::GROUPS[$g]['label'] : (string) ($master[$id] ?? $name);
                 $actual = (string) ($master[$id] ?? $name);
+            } elseif (($g = self::groupOf($name)) !== null) {
+                $key = 'g:'.$g;
+                $label = self::GROUPS[$g]['label'];
+                $actual = $name;
             } else {
                 $key = 'name:'.self::normName($name);
                 $label = $name;
@@ -144,6 +181,7 @@ final class ContentOverlap
         // キーごとに「1案件1行」を集める。
         $byKey = [];
         $labels = [];
+        $keyNames = [];   // キー → 台帳の名前（物品リストを引くため）
         foreach ($projects as $p) {
             try {
                 if (! $p->start_date) {
@@ -153,10 +191,14 @@ final class ContentOverlap
                 $office = self::operatingOffice($p);
                 $keys = self::keysOf($p, $master, $nameToId);
                 $allNames = array_column($keys, 'name');
+                $allKeys = array_column($keys, 'key');
                 foreach ($keys as $k) {
                     $labels[$k['key']] ??= $k['label'];
+                    $keyNames[$k['key']] ??= $k['name'];
                     $byKey[$k['key']][] = [
                         'id' => (string) $p->id,
+                        'key' => $k['key'],
+                        'keys' => $allKeys,   // その案件が使うキー全部（物品のかぶりで「同じコンテンツどうし」を外すため）
                         // かぶりは「ちがう会社の案件どうし」だけ数える（小沼さん 12/10「同じ会社さんで同じコンテンツのみなら表示しなくていい」）。
                         // 会社名が空なら、これまでどおりイベント（連日は親）単位。
                         'root' => ($cl = ClientName::normalize((string) ($p->client ?? ''))) !== null && $cl !== ''
@@ -207,63 +249,117 @@ final class ContentOverlap
         };
 
         $result = [];   // office => groups
+
+        // まとまり1つ（$comp）を拠点ごとに見て、出すものを $result に足す。
+        // $conflict(x, y)＝その2件が「かぶり」になる組か（幅以内かどうかは別に見る）。
+        //  ・同じコンテンツ：ちがうイベント（会社）どうし
+        //  ・物品：ちがうイベントで、かつ同じコンテンツを使っていない組（同じコンテンツなら上のカードで出ている）
+        $emit = function (array $comp, callable $conflict, array $card) use (&$result, $scope, $ym, $gap, $sortItems) {
+            $near = fn (array $x, array $y) => $x['date']->diffInDays($y['date'], true) <= $gap && $conflict($x, $y);
+            $offices = array_values(array_unique(array_column($comp, 'office')));
+            foreach ($offices as $office) {
+                if ($scope !== null && $office !== $scope) {
+                    continue;
+                }
+                $own = array_values(array_filter($comp, fn ($i) => $i['office'] === $office));
+                $ownRoots = array_unique(array_column($own, 'root'));
+                // その月に自拠点の案件が無いまとまりは出さない。
+                if (! array_filter($own, fn ($i) => substr($i['ymd'], 0, 7) === $ym)) {
+                    continue;
+                }
+                // 拠点内：自拠点の案件どうしで、幅以内のかぶりの組があるか。
+                $inner = false;
+                $n = count($own);
+                for ($a = 0; $a < $n && ! $inner; $a++) {
+                    for ($b = $a + 1; $b < $n; $b++) {
+                        if ($near($own[$a], $own[$b])) {
+                            $inner = true;
+                            break;
+                        }
+                    }
+                }
+                // 他拠点とも：ほかの拠点の案件で、自拠点のどれかと幅以内のかぶりになるもの（同じイベントは除く）。
+                $others = array_values(array_filter($comp, function ($i) use ($office, $own, $ownRoots, $near) {
+                    if ($i['office'] === $office || in_array($i['root'], $ownRoots, true)) {
+                        return false;
+                    }
+                    foreach ($own as $o) {
+                        if ($near($o, $i)) {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                }));
+                $cross = (bool) $others;
+                if (! $inner && ! $cross) {
+                    continue;
+                }
+                $shown = array_merge(
+                    array_map(fn ($i) => $i + ['own' => true], $own),
+                    array_map(fn ($i) => $i + ['own' => false], $others)
+                );
+                $sortItems($shown);
+                $result[$office][] = $card + [
+                    'from' => $shown[0]['ymd'],
+                    'to' => end($shown)['ymd'],
+                    'inner' => $inner,
+                    'cross' => $cross,
+                    'count' => count($shown),
+                    'items' => array_map(fn ($i) => array_diff_key($i, ['date' => 1, 'keys' => 1, 'key' => 1]), $shown),
+                ];
+            }
+        };
+
+        // 1. 同じコンテンツ（なかま）のかぶり（これまでどおり）。
+        $sameEvent = fn (array $x, array $y) => $x['root'] !== $y['root'];
         foreach ($byKey as $key => $items) {
             $sortItems($items);
             foreach ($chain($items) as $comp) {
                 if ($roots($comp) < 2) {
                     continue;
                 }
-                $offices = array_values(array_unique(array_column($comp, 'office')));
-                foreach ($offices as $office) {
-                    if ($scope !== null && $office !== $scope) {
-                        continue;
-                    }
-                    $own = array_values(array_filter($comp, fn ($i) => $i['office'] === $office));
-                    $ownRoots = array_unique(array_column($own, 'root'));
-                    // その月に自拠点の案件が無いまとまりは出さない。
-                    if (! array_filter($own, fn ($i) => substr($i['ymd'], 0, 7) === $ym)) {
-                        continue;
-                    }
-                    // 拠点内：自拠点の案件だけで鎖をつないで、ちがうイベントが2つ以上のまとまりがあるか。
-                    $inner = false;
-                    foreach ($chain($own) as $oc) {
-                        if ($roots($oc) >= 2) {
-                            $inner = true;
-                            break;
-                        }
-                    }
-                    // 他拠点とも：ほかの拠点の案件で、自拠点のどれかと幅以内のもの（同じイベントは除く）。
-                    $others = array_values(array_filter($comp, function ($i) use ($office, $own, $ownRoots, $gap) {
-                        if ($i['office'] === $office || in_array($i['root'], $ownRoots, true)) {
-                            return false;
-                        }
-                        foreach ($own as $o) {
-                            if ($o['date']->diffInDays($i['date'], true) <= $gap) {
-                                return true;
-                            }
-                        }
+                $emit($comp, $sameEvent, ['kind' => 'content', 'key' => $key, 'label' => $labels[$key] ?? $key, 'goods' => []]);
+            }
+        }
 
-                        return false;
-                    }));
-                    $cross = (bool) $others;
-                    if (! $inner && ! $cross) {
+        // 2. 別のコンテンツだが同じ物品を使うかぶり（2026-12-14 小沼さん）。物品リストの正本は GoodsMaster。
+        //    コンテンツの組（A・B）ごとに、しぼった物品が1つ以上かぶれば、AかBを使う案件を並べて同じように見る。
+        $goods = [];
+        foreach ($keyNames as $key => $name) {
+            $g = self::goodsOfKey($key, $name);
+            if ($g) {
+                $goods[$key] = $g;
+            }
+        }
+        $gKeys = array_keys($goods);
+        sort($gKeys);
+        $goodsConflict = fn (array $x, array $y) => $x['root'] !== $y['root']
+            && $x['key'] !== $y['key']
+            && ! array_intersect($x['keys'], $y['keys']);
+        for ($a = 0, $kn = count($gKeys); $a < $kn; $a++) {
+            for ($b = $a + 1; $b < $kn; $b++) {
+                $ka = $gKeys[$a];
+                $kb = $gKeys[$b];
+                $shared = array_values(array_intersect_key($goods[$ka], $goods[$kb]));
+                if (! $shared) {
+                    continue;
+                }
+                // 1案件1行（AとBの両方を使う案件は1行にまとめる）。
+                $items = [];
+                foreach (array_merge($byKey[$ka], $byKey[$kb]) as $it) {
+                    $items[$it['id']] ??= $it;
+                }
+                $items = array_values($items);
+                $sortItems($items);
+                $la = $labels[$ka] ?? $ka;
+                $lb = $labels[$kb] ?? $kb;
+                [$la, $lb] = strcmp($la, $lb) <= 0 ? [$la, $lb] : [$lb, $la];
+                foreach ($chain($items) as $comp) {
+                    if ($roots($comp) < 2 || count(array_unique(array_column($comp, 'key'))) < 2) {
                         continue;
                     }
-                    $shown = array_merge(
-                        array_map(fn ($i) => $i + ['own' => true], $own),
-                        array_map(fn ($i) => $i + ['own' => false], $others)
-                    );
-                    $sortItems($shown);
-                    $result[$office][] = [
-                        'key' => $key,
-                        'label' => $labels[$key] ?? $key,
-                        'from' => $shown[0]['ymd'],
-                        'to' => end($shown)['ymd'],
-                        'inner' => $inner,
-                        'cross' => $cross,
-                        'count' => count($shown),
-                        'items' => array_map(fn ($i) => array_diff_key($i, ['date' => 1]), $shown),
-                    ];
+                    $emit($comp, $goodsConflict, ['kind' => 'goods', 'key' => 'goods:'.$ka.'|'.$kb, 'label' => $la.' × '.$lb, 'goods' => $shared]);
                 }
             }
         }
@@ -271,7 +367,8 @@ final class ContentOverlap
         // 並び：拠点は officeOrder の順（無い拠点は後ろ）・まとまりは始まりの日→名前の順。
         $sections = [];
         foreach ($result as $office => $groups) {
-            usort($groups, fn ($a, $b) => [$a['from'], $a['label']] <=> [$b['from'], $b['label']]);
+            // 同じコンテンツのかぶりが先、物品のかぶり（別のコンテンツ）は後ろにまとめる。
+            usort($groups, fn ($a, $b) => [$a['kind'] === 'goods', $a['from'], $a['label']] <=> [$b['kind'] === 'goods', $b['from'], $b['label']]);
             $sections[] = ['office' => (string) $office, 'groups' => $groups];
         }
         usort($sections, function ($a, $b) use ($officeOrder) {
