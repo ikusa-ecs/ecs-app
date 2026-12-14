@@ -298,6 +298,19 @@
 @endpush
 
 @section('content')
+{{-- 保存を断られて戻ってきたとき（2026-12-14 小沼さん「確定を押したら画面が読み直されて入力が消えた」）。
+     ⚠ これまでは理由を出さず、打ち込んだ内容も捨てて開き直していた＝黙って保存されない状態だった。
+     理由をここに出し、打ち込んだ内容は下の restoreOldInput() で戻す。 --}}
+@if ($errors->any())
+<div id="saveErrorBox" class="mock-note" style="background:#fef2f2;border:2px solid #dc2626;color:#991b1b;font-weight:600;">
+  ⚠ <b>まだ保存されていません。</b>次の理由で保存できませんでした。打ち込んだ内容は残してあるので、直してからもう一度「確定」を押してください。
+  <ul style="margin:6px 0 0 18px;">
+    @foreach ($errors->all() as $msg)
+      <li>{{ $msg }}</li>
+    @endforeach
+  </ul>
+</div>
+@endif
 <form id="projForm" method="POST" action="/project-form">
 @csrf
 <input type="hidden" name="content_names" id="contentNamesField">
@@ -1247,6 +1260,8 @@
 @push('scripts')
 {{-- 編集モードの値（Bladeが直接埋め込む生出力。新規登録のときは null）。 --}}
 <script>window.ECS_EDIT = @json($editProject ?? null);</script>
+{{-- 保存を断られて戻ってきたときの「打ち込んだ内容」（2026-12-14）。ふだんは null。 --}}
+<script>window.ECS_OLD = @json(session()->getOldInput() ?: null);</script>
 {{-- SFの受信箱の「✏ 編集」で開いたとき（2026-12-04）。下のボタンを「保存」1つにして、戻る先を受信箱にする。
      ⚠ ボタンの欄は Blade を解釈しない区間なので、ここ（区間の外）からJSで変える。 --}}
 <script>
@@ -2617,6 +2632,59 @@
       note.style.display = '';
     }
   }
+
+  // ===== 保存を断られて戻ってきたら、打ち込んだ内容を戻す（2026-12-14 小沼さん）=====
+  // ⚠ 編集のときは applyEdit() がDBの値（＝直す前）を入れるので、そのあとで上書きする。
+  //   戻さないと「確定を押したら入力が消えた」に見える（実際は保存されていない）。
+  (function restoreOldInput() {
+    const O = window.ECS_OLD;
+    if (!O || typeof O !== 'object') return;
+    const form = document.getElementById('projForm');
+    const touched = [];
+    Object.keys(O).forEach(function (key) {
+      if (key === '_token') return;
+      try {
+        if (key === 'content_names' || key === 'oneoff_content_names') {
+          const list = String(O[key] || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+          const target = key === 'content_names' ? selectedContents : oneOffContents;
+          target.length = 0;
+          list.forEach(function (n) { target.push(n); });
+          return;
+        }
+        const val = O[key];
+        const isArr = Array.isArray(val);
+        const names = isArr ? [key + '[]'] : [key];
+        // share_kinds[福岡] のような「名前つきの組」
+        if (val && typeof val === 'object' && !isArr) {
+          Object.keys(val).forEach(function (k) { setField(key + '[' + k + ']', val[k]); });
+          return;
+        }
+        names.forEach(function (n) { setField(n, val); });
+      } catch (e) { console.error(e); }
+    });
+    // 送られてこなかったチェック欄＝外していた（チェックは外すと送られない）
+    form.querySelectorAll('input[type=checkbox][name]').forEach(function (el) {
+      const base = el.name.replace(/\[.*$/, '');
+      if (!(base in O) && el.checked) { el.checked = false; touched.push(el); }
+    });
+    function setField(name, val) {
+      const els = form.querySelectorAll('[name="' + name.replace(/"/g, '\\"') + '"]');
+      const vals = Array.isArray(val) ? val.map(String) : [val == null ? '' : String(val)];
+      els.forEach(function (el) {
+        if (el.type === 'radio') { el.checked = vals.indexOf(el.value) !== -1; }
+        else if (el.type === 'checkbox') { el.checked = vals.indexOf(el.value) !== -1 || (vals[0] === 'on' && el.value === 'on'); }
+        else if (el.type === 'hidden' || el.type === 'file') { return; }
+        else { el.value = vals[0]; }
+        touched.push(el);
+      });
+    }
+    renderContentTags();
+    touched.forEach(function (el) { el.dispatchEvent(new Event('change', { bubbles: true })); });
+    if (typeof updateDow === 'function') updateDow();
+    if (typeof refreshAllNeed === 'function') refreshAllNeed();
+    const box = document.getElementById('saveErrorBox');
+    if (box && box.scrollIntoView) box.scrollIntoView({ block: 'center' });
+  })();
 
 </script>
 @endverbatim
