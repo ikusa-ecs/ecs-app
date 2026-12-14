@@ -3151,5 +3151,6 @@
     // 初期描画
     renderJobs();
   </script>
+@include('partials.error_watch_js')
 </body>
 </html>

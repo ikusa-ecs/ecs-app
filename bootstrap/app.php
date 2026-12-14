@@ -56,6 +56,8 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\RecordAssignmentHistory::class,
             // 見るだけ専用の共有アカウント（Claude用）の書き込みを全部ことわる（2026-12-04 小沼さん・案A）。
             \App\Http\Middleware\BlockReadOnlyWrites::class,
+            // 保存を断られた（入力チェックで戻された）を見張る（2026-12-14）。正本＝App\Support\ErrorWatch
+            \App\Http\Middleware\RecordRejectedSaves::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
@@ -66,6 +68,12 @@ return Application::configure(basePath: dirname(__DIR__))
         //   D決めの都度保存・メモがまさにこれに当たるので、
         //   Accept: application/json（＝裏での保存）のときはJSONで返す。
         //   ⚠ ふつうの画面のフォーム送信は今までどおり（前のページへ戻ってエラー文を出す）。
+        // サーバーのエラー（500）を見張ってチャットワークへ（2026-12-14 小沼さん）。正本＝App\Support\ErrorWatch
+        // ⚠ 404・権限・入力ちがい・期限切れは知らせない（ErrorWatch::shouldWatch）。ログへの記録はこれまでどおり。
+        $exceptions->report(function (\Throwable $e) {
+            \App\Support\ErrorWatch::server($e);
+        });
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
