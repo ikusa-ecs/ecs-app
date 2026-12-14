@@ -1,0 +1,90 @@
+// 案件の登録・編集を「確定」まで押して、本当に保存されたかを開き直して確かめる（2026-12-14）。
+// きっかけ＝12/4〜14、案件編集の「確定」で開催日・人数が送られず保存されなかった（画面では入っていた）。
+import { test, expect } from '@playwright/test';
+import { login, watch, orphanFields } from './helpers.mjs';
+
+async function pickContent(page, name) {
+  await page.fill('#contentSearch', name);
+  await page.waitForTimeout(300);
+  const item = page.locator('#contentSuggest .item').first();
+  await item.dispatchEvent('mousedown');
+  await expect(page.locator('#contentBox')).toContainText(name);
+}
+
+test('新しい案件を登録 → 一覧に出る → 編集で開催日・人数・備考を変えて確定 → 開き直すと変わっている', async ({ page }) => {
+  const problems = watch(page);
+  await login(page, 'admin');
+
+  // ---- 登録 ----
+  await page.goto('/project-form');
+  expect(await orphanFields(page, '#projForm'), 'フォームの外にこぼれた欄（確定で送られない）').toEqual([]);
+  const stamp = 'E2E' + Date.now().toString().slice(-6);
+  await pickContent(page, '水合戦');
+  await page.fill('#startDate', '2027-03-10');
+  await page.fill('#requiredCount', '7');
+  await page.fill('#client', stamp + '株式会社');
+  await page.fill('textarea[name="note"]', '通し試験 ' + stamp);
+  await Promise.all([page.waitForNavigation(), page.click('button:has-text("確定")')]);
+  await expect(page, '登録のあと一覧に戻っていない（保存を断られた？）').toHaveURL(/\/projects/);
+  // 登録した案件のIDは「保存しました。（ID: P-…）」の知らせから読む（一覧は今月だけを出すので探さない）
+  const saved = await page.locator('body').innerText();
+  const m = saved.match(/を「募集中」で保存しました。（ID: ([^）]+)）/);
+  const id = m ? m[1] : null;
+  expect(id, '登録できた知らせ（ID）が出ていない').toBeTruthy();
+
+  // ---- 編集（開催日・人数・備考を変える）----
+  await page.goto('/project-form?project=' + encodeURIComponent(id));
+  expect(await orphanFields(page, '#projForm'), 'フォームの外にこぼれた欄（確定で送られない）').toEqual([]);
+  await expect(page.locator('#startDate')).toHaveValue('2027-03-10');
+  await page.fill('#startDate', '2027-03-12');
+  await page.fill('#requiredCount', '9');
+  await page.fill('textarea[name="note"]', '通し試験 直した ' + stamp);
+  await Promise.all([page.waitForNavigation(), page.click('button:has-text("確定")')]);
+  await expect(page, '編集のあと一覧に戻っていない（保存を断られた？）').toHaveURL(/\/projects/);
+
+  // ---- 開き直して確かめる ----
+  await page.goto('/project-form?project=' + encodeURIComponent(id));
+  await expect(page.locator('#startDate')).toHaveValue('2027-03-12');
+  await expect(page.locator('#requiredCount')).toHaveValue('9');
+  await expect(page.locator('textarea[name="note"]')).toHaveValue('通し試験 直した ' + stamp);
+  await expect(page.locator('#saveErrorBox')).toHaveCount(0);
+
+  expect(problems).toEqual([]);
+});
+
+test('人数を空にして確定 → 理由が赤枠で出て、打ち込んだ内容は残る', async ({ page }) => {
+  await login(page, 'admin');
+  await page.goto('/projects');
+  const href = await page.locator('a[href*="project-form?project="]').first().getAttribute('href');
+  await page.goto(href);
+  await page.fill('#startDate', '2027-04-01');
+  await page.fill('textarea[name="note"]', '残るかの確認');
+  // 画面のチェックを通らない送り方で、サーバーに断らせる
+  await page.evaluate(() => {
+    document.getElementById('requiredCount').value = '';
+    document.getElementById('countTentative').checked = false;
+    document.getElementById('noAssign').checked = false;
+    document.getElementById('intentField').value = 'publish';
+    document.getElementById('contentNamesField').value = selectedContents.join(',');
+    document.getElementById('projForm').submit();
+  });
+  await page.waitForLoadState('load');
+  await expect(page.locator('#saveErrorBox')).toContainText('まだ保存されていません');
+  await expect(page.locator('#startDate')).toHaveValue('2027-04-01');
+  await expect(page.locator('textarea[name="note"]')).toHaveValue('残るかの確認');
+});
+
+test('社員の権限でも案件の編集を確定できる', async ({ page }) => {
+  const problems = watch(page);
+  await login(page, 'employee');
+  await page.goto('/projects');
+  const href = await page.locator('a[href*="project-form?project="]').first().getAttribute('href');
+  await page.goto(href);
+  expect(await orphanFields(page, '#projForm')).toEqual([]);
+  const note = '社員で保存 ' + Date.now();
+  await page.fill('textarea[name="note"]', note);
+  await Promise.all([page.waitForNavigation(), page.click('button:has-text("確定")')]);
+  await page.goto(href);
+  await expect(page.locator('textarea[name="note"]')).toHaveValue(note);
+  expect(problems).toEqual([]);
+});

@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "ECS の自動の通し試験（ブラウザを自動で動かして、大事な流れを保存まで確かめる）。2026-12-14 小沼さん。⚠ ルートの package.json とは別（本番のデプロイに影響させないため）。",
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.0"
+  }
+}
