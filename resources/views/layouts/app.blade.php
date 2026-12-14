@@ -117,6 +117,7 @@
 </script>
 
 {{-- 各画面のJavaScriptは @push('scripts') でここに入る --}}
+@include('partials.error_watch_js')
 @stack('scripts')
 </body>
 </html>

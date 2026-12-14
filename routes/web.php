@@ -618,3 +618,15 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/sf-inbox/bulk-skip', [\App\Http\Controllers\SfInboxController::class, 'bulkSkip'])->middleware('tier:manager');
 
 }); // ← ログイン必須グループ ここまで
+
+// ===== エラーの見張り・🐞おかしいボタン（2026-12-14 小沼さん）。正本＝App\Support\ErrorWatch =====
+// 画面のエラーと🐞は、ログインしていればスタッフ・初期設定前でも届くようにする（どの画面でも起きうるため）。
+// ⚠ 見るだけアカウントは BlockReadOnlyWrites で 403（書き込みなので）＝記録されないが問題ない。
+Route::middleware(['auth', 'throttle:30,1'])->group(function () {
+    Route::post('/client-error', [\App\Http\Controllers\ErrorReportController::class, 'clientError']);
+    Route::post('/bug-report', [\App\Http\Controllers\ErrorReportController::class, 'bugReport']);
+});
+Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(function () {
+    Route::get('/error-reports', [\App\Http\Controllers\ErrorReportController::class, 'index']);
+    Route::post('/error-reports/{id}/resolve', [\App\Http\Controllers\ErrorReportController::class, 'resolve'])->whereNumber('id');
+});

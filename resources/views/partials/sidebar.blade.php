@@ -105,6 +105,7 @@
         <a class="{{ ($active ?? '') === 'sf_products' ? 'active' : '' }}" href="/sf-products"><span class="nav-icon">{!! \App\Support\NavIcon::svg('clipboard') !!}</span> Salesforce商品の対応表</a>
         @endif
         {{-- 共通設定＝マスタ管理・システム設定。MTG日などは社員も変更できるので社員以上に表示（マスタ削除だけAdministrator限定）。 --}}
+        <a class="{{ ($active ?? '') === 'error_reports' ? 'active' : '' }}" href="/error-reports"><span class="nav-icon">{!! \App\Support\NavIcon::svg('shield') !!}</span> エラーの見張り</a>
         <a class="{{ ($active ?? '') === 'settings' ? 'active' : '' }}" href="/settings"><span class="nav-icon">{!! \App\Support\NavIcon::svg('sliders') !!}</span> 共通設定</a>
         {{-- Administrator（全権）専用コンソール。権限変更など「Administratorだけの作業」をここに集約。 --}}
         @if (optional(Auth::user())->permission === 'admin')
