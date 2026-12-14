@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('title', 'エラーの見張り')
-@section('h1', 'エラーの見張り・🐞 おかしい報告')
+@section('h1', 'エラーの見張り・🐞 不具合の報告')
 @php($active = 'error_reports')
 
 {{-- 2026-12-14 小沼さん。正本＝App\Support\ErrorWatch。
@@ -30,7 +30,7 @@
 
 @section('content')
 <p class="er-intro">
-  本番で起きたエラーと、画面右下の「🐞 おかしい」から届いた報告です。チャットワーク（設定画面の「エラーの見張り」「🐞 おかしい」の部屋）にも同じものが届きます。<br>
+  本番で起きたエラーと、画面右下の「🐞 不具合を報告」から届いた報告です。チャットワーク（設定画面の「エラーの見張り」「🐞 不具合を報告」の部屋）にも同じものが届きます。<br>
   同じものは1行にまとめて回数を数えます（知らせは30分に1回まで）。直したら「✅ 直した」を押してください。
 </p>
 @if (session('status'))<div class="mock-note">{{ session('status') }}</div>@endif

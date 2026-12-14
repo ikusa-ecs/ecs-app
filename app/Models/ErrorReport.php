@@ -19,6 +19,6 @@ class ErrorReport extends Model
         'js' => '画面のプログラムが止まった',
         'server' => 'サーバーのエラー（500）',
         'rejected' => '保存を断られた',
-        'report' => '🐞 おかしい（報告）',
+        'report' => '🐞 不具合の報告',
     ];
 }

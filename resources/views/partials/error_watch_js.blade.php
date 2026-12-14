@@ -1,6 +1,6 @@
-{{-- エラーの見張り（画面のほう）＋「🐞 おかしい」ボタン（2026-12-14 小沼さん）。正本＝App\Support\ErrorWatch。
+{{-- エラーの見張り（画面のほう）＋「🐞 不具合を報告」ボタン（2026-12-14 小沼さん）。正本＝App\Support\ErrorWatch。
      ・画面のプログラムが止まったら、自動で /client-error に送る（同じものは1画面で1回・1画面で5件まで）。
-     ・右下の「🐞 おかしい」を押すと、ひとことを書いて /bug-report に送る（画面のURL・直前のエラーも一緒に）。
+     ・右下の「🐞 不具合を報告」を押すと、ひとことを書いて /bug-report に送る（画面のURL・直前のエラーも一緒に）。
      ⚠ 頭（layouts/app）とスタッフ画面（staff_portal）に入れている。ログインしている画面だけ。
      ⚠ 見張りのせいで画面が止まらないよう、全部 try で包む。 --}}
 @auth
@@ -19,10 +19,10 @@
   #ecsBugMsg { font-size: 13px; margin-top: 8px; }
   @media print { #ecsBugBtn, #ecsBugBg { display: none !important; } }
 </style>
-<button type="button" id="ecsBugBtn" title="画面がおかしいときに押してください（開発担当に届きます）">🐞 おかしい</button>
+<button type="button" id="ecsBugBtn" title="不具合があれば押して、内容を書いてください（開発担当に届きます）">🐞 不具合を報告</button>
 <div id="ecsBugBg" role="dialog" aria-modal="true" aria-labelledby="ecsBugTitle">
   <div id="ecsBugBox">
-    <h3 id="ecsBugTitle">🐞 どこがおかしいですか？</h3>
+    <h3 id="ecsBugTitle">🐞 不具合があれば、内容を書いてください</h3>
     <p>この画面のURLと、直前に画面で起きたエラーも一緒に開発担当（チャットワーク）へ届きます。<br>
        「何をしたら」「どうなった」「本当はどうなってほしい」を書いてもらえると早く直せます。</p>
     <textarea id="ecsBugText" maxlength="2000" placeholder="例）開催日を1/22に変えて「確定」を押したら、画面が開き直して元に戻った"></textarea>
