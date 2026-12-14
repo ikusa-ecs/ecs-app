@@ -1,14 +1,10 @@
 {{-- エラーの見張り（画面のほう）＋「🐞 不具合を報告」ボタン（2026-12-14 小沼さん）。正本＝App\Support\ErrorWatch。
      ・画面のプログラムが止まったら、自動で /client-error に送る（同じものは1画面で1回・1画面で5件まで）。
-     ・右下の「🐞 不具合を報告」を押すと、ひとことを書いて /bug-report に送る（画面のURL・直前のエラーも一緒に）。
+     ・「🐞 不具合を報告」（左メニュー／スタッフはマイページ）を押すと、ひとことを書いて /bug-report に送る（画面のURL・直前のエラーも一緒に）。
      ⚠ 頭（layouts/app）とスタッフ画面（staff_portal）に入れている。ログインしている画面だけ。
      ⚠ 見張りのせいで画面が止まらないよう、全部 try で包む。 --}}
 @auth
 <style>
-  #ecsBugBtn { position: fixed; right: 12px; bottom: 12px; z-index: 900; padding: 6px 10px; border-radius: 999px;
-    border: 1px solid var(--line, #d6c7b5); background: var(--panel, #fff); color: var(--ink, #4a3a2a); font-size: 12px;
-    opacity: .75; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
-  #ecsBugBtn:hover { opacity: 1; }
   #ecsBugBg { position: fixed; inset: 0; z-index: 1100; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; padding: 12px; }
   #ecsBugBg.open { display: flex; }
   #ecsBugBox { background: var(--panel, #fff); color: var(--ink, #333); border-radius: 12px; padding: 16px; width: 100%; max-width: 460px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
@@ -17,9 +13,10 @@
   #ecsBugText { width: 100%; min-height: 110px; box-sizing: border-box; font-size: 14px; padding: 8px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--surface, #fff); color: inherit; }
   #ecsBugBox .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
   #ecsBugMsg { font-size: 13px; margin-top: 8px; }
-  @media print { #ecsBugBtn, #ecsBugBg { display: none !important; } }
+  @media print { #ecsBugBg { display: none !important; } }
 </style>
-<button type="button" id="ecsBugBtn" title="不具合があれば押して、内容を書いてください（開発担当に届きます）">🐞 不具合を報告</button>
+{{-- ⚠ 画面の上に浮かせるボタンはやめた（12/14 小沼さん「確定ボタンにかぶってとってもじゃま」）。
+     押す場所＝社員の画面は左メニュー（partials/sidebar）・スタッフ画面はマイページのログアウトの上。どちらも ecsOpenBugReport() を呼ぶ。 --}}
 <div id="ecsBugBg" role="dialog" aria-modal="true" aria-labelledby="ecsBugTitle">
   <div id="ecsBugBox">
     <h3 id="ecsBugTitle">🐞 不具合があれば、内容を書いてください</h3>
@@ -104,7 +101,7 @@
     var sendBtn = document.getElementById('ecsBugSend');
     function open() { bg.classList.add('open'); msgEl.textContent = ''; sendBtn.disabled = false; setTimeout(function () { text.focus(); }, 30); }
     function close() { bg.classList.remove('open'); }
-    document.getElementById('ecsBugBtn').addEventListener('click', open);
+    window.ecsOpenBugReport = open;
     document.getElementById('ecsBugCancel').addEventListener('click', close);
     bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && bg.classList.contains('open')) close(); });

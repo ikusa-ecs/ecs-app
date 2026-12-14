@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
  *   js       … 画面のプログラムが止まった（partials/error_watch_js → POST /client-error）
  *   server   … サーバーのエラー（500）（bootstrap/app.php の withExceptions → report）
  *   rejected … 保存を断られた（入力チェックで戻された）（RecordRejectedSaves ミドルウェア）
- *   report   … 画面右下の「🐞 不具合を報告」ボタン（POST /bug-report）
+ *   report   … 「🐞 不具合を報告」（左メニュー／スタッフはマイページ）（POST /bug-report）
  *
  * ⚠ 同じもの（signature が同じ）は1行にまとめて回数を足し、知らせは30分に1回まで（チャットワークが埋まらないように）。
  * ⚠ ここで失敗しても画面や保存を止めない（全部 try/catch で飲み込む）。見張りが本体を壊さないこと。

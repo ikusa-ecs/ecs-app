@@ -1406,6 +1406,8 @@
               <button class="line-btn" type="submit" style="width:100%;">この端末の記憶を解除する（2段階認証）</button>
             </form>
 
+            {{-- 🐞 不具合を報告（2026-12-14）。中身は partials/error_watch_js。 --}}
+            <button class="line-btn" type="button" id="ecsBugBtn" onclick="if (window.ecsOpenBugReport) { ecsOpenBugReport(); }" style="width:100%;">🐞 不具合を報告（おかしいと思ったら）</button>
             <button class="line-btn danger" onclick="doLogout()">ログアウト</button>
           </div>
 
