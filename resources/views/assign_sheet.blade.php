@@ -1186,9 +1186,24 @@
     return function () { if (!done) { done = true; ecsSheetPending = Math.max(0, ecsSheetPending - 1); } };
   }
   // 変更したメンバーの役割/担当/巡回を assignments に保存する（送ったキーだけ更新）。
-  function ecsSheetSave(inp, field, value) {
+  function ecsSheetSave(inp, field, value, dirChecked) {
     var row = inp.closest('.mrow');
     if (!row) return;
+    // ⚠ 役割（兼任も）をDにしたとき、その人がこのコンテンツ未経験なら先に確かめる（2026-12-15 小沼さん）。
+    //   キャンセルなら選ぶ前の役割に戻して、保存しない。正本＝App\Support\DirectorExperience。
+    if ((field === 'role' || field === 'role2') && value === 'D' && !dirChecked && window.ecsConfirmDirector) {
+      window.ecsConfirmDirector(row.getAttribute('data-staff'), row.getAttribute('data-project')).then(function (ok) {
+        if (ok) { ecsSheetSave(inp, field, value, true); return; }
+        var prev = inp.getAttribute('data-saved');
+        if (prev === null) {   // まだこの画面で保存していない＝開いたときの値に戻す
+          prev = '';
+          for (var i = 0; i < inp.options.length; i++) { if (inp.options[i].defaultSelected) prev = inp.options[i].value; }
+        }
+        inp.value = prev;
+      });
+      return;
+    }
+    if (field === 'role' || field === 'role2') inp.setAttribute('data-saved', value);   // キャンセルで戻す先
     var finish = ecsSheetMarkSaving(row);
     var body = {
       project_id: row.getAttribute('data-project'),
@@ -1254,13 +1269,22 @@
   // 空いている行の「＋社員」から社員を入れる（2026-09-28 baba要望）。
   // ⚠ 保存先は今までどおり assignments（/entries/assign）＝誰がアサインされているかの正本は1つ。
   // ⚠ 入れると行の並びが変わる（ポジション順に並べ直す）ので、保存できたら画面を開き直す。
-  function ecsSheetAddMember(sel) {
+  function ecsSheetAddMember(sel, dirChecked) {
     var row = sel.closest('.mrow');
     if (!row || !sel.value.trim()) return;
     // D枠は社員だけ（sheetDirList）／ほかの空き行は社員＋スタッフ（sheetPickList・2026-12-10）。
     var isD = sel.classList.contains('d-addname');
     var id = isD ? ecsSheetEmpId(sel.value) : ecsSheetPickId(sel.value);
     if (!id) { alert('「' + sel.value + '」は' + (isD ? '社員' : '') + '名簿に見つかりません。候補から選んでください。'); sel.value = ''; return; }
+    // ⚠ Dの枠に入れるとき、その人がこのコンテンツ未経験なら先に確かめる（2026-12-15 小沼さん）。キャンセルなら入れない。
+    if (row.getAttribute('data-role') === 'D' && !dirChecked && window.ecsConfirmDirector) {
+      sel.disabled = true;
+      window.ecsConfirmDirector(id, row.getAttribute('data-project')).then(function (ok) {
+        sel.disabled = false;
+        if (ok) ecsSheetAddMember(sel, true); else sel.value = '';
+      });
+      return;
+    }
     sel.disabled = true;
     fetch(window.ECS_QUICK_URL, {
       method: 'POST',
@@ -1341,6 +1365,10 @@
 
     var pick = function (cls) { var el = row.querySelector(cls); return el ? el.value : ''; };
     sel.disabled = true;
+    // ⚠ Dの行の入れ替え＝新しい人がDになる。このコンテンツ未経験なら先に確かめる（2026-12-15 小沼さん）。キャンセルなら入れ替えない。
+    var needDirCheck = (pick('.m-role') === 'D' || pick('.m-role2') === 'D') && window.ecsConfirmDirector;
+    (needDirCheck ? window.ecsConfirmDirector(val, pid) : Promise.resolve(true)).then(function (ok) {
+    if (!ok) { reset(); return; }
     post({
       project_id: pid, staff_id: val, action: 'assign', status: '仮',
       role: pick('.m-role'), role2: pick('.m-role2'), note: pick('.m-note'), patrol: pick('.m-patrol'), remark: pick('.m-remark')
@@ -1353,6 +1381,7 @@
         });
       })
       .catch(function () { reset(); alert('通信エラーで入れ替えられませんでした。画面を開き直して確かめてください。'); });
+    });
   }
 
   // 「D枠を作る（イベプラ）」＝Dの枠だけ先に立てる。人はD決めの画面で決める。

@@ -1530,7 +1530,13 @@
   // 希望者をメンバーに入れる（同じ日に他案件とかぶる場合は確認）。
   // id があれば（DBボード）＝本物のアサインとして quickToggle で保存し、担当/巡回/備考も編集できる形で足す。
   // id が無いとき（見本フォールバック）は従来どおり簡易表示のまま。
-  function addCandidate(caseId, id, name, lv, pos, roleCode){
+  function addCandidate(caseId, id, name, lv, pos, roleCode, dirChecked){
+    // ⚠ Dで入れるとき、その人がこのコンテンツ未経験なら先に確かめる（2026-12-15 小沼さん）。キャンセルなら入れない。
+    //   名前などはまだ「%」で包まれたまま（decode の前）なので、そのまま渡し直せる。
+    if (roleCode === 'D' && id && !dirChecked && window.ecsConfirmDirector) {
+      window.ecsConfirmDirector(id, caseId).then(ok => { if (ok) addCandidate(caseId, id, name, lv, pos, roleCode, true); });
+      return;
+    }
     name = decodeURIComponent(name || '');
     pos = decodeURIComponent(pos || '');
     const c = cases.find(x => x.id === caseId);
@@ -2116,13 +2122,22 @@
     return (typeof slotKey === 'string' && /^m\d+$/.test(slotKey)) ? parseInt(slotKey.slice(1), 10) : null;
   }
   // memoId＝アサイン表で書いた枠から入れたときの枠ID（2026-12-03）。備考などはサーバーが人に引き継いで枠を消す。
-  function addRosterMember(caseId, id, slotRole, memoId){
+  function addRosterMember(caseId, id, slotRole, memoId, dirChecked){
     if (!id) return;
     const c = cases.find(x => x.id === caseId);
     if (!c) return;
     const pp = (window.ECS_ROSTER || []).find(x => x.id === id);
     if (!pp) return;
     if (c.assigned.some(m => m.name === pp.name)) { alert(pp.name + ' さんはすでにこの案件のメンバーに入っています。'); return; }
+    // ⚠ Dで入れるとき、その人がこのコンテンツ未経験なら先に確かめる（2026-12-15 小沼さん）。キャンセルなら入れない。
+    //   役割の決め方は下の roleCode と同じ（ここで先に見るだけ）。正本＝App\Support\DirectorExperience。
+    if (!dirChecked && window.ecsConfirmDirector) {
+      const willBe = slotRole ? slotRole : (pp.role === 'employee' ? ((pp.dexp && pp.dexp.length) ? 'D' : 'FC') : firstPosCodeOf(pp.pos));
+      if (willBe === 'D') {
+        window.ecsConfirmDirector(id, caseId).then(ok => { if (ok) addRosterMember(caseId, id, slotRole, memoId, true); });
+        return;
+      }
+    }
     if (takenSameDay(c).has(pp.name)) {
       if (!confirm(pp.name + ' さんは同じ日の別の案件にすでに割り当てられています。\nそれでも追加しますか？（かぶりは赤文字で表示されます）')) return;
     }
@@ -2462,7 +2477,13 @@
   }
 
   // ポジション変更を assignments に保存（エントリー一覧と同じ quickToggle を再利用）。状態(仮/確定)は維持する。
-  function changeMemberPos(caseId, staffId, roleCode){
+  function changeMemberPos(caseId, staffId, roleCode, dirChecked){
+    // ⚠ Dに変えるとき、その人がこのコンテンツ未経験なら先に確かめる（2026-12-15 小沼さん）。
+    //   キャンセルなら保存せず、描き直して元のポジションに戻す。
+    if (roleCode === 'D' && !dirChecked && window.ecsConfirmDirector) {
+      window.ecsConfirmDirector(staffId, caseId).then(ok => { if (ok) changeMemberPos(caseId, staffId, roleCode, true); else render(); });
+      return;
+    }
     const c = cases.find(z => z.id === caseId);
     const m = c && c.assigned.find(x => x.id === staffId);
     const status = (m && m.status) ? m.status : '確定';
@@ -2485,7 +2506,12 @@
   }
 
   // 兼任（サブ役割）を assignments に保存。空欄なら解除（null）。状態は維持。
-  function changeMemberRole2(caseId, staffId, roleCode2){
+  function changeMemberRole2(caseId, staffId, roleCode2, dirChecked){
+    // ⚠ 兼任をDにするときも同じく確かめる（2026-12-15）。キャンセルなら描き直して元に戻す。
+    if (roleCode2 === 'D' && !dirChecked && window.ecsConfirmDirector) {
+      window.ecsConfirmDirector(staffId, caseId).then(ok => { if (ok) changeMemberRole2(caseId, staffId, roleCode2, true); else render(); });
+      return;
+    }
     const c = cases.find(z => z.id === caseId);
     const m = c && c.assigned.find(x => x.id === staffId);
     const status = (m && m.status) ? m.status : '確定';

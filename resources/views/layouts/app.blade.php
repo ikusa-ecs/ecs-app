@@ -118,6 +118,8 @@
 
 {{-- 各画面のJavaScriptは @push('scripts') でここに入る --}}
 @include('partials.error_watch_js')
+{{-- 未経験の人をDにしようとしたら確かめる窓（ecsConfirmDirector・2026-12-15）。各画面のJSより先に読む。 --}}
+@include('partials.director_experience_js')
 @stack('scripts')
 </body>
 </html>
