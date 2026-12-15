@@ -118,6 +118,9 @@ Route::middleware(['auth', 'twofa', 'onboarded'])->group(function () {
     // 立替の写真は本人か社員以上だけ（門は StaffInvoiceController::photo の中）。
     Route::get('/staff/invoice', [\App\Http\Controllers\StaffInvoiceController::class, 'index']);
     Route::post('/staff/invoice/travel', [\App\Http\Controllers\StaffInvoiceController::class, 'saveTravel']);
+    // CSV でまとめて入れる（交通費・手当）：ひな形のダウンロード／読み込み（2026-12-15 小沼さん）。正本＝StaffInvoiceCsv。
+    Route::get('/staff/invoice/csv', [\App\Http\Controllers\StaffInvoiceController::class, 'csvTemplate']);
+    Route::post('/staff/invoice/csv', [\App\Http\Controllers\StaffInvoiceController::class, 'csvImport']);
     Route::post('/staff/invoice/absence', [\App\Http\Controllers\StaffInvoiceController::class, 'absence']);
     Route::post('/staff/invoice/late', [\App\Http\Controllers\StaffInvoiceController::class, 'late']);
     Route::post('/staff/invoice/expense', [\App\Http\Controllers\StaffInvoiceController::class, 'addExpense']);

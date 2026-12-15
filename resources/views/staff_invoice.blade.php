@@ -284,6 +284,26 @@
       @endif
     </div>
 
+    {{-- 📄 CSV でまとめて入れる（交通費・手当）（2026-12-15 小沼さん・スタッフ要望）。正本＝StaffInvoiceCsv。
+         ひな形をダウンロード → 表計算で書いて保存 → ここで読み込む。1行でもおかしければ何も入れない（理由は画面の下に出る）。 --}}
+    @if ($editable && $travels)
+    <details class="iv-card iv-fold" id="csv">
+      <summary><h2 style="display:inline;">📄 CSVでまとめて入れる（交通費・手当）</h2></summary>
+      <ol class="iv-sub" style="margin:6px 0; padding-left:20px; line-height:1.8;">
+        <li><a href="/staff/invoice/csv?ym={{ $ym }}"><b>⬇ この月のひな形をダウンロード</b></a>（働いた日が1行ずつ入っています）</li>
+        <li>Excel やスプレッドシートで、<b>交通費（往復・円）・区間（駅の名前）</b>と、手当があれば<b>手当の種類・回数</b>を書いて、<b>CSVで保存</b>します。
+          同じ日に手当が2つあるときは、その日の行をコピーして2行にしてください（交通費は1行にだけ）。日付・案件・会場は変えないでください。</li>
+        <li>下でファイルを選んで「読み込む」。交通費は ③ に、手当は ⑤ に入ります（交通費を書かなかった日は、今のままです）。</li>
+      </ol>
+      <p class="iv-sub" style="margin:0 0 6px;">使える手当の種類：@foreach ($allowanceOptions as $ao){{ $ao['kind'] }}@if ($ao['amount'] === null)（金額を書く）@endif{{ $loop->last ? '' : '・' }}@endforeach</p>
+      <form method="POST" action="/staff/invoice/csv" enctype="multipart/form-data" class="iv-add" onsubmit="var b=this.querySelector('button');if(b){b.disabled=true;b.textContent='読み込んでいます…';}">@csrf
+        <input type="hidden" name="ym" value="{{ $ym }}">
+        <label>CSVファイル<input type="file" name="csv" accept=".csv,text/csv,text/plain" required></label>
+        <button type="submit" class="iv-btn">読み込む</button>
+      </form>
+    </details>
+    @endif
+
     {{-- ③ 交通費（日ごと） --}}
     <div class="iv-card" id="travel">
       <h2>③ 交通費（日ごと・往復）</h2>
