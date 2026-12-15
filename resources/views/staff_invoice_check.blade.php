@@ -96,6 +96,10 @@
     .si-table td.box { width: auto; }
     .si-table th.hide-sp, .si-table td.hide-sp { display: none; }
   }
+  /* 立替の写真は文字のボタンにする（小さい📷だけだと見落とす・2026-12-15 小沼さん）。 */
+  .si-photo-btn { display: inline-block; margin: 0 4px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--brand-fill, #a15c2e);
+    color: var(--brand-fill, #a15c2e); background: var(--panel, #fff); font-weight: 700; font-size: 12px; text-decoration: none; white-space: nowrap; }
+  .si-photo-btn:hover { background: var(--brand-fill, #a15c2e); color: #fff; }
 </style>
 @endpush
 
@@ -353,7 +357,7 @@
                 @if ($r['own']['expenses'])
                   ／ 立替 {{ number_format($r['own']['expenseTotal']) }}円：
                   @foreach ($r['own']['expenses'] as $ex)
-                    {{ $ex['md'] }} ［{{ $ex['kind'] }}］{{ number_format($ex['amount']) }}円{{ $ex['capNote'] ?? '' }}{{ $ex['memo'] !== '' ? '（'.$ex['memo'].'）' : '' }} @if ($ex['photoUrl'])<a href="{{ $ex['photoUrl'] }}" target="_blank" rel="noopener">📷</a>@endif @if (! $loop->last)、@endif
+                    {{ $ex['md'] }} ［{{ $ex['kind'] }}］{{ number_format($ex['amount']) }}円{{ $ex['capNote'] ?? '' }}{{ $ex['memo'] !== '' ? '（'.$ex['memo'].'）' : '' }} @if ($ex['photoUrl'])<a class="si-photo-btn" href="{{ $ex['photoUrl'] }}" target="_blank" rel="noopener">📷 写真を見る</a>@endif @if (! $loop->last)、@endif
                   @endforeach
                 @endif
                 @if (! empty($r['own']['items']))
