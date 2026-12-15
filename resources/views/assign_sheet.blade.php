@@ -98,8 +98,11 @@
   .arow a.val { color: #2f6fb3; text-decoration: underline; }
 
   .chips { display: flex; gap: 4px; flex-wrap: wrap; padding: 3px 9px 1px; }
-  .chip-ck { font-size: 10px; font-weight: 700; padding: 0 6px; border-radius: 5px; border: 1px solid var(--line); color: #b0a595; }
-  .chip-ck.on { background: #e9f6ef; border-color: #bfe6d2; color: #2e9e6b; }
+  .chip-ck { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 700; padding: 1px 6px;
+    border-radius: 5px; border: 1px solid var(--line); color: #b0a595; cursor: pointer; user-select: none; }
+  .chip-ck input { margin: 0; width: 12px; height: 12px; cursor: pointer; }
+  /* チェックが入ったら緑に塗る＝色で「終わった」と分かる（2026-12-15）。 */
+  .chip-ck.on { background: #2e9e6b; border-color: #2e9e6b; color: #fff; }
 
   /* メンバー表 */
   /* ▼ メンバーのブロック（2026-09-28 baba要望）＝現場のアサイン表と同じ
@@ -309,8 +312,6 @@
     color: #2f6fb3; background: transparent; border: 1px solid currentColor; border-radius: 3px; cursor: pointer; white-space: nowrap; }
   .arow.note-row .note-more.on { display: inline-block; }
   .acard.editing .arow.note-row .note-more { display: none; }
-  /* 編集モードでは進行チェックのチップをクリックで切り替えられる（見た目のヒント）。 */
-  .acard.editing .chips .chip-ck { cursor: pointer; }
   .pe-in { font-size: 10.5px; padding: 1px 4px; border: 1px solid var(--line); border-radius: 5px;
     background: var(--surface-3); font-family: inherit; width: 52px; color: var(--ink); }
   .pe-in.num { width: 42px; }
@@ -376,7 +377,7 @@
 
     /* 編集ボタンは指で押すには小さすぎるので、押せる大きさにする。 */
     .mhead .m-edit-btn { padding: 4px 10px; font-size: 11px; }
-    .acard.editing .chips .chip-ck { padding: 4px 10px; }
+    .chips .chip-ck { padding: 4px 10px; }   /* 指で押せる大きさ */
 
     /* ▼ 編集モードの入力欄。10px前後のままだとタップのたびにiPhoneが画面を拡大してしまうので16pxにする。
        そのぶん横幅を取るので、案件項目は1行に1つずつ縦に積む。 */
@@ -765,7 +766,6 @@
             // 行の見出し（左の字）は、1つでも空があれば赤くする（時間の「片方だけ空」も拾う）。
             $rows[$i]['strongLbl'] = ! empty($r['strong']) && (($r['empty'] ?? false) || ! empty($r['anyEmpty']));
         }
-        $anyPrep = $c['lineSent'] || $c['handover'] || $c['script'];
       @endphp
       <div class="acard"
            data-project="{{ $c['id'] }}"
@@ -925,11 +925,16 @@
           @endif
         @endforeach
 
-        {{-- 進行チェック（LINE/引継/台本）。普段は付いていれば表示、編集モードではクリックでオン/オフを保存。 --}}
-        <div class="chips {{ $anyPrep ? '' : 'pe-empty' }}">
-          <span class="chip-ck {{ $c['lineSent'] ? 'on' : '' }}" onclick="ecsSheetToggleChip(this,'prep_line_sent')">LINE</span>
-          <span class="chip-ck {{ $c['handover'] ? 'on' : '' }}" onclick="ecsSheetToggleChip(this,'prep_handover')">引継</span>
-          <span class="chip-ck {{ $c['script'] ? 'on' : '' }}" onclick="ecsSheetToggleChip(this,'prep_script')">台本</span>
+        {{-- 進行チェック（ダブチェ／概要／引継／台本・2026-12-15）。いつでも押せて、押したらすぐ保存＋色が変わる。
+             ⚠ 「編集」を押さなくても押せる＝アサイン表だけで完結させるため（以前は案件一覧で押さないと光らなかった）。
+             ⚠ ダブチェ・概要は日別ボードのLINE枠から移した。LINE作成・LINE招待は日別ボードに残る。
+             ⚠ 保存先は案件一覧と同じ列（prep_*）＝どちらで押しても同じ。 --}}
+        <div class="chips">
+          @foreach ([['prep_line_double_check', 'lineDouble', 'ダブチェ'], ['prep_line_sent', 'lineSent', '概要'],
+                     ['prep_handover', 'handover', '引継'], ['prep_script', 'script', '台本']] as [$f, $k, $lb])
+            <label class="chip-ck {{ $c[$k] ? 'on' : '' }}"><input type="checkbox" {{ $c[$k] ? 'checked' : '' }}
+              onchange="ecsSheetToggleChip(this,'{{ $f }}')">{{ $lb }}</label>
+          @endforeach
         </div>
         @if ($c['opsSheet'] !== '')
           <div class="arow"><span class="lbl">運営シート</span><a class="val" href="{{ $c['opsSheet'] }}" target="_blank" rel="noopener">開く</a></div>
@@ -1445,13 +1450,27 @@
     ecsSheetSaveProject(cb, field, vals.join('+'));
   }
 
-  // 進行チェック（LINE/引継/台本）のチップを、編集モードのときだけクリックでオン/オフ保存する。
-  function ecsSheetToggleChip(el, field) {
-    var card = el.closest('.acard');
-    if (!card || !card.classList.contains('editing')) return;   // 編集モード以外では誤操作防止で無反応
-    var on = !el.classList.contains('on');
-    el.classList.toggle('on', on);
-    ecsSheetSaveProject(el, field, on ? '1' : '0');
+  // 進行チェック（ダブチェ／概要／引継／台本）。いつでも押せて、押したらすぐ保存＋色を変える（2026-12-15）。
+  // ⚠ 保存できなかったらチェックと色を元に戻して知らせる＝押したつもりで残っていない、を防ぐ。
+  function ecsSheetToggleChip(cb, field) {
+    var chip = cb.closest('.chip-ck');
+    var card = cb.closest('.acard');
+    var pid = card && card.getAttribute('data-project');
+    if (!pid) return;
+    var on = cb.checked;
+    chip.classList.toggle('on', on);
+    function undo(msg) {
+      cb.checked = !on; chip.classList.toggle('on', !on);
+      alert('チェックを保存できませんでした。' + (msg ? '\n' + msg : '') + '\nもう一度押してください。');
+    }
+    fetch('/assign-sheet/project', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF, 'Accept': 'application/json' },
+      body: JSON.stringify({ project_id: pid, field: field, value: on ? '1' : '0' })
+    })
+      .then(function (r) { return r.json().catch(function () { return null; }); })
+      .then(function (res) { if (!(res && res.ok)) undo(res && res.message); })
+      .catch(function () { undo('通信エラー'); });
   }
 
   // ===== カードごとの「💬 コピー」（案件一覧のチャットワーク用書き出しと同じ書き方・2026-12-07 小沼さん）=====

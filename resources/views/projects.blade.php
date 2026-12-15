@@ -620,7 +620,7 @@
   html[data-theme="orange"] .tag-mini.stay { background: #4338ca; color: #fff; }
 </style>
 @verbatim
-      <div class="mock-note">ここに出ている案件は<b>登録された本物のデータ</b>です。<b>各行をクリックすると下に開き</b>、内容を確認できます。案件の中身を直すときは各行の「編集」からどうぞ。<b>リピート（常連）のクライアントは、クライアント名を押すと過去のアサインをさかのぼれます。</b><br><b>開催日が過ぎた案件は自動で「🗄 アーカイブ」タブに移ります。</b>各行の「🗄 アーカイブ」で手動でも隠せ、アーカイブタブの「↩ 戻す」で元に戻せます。<b>アーカイブに出るのは3か月前まで</b>で、それより前は左メニューの「🗂 過去案件」で見られます。<br>※ 詳細を開いたときのプルダウン（ディレクター・SD・物品担当・移動・音響）と、手動での「🗄 アーカイブ／↩ 戻す」は、<b>その場で保存されます</b>（読み込み直しても残ります）。<b>準備チェック（LINE作成・LINE概要送付・LINEダブチェ・引き継ぎ・台本）も、その場で保存されます。</b></div>
+      <div class="mock-note">ここに出ている案件は<b>登録された本物のデータ</b>です。<b>各行をクリックすると下に開き</b>、内容を確認できます。案件の中身を直すときは各行の「編集」からどうぞ。<b>リピート（常連）のクライアントは、クライアント名を押すと過去のアサインをさかのぼれます。</b><br><b>開催日が過ぎた案件は自動で「🗄 アーカイブ」タブに移ります。</b>各行の「🗄 アーカイブ」で手動でも隠せ、アーカイブタブの「↩ 戻す」で元に戻せます。<b>アーカイブに出るのは3か月前まで</b>で、それより前は左メニューの「🗂 過去案件」で見られます。<br>※ 詳細を開いたときのプルダウン（ディレクター・SD・物品担当・移動・音響）と、手動での「🗄 アーカイブ／↩ 戻す」は、<b>その場で保存されます</b>（読み込み直しても残ります）。<b>準備チェック（LINE作成・LINE招待・LINE概要送付・LINEダブチェ・引き継ぎ・台本）も、その場で保存されます。</b></div>
 
       <!-- 絞り込みバー -->
       <div class="panel">
@@ -681,7 +681,7 @@
             </select>
           </div>
           <div class="f-item">
-            <label>LINE作成</label>
+            <label>LINE招待</label>
             <select id="linemade" onchange="applyFilter()">
               <option value="">すべて</option>
               <option value="1">済（チェックあり）</option>
@@ -934,7 +934,7 @@
       meet:c.meet, leave:c.leave, enter:c.enter, evStart:c.evStart, evEnd:c.evEnd,
       guests:c.guests, teams:c.teams, goods:c.goods, transport:c.transport, sound:c.sound,
       lodging:c.lodging, recruit:c.recruit, published:!!c.published, status:c.status,
-      evTbd:!!c.evTbd, repeat:!!c.repeat, lineSent:c.lineSent, lineMade:c.lineMade, lineDouble:c.lineDouble,
+      evTbd:!!c.evTbd, repeat:!!c.repeat, lineSent:c.lineSent, lineMade:c.lineMade, lineBox:!!c.lineBox, lineDouble:c.lineDouble,
       handover:c.handover, script:c.script, opSheet:c.opSheet,
       offset:c.off, multi:(c.parentId != null) || isParent, tentative:!!c.tentative,
       area:c.area, catering:c.catering, agency:c.agency,
@@ -1241,7 +1241,7 @@
   // 押した瞬間にDBへ保存する（2026-08-21 baba。以前は見るだけで押せなかった）。
   // 行そのものをクリックすると詳細が閉じてしまうので、チェックの上では stopPropagation する。
   const PREP_KEYS = {
-    prep_line_created: 'lineMade', prep_line_sent: 'lineSent', prep_line_double_check: 'lineDouble',
+    prep_line_box: 'lineBox', prep_line_created: 'lineMade', prep_line_sent: 'lineSent', prep_line_double_check: 'lineDouble',
     prep_handover: 'handover', prep_script: 'script'
   };
   function prepCheckHtml(idx, id, field, label, on) {
@@ -1253,7 +1253,7 @@
     const key = PREP_KEYS[field];
     if (key && projects[idx]) projects[idx][key] = cb.checked;   // 絞り込みが次に効くように手元の値も更新
     if (field === 'prep_line_created') {
-      // 「LINE作成」は絞り込みに使うので、行が持っている印もその場で書き換える
+      // 「LINE招待」（prep_line_created）は絞り込みに使うので、行が持っている印もその場で書き換える
       const row = document.querySelector('#projBody tr.main-row[data-idx="' + idx + '"]');
       if (row) row.dataset.linemade = cb.checked ? '1' : '0';
     }
@@ -1438,7 +1438,7 @@
       tr.dataset.office  = p.office || '';        // 拠点での絞り込み用
       tr.dataset.date    = isoOf(p.date);         // 開催日（2026-08-01の形）＝日付での絞り込み用
       tr.dataset.catering = isCateringOn(p.catering) ? 'あり' : 'なし';
-      tr.dataset.linemade = p.lineMade ? '1' : '0';   // 「LINE作成」の済／未での絞り込み用
+      tr.dataset.linemade = p.lineMade ? '1' : '0';   // 「LINE招待」の済／未での絞り込み用（2026-12-15 名前だけ「LINE作成」から変更）
       tr.dataset.draft  = p.draft ? '1' : '0';
       tr.dataset.archived = p.archived ? '1' : '0';
       tr.dataset.cancelled = p.cancelled ? '1' : '0';
@@ -1549,7 +1549,8 @@
               <span class="d-label">準備チェック・制作記録</span>
               <div class="prep-pub">
                 <div class="checks">
-                  ${prepCheckHtml(p._i, p.id, 'prep_line_created', 'LINE作成', p.lineMade)}
+                  ${prepCheckHtml(p._i, p.id, 'prep_line_box', 'LINE作成', p.lineBox)}
+                  ${prepCheckHtml(p._i, p.id, 'prep_line_created', 'LINE招待', p.lineMade)}
                   ${prepCheckHtml(p._i, p.id, 'prep_line_sent', 'LINE概要送付', p.lineSent)}
                   ${prepCheckHtml(p._i, p.id, 'prep_line_double_check', 'LINEダブチェ', p.lineDouble)}
                   ${prepCheckHtml(p._i, p.id, 'prep_handover', '引き継ぎ', p.handover)}

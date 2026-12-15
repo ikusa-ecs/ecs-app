@@ -308,6 +308,7 @@ class AssignSheetController extends Controller
                 'typeLabel'   => self::TYPE_LABELS[($ownerOffice === '東北') ? 'tohoku' : $this->classifyType($p->format)] ?? '',
                 'staffRole'   => $this->clean($p->staff_role),
                 'lineSent'    => (bool) $p->prep_line_sent,
+                'lineDouble'  => (bool) $p->prep_line_double_check,   // ダブチェ（2026-12-15 日別ボードから移した）
                 'handover'    => (bool) $p->prep_handover,
                 'script'      => (bool) $p->prep_script,
                 'opsSheet'    => $this->clean($p->ops_sheet_url),
@@ -415,7 +416,7 @@ class AssignSheetController extends Controller
     private const RANGE_FIELD = 'required_count';
 
     /** はい/いいえ（真偽）で保存する項目（空→null＝未設定）。 */
-    private const BOOL_FIELDS = ['is_multi', 'alcohol', 'prep_line_sent', 'prep_handover', 'prep_script'];
+    private const BOOL_FIELDS = ['is_multi', 'alcohol', 'prep_line_sent', 'prep_line_double_check', 'prep_handover', 'prep_script'];
 
     /** 文字で保存する項目。 */
     private const TEXT_FIELDS = [

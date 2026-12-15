@@ -163,7 +163,7 @@ class BoardLineGroupCopyTest extends TestCase
         $html = $this->actingAsPerson($this->manager())->get('/assign')->assertOk()->getContent();
 
         foreach (['lineIcon:c.lineIcon', 'lineName:c.lineName', 'lineText:c.lineText',
-            'lineMade:c.lineMade', 'lineSent:c.lineSent', 'lineDouble:c.lineDouble'] as $needle) {
+            'lineMade:c.lineMade', 'lineBox:c.lineBox', 'lineSent:c.lineSent', 'lineDouble:c.lineDouble'] as $needle) {
             $this->assertStringContainsString(
                 $needle,
                 $html,

@@ -652,11 +652,13 @@
       cursor: pointer; font-family: inherit; white-space: nowrap;
     }
     .line-copy:hover { filter: brightness(1.07); }
-    /* 準備チェック（LINE作成／概要送付／ダブチェ）。保存先は案件一覧とまったく同じ列。 */
+    /* 準備チェック（LINE作成／LINE招待）。保存先は案件一覧とまったく同じ列。 */
     .line-checks {
       display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
       border-top: 1px dashed var(--line); padding-top: 9px; margin-top: 2px;
     }
+    /* 上（閉じるの下・アイコン用の3行の上）にも同じチェックを出す（2026-12-15）。 */
+    .line-checks.line-checks-top { border-top: none; border-bottom: 1px dashed var(--line); padding: 0 0 9px; margin: 0; }
     .line-checks .lc { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--ink); cursor: pointer; }
     .line-checks .lc-note { font-size: 11.5px; color: var(--muted); }
     /* パネルの「閉じる」。⚠ 上と下の両方に置く（長い概要文の下まで読んだあと、
@@ -902,7 +904,7 @@
       //   この画面は**サーバーから来たカードを作り直している**ので、
       //   サーバー側（AssignBoardController）に足しただけでは画面に出ない。
       lineIcon:c.lineIcon, lineName:c.lineName, lineText:c.lineText,
-      lineMade:c.lineMade, lineSent:c.lineSent, lineDouble:c.lineDouble,
+      lineMade:c.lineMade, lineBox:c.lineBox, lineSent:c.lineSent, lineDouble:c.lineDouble,
       // 再募集の文章（1件ぶん・2026-09-28）。⚠ 詰め替えを忘れると「📣 再募集の文章」が空になる。
       recruitText:c.recruitText || '',
       // ⚠ 応募者（エントリー）。ここで詰め替え忘れると「希望者」欄に誰も出ない
@@ -3162,13 +3164,16 @@
         </div>`;
     }).join('');
 
+    // LINE枠のチェックは「LINE作成（箱を作った）」「LINE招待」の2つだけ（2026-12-15）。
+    // ⚠ 概要送付・ダブチェはアサイン表（/assign-sheet）へ移した。
+    // ⚠ LINE招待＝prep_line_created（アサイン表の✅を取り込んでいた列）。箱＝prep_line_box。
+    // ⚠ 同じチェックを上（閉じるの下）と下の2か所に出す＝どちらで押しても、もう片方もそろえる（data-lc）。
     const checks = [
-      ['lineMade', 'prep_line_created', 'LINE作成'],
-      ['lineSent', 'prep_line_sent', 'LINE概要送付'],
-      ['lineDouble', 'prep_line_double_check', 'LINEダブチェ'],
+      ['lineBox', 'prep_line_box', 'LINE作成'],
+      ['lineMade', 'prep_line_created', 'LINE招待'],
     ].map(function(t){
       const key = t[0], field = t[1], label = t[2];
-      return `<label class="lc"><input type="checkbox" ${c[key] ? 'checked' : ''}
+      return `<label class="lc"><input type="checkbox" data-lc="${c.id}-${key}" ${c[key] ? 'checked' : ''}
         onchange="saveLineCheck('${c.id}','${key}','${field}',this.checked,this)"> ${label}</label>`;
     }).join('');
 
@@ -3178,9 +3183,10 @@
 
     return `<div class="line-box">
         <div class="lb-lead">LINEグループを作るときに貼る文章です。<b>枠の中は直してからコピーできます</b>（直した内容は案件には保存されません）。${closeBtn}</div>
+        <div class="line-checks line-checks-top">${checks}</div>
         ${boxes}
         <div class="line-checks">${checks}
-          <span class="lc-note">案件一覧の同じチェックと中身は1つです（どちらで押しても同じ）。</span>
+          <span class="lc-note">案件一覧の同じチェックと中身は1つです（どちらで押しても同じ）。概要送付・ダブチェはアサイン表で押せます。</span>
         </div>
         <div class="line-foot">${closeBtn}<span class="lc-note">Escキーでも閉じられます。</span></div>
       </div>`;
@@ -3194,7 +3200,10 @@
     const c = cases.find(x => x.id === id);
     if (!c) return;
     c[key] = on;
-    // ボタンの色（作成ずみの印）をその場で合わせる。開いたパネルは閉じない。
+    // 上と下の同じチェックをそろえる。
+    const twins = () => document.querySelectorAll('input[data-lc="' + id + '-' + key + '"]');
+    twins().forEach(x => { x.checked = on; });
+    // ボタンの色（招待ずみの印）をその場で合わせる。開いたパネルは閉じない。
     const btn = document.getElementById('linegrp-btn-' + id);
     if (btn && key === 'lineMade') btn.className = 'edit-btn linegrp-btn' + (on ? ' done' : '');
     if (!USING_DB) return;
@@ -3209,7 +3218,7 @@
       .then(r => r.ok ? r.json() : Promise.reject(r.status))
       .catch(e => {
         c[key] = !on;
-        if (el) el.checked = !on;
+        twins().forEach(x => { x.checked = !on; });
         if (btn && key === 'lineMade') btn.className = 'edit-btn linegrp-btn' + (c.lineMade ? ' done' : '');
         alert('チェックを保存できませんでした（' + e + '）。もう一度押してください。');
       });

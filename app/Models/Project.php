@@ -40,7 +40,8 @@ class Project extends Model
             'alcohol' => 'boolean',
             'event_time_tbd' => 'boolean',
             'prep_line_sent' => 'boolean',
-            'prep_line_created' => 'boolean',
+            'prep_line_created' => 'boolean',   // 画面の名前は「LINE招待」（2026-12-15）
+            'prep_line_box' => 'boolean',       // 「LINE作成」＝箱を作った（2026-12-15）
             'prep_line_double_check' => 'boolean',
             'prep_handover' => 'boolean',
             'prep_script' => 'boolean',

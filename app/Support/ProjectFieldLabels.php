@@ -108,7 +108,10 @@ class ProjectFieldLabels
         'drive_folder_url'   => 'ドライブのフォルダ',
         'event_time_tbd'     => 'イベント時間未定',
         'prep_line_sent'     => '準備：LINE概要送付',
-        'prep_line_created'  => '準備：LINE作成',
+        // ⚠ prep_line_created はアサイン表の✅（＝招待した）を取り込んでいた列なので「LINE招待」と呼ぶ。
+        //   箱を作った印は prep_line_box（2026-12-15）。
+        'prep_line_box'      => '準備：LINE作成',
+        'prep_line_created'  => '準備：LINE招待',
         'prep_line_double_check' => '準備：LINEダブチェ',
         'prep_handover'      => '準備：引き継ぎ',
         'prep_script'        => '準備：台本',
@@ -151,6 +154,7 @@ class ProjectFieldLabels
         'event_time_tbd'  => ['未定', '決まっている'],
         'prep_line_sent'  => ['済', '未'],
         'prep_line_created' => ['済', '未'],
+        'prep_line_box'   => ['済', '未'],
         'prep_line_double_check' => ['済', '未'],
         'prep_handover'   => ['済', '未'],
         'prep_script'     => ['済', '未'],
