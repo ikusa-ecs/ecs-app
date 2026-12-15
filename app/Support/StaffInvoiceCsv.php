@@ -170,7 +170,7 @@ class StaffInvoiceCsv
                 $allow[$key]['qty'] = ($allow[$key]['qty'] ?? 0) + $qty;
                 $memo = $get($r, 'memo');
                 if ($memo !== '') {
-                    $allow[$key]['memos'][] = $md.' '.$memo;
+                    $allow[$key]['memos'][] = ['md' => $md, 'text' => $memo];
                 }
             }
         }
@@ -182,7 +182,9 @@ class StaffInvoiceCsv
         foreach ($allow as $a) {
             $days = array_values(array_unique($a['days']));
             sort($days);
-            $out[] = ['kind' => $a['kind'], 'days' => $days, 'qty' => $a['qty'], 'price' => $a['price'], 'memo' => mb_substr(implode('／', $a['memos'] ?? []), 0, 200)];
+            // メモは、日が2つ以上のときだけ頭に日付を付ける（1日だけなら品目名に日付があるので二重になる）。
+            $memos = array_map(fn ($m) => (count($days) > 1 ? $m['md'].' ' : '').$m['text'], $a['memos'] ?? []);
+            $out[] = ['kind' => $a['kind'], 'days' => $days, 'qty' => $a['qty'], 'price' => $a['price'], 'memo' => mb_substr(implode('／', $memos), 0, 200)];
         }
         if (! $travel && ! $out && ! $skipped) {
             return $fail('入れるものがありませんでした（交通費か手当の欄に書いてから保存してください）。');
