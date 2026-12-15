@@ -18,7 +18,7 @@ use Tests\TestCase;
  * スタッフ本人の「🧾 請求書」（第1歩・下書き・2026-12-09 小沼さん）。
  * 確かめたいこと：
  *   ・自分の確定アサインから明細と金額が出る（仮・ほかの人の分は出ない）
- *   ・交通費を日ごとに保存でき、次の日・次の月には前回の金額が入っている。3,000円超えは注意（止めない）
+ *   ・交通費を日ごとに保存でき、次の日・次の月には前に同じ会場で入れた金額が入っている（初めての会場は空・2026-12-15）。3,000円超えは注意（止めない）
  *   ・立替は写真が必須・写真は private に置かれ、ほかのスタッフは開けない。社員は開ける
  *   ・ほかの人の立替は消せない。社員の請求書チェックに本人の入れた分が見える
  */
@@ -78,11 +78,14 @@ class StaffInvoiceTest extends TestCase
     public function test_travel_save_prefill_and_cap_warning(): void
     {
         $me = $this->staff();
-        $p = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-10-12', 'format' => 'リアル']);
-        $q = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-11-03', 'format' => 'リアル']);
+        $p = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-10-12', 'format' => 'リアル', 'location' => '幕張メッセ 千葉市美浜区中瀬2-1']);
+        $q = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-11-03', 'format' => 'リアル', 'location' => '初めての会場']);
+        // 11/10＝10月と同じ会場（書き方の空白・全角だけ違う）
+        $r = ProjectFactory::new()->create(['office' => '東京', 'start_date' => '2026-11-10', 'format' => 'リアル', 'location' => '幕張メッセ　千葉市美浜区中瀬２－１']);
         Assignment::create(['project_id' => $p->id, 'staff_id' => $me->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-10-12']);
         Assignment::create(['project_id' => $p->id, 'staff_id' => $me->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-10-13']);
         Assignment::create(['project_id' => $q->id, 'staff_id' => $me->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-11-03']);
+        Assignment::create(['project_id' => $r->id, 'staff_id' => $me->id, 'role' => 'FC', 'status' => '確定', 'date' => '2026-11-10']);
 
         $this->actingAsPerson($me)->post('/staff/invoice/travel', ['ym' => '2026-10', 'travel' => [
             ['date' => '2026-10-12', 'amount' => '980', 'memo' => '新宿〜幕張'],
@@ -97,13 +100,45 @@ class StaffInvoiceTest extends TestCase
         $res = $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-10')->assertOk()->assertSee('22,480円');
         $this->assertSame(4480, $res->viewData('travelTotal'));
 
-        // 11月の新しい日には「前回の金額」（いちばん新しい日の 3,500円・遠い会場）が入っている
-        $nov = $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()->assertSee('前回の金額を入れています');
-        $row = $nov->viewData('travels')[0];
-        $this->assertSame('2026-11-03', $row['ymd']);
-        $this->assertSame(3500, $row['amount']);
-        $this->assertSame('遠い会場', $row['memo']);
-        $this->assertTrue($row['prefilled']);
+        // 11月：初めての会場（11/3）は空のまま。前に行った会場（11/10）には、その会場のいちばん新しい日の金額（10/13 の 3,500円）。
+        $nov = $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()->assertSee('前に同じ会場で入れた金額です');
+        [$first, $same] = $nov->viewData('travels');
+        $this->assertSame('2026-11-03', $first['ymd']);
+        $this->assertNull($first['amount'], '初めての会場の日は入れない');
+        $this->assertSame('', $first['memo']);
+        $this->assertFalse($first['prefilled']);
+        $this->assertSame('初めての会場', $first['place']);
+        $this->assertSame('2026-11-10', $same['ymd']);
+        $this->assertSame(3500, $same['amount']);
+        $this->assertSame('遠い会場', $same['memo']);
+        $this->assertTrue($same['prefilled']);
+    }
+
+    /** 集合形式も見る：事務所集合の日は会場に関係なく同じ金額／同じ会場でも現地集合と事務所集合は混ぜない（2026-12-15）。 */
+    public function test_travel_memory_follows_assembly_type(): void
+    {
+        $me = $this->staff();
+        $mk = function (string $date, string $place, string $asm) use ($me) {
+            $p = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $date, 'format' => 'リアル', 'location' => $place, 'assembly_type' => $asm]);
+            Assignment::create(['project_id' => $p->id, 'staff_id' => $me->id, 'role' => 'FC', 'status' => '確定', 'date' => $date]);
+        };
+        $mk('2026-10-05', '幕張メッセ', 'One-Ikebukuro');   // 事務所集合 → 600円
+        $mk('2026-10-06', '幕張メッセ', '会場現地');         // 現地集合 → 1,200円
+        $mk('2026-11-02', '東京ビッグサイト', 'One-Ikebukuro'); // 別の会場でも事務所集合 → 600円
+        $mk('2026-11-03', '幕張メッセ', '会場現地');           // 同じ会場・現地 → 1,200円
+        $mk('2026-11-04', '東京ビッグサイト', '会場現地');     // 初めての会場（現地）→ 空
+
+        $this->actingAsPerson($me)->post('/staff/invoice/travel', ['ym' => '2026-10', 'travel' => [
+            ['date' => '2026-10-05', 'amount' => '600', 'memo' => '自宅〜池袋'],
+            ['date' => '2026-10-06', 'amount' => '1200', 'memo' => '自宅〜海浜幕張'],
+        ]])->assertRedirect();
+
+        $rows = collect($this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()->viewData('travels'))->keyBy('ymd');
+        $this->assertSame(600, $rows['2026-11-02']['amount'], '事務所集合の日は会場に関係なく同じ金額');
+        $this->assertSame('東京ビッグサイト', $rows['2026-11-02']['place']);
+        $this->assertSame('One-Ikebukuro', $rows['2026-11-02']['assembly']);
+        $this->assertSame(1200, $rows['2026-11-03']['amount'], '同じ会場・現地集合の金額');
+        $this->assertNull($rows['2026-11-04']['amount'], '初めての会場（現地）は空');
 
         // ほかの月の日付は混ぜられない
         $this->actingAsPerson($me)->post('/staff/invoice/travel', ['ym' => '2026-11', 'travel' => [['date' => '2026-10-12', 'amount' => '1']]])

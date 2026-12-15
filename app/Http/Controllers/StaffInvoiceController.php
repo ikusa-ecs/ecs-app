@@ -14,6 +14,8 @@ use App\Support\StaffInvoiceFlow;
 use App\Support\StaffInvoiceMonth;
 use App\Support\StaffInvoicePdf;
 use App\Support\StaffInvoiceView;
+use App\Support\TimesheetImport;
+use App\Support\TravelByVenue;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -72,24 +74,38 @@ class StaffInvoiceController extends Controller
 
         $invoice = StaffInvoice::with(['travels', 'expenses', 'items'])->where('staff_id', $me->id)->where('ym', $ym)->first();
         $saved = $invoice ? $invoice->travels->keyBy(fn ($t) => $t->date->format('Y-m-d')) : collect();
-        $last = StaffInvoiceView::lastTravel($me->id);
+        // 交通費は会場ごとに覚える（2026-12-15 小沼さん・正本 TravelByVenue）。初めての会場の日は空のまま。
+        $byVenue = TravelByVenue::memory((string) $me->id);
 
         // 交通費の行＝働いた日（確定のアサイン＋手当の記録の日）＋前に保存した日。
         $travelDates = collect(array_keys($days))
             ->merge(array_map(fn ($a) => $a['date'], $allow))
             ->merge($saved->keys())
             ->unique()->sort()->values();
-        $travels = $travelDates->map(function ($ymd) use ($saved, $last) {
+        $travels = $travelDates->map(function ($ymd) use ($saved, $byVenue, $days) {
             $s = $saved->get($ymd);
             $d = Carbon::parse($ymd);
+            $cases = $days[$ymd]['cases'] ?? [];
+            $k = TravelByVenue::dayKey($cases);
+            $known = (! $s && $k !== null) ? ($byVenue[$k] ?? null) : null;
+            // 会場名と集合場所（集合形式）。どちらもいつでも出す（2026-12-15 小沼さん「集合場所はどこ」）。空なら「未定」。
+            $places = array_values(array_unique(array_map(function ($c) {
+                $p = trim((string) ($c['place'] ?? ''));
+                $a = trim((string) ($c['assembly'] ?? ''));
+
+                return ['place' => $p !== '' ? $p : '会場未定', 'assembly' => $a !== '' ? $a : '未定'];
+            }, $cases), SORT_REGULAR));
 
             return [
                 'ymd' => $ymd,
                 'label' => $d->format('n/j').'('.['日', '月', '火', '水', '木', '金', '土'][$d->dayOfWeek].')',
-                // 保存した行があればその値（空も「空」のまま）。無ければ前回の金額をあらかじめ入れる。
-                'amount' => $s ? $s->amount : ($last['amount'] ?? null),
-                'memo' => $s ? (string) ($s->memo ?? '') : ($last['memo'] ?? ''),
-                'prefilled' => ! $s && $last !== null,
+                // その日の会場（何の日か分かるように小さく出す）。
+                'place' => implode('／', array_map(fn ($x) => $x['place'], $places)),
+                'assembly' => implode('／', array_map(fn ($x) => $x['assembly'], $places)),
+                // 保存した行があればその値（空も「空」のまま）。無ければ、前に同じ会場で入れた金額。初めての会場は空。
+                'amount' => $s ? $s->amount : ($known['amount'] ?? null),
+                'memo' => $s ? (string) ($s->memo ?? '') : ($known['memo'] ?? ''),
+                'prefilled' => $known !== null,
             ];
         })->all();
         $expenses = $invoice ? $invoice->expenses : collect();
@@ -134,6 +150,45 @@ class StaffInvoiceController extends Controller
             'taxTypes' => StaffInvoiceItem::TAX_TYPES,
             // 「手当を選ぶ」（2026-12-09 小沼さん：社員が手当を全部入れているとは限らない＝本人が足せるように）。
             'allowanceOptions' => self::allowanceOptions($month, $own['allow']),
+            // 「📋 出勤簿から入れる」（2026-12-15）。時給は、前に入れた常勤勤務の単価を使う（無ければ空＝本人が入れる）。
+            'lastHourly' => self::lastHourly((string) $me->id),
+        ]);
+    }
+
+    /** 前に入れた「常勤勤務」（単位＝時間）の単価。いちばん新しいもの。 */
+    private static function lastHourly(string $staffId): ?int
+    {
+        $v = StaffInvoiceItem::query()
+            ->whereIn('staff_invoice_id', StaffInvoice::where('staff_id', $staffId)->select('id'))
+            ->where('unit', '時間')->where('label', 'like', '常勤%')
+            ->orderByDesc('updated_at')->orderByDesc('id')->value('unit_price');
+
+        return $v ? (int) $v : null;
+    }
+
+    /**
+     * 出勤簿（貼り付け・CSV）を読み取る（2026-12-15 小沼さん）。保存はしない＝読んだ結果を返すだけ。
+     * 画面が「⑤ 自分で足す品目」の入力欄に入れ、本人が確かめて「＋ 品目を足す」を押す（保存は saveItem の1か所）。
+     * 読み方の正本＝TimesheetImport。
+     */
+    public function timesheet(Request $request)
+    {
+        $data = $request->validate([
+            'ym' => ['required', 'date_format:Y-m'],
+            'text' => ['required', 'string', 'max:300000'],
+        ], ['text.required' => '出勤簿を貼り付けるか、CSVファイルを選んでください。']);
+        $month = Carbon::createFromFormat('Y-m-d', $data['ym'].'-01');
+        $r = TimesheetImport::parse($data['text'], (int) $month->year, (int) $month->month);
+        if (! $r['ok']) {
+            return response()->json($r, 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'label' => TimesheetImport::label((int) $month->month, $r['days']),
+            'qty' => TimesheetImport::hours($r['totalMinutes']),
+            'dayCount' => count($r['days']),
+            'totalText' => intdiv($r['totalMinutes'], 60).'時間'.($r['totalMinutes'] % 60 ? ($r['totalMinutes'] % 60).'分' : ''),
         ]);
     }
 
@@ -508,7 +563,10 @@ class StaffInvoiceController extends Controller
         if (! $e->invoice->isEditable()) {
             return redirect('/staff/invoice?ym='.$ym)->withErrors(['locked' => '提出したあとは直せません（差し戻されたら直せます）。']);
         }
-        Storage::disk('local')->delete($e->photo_path);
+        // ⚠ 格納ずみ（photo_path が ''）のときは消さない＝空の名前で delete を呼ばない。
+        if ((string) $e->photo_path !== '') {
+            Storage::disk('local')->delete($e->photo_path);
+        }
         $e->delete();
         $e->invoice->touch();
 
@@ -522,6 +580,12 @@ class StaffInvoiceController extends Controller
         $e = StaffInvoiceExpense::with('invoice')->find($id);
         $isEmployee = in_array($me->permission ?? '', ['employee', 'manager', 'admin'], true);
         abort_if(! $e || ! $e->invoice || ($e->invoice->staff_id !== $me->id && ! $isEmployee), 404);
+        // 格納ずみ＝サーバーからは消して、ドライブにある（2026-12-15）。社員ならドライブの写真へ。
+        if ((string) $e->photo_path === '') {
+            abort_unless($isEmployee && $e->drive_file_url, 404);
+
+            return redirect()->away($e->drive_file_url);
+        }
         abort_unless(Storage::disk('local')->exists($e->photo_path), 404);
 
         return Storage::disk('local')->response($e->photo_path, null, ['Cache-Control' => 'private, max-age=0, no-store']);

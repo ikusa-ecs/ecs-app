@@ -27,11 +27,17 @@
   .si-name { font-weight: 700; }
   /* PDFを横に出す（2026-12-09 小沼さん：明細と照らし合わせられるように）。右半分に固定・左は今までどおり動かせる。 */
   #siPdfPane { display: none; position: fixed; top: 0; right: 0; bottom: 0; width: 46vw; z-index: 50; background: var(--panel); border-left: 2px solid var(--line); box-shadow: -4px 0 12px rgba(0,0,0,.12); flex-direction: column; }
+  /* 上下2段（2026-12-15 小沼さん）：上＝請求書PDF／下＝レシートの写真。片方だけなら1段で大きく。 */
+  #siPdfPane .sec { display: none; flex: 1 1 0; min-height: 0; flex-direction: column; }
+  #siPdfPane .sec.has { display: flex; }
+  #siPdfPane .sec + .sec.has { border-top: 3px solid var(--line); }
   #siPdfPane .bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
   #siPdfPane .bar b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #siPdfPane iframe { flex: 1; width: 100%; border: 0; background: #888; }
   body.si-pdf-open #siPdfPane { display: flex; }
   body.si-pdf-open .main { margin-right: 46vw; }
+  /* ノートパソコンの幅では、横の枠を開いているあいだ左メニューを隠す＝一覧が細くなりすぎないように（2026-12-15 小沼さん）。 */
+  @media (max-width: 1700px) { body.si-pdf-open .sidebar { display: none; } }
   @media (max-width: 900px) { #siPdfPane { width: 100vw; } body.si-pdf-open .main { margin-right: 0; } }
   /* いまの段階の札（2026-12-09 小沼さん）。 */
   .si-phase { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; border: 1px solid var(--line); color: var(--muted); background: var(--panel); }
@@ -96,6 +102,10 @@
     .si-table td.box { width: auto; }
     .si-table th.hide-sp, .si-table td.hide-sp { display: none; }
   }
+  /* 立替の写真は文字のボタンにする（小さい📷だけだと見落とす・2026-12-15 小沼さん）。 */
+  .si-photo-btn { display: inline-block; margin: 0 4px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--brand-fill, #a15c2e);
+    color: var(--brand-fill, #a15c2e); background: var(--panel, #fff); font-weight: 700; font-size: 12px; text-decoration: none; white-space: nowrap; }
+  .si-photo-btn:hover { background: var(--brand-fill, #a15c2e); color: #fff; }
 </style>
 @endpush
 
@@ -353,7 +363,7 @@
                 @if ($r['own']['expenses'])
                   ／ 立替 {{ number_format($r['own']['expenseTotal']) }}円：
                   @foreach ($r['own']['expenses'] as $ex)
-                    {{ $ex['md'] }} ［{{ $ex['kind'] }}］{{ number_format($ex['amount']) }}円{{ $ex['capNote'] ?? '' }}{{ $ex['memo'] !== '' ? '（'.$ex['memo'].'）' : '' }} <a href="{{ $ex['photoUrl'] }}" target="_blank" rel="noopener">📷</a>@if (! $loop->last)、@endif
+                    {{ $ex['md'] }} ［{{ $ex['kind'] }}］{{ number_format($ex['amount']) }}円{{ $ex['capNote'] ?? '' }}{{ $ex['memo'] !== '' ? '（'.$ex['memo'].'）' : '' }} @if ($ex['photoUrl'])<a class="si-photo-btn" href="{{ $ex['photoUrl'] }}" target="_blank" rel="noopener" data-caption="{{ $r['name'] ?? '' }} {{ $ex['md'] }}［{{ $ex['kind'] }}］{{ number_format($ex['amount']) }}円" onclick="return siPhotoOpen(this)">📷 写真を見る</a>@endif @if (! $loop->last)、@endif
                   @endforeach
                 @endif
                 @if (! empty($r['own']['items']))
@@ -673,12 +683,21 @@
 </div>
 @endif {{-- /手当の種類と金額のタブ --}}
 
-<div id="siPdfPane" aria-label="請求書PDF">
-  <div class="bar"><b id="siPdfTitle">請求書PDF</b>
-    <a id="siPdfNew" class="si-copy" style="margin:0; text-decoration:none;" href="#" target="_blank" rel="noopener">別のタブで開く</a>
-    <button type="button" class="si-copy" style="margin:0;" onclick="siPdfClose()">✕ 閉じる</button>
+<div id="siPdfPane" aria-label="請求書PDF・レシートの写真">
+  <div class="sec" id="siPdfSec">
+    <div class="bar"><b id="siPdfTitle">請求書PDF</b>
+      <a id="siPdfNew" class="si-copy" style="margin:0; text-decoration:none;" href="#" target="_blank" rel="noopener">別のタブで開く</a>
+      <button type="button" class="si-copy" style="margin:0;" onclick="siSecClose('Pdf')">✕ 閉じる</button>
+    </div>
+    <iframe id="siPdfFrame" title="請求書PDF"></iframe>
   </div>
-  <iframe id="siPdfFrame" title="請求書PDF"></iframe>
+  <div class="sec" id="siPhotoSec">
+    <div class="bar"><b id="siPhotoTitle">レシートの写真</b>
+      <a id="siPhotoNew" class="si-copy" style="margin:0; text-decoration:none;" href="#" target="_blank" rel="noopener">別のタブで開く</a>
+      <button type="button" class="si-copy" style="margin:0;" onclick="siSecClose('Photo')">✕ 閉じる</button>
+    </div>
+    <iframe id="siPhotoFrame" title="レシートの写真"></iframe>
+  </div>
 </div>
 <script>
   // PDFを右に出して、その人の明細を開く（2026-12-09 小沼さん：明細と照らし合わせて見られるように）。
@@ -688,6 +707,7 @@
       document.getElementById('siPdfFrame').src = a.href + '#navpanes=0&view=FitH';
       document.getElementById('siPdfNew').href = a.href;
       document.getElementById('siPdfTitle').textContent = '📄 ' + name + ' さんの請求書';
+      document.getElementById('siPdfSec').classList.add('has');
       document.body.classList.add('si-pdf-open');
       var row = a.closest('tr');
       var det = row ? row.querySelector('details.si-detail') : null;
@@ -696,10 +716,40 @@
       return false;
     } catch (e) { console.error(e); return true; }
   }
-  function siPdfClose() {
-    document.body.classList.remove('si-pdf-open');
-    document.getElementById('siPdfFrame').src = 'about:blank';
+  // 立替の写真は、横の枠の下の段に出す（2026-12-15 小沼さん「別タブに行かずに同じタブで横に」「上下2段」）。
+  // PDFを開いたまま押すと、上＝PDF・下＝写真で見比べられる。写真だけなら1段で大きく出る。
+  // 格納前＝ECSの中の写真／格納後＝ドライブの写真（Googleのプレビュー）。開けないときは「別タブで開く」。
+  function siPhotoOpen(a) {
+    try {
+      var url = a.getAttribute('href') || '';
+      var m = url.match(/^https:\/\/drive\.google\.com\/file\/d\/([^/?#]+)/);
+      var fr = document.getElementById('siPhotoFrame');
+      if (m) {
+        fr.removeAttribute('srcdoc');
+        fr.src = 'https://drive.google.com/file/d/' + m[1] + '/preview';
+      } else {
+        // ECSの中の写真は、枠いっぱいに収めて出す（そのまま開くと実物の大きさで、はみ出す）。
+        var safe = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        fr.removeAttribute('src');
+        fr.srcdoc = '<body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#888">'
+          + '<img src="' + safe + '" alt="レシートの写真" style="max-width:100%;max-height:100%;object-fit:contain;background:#fff"></body>';
+      }
+      document.getElementById('siPhotoNew').href = url;
+      document.getElementById('siPhotoTitle').textContent = '📷 ' + (a.getAttribute('data-caption') || 'レシートの写真');
+      document.getElementById('siPhotoSec').classList.add('has');
+      document.body.classList.add('si-pdf-open');
+      return false;
+    } catch (e) { console.error(e); return true; }
   }
+  // 段ごとに閉じる。両方閉じたら枠ごと閉じる。
+  function siSecClose(which) {
+    document.getElementById('si' + which + 'Sec').classList.remove('has');
+    var fr = document.getElementById('si' + which + 'Frame');
+    fr.removeAttribute('srcdoc');
+    fr.src = 'about:blank';
+    if (!document.querySelector('#siPdfPane .sec.has')) document.body.classList.remove('si-pdf-open');
+  }
+  function siPdfClose() { siSecClose('Pdf'); siSecClose('Photo'); }
 </script>
 <script>
   // 押した瞬間に保存（2026-10-13）。⚠ 失敗をだまって流さない＝チェックを元に戻して赤字で知らせる。

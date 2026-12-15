@@ -48,6 +48,26 @@ final class StaffInvoiceDrive
      */
     public static function store(Person $me, string $ym, string $office, string $fileName, string $pdf): array
     {
+        $f = self::officeFolder($me, $ym, $office);
+        if (! $f['ok']) {
+            return $f;
+        }
+        try {
+            $file = self::upload($f['token'], $f['id'], $fileName, $pdf);
+        } catch (\RuntimeException $e) {
+            return ['ok' => false, 'message' => $e->getMessage()];
+        }
+
+        return ['ok' => true, 'message' => 'ドライブに置きました。', 'id' => $file['id'], 'url' => $file['url']];
+    }
+
+    /**
+     * 置き場所（提出月／戦／拠点）のフォルダ。無ければ作る。PDFとレシートの写真は同じフォルダに置く（2026-12-15）。
+     *
+     * @return array{ok:bool, message:string, id?:string, token?:string}
+     */
+    public static function officeFolder(Person $me, string $ym, string $office): array
+    {
         if (! GoogleCalendarSync::hasDrive($me)) {
             return ['ok' => false, 'message' => 'ドライブに置くには、マイページでGoogleと連携し直してください（ドライブの許可が要ります）。OKは付いています。連携したら「📁 格納する」を押してください。'];
         }
@@ -59,13 +79,18 @@ final class StaffInvoiceDrive
             $token = GoogleCalendarSync::tokenFor($me);
             $month = self::folder($token, $parent, self::submitMonth($ym), true);
             $sub = self::folder($token, $month, self::SUB, false);
-            $officeFolder = self::folder($token, $sub, trim($office) !== '' ? trim($office) : '拠点なし', false);
-            $file = self::upload($token, $officeFolder, $fileName, $pdf);
+            $id = self::folder($token, $sub, trim($office) !== '' ? trim($office) : '拠点なし', false);
         } catch (\RuntimeException $e) {
             return ['ok' => false, 'message' => $e->getMessage()];
         }
 
-        return ['ok' => true, 'message' => 'ドライブに置きました。', 'id' => $file['id'], 'url' => $file['url']];
+        return ['ok' => true, 'message' => '', 'id' => $id, 'token' => $token];
+    }
+
+    /** ファイルを1つ置く（PDF・レシートの写真）。失敗したら RuntimeException。 */
+    public static function put(string $token, string $folderId, string $fileName, string $bytes, string $mime): array
+    {
+        return self::upload($token, $folderId, $fileName, $bytes, $mime);
     }
 
     /** $parent の中のフォルダを探す（$prefix＝頭が合えばよい）。無ければ作る。返り値＝フォルダID。 */
@@ -109,18 +134,18 @@ final class StaffInvoiceDrive
         return $id;
     }
 
-    /** PDFを1つ置く（multipart）。 */
-    private static function upload(string $token, string $parent, string $fileName, string $pdf): array
+    /** ファイルを1つ置く（multipart）。既定はPDF。 */
+    private static function upload(string $token, string $parent, string $fileName, string $pdf, string $mime = 'application/pdf'): array
     {
         $boundary = 'ecs'.bin2hex(random_bytes(8));
-        $meta = json_encode(['name' => $fileName, 'parents' => [$parent], 'mimeType' => 'application/pdf'], JSON_UNESCAPED_UNICODE);
+        $meta = json_encode(['name' => $fileName, 'parents' => [$parent], 'mimeType' => $mime], JSON_UNESCAPED_UNICODE);
         $body = "--{$boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{$meta}\r\n"
-            ."--{$boundary}\r\nContent-Type: application/pdf\r\n\r\n{$pdf}\r\n--{$boundary}--";
+            ."--{$boundary}\r\nContent-Type: {$mime}\r\n\r\n{$pdf}\r\n--{$boundary}--";
         $res = Http::withToken($token)->withBody($body, 'multipart/related; boundary='.$boundary)
             ->post(self::UPLOAD_URL.'?uploadType=multipart&supportsAllDrives=true&fields=id,webViewLink');
         $id = (string) $res->json('id', '');
         if (! $res->successful() || $id === '') {
-            throw new \RuntimeException('ドライブにPDFを置けませんでした（'.self::errorText($res->status()).'）。');
+            throw new \RuntimeException('ドライブに「'.$fileName.'」を置けませんでした（'.self::errorText($res->status()).'）。');
         }
 
         return ['id' => $id, 'url' => (string) $res->json('webViewLink', '') ?: 'https://drive.google.com/file/d/'.$id.'/view'];

@@ -92,7 +92,8 @@ final class StaffInvoiceView
                     'amount' => StaffInvoicePdf::expenseClaim($e),
                     'capNote' => StaffInvoicePdf::expenseCapNote($e),
                     'memo' => (string) ($e->memo ?? ''),
-                    'photoUrl' => '/staff/invoice/photo/'.$e->id,
+                    // 格納ずみ＝ドライブの写真（サーバーからは消してある・2026-12-15）。まだなら ECS の中の写真。
+                    'photoUrl' => $e->drive_file_url ?: ((string) $e->photo_path !== '' ? '/staff/invoice/photo/'.$e->id : null),
                 ])->values()->all(),
                 'expenseTotal' => (int) $inv->expenses->sum(fn ($e) => StaffInvoicePdf::expenseClaim($e)),
                 // 本人が自分で足した品目（常勤のぶんなど・2026-12-09 小沼さん）。チェック画面で目立たせる。

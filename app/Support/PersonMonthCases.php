@@ -53,6 +53,8 @@ final class PersonMonthCases
                 'meet' => $pr ? trim((string) ($pr->start_time ?? '')) : '',
                 'leave' => $pr ? trim((string) ($pr->end_time ?? '')) : '',
                 'place' => $pr ? trim((string) preg_replace('/\s+/u', ' ', (string) ($pr->location ?? ''))) : '',
+                // 集合形式（交通費を会場ごとに覚えるときに使う・2026-12-15 正本 TravelByVenue）。
+                'assembly' => $pr ? trim((string) ($pr->assembly_type ?? '')) : '',
                 'status' => (string) $a->status,
                 // 同じ日・同じ会場・同じお客様の合言葉（かけもちは件数1件・2026-11-20 小沼さん決定）。無ければ null。
                 'sameKey' => $pr ? SameVenueKey::of($d->format('Y-m-d'), $pr->client, $pr->location) : null,
