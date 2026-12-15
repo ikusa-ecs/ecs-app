@@ -194,7 +194,8 @@ class ProjectController extends Controller
                 'noAssign' => (bool) $p->no_assign,    // アサイン不要（IKUSAは運営に入らない・2026-10-09）
                 'repeat' => (bool) $p->is_repeat,      // 手で入れた「リピート案件」の印
                 'lineSent' => (bool) $p->prep_line_sent,
-                'lineMade' => (bool) $p->prep_line_created,
+                'lineMade' => (bool) $p->prep_line_created,   // 画面の名前は「LINE招待」
+                'lineBox' => (bool) $p->prep_line_box,        // 「LINE作成」＝箱を作った（2026-12-15）
                 'lineDouble' => (bool) $p->prep_line_double_check,
                 'handover' => (bool) $p->prep_handover,
                 'script' => (bool) $p->prep_script,
@@ -1273,6 +1274,7 @@ class ProjectController extends Controller
             'pub_article' => ['nullable', 'string', 'max:20'],
             'pub_video' => ['nullable', 'string', 'max:20'],
             // 準備チェック（案件一覧の詳細で付け外し・その場保存）
+            'prep_line_box' => ['nullable', 'boolean'],
             'prep_line_created' => ['nullable', 'boolean'],
             'prep_line_sent' => ['nullable', 'boolean'],
             'prep_line_double_check' => ['nullable', 'boolean'],
@@ -1352,9 +1354,9 @@ class ProjectController extends Controller
             $project->is_recruiting = $request->boolean('recruit');
         }
 
-        // 準備チェック（LINE作成／LINE概要送付／LINEダブチェ／引き継ぎ／台本）。
+        // 準備チェック（LINE作成＝箱／LINE招待／LINE概要送付／LINEダブチェ／引き継ぎ／台本）。
         // 送られたキーだけ更新＝チェック1つ押すたびに、その1つだけを保存する（2026-08-21 baba）。
-        foreach (['prep_line_created', 'prep_line_sent', 'prep_line_double_check', 'prep_handover', 'prep_script'] as $key) {
+        foreach (['prep_line_box', 'prep_line_created', 'prep_line_sent', 'prep_line_double_check', 'prep_handover', 'prep_script'] as $key) {
             if ($request->has($key)) {
                 $project->{$key} = $request->boolean($key);
             }

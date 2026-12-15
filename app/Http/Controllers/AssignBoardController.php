@@ -889,10 +889,12 @@ class AssignBoardController extends Controller
                 // 再募集の文章（1件ぶん・2026-09-28 baba要望）。番号と「あと◯名」は画面が付ける。
                 // ⚠ 正本＝App\Support\RecruitAgainText。画面のJSで組み立てない。
                 'recruitText' => RecruitAgainText::block($p, $contentMaster),
-                // 準備チェック（LINE作成／LINE概要送付／LINEダブチェ）。
+                // 準備チェック。日別ボードのLINE枠に出すのは「LINE作成（箱）」「LINE招待」の2つだけ（2026-12-15）。
+                // 概要送付・ダブチェはアサイン表へ移した（値はここでも持っておく）。
                 // ⚠ 案件一覧と**同じ列**を見て、同じ入口（POST /projects/cells）へ保存する。
                 //   画面ごとに別の場所へ保存すると「片方は押されているのに片方は押されていない」になる。
-                'lineMade' => (bool) $p->prep_line_created,
+                'lineMade' => (bool) $p->prep_line_created,   // 画面の名前は「LINE招待」
+                'lineBox' => (bool) $p->prep_line_box,        // 「LINE作成」＝箱を作った
                 'lineSent' => (bool) $p->prep_line_sent,
                 'lineDouble' => (bool) $p->prep_line_double_check,
                 'assigned' => $assigned,
