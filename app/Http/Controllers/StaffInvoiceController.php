@@ -217,6 +217,9 @@ class StaffInvoiceController extends Controller
         foreach (array_keys(CommuteFare::PLACES) as $p) {
             $in['fare'][$p] = str_replace([',', '，'], '', mb_convert_kana((string) ($in['fare'][$p] ?? ''), 'n'));
         }
+        foreach ((array) ($in['other_fare'] ?? []) as $d => $v) {
+            $in['other_fare'][$d] = str_replace([',', '，'], '', mb_convert_kana((string) $v, 'n'));
+        }
         $data = validator($in, [
             'ym' => ['required', 'date_format:Y-m'],
             'with_hours' => ['nullable', 'boolean'],
@@ -224,7 +227,10 @@ class StaffInvoiceController extends Controller
             'qty' => ['required_if:with_hours,1', 'nullable', 'numeric', 'min:0.01', 'max:9999', 'decimal:0,2'],
             'unit_price' => ['required_if:with_hours,1', 'nullable', 'integer', 'min:1', 'max:1000000'],
             'place' => ['nullable', 'array'],
-            'place.*' => ['nullable', 'in:home,'.implode(',', array_keys(CommuteFare::PLACES))],
+            'place.*' => ['nullable', 'in:home,other,'.implode(',', array_keys(CommuteFare::PLACES))],
+            'other_route' => ['nullable', 'array'],
+            'other_route.*' => ['nullable', 'string', 'max:60'],
+            'other_fare' => ['nullable', 'array'],
             'fare' => ['nullable', 'array'],
             'fare.*' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'route' => ['nullable', 'array'],
@@ -240,10 +246,21 @@ class StaffInvoiceController extends Controller
         // 場所ごとに日を集める（月に無い日・在宅は入れない）。
         $last = (int) $month->copy()->endOfMonth()->day;
         $byPlace = [];
+        $others = [];   // その他＝1日に両方回る日など。区間＋金額が同じ日はまとめて1行（覚えない）。
         foreach ((array) ($data['place'] ?? []) as $day => $p) {
             $day = (int) $day;
-            if ($day >= 1 && $day <= $last && isset(CommuteFare::PLACES[$p ?? ''])) {
+            if ($day < 1 || $day > $last) {
+                continue;
+            }
+            if (isset(CommuteFare::PLACES[$p ?? ''])) {
                 $byPlace[$p][] = $day;
+            } elseif ($p === 'other') {
+                $route = trim((string) ($data['other_route'][$day] ?? ''));
+                $fare = (string) ($data['other_fare'][$day] ?? '');
+                if ($route === '' || ! preg_match('/^\d{1,6}$/', $fare) || (int) $fare < 1) {
+                    return back()->withErrors(['other_fare' => $month->month.'/'.$day.'（その他）の区間と金額を入れてください。'])->withInput();
+                }
+                $others[$route."\n".(int) $fare][] = $day;
             }
         }
         $lines = [];
@@ -254,6 +271,11 @@ class StaffInvoiceController extends Controller
             }
             $lines[] = ['label' => CommuteFare::label((int) $month->month, $p, (string) ($data['route'][$p] ?? ''), $days),
                 'qty' => count($days), 'unit' => '回', 'unit_price' => $fare, 'tax_type' => '10', 'memo' => null];
+        }
+        foreach ($others as $k => $days) {
+            [$route, $fare] = explode("\n", $k);
+            $lines[] = ['label' => CommuteFare::otherLabel((int) $month->month, $route, $days),
+                'qty' => count($days), 'unit' => '回', 'unit_price' => (int) $fare, 'tax_type' => '10', 'memo' => null];
         }
         $withHours = (bool) ($data['with_hours'] ?? false);
         if (! $withHours && $lines === []) {

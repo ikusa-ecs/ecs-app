@@ -92,6 +92,11 @@
     .iv-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
     .iv-day { display: flex; align-items: center; gap: 6px; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; }
     .iv-day.unset { border-color: var(--danger, #b91c1c); }
+    .iv-day { flex-wrap: wrap; }
+    .iv-day.is-other { grid-column: 1 / -1; }
+    .iv-day .oth { display: flex; gap: 6px; align-items: center; flex: 1 1 100%; }
+    .iv-day .oth input[name^=other_route] { flex: 1; min-width: 0; }
+    .iv-day .oth input[name^=other_fare] { width: 80px; }
     .iv-day span { min-width: 58px; font-weight: 700; }
     .iv-day select { flex: 1; min-width: 0; font-size: 13px; }
     .iv-fare { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; margin-top: 6px; }
@@ -521,16 +526,19 @@
       + (hasJokin ? '<br><small style="color:var(--danger,#b91c1c);">⚠ この月にはもう「常勤勤務」の品目があります。二重にならないように、はじめはチェックを外しています。</small>' : '') + '</span></label>'
       + '<label style="font-size:13px;">時給（円）<input type="text" name="unit_price" inputmode="numeric" style="width:110px;" value="' + ivEsc(box.dataset.hourly || '') + '" placeholder="例 1375"></label>'
       + '<h4>② 通勤（日ごとに出社した場所を選ぶ）</h4>'
-      + '<p class="iv-sub" style="margin:0;">在宅の日は交通費に入りません。</p>'
+      + '<p class="iv-sub" style="margin:0;">在宅の日は交通費に入りません。1日に両方回った日（家⇒池袋⇒Arena⇒家 など）は「その他」を選んで、その日の区間と金額を書いてください。</p>'
       + '<div class="bulk">まとめて：<button type="button" class="iv-btn sub" onclick="ivTsBulk(\'home\')">全部 在宅</button>';
     Object.keys(places).forEach(function (k) { h += '<button type="button" class="iv-btn sub" onclick="ivTsBulk(\'' + k + '\')">全部 ' + ivEsc(places[k]) + '</button>'; });
     h += '</div><div class="iv-days">';
     (res.days || []).forEach(function (d) {
-      h += '<label class="iv-day"><span>' + ivEsc(d.md) + '</span><select name="place[' + d.day + ']" onchange="ivTsSum()">'
+      h += '<div class="iv-day"><span>' + ivEsc(d.md) + '</span><select name="place[' + d.day + ']" onchange="ivTsSum()" aria-label="' + ivEsc(d.md) + 'の場所">'
         + '<option value=""' + (d.place ? '' : ' selected') + '>— 選ぶ —</option>'
         + '<option value="home"' + (d.place === 'home' ? ' selected' : '') + '>在宅</option>';
       Object.keys(places).forEach(function (k) { h += '<option value="' + k + '"' + (d.place === k ? ' selected' : '') + '>' + ivEsc(places[k]) + '</option>'; });
-      h += '</select></label>';
+      // その他＝1日に両方回る日（家⇒池袋⇒Arena⇒家 など）。その日だけ区間と金額を手で書く（覚えない・2026-12-15 小沼さん）。
+      h += '<option value="other">その他（区間と金額を書く）</option></select>'
+        + '<div class="oth" style="display:none;"><input type="text" name="other_route[' + d.day + ']" maxlength="60" placeholder="区間（例 新宿〜池袋〜新木場〜新宿）">'
+        + '<input type="text" name="other_fare[' + d.day + ']" inputmode="numeric" placeholder="金額">円</div></div>';
     });
     h += '</div>';
     Object.keys(places).forEach(function (k) {
@@ -555,7 +563,10 @@
       var cnt = {};
       document.querySelectorAll('#ivTsPlan select[name^=place]').forEach(function (s) {
         cnt[s.value] = (cnt[s.value] || 0) + 1;
-        s.closest('.iv-day').classList.toggle('unset', !s.value);
+        var day = s.closest('.iv-day');
+        day.classList.toggle('unset', !s.value);
+        day.classList.toggle('is-other', s.value === 'other');
+        day.querySelector('.oth').style.display = s.value === 'other' ? '' : 'none';
       });
       document.querySelectorAll('#ivTsPlan .iv-fare').forEach(function (f) {
         var n = cnt[f.dataset.p] || 0, fare = parseInt(String(f.querySelector('input[name^=fare]').value).replace(/[^0-9]/g, ''), 10) || 0;
@@ -569,6 +580,13 @@
   function ivTsPlanCheck(f) {
     var unset = 0;
     f.querySelectorAll('select[name^=place]').forEach(function (s) { if (!s.value) unset++; });
+    var miss = 0;
+    f.querySelectorAll('select[name^=place]').forEach(function (s) {
+      if (s.value !== 'other') return;
+      var d = s.closest('.iv-day');
+      if (!d.querySelector('[name^=other_route]').value.trim() || !d.querySelector('[name^=other_fare]').value.trim()) miss++;
+    });
+    if (miss) { alert('「その他」を選んだ日が ' + miss + '日 あります。その日の区間と金額を入れてください。'); return false; }
     if (unset && !confirm('場所を選んでいない日が ' + unset + '日 あります。その日は交通費に入りません（在宅と同じ）。このまま入れますか？')) return false;
     return true;
   }

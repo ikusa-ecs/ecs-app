@@ -152,17 +152,20 @@ class TimesheetImportTest extends TestCase
         $me = PersonFactory::new()->create(['role' => 'staff', 'permission' => 'staff', 'office' => '東京', 'is_fulltime' => true]);
         $this->actingAsPerson($me)->post('/staff/invoice/timesheet/save', [
             'ym' => '2026-11', 'with_hours' => '1', 'label' => '常勤勤務 11/2・4・5・12', 'qty' => '28', 'unit_price' => '1,375',
-            'place' => [2 => 'arena', 4 => 'home', 5 => 'ikebukuro', 12 => 'arena', 31 => 'arena'],
+            'place' => [2 => 'arena', 4 => 'home', 5 => 'ikebukuro', 9 => 'other', 12 => 'arena', 31 => 'arena'],
+            'other_route' => [9 => '新宿〜池袋〜新木場〜新宿'], 'other_fare' => [9 => '１,０２０'],
             'route' => ['arena' => '新宿〜新木場', 'ikebukuro' => '新宿〜池袋'],
             'fare' => ['arena' => '560', 'ikebukuro' => '３４０'],
         ])->assertRedirect('/staff/invoice?ym=2026-11#items');
 
         $items = StaffInvoiceItem::orderBy('sort')->get(['label', 'qty', 'unit', 'unit_price'])->toArray();
-        $this->assertCount(3, $items);
+        $this->assertCount(4, $items);
         $this->assertSame(['常勤勤務 11/2・4・5・12', '28.00', '時間', 1375], array_values($items[0]));
         // 在宅（11/4）と月に無い日（11/31）は入らない。場所ごとに1行・回数×往復運賃。
         $this->assertSame(['通勤交通費 Arena（新宿〜新木場） 11/2・12', '2.00', '回', 560], array_values($items[1]));
         $this->assertSame(['通勤交通費 One-Ikebukuro（新宿〜池袋） 11/5', '1.00', '回', 340], array_values($items[2]));
+        // 1日に両方回った日＝その他（その日だけ区間と金額を書く・覚えない）。
+        $this->assertSame(['通勤交通費 その他（新宿〜池袋〜新木場〜新宿） 11/9', '1.00', '回', 1020], array_values($items[3]));
 
         // 次に読むとき、場所ごとに区間と運賃を覚えている（初めての場所は無い）。
         $this->assertSame(['arena' => ['fare' => 560, 'route' => '新宿〜新木場'], 'ikebukuro' => ['fare' => 340, 'route' => '新宿〜池袋']],
@@ -178,6 +181,10 @@ class TimesheetImportTest extends TestCase
         $this->actingAsPerson($me)->from('/staff/invoice?ym=2026-11')->post('/staff/invoice/timesheet/save', [
             'ym' => '2026-11', 'place' => [2 => 'arena'], 'fare' => ['arena' => ''],
         ])->assertSessionHasErrors('fare');
+        // その他を選んだのに金額が無い。
+        $this->actingAsPerson($me)->from('/staff/invoice?ym=2026-11')->post('/staff/invoice/timesheet/save', [
+            'ym' => '2026-11', 'place' => [9 => 'other'], 'other_route' => [9 => '新宿〜池袋〜新木場'], 'other_fare' => [9 => ''],
+        ])->assertSessionHasErrors('other_fare');
         // 全部在宅で勤務時間も入れない＝入れるものが無い。
         $this->actingAsPerson($me)->from('/staff/invoice?ym=2026-11')->post('/staff/invoice/timesheet/save', [
             'ym' => '2026-11', 'place' => [2 => 'home'],
