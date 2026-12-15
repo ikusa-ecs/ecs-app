@@ -22,8 +22,17 @@
     @php
       $coShowN = \App\Support\ContentOverlap::GOODS_SHOW;
       $coRest = count($g['goods']) - $coShowN;
+      $coPair = explode(' × ', $g['label']);
     @endphp
-    <div class="co-goods" title="{{ implode('・', $g['goods']) }}"><b>かぶる物品：</b>{{ implode('・', array_slice($g['goods'], 0, $coShowN)) }}@if ($coRest > 0) ほか{{ $coRest }}件@endif</div>
+    {{-- どこが何とかぶるかを言葉で（2026-12-15 小沼さん「わかりにくい」）。残りの物品は「すべて見る」で開く。 --}}
+    <div class="co-goods">
+      <div>「<b>{{ $coPair[0] }}</b>」と「<b>{{ $coPair[1] ?? '' }}</b>」は、同じ物品を使います。近い日にあるので、物品の取り合いに気をつけてください。</div>
+      <div><b>かぶる物品（{{ count($g['goods']) }}点）：</b>{{ implode('・', array_slice($g['goods'], 0, $coShowN)) }}
+        @if ($coRest > 0)
+          <details class="co-goods-all"><summary>ほか{{ $coRest }}点をすべて見る</summary>{{ implode('・', array_slice($g['goods'], $coShowN)) }}</details>
+        @endif
+      </div>
+    </div>
   @endif
   <ul class="co-items">
     @foreach ($g['items'] as $it)
@@ -34,6 +43,9 @@
       @endphp
       <li class="{{ $it['own'] ? '' : 'other' }} {{ $coSt === '調整済み' ? 'co-done' : '' }}" data-co-pid="{{ $it['id'] }}">
         <span class="co-d">{{ \App\Http\Controllers\ContentOverlapController::dayLabel($it['ymd']) }}</span>
+        @if (! empty($it['uses']))
+          <span class="co-badge goods-use">{{ implode('・', $it['uses']) }}</span>
+        @endif
         @if ($it['own'] || $canSeeAll)
           <a href="/project-form?project={{ urlencode($it['id']) }}">{{ $it['name'] }}</a>
         @else

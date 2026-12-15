@@ -124,7 +124,7 @@ class ContentOverlapTest extends TestCase
         $this->mk('ひとりB社', '2027-03-20');
 
         $this->assertSame([], $this->sections($this->emp()));
-        $this->actingAsPerson($this->emp())->get('/content-overlap?month='.self::YM)->assertSee('この月はコンテンツのかぶりはありません');
+        $this->actingAsPerson($this->emp())->get('/content-overlap?month='.self::YM)->assertSee('この月は、同じコンテンツのかぶりはありません')->assertSee('この月は、同じ物品を使うかぶり（別のコンテンツ）はありません');
     }
 
     public function test_5日の幅は4日差までかぶり_5日差はかぶらない_同じ日だけにも切り替えられる(): void

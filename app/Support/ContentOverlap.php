@@ -354,6 +354,14 @@ final class ContentOverlap
                 $sortItems($items);
                 $la = $labels[$ka] ?? $ka;
                 $lb = $labels[$kb] ?? $kb;
+                // どの案件がAとBのどちらを使うかを各行に付ける（2026-12-15 小沼さん「どこがなにとかぶってるかがわかりにくい」）。
+                foreach ($items as &$it) {
+                    $it['uses'] = array_values(array_filter([
+                        in_array($ka, $it['keys'], true) || $it['key'] === $ka ? $la : null,
+                        in_array($kb, $it['keys'], true) || $it['key'] === $kb ? $lb : null,
+                    ]));
+                }
+                unset($it);
                 [$la, $lb] = strcmp($la, $lb) <= 0 ? [$la, $lb] : [$lb, $la];
                 foreach ($chain($items) as $comp) {
                     if ($roots($comp) < 2 || count(array_unique(array_column($comp, 'key'))) < 2) {

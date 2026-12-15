@@ -14,6 +14,9 @@
   .co-btn { display: inline-block; text-decoration: none; font-size: 13px; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
   .co-btn.on { background: var(--brand); border-color: var(--brand); color: #fff; }
   .co-seg { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+  .co-badge.goods-use { background: var(--panel); color: var(--ink); border: 1px solid var(--line); font-weight: 700; }
+  .co-goods-all { display: inline; margin-left: 4px; }
+  .co-goods-all summary { display: inline; cursor: pointer; color: var(--brand-dark, #7a4b23); text-decoration: underline; }
   .co-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 4px 0 14px; }
   .co-tabs button { font: inherit; font-size: 13.5px; padding: 7px 16px; border: 1px solid var(--line); border-bottom: none; border-radius: 8px 8px 0 0; background: var(--surface-2); color: var(--muted); cursor: pointer; }
   .co-tabs button.on { background: var(--panel); color: var(--ink); font-weight: 700; }
@@ -109,7 +112,7 @@
     いまは<b>{{ $days === \App\Support\ContentOverlap::SAME_DAY ? '同じ日だけ' : '日付の差が'.$coGap.'日以内' }}</b>をかぶりとして出しています。
     <span class="co-badge inner">拠点内</span>＝同じ拠点の案件どうし／<span class="co-badge cross">他拠点とも</span>＝ほかの拠点にも同じコンテンツの案件があります。
     運動会・NEW運動会・戦国運動会・防災運動会は同じ道具なので1つにまとめて数えます。
-    <span class="co-badge goods">同じ物品</span>＝コンテンツはちがうけれど、物品マスタで同じ物品（刀・のぼり・テントなど）を使う案件です（一覧では各拠点の下のほうにまとめて出ます）。椅子・机・音響などどこにでもある物は数えません。同じ会社の案件どうしだけなら出しません。各案件にD（SDがいればSDも）・人数・チーム数と、その案件のほかのコンテンツ（＋○○）も出ます。キャンセル・下書き・完了の案件は出しません。
+    <span class="co-badge goods">同じ物品</span>＝コンテンツはちがうけれど、物品マスタで同じ物品（刀・のぼり・テントなど）を使う案件です（「同じ物品・別のコンテンツ」のタブに出ます）。椅子・机・音響などどこにでもある物は数えません。同じ会社の案件どうしだけなら出しません。各案件にD（SDがいればSDも）・人数・チーム数と、その案件のほかのコンテンツ（＋○○）も出ます。キャンセル・下書き・完了の案件は出しません。
   </p>
 
   @include('partials.office_switch')
@@ -124,30 +127,47 @@
     </span>
   </div>
 
+  @php
+    // 一覧を「同じコンテンツ」と「同じ物品（別のコンテンツ）」のタブに分ける（2026-12-15 小沼さん「同じページでタブを分ける感じに」）。
+    $coSplit = function (bool $goods) use ($sections) {
+        $out = [];
+        foreach ($sections as $s) {
+            $gs = array_values(array_filter($s['groups'], fn ($g) => (($g['kind'] ?? '') === 'goods') === $goods));
+            if ($gs) { $out[] = ['office' => $s['office'], 'groups' => $gs]; }
+        }
+        return $out;
+    };
+    $coPanes = [
+        'list' => ['sections' => $coSplit(false), 'empty' => 'この月は、同じコンテンツのかぶりはありません。'],
+        'goods' => ['sections' => $coSplit(true), 'empty' => 'この月は、同じ物品を使うかぶり（別のコンテンツ）はありません。'],
+    ];
+    $coCount = fn (string $k) => array_sum(array_map(fn ($s) => count($s['groups']), $coPanes[$k]['sections']));
+  @endphp
   <div class="co-tabs" role="tablist">
-    <button type="button" data-co-tab="list" class="{{ $view === 'list' ? 'on' : '' }}">一覧（{{ $groupCount }}）</button>
+    <button type="button" data-co-tab="list" class="{{ $view === 'list' ? 'on' : '' }}">同じコンテンツ（{{ $coCount('list') }}）</button>
+    <button type="button" data-co-tab="goods" class="{{ $view === 'goods' ? 'on' : '' }}">同じ物品・別のコンテンツ（{{ $coCount('goods') }}）</button>
     <button type="button" data-co-tab="cal" class="{{ $view === 'cal' ? 'on' : '' }}">カレンダー</button>
   </div>
 
-  {{-- 一覧：かぶりのまとまりだけを日付順に。全拠点のときは拠点ごと。 --}}
-  <div class="co-pane" id="coPaneList" @if ($view !== 'list') hidden @endif>
-    @if (! $sections)
-      <div class="co-empty">この月はコンテンツのかぶりはありません。</div>
+  {{-- 一覧：かぶりのまとまりだけを日付順に。全拠点のときは拠点ごと。同じコンテンツ／同じ物品（別のコンテンツ）でタブを分ける。 --}}
+  @foreach ($coPanes as $coKey => $coPane)
+  <div class="co-pane" id="{{ $coKey === 'list' ? 'coPaneList' : 'coPaneGoods' }}" @if ($view !== $coKey) hidden @endif>
+    @if ($coKey === 'goods')
+      <p class="co-intro" style="margin-top:0;">コンテンツはちがうけれど、物品マスタで同じ物品（刀・のぼり・テントなど）を使う案件です。</p>
     @endif
-    @foreach ($sections as $s)
+    @if (! $coPane['sections'])
+      <div class="co-empty">{{ $coPane['empty'] }}</div>
+    @endif
+    @foreach ($coPane['sections'] as $s)
       <div class="co-sec">
         @if ($showOffice)<h3>{{ $s['office'] }}（{{ count($s['groups']) }}）</h3>@endif
-        @php $coGoodsHead = false; @endphp
         @foreach ($s['groups'] as $g)
-          @if (($g['kind'] ?? '') === 'goods' && ! $coGoodsHead)
-            @php $coGoodsHead = true; @endphp
-            <h4 class="co-subh">同じ物品を使う（別のコンテンツ）<small>　コンテンツはちがうけれど、同じ物品を使います</small></h4>
-          @endif
           @include('partials.content_overlap_group', ['g' => $g, 'office' => $s['office'], 'showOffice' => false, 'canSeeAll' => $canSeeAll])
         @endforeach
       </div>
     @endforeach
   </div>
+  @endforeach
 
   {{-- カレンダー：かぶりに入っている案件の日に印。日を押すと下に中身が出る。 --}}
   <div class="co-pane" id="coPaneCal" @if ($view !== 'cal') hidden @endif>
@@ -218,6 +238,7 @@
     try {
       tabs.forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-co-tab') === name); });
       document.getElementById('coPaneList').hidden = name !== 'list';
+      document.getElementById('coPaneGoods').hidden = name !== 'goods';
       document.getElementById('coPaneCal').hidden = name !== 'cal';
       var u = new URL(location.href);
       u.searchParams.set('view', name);

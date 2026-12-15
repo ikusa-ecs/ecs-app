@@ -39,8 +39,8 @@ class GoodsOverlapTest extends TestCase
     {
         GoodsMaster::fake([
             'テスト合戦_東' => [['合戦', '刀', '固定'], ['音響', 'マイク', ''], ['大道具', '椅子', '']],
-            'テスト合戦_西' => [['戦場', 'のぼり 土台', '']],
-            'べつの合戦' => [['戦場', '刀', ''], ['戦場', 'のぼり土台', ''], ['音響', 'マイク', '']],
+            'テスト合戦_西' => [['戦場', '陣羽織 赤', '']],
+            'べつの合戦' => [['戦場', '刀', ''], ['戦場', '陣羽織赤', ''], ['音響', 'マイク', '']],
             '物のない謎' => [['音響', 'マイク', ''], ['大道具', '椅子', ''], ['謎', '【todo】あとで書く', '']],
         ]);
     }
@@ -87,7 +87,7 @@ class GoodsOverlapTest extends TestCase
 
         $this->fakeGoods();
         $g = GoodsMaster::goodsFor('テスト合戦');
-        $this->assertSame(['刀', 'のぼり 土台'], array_values($g));   // 東の刀＋西ののぼり（椅子・マイクは外す）
+        $this->assertSame(['刀', '陣羽織 赤'], array_values($g));   // 東の刀＋西の陣羽織（椅子・マイクは外す）
         $this->assertSame([], GoodsMaster::goodsFor('物のない謎'));
         $this->assertSame(GoodsMaster::key('のぼり土台'), GoodsMaster::key('のぼり　土台'));   // 空白は無視
     }
@@ -119,6 +119,17 @@ class GoodsOverlapTest extends TestCase
         $this->assertContains('PLAYBOSAI', $r['unlinked']);
     }
 
+    public function test_消耗品とのぼり棒・土台は数えない(): void
+    {
+        foreach (['のぼり棒', 'のぼり土台', 'のぼり棒（防災H用）', 'プラスチックスプーン', '割り箸', 'プラスチックコップ', 'ノンアルコールウェットティッシュ', '電池セット（単1、単2、単3）', '氷', 'のり'] as $item) {
+            $this->assertFalse(GoodsMaster::counts('大道具', $item), $item);
+        }
+        // 言葉が似ていても道具は数える（懐中電灯・色のぼり・シール入れのケース）
+        foreach (['懐中電灯　※乾電池×2　要チェック', '色のぼり', 'シール入れのケース', '刀'] as $item) {
+            $this->assertTrue(GoodsMaster::counts('大道具', $item), $item);
+        }
+    }
+
     // ---- 別のコンテンツの物品かぶり ----
 
     public function test_別のコンテンツでも同じ物品なら出る_物品名を並べる(): void
@@ -130,14 +141,16 @@ class GoodsOverlapTest extends TestCase
         $gs = $this->goodsGroups($this->emp());
         $this->assertCount(1, $gs);
         $this->assertSame('べつの合戦 × テスト合戦', $gs[0]['label']);   // 名前の順
-        $this->assertSame(['刀', 'のぼり 土台'], $gs[0]['goods']);
+        $this->assertSame(['刀', '陣羽織 赤'], $gs[0]['goods']);
         $this->assertSame(2, $gs[0]['count']);
         $this->assertTrue($gs[0]['inner']);
 
         $html = $this->actingAsPerson($this->emp())->get('/content-overlap?month='.self::YM)->getContent();
-        $this->assertStringContainsString('同じ物品を使う（別のコンテンツ）', $html);
-        $this->assertStringContainsString('かぶる物品：', $html);
-        $this->assertStringContainsString('刀・のぼり 土台', $html);
+        // 2026-12-15：同じページの別タブ「同じ物品・別のコンテンツ」に出す。どれとどれがかぶるかを言葉で出す。
+        $this->assertStringContainsString('同じ物品・別のコンテンツ（', $html);
+        $this->assertStringContainsString('は、同じ物品を使います', $html);
+        $this->assertStringContainsString('かぶる物品（2点）：', $html);
+        $this->assertStringContainsString('刀・陣羽織 赤', $html);
     }
 
     public function test_数えない物品だけ同じならかぶらない_幅の外もかぶらない(): void

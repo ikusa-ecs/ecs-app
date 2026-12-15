@@ -37,7 +37,8 @@ class ContentOverlapController extends Controller
         $monthEnd = $monthStart->copy()->endOfMonth();
 
         $days = ContentOverlap::days($request->query('span'));
-        $view = $request->query('view') === 'cal' ? 'cal' : 'list';
+        // 一覧は「同じコンテンツ（list）」「同じ物品・別のコンテンツ（goods）」の2つのタブ（2026-12-15 小沼さん）。
+        $view = in_array($request->query('view'), ['cal', 'goods'], true) ? $request->query('view') : 'list';
 
         $projects = Project::query()
             ->notCancelled()
