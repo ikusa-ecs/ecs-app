@@ -84,6 +84,25 @@ final class SfInboxOwner
             ->values();
     }
 
+    /**
+     * この人が担当営業で、SFで失注になって案件をキャンセルにした知らせ（まだ「確認した」を押していないもの）。
+     * 2026-12-14 小沼さん「報告はマイページに通知として届く感じ」。正本 App\Support\SfLostCancel。
+     *
+     * @return Collection<int, SfInboxItem>
+     */
+    public static function lostFor(?Person $person): Collection
+    {
+        if (! $person || self::normalize((string) ($person->email ?? '')) === '') {
+            return collect();
+        }
+
+        return SfInboxItem::whereNotNull('lost_at')->whereNull('lost_seen_at')
+            ->orderByDesc('lost_at')->orderByDesc('id')
+            ->get()
+            ->filter(fn (SfInboxItem $item) => self::isOwner($item, $person))
+            ->values();
+    }
+
     private static function normalize(string $email): string
     {
         return mb_strtolower(preg_replace('/\A[\s\x{3000}]+|[\s\x{3000}]+\z/u', '', $email) ?? '');

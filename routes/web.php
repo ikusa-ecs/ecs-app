@@ -495,6 +495,7 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     // （本人かどうかはコントローラで App\Support\SfInboxOwner を通して必ず確かめる）。登録の中身は受信箱と同じ SfInboxRegister。
     Route::post('/mypage/sf-inbox/{id}/register', [\App\Http\Controllers\SfInboxController::class, 'registerMine'])->whereNumber('id');
     Route::post('/mypage/sf-inbox/{id}/skip', [\App\Http\Controllers\SfInboxController::class, 'skipMine'])->whereNumber('id');
+    Route::post('/mypage/sf-inbox/{id}/seen-lost', [\App\Http\Controllers\SfInboxController::class, 'seenLostMine'])->whereNumber('id');
     // 見送った商談を本人が取り込み待ちに戻す（本人あてだけ・コントローラで確かめる）。
     Route::post('/mypage/sf-inbox/{id}/reopen', [\App\Http\Controllers\SfInboxController::class, 'reopenMine'])->whereNumber('id');
     // 「✏ 編集」でとっておいた直しを取り消す・選んだ商談をまとめて登録（本人あてだけ・コントローラで確かめる。2026-12-04）。

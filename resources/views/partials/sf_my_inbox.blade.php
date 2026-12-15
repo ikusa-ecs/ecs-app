@@ -10,7 +10,8 @@
 @php($__myOffice = $sfMyOffice ?? null)
 @include('partials.sf_inbox_js', ['scrollKey' => 'ecs_mypage_sf_scroll'])
 @php($__sfSkipped = $sfSkipped ?? [])
-@if (count($__sfRows) > 0 || count($__sfSkipped) > 0 || session('sf_status') || session('sf_error'))
+@php($__sfLost = $sfLost ?? [])
+@if (count($__sfRows) > 0 || count($__sfSkipped) > 0 || count($__sfLost) > 0 || session('sf_status') || session('sf_error'))
 <style>
   .sfm-box { border: 2px solid var(--brand, #2563eb); border-radius: 12px; margin: 4px 14px 14px; padding: 10px 0 2px; background: var(--brand-soft, transparent); }
   .sfm-box h3 { font-size: 14.5px; margin: 0 14px 4px; color: var(--ink); }
@@ -48,6 +49,24 @@
   @if (session('sf_error'))
     <div class="sfm-flash err">{{ session('sf_error') }}</div>
   @endif
+
+  {{-- SFで失注になって、案件を自動でキャンセルにした知らせ（2026-12-14 小沼さん）。「確認した」を押すと消える。正本 App\Support\SfLostCancel。 --}}
+  @foreach ($__sfLost as $l)
+    <div class="sfm-card" style="border:2px solid var(--danger-ink, #b91c1c);">
+      <div class="sfm-red">🔴 失注のため、案件をキャンセルにしました（{{ optional($l['item']->lost_at)->format('n/j H:i') }}）</div>
+      <div class="sfm-sub" style="margin:2px 0 6px;">SFの商談：{{ $l['name'] }}</div>
+      <div style="font-size:12.5px; line-height:1.7; white-space:pre-line;">{{ $l['item']->lost_note }}</div>
+      <div class="sfm-ops" style="margin-top:6px;">
+        @if ($l['item']->project_id)
+          <a class="btn sm" href="/project-form?project={{ urlencode($l['item']->project_id) }}">案件を開く</a>
+        @endif
+        <form method="POST" action="/mypage/sf-inbox/{{ $l['item']->id }}/seen-lost" style="margin:0;">
+          @csrf
+          <button class="btn sm primary" type="submit">確認した</button>
+        </form>
+      </div>
+    </div>
+  @endforeach
 
   {{-- カードは最初は閉じておく（たくさん並ぶと邪魔なため・2026-12-04 小沼さん）。閉じていても1行で「開催日・お客様名・商談名・コンテンツ」が見える。
        押すと開いて、下見・直す欄・登録／見送りが出る。<details> なのでJSが動かなくても開ける。
