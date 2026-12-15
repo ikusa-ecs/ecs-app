@@ -117,7 +117,51 @@ class FinanceListController extends Controller
             ->filter(fn (Project $p) => $p->start_date->format('Y-m') === $selectedMonth)
             ->values();
 
-        $rows = $this->rows($monthProjects, $me, $today);
+        $allRows = $this->rows($monthProjects, $me, $today);
+
+        // 担当者の選択肢＝この月の D と営業担当に出てくる人（名前順・重複なし）。
+        $people = $allRows
+            ->flatMap(fn (array $r) => array_merge($r['directorName'] !== '' ? [$r['directorName']] : [], $r['salesList']))
+            ->map(fn ($n) => trim((string) $n))
+            ->filter()
+            ->unique(fn ($n) => self::normName($n))
+            ->sort()->values();
+
+        // 絞り込み（2026-12-14 小沼さん）。合計・未入力の数も絞り込んだ行で数える。
+        $filters = [
+            'status' => in_array($request->query('status'), ['unfilled', 'late', 'filled'], true) ? $request->query('status') : '',
+            'person' => trim((string) $request->query('person', '')),
+            'mine' => in_array($request->query('mine'), ['sales', 'd'], true) ? $request->query('mine') : '',
+        ];
+        $myName = $me ? self::normName((string) $me->name) : '';
+        $rows = $allRows->filter(function (array $r) use ($filters, $me, $myName) {
+            if ($filters['status'] === 'unfilled' && $r['filled']) {
+                return false;
+            }
+            if ($filters['status'] === 'late' && ! $r['overdue']) {
+                return false;
+            }
+            if ($filters['status'] === 'filled' && ! $r['filled']) {
+                return false;
+            }
+            if ($filters['person'] !== '') {
+                $who = self::normName($filters['person']);
+                $inSales = in_array($who, array_map([self::class, 'normName'], $r['salesList']), true);
+                if (self::normName($r['directorName']) !== $who && ! $inSales) {
+                    return false;
+                }
+            }
+            // 自分の営業担当／自分がD（ログインしている人で判定）
+            if ($filters['mine'] === 'sales'
+                && ($myName === '' || ! in_array($myName, array_map([self::class, 'normName'], $r['salesList']), true))) {
+                return false;
+            }
+            if ($filters['mine'] === 'd' && (! $me || $r['directorId'] !== $me->id)) {
+                return false;
+            }
+
+            return true;
+        })->values();
 
         // 月の合計（売上・経費・利益）と入力状況。
         $summary = [
@@ -140,6 +184,9 @@ class FinanceListController extends Controller
             'months' => $months,
             'selectedMonth' => $selectedMonth,
             'officeScope' => $office,
+            'filters' => $filters,
+            'people' => $people,
+            'totalInMonth' => $allRows->count(),
             'deadlineBizDays' => FinanceAccess::DEADLINE_BIZ_DAYS,
         ];
     }
@@ -168,14 +215,14 @@ class FinanceListController extends Controller
             ->where('status', '!=', 'キャンセル')
             ->get(['project_id', 'staff_id'])
             ->groupBy('project_id')
-            ->map(fn ($rows) => $employeeNames[$rows->first()->staff_id] ?? '');
+            ->map(fn ($rows) => $rows->first()->staff_id);
 
         $contentNames = Content::pluck('content_name', 'id');
 
         // 最終入力者の氏名（people の全員から引く＝社員でもスタッフでも名前が出るように）。
         $allNames = Person::pluck('name', 'id');
 
-        return $projects->map(function (Project $p) use ($finances, $directorByProject, $contentNames, $allNames, $me, $today) {
+        return $projects->map(function (Project $p) use ($finances, $directorByProject, $employeeNames, $contentNames, $allNames, $me, $today) {
             $fin = $finances->get($p->id);
             $revenue = $fin->revenue ?? null;
             $items = $fin->items ?? [];
@@ -190,7 +237,10 @@ class FinanceListController extends Controller
             // 見出し＝コンテンツ名。複数選んであれば「A・B」と全部つなぐ（正本＝ProjectContentName）。
             $name = ProjectContentName::of($p, $contentNames);
 
-            $sales = is_array($p->sales_owners) ? implode('・', array_filter($p->sales_owners)) : '';
+            $salesList = is_array($p->sales_owners) ? array_values(array_filter($p->sales_owners)) : [];
+            $sales = implode('・', $salesList);
+            $directorId = $directorByProject->get($p->id);
+            $directorName = $directorId ? (string) ($employeeNames[$directorId] ?? '') : '';
 
             return [
                 'id' => $p->id,
@@ -203,8 +253,11 @@ class FinanceListController extends Controller
                 'office' => $p->office ?? '',
                 'dayType' => $p->date_type ?? '本番',
                 'status' => $p->status ?? '',
-                'director' => $directorByProject->get($p->id, ''),
+                'director' => $directorName,
+                'directorName' => $directorName,
+                'directorId' => $directorId,
                 'sales' => $sales,
+                'salesList' => $salesList,
                 'revenue' => (int) ($revenue ?? 0),
                 'hasRevenue' => $revenue !== null,
                 'revenueSf' => (bool) $fin?->isSfProvisional(),   // 売上がSFから仮に入れたまま＝「仮(SF)」の札を出す
@@ -221,5 +274,11 @@ class FinanceListController extends Controller
                 'canEdit' => FinanceAccess::canEdit($p, $me),
             ];
         })->values();
+    }
+
+    /** 氏名を照合用に正規化（全角/半角スペースを除く）＝FinanceAccess と同じ考え方。 */
+    private static function normName(string $s): string
+    {
+        return (string) preg_replace('/[\s\x{3000}]+/u', '', trim($s));
     }
 }
