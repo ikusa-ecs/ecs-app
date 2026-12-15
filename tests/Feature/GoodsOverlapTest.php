@@ -119,13 +119,23 @@ class GoodsOverlapTest extends TestCase
         $this->assertContains('PLAYBOSAI', $r['unlinked']);
     }
 
+    public function test_かぶり確認で外すになった物は数えず_ケルヒャーとテントは数える(): void
+    {
+        foreach (['コーン', '空コンテナ', 'ブロワー（電池式）', 'うちわキット', '色のぼり'] as $item) {
+            $this->assertFalse(GoodsMaster::counts('大道具', $item), $item);
+        }
+        foreach (['ケルヒャー', 'テント', 'IKUSAテント', '刀'] as $item) {
+            $this->assertTrue(GoodsMaster::counts('大道具', $item), $item);
+        }
+    }
+
     public function test_消耗品とのぼり棒・土台は数えない(): void
     {
         foreach (['延長コード', 'ドラムリール', '複数電源タップ（orタコ足）', 'のぼり棒', 'のぼり土台', 'のぼり棒（防災H用）', 'プラスチックスプーン', '割り箸', 'プラスチックコップ', 'ノンアルコールウェットティッシュ', '電池セット（単1、単2、単3）', '氷', 'のり'] as $item) {
             $this->assertFalse(GoodsMaster::counts('大道具', $item), $item);
         }
         // 言葉が似ていても道具は数える（懐中電灯・色のぼり・シール入れのケース）
-        foreach (['懐中電灯　※乾電池×2　要チェック', '色のぼり', 'シール入れのケース', '刀'] as $item) {
+        foreach (['命バンド', 'シール入れのケース', '刀'] as $item) {
             $this->assertTrue(GoodsMaster::counts('大道具', $item), $item);
         }
     }
