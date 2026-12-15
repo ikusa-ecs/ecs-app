@@ -39,6 +39,26 @@ final class SfPull
     public const NEW_STAGES = ['受注', '終了', 'Aヨミ', 'Bヨミ', 'Cヨミ'];
 
     /**
+     * 失注のフェーズ。登録ずみの商談がこれになったら、案件をキャンセルにする（2026-12-14 小沼さん）。
+     * SFのフェーズの全種類はまだ分からないので、名前に「失注」「中止」「キャンセル」のどれかが入っていれば対象
+     * （2026-12-15 小沼さん「失注、中止、キャンセルはキャンセルの対象に」）。「失注（他社）」のような書き方も拾う。
+     */
+    public const LOST_STAGES = ['失注', '中止', 'キャンセル'];
+
+    /** 商談が失注（中止・キャンセルを含む）のフェーズか。 */
+    public static function isLost(array $payload): bool
+    {
+        $stage = (string) ($payload[SfOpportunityMap::F_STAGE] ?? '');
+        foreach (self::LOST_STAGES as $word) {
+            if ($stage !== '' && str_contains($stage, $word)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * 商談から読む項目。名前の正本は SfOpportunityMap の定数（ここに文字で書かない）。
      * ⚠ 屋内・屋外（F_INOUT）はSFに作らないことになったので読まない
      *   （SFに無い項目を1つでも書くと、検索全体がエラーになる）。
@@ -131,7 +151,7 @@ final class SfPull
             return $error;
         }
 
-        $result = ['status' => 'ok', 'read' => count($records), 'created' => 0, 'updated' => 0, 'message' => $applyNote];
+        $result = ['status' => 'ok', 'read' => count($records), 'created' => 0, 'updated' => 0, 'cancelled' => 0, 'message' => $applyNote];
         foreach ($records as $record) {
             // 1件おかしくても、ほかの商談は入れる
             try {
@@ -146,6 +166,7 @@ final class SfPull
 
         Cache::forever(self::LAST_OK_KEY, $startedUtc->toIso8601String());
         $result['message'] = "SFから{$result['read']}件読みました（新しく受信箱へ {$result['created']}件・中身を更新 {$result['updated']}件）。"
+            .($result['cancelled'] > 0 ? " 失注で案件をキャンセルにした {$result['cancelled']}件。" : '')
             .($applyNote !== '' ? ' ⚠'.$applyNote : '');
         self::rememberRun($result);
 
@@ -219,7 +240,7 @@ final class SfPull
     /**
      * 商談1件を受信箱へ。
      *
-     * @return 'created'|'updated'|null  null＝何もしなかった
+     * @return 'created'|'updated'|'cancelled'|null  null＝何もしなかった
      */
     public static function store(array $record): ?string
     {
@@ -268,6 +289,24 @@ final class SfPull
                 : []));
 
             return 'updated';
+        }
+
+        // 登録ずみの商談がSFで失注に「変わった」ら、その案件をキャンセルにする（2026-12-14 小沼さん）
+        // ⚠ 前から失注だったもの（夜の全件読みでまた読んだだけ）は何もしない＝人がキャンセルを外したのを戻さない
+        if ($item->status === SfInboxItem::REGISTERED && self::isLost($payload) && ! self::isLost((array) $item->payload)) {
+            $note = '';
+            if ($item->project_id) {
+                $r = SfLostCancel::run((string) $item->project_id);
+                $note = $r['note'];
+                if ($r['errors'] !== []) {
+                    \Illuminate\Support\Facades\Log::warning('SF失注のキャンセル：'.$item->project_id.' '.implode('／', $r['errors']));
+                }
+            }
+            // 担当営業のマイページに知らせとして出す（「確認した」で消える）
+            $item->update(['payload' => $payload, 'owner_email' => $email,
+                'lost_at' => now(), 'lost_note' => $note, 'lost_seen_at' => null]);
+
+            return 'cancelled';
         }
 
         // 人がもう決めたもの（登録ずみ・見送り）は触らない

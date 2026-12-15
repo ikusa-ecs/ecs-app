@@ -490,6 +490,17 @@ class SfInboxController extends Controller
         return redirect('/mypage')->with('sf_status', '取り込み待ちに戻しました。');
     }
 
+    /** 失注でキャンセルにした知らせを「確認した」（本人あてだけ・2026-12-14 小沼さん）。 */
+    public function seenLostMine(int $id)
+    {
+        $item = $this->mineOrAbort($id);
+        if ($item->lost_at !== null && $item->lost_seen_at === null) {
+            $item->update(['lost_seen_at' => now()]);
+        }
+
+        return redirect('/mypage')->with('sf_status', '失注の知らせを確認ずみにしました。');
+    }
+
     /** 本人あての商談でなければ 403（管理者でも、マイページの入口からは本人あてだけ）。 */
     private function mineOrAbort(int $id): SfInboxItem
     {

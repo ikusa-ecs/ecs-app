@@ -50,6 +50,8 @@ class SfInboxItem extends Model
             'edits' => 'array',
             'received_at' => 'datetime',
             'decided_at' => 'datetime',
+            'lost_at' => 'datetime',        // 失注でキャンセルにした（2026-12-14・SfLostCancel）
+            'lost_seen_at' => 'datetime',
             'is_sample' => 'boolean',
         ];
     }

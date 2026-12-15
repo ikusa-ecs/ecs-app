@@ -63,6 +63,11 @@ class MyPageController extends Controller
             ],
             // 自分が担当営業の、SFから届いた「取り込み待ち」の商談（2026-11-20）。本人が見て登録／見送りを押す。
             'sfMine' => $this->sfMine($me),
+            // SFで失注になって案件をキャンセルにした知らせ（2026-12-14 小沼さん）。「確認した」で消える。
+            'sfLost' => $me ? SfInboxOwner::lostFor($me)->map(fn ($item) => [
+                'item' => $item,
+                'name' => (string) (SfOpportunityMap::get($item->payload ?? [], SfOpportunityMap::F_NAME) ?? '（商談名なし）'),
+            ])->all() : [],
             // 本人が見送った商談（マイページから戻せるように・2026-11-20 小沼さん）。
             'sfSkipped' => $me ? SfInboxOwner::skippedFor($me)->map(fn ($item) => [
                 'item' => $item,
