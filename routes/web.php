@@ -130,7 +130,8 @@ Route::middleware(['auth', 'twofa', 'onboarded'])->group(function () {
     Route::post('/staff/invoice/profile', [\App\Http\Controllers\StaffInvoiceController::class, 'saveProfile']);
     // 自分で足す品目（常勤のぶんなど・2026-12-09 小沼さん）。
     Route::post('/staff/invoice/item', [\App\Http\Controllers\StaffInvoiceController::class, 'saveItem']);
-    Route::post('/staff/invoice/timesheet', [\App\Http\Controllers\StaffInvoiceController::class, 'timesheet']);   // 出勤簿を読み取るだけ（保存しない・2026-12-15）
+    Route::post('/staff/invoice/timesheet', [\App\Http\Controllers\StaffInvoiceController::class, 'timesheet']);
+    Route::post('/staff/invoice/timesheet/save', [\App\Http\Controllers\StaffInvoiceController::class, 'saveTimesheet']);   // 出勤簿から ⑤ に入れる（勤務時間＋通勤交通費・2026-12-15）   // 出勤簿を読み取るだけ（保存しない・2026-12-15）
     Route::post('/staff/invoice/item/{id}/delete', [\App\Http\Controllers\StaffInvoiceController::class, 'deleteItem'])->whereNumber('id');
     // サイズ一覧（靴・服・身長だけ・2026-11-02）。社員以上＋チェックされたスタッフ。
     // ⚠ tier を付けない＝スタッフも通す。門は SizeListController::canView の1か所。

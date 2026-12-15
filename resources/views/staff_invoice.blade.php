@@ -85,6 +85,19 @@
     .iv-add-h { font-size: 14px; margin: 14px 0 4px; padding-top: 10px; border-top: 2px solid var(--line); }
     .iv-ts { margin: 8px 0; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; }
     .iv-ts summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+    .iv-plan { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+    .iv-plan h4 { font-size: 14px; margin: 10px 0 4px; }
+    .iv-plan .ck { display: flex; gap: 6px; align-items: flex-start; font-size: 14px; }
+    .iv-plan .bulk { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; font-size: 12px; align-items: center; }
+    .iv-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+    .iv-day { display: flex; align-items: center; gap: 6px; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; }
+    .iv-day.unset { border-color: var(--danger, #b91c1c); }
+    .iv-day span { min-width: 58px; font-weight: 700; }
+    .iv-day select { flex: 1; min-width: 0; font-size: 13px; }
+    .iv-fare { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; margin-top: 6px; }
+    .iv-fare .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+    .iv-fare input[name^=route] { flex: 1 1 160px; }
+    .iv-fare input[name^=fare] { width: 90px; }
     .iv-ts textarea { width: 100%; box-sizing: border-box; font-size: 13px; font-family: inherit; margin-top: 6px; }
     .iv-add { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
     .iv-add label { font-size: 13px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; min-width: 0; }
@@ -370,20 +383,24 @@
         </div>
       @endforeach
       @if ($editable)
-        {{-- 📋 出勤簿から入れる（2026-12-15 小沼さん）。貼り付け or CSV を読み取って、下の入力欄に「常勤勤務 11/2・4・9…／合計時間／時給」を入れる。
-             ⚠ ここでは保存しない＝本人が確かめて「＋ 品目を足す」を押す（保存の入口は1つ）。読み方の正本＝TimesheetImport。
+        {{-- 📋 出勤簿から入れる（2026-12-15 小沼さん）。貼り付け or CSV を読み取って、「常勤勤務 11/2・4・9…／合計時間／時給」と
+             日ごとの出社場所（在宅／Arena／One-Ikebukuro）→ 場所ごとの通勤交通費 を出す。本人が確かめて「⑤に入れる」でまとめて足す。
+             読み方の正本＝TimesheetImport・通勤交通費の正本＝CommuteFare。
              ⚠ イベント・手当は読まない（② で自動で出る＝二重になるため）。 --}}
         <h3 class="iv-add-h">＋ 新しく足す</h3>
         {{-- 常勤（スタッフ名簿でチェック）の人だけ（2026-12-15 小沼さん）。欄が無くてもJSは「読み取る」を押したときだけ動く＝こわれない。 --}}
         @if ($isFulltime ?? false)
         <details class="iv-ts" id="ivTs" data-ym="{{ $ym }}" data-hourly="{{ $lastHourly ?? '' }}" data-has-jokin="{{ $items->contains(fn ($i) => str_starts_with($i->label, '常勤')) ? '1' : '' }}">
-          <summary>📋 出勤簿から入れる（常勤勤務の時間）</summary>
+          <summary>📋 出勤簿から入れる（常勤勤務の時間・通勤交通費）</summary>
           <p class="iv-sub">出勤簿のスプレッドシートで、<b>見出し（日・労働時間）の行から最後の日まで</b>を選んでコピーし、下の枠に貼ってください（<b>シート全体を選んでもOK</b>）。
-            CSVファイル（スプレッドシートの「ファイル → ダウンロード → CSV」）を選んでも読めます。<b>イベントや手当は読みません</b>（② に自動で出るため）。</p>
+            CSVファイル（スプレッドシートの「ファイル → ダウンロード → CSV」）を選んでも読めます。<b>イベントや手当は読みません</b>（② に自動で出るため）。
+            読み取ったら、<b>日ごとに出社した場所（在宅／Arena／One-Ikebukuro）を選ぶと、通勤交通費も入れられます</b>。</p>
           <textarea id="ivTsText" rows="4" placeholder="ここに出勤簿を貼り付け"></textarea>
           <label class="iv-sub" style="margin:6px 0 0;">または CSVファイル <input type="file" id="ivTsFile" accept=".csv,text/csv,text/plain"></label>
           <div style="margin-top:8px;"><button type="button" class="iv-btn sub" onclick="ivReadTimesheet()">読み取る</button></div>
           <p class="iv-note" id="ivTsMsg" style="display:none;"></p>
+          {{-- 読み取ったあとに出る：勤務時間＋日ごとの出社場所（在宅／Arena／One-Ikebukuro）＋場所ごとの区間・往復運賃 →「⑤に入れる」（2026-12-15 小沼さん）。正本＝CommuteFare。 --}}
+          <div id="ivTsPlan"></div>
         </details>
         @endif
         <form method="POST" action="/staff/invoice/item" class="iv-add" id="ivItemAdd">@csrf
@@ -483,20 +500,77 @@
         body: JSON.stringify({ ym: box.dataset.ym, text: text })
       }).then(function (r) { return r.json().catch(function () { return null; }); }).then(function (res) {
         if (!res || !res.ok) { say((res && (res.message || (res.errors && Object.values(res.errors)[0][0]))) || '読み取れませんでした。', true); return; }
-        form.querySelector('[name=label]').value = res.label;
-        form.querySelector('[name=qty]').value = res.qty;
-        form.querySelector('[name=unit]').value = '時間';
-        var price = form.querySelector('[name=unit_price]');
-        if (!price.value && box.dataset.hourly) price.value = box.dataset.hourly;
-        var pick = document.getElementById('ivAllowPick'); if (pick) pick.value = '';
-        var t = res.dayCount + '日・合計 ' + res.totalText + ' を下の欄に入れました。'
-              + (price.value ? '時給（単価）を確かめて' : '時給（単価）を入れて') + '「＋ 品目を足す」を押してください。';
-        if (box.dataset.hasJokin) t += '\n⚠ この月にはもう「常勤勤務」の品目があります。二重にならないように気をつけてください。';
-        say(t, false);
-        msg.style.whiteSpace = 'pre-line';
-        msg.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        say(res.dayCount + '日・合計 ' + res.totalText + ' を読み取りました。下で確かめて「⑤に入れる」を押してください。', false);
+        ivTsPlan(res, form.querySelector('input[name=_token]').value);
       });
     }).catch(function () { say('通信エラーで読み取れませんでした。', true); });
+  }
+
+  // 出勤簿を読んだあとのパネル（2026-12-15 小沼さん：常勤さんは在宅の日・Arena・One-Ikebukuro で交通費がちがう）。
+  // 勤務時間の1行＋場所ごとの通勤交通費の行を「⑤に入れる」でまとめて足す（保存は /staff/invoice/timesheet/save）。
+  // 区間と往復運賃は、場所ごとに前に入れたものが入る（初めては空）。出勤簿に「在宅」「Arena」「池袋」などがあれば、その日ははじめから選ぶ。
+  function ivEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function ivTsPlan(res, token) {
+    var box = document.getElementById('ivTs'), wrap = document.getElementById('ivTsPlan');
+    var places = res.places || {}, mem = res.commute || {}, hasJokin = !!box.dataset.hasJokin;
+    var h = '<form method="POST" action="/staff/invoice/timesheet/save" class="iv-plan" onsubmit="return ivTsPlanCheck(this)">'
+      + '<input type="hidden" name="_token" value="' + ivEsc(token) + '"><input type="hidden" name="ym" value="' + ivEsc(box.dataset.ym) + '">'
+      + '<input type="hidden" name="label" value="' + ivEsc(res.label) + '"><input type="hidden" name="qty" value="' + ivEsc(res.qty) + '">'
+      + '<h4>① 勤務時間</h4>'
+      + '<label class="ck"><input type="checkbox" name="with_hours" value="1"' + (hasJokin ? '' : ' checked') + '> <span>' + ivEsc(res.label) + '（合計 ' + ivEsc(res.totalText) + '）を入れる'
+      + (hasJokin ? '<br><small style="color:var(--danger,#b91c1c);">⚠ この月にはもう「常勤勤務」の品目があります。二重にならないように、はじめはチェックを外しています。</small>' : '') + '</span></label>'
+      + '<label style="font-size:13px;">時給（円）<input type="text" name="unit_price" inputmode="numeric" style="width:110px;" value="' + ivEsc(box.dataset.hourly || '') + '" placeholder="例 1375"></label>'
+      + '<h4>② 通勤（日ごとに出社した場所を選ぶ）</h4>'
+      + '<p class="iv-sub" style="margin:0;">在宅の日は交通費に入りません。</p>'
+      + '<div class="bulk">まとめて：<button type="button" class="iv-btn sub" onclick="ivTsBulk(\'home\')">全部 在宅</button>';
+    Object.keys(places).forEach(function (k) { h += '<button type="button" class="iv-btn sub" onclick="ivTsBulk(\'' + k + '\')">全部 ' + ivEsc(places[k]) + '</button>'; });
+    h += '</div><div class="iv-days">';
+    (res.days || []).forEach(function (d) {
+      h += '<label class="iv-day"><span>' + ivEsc(d.md) + '</span><select name="place[' + d.day + ']" onchange="ivTsSum()">'
+        + '<option value=""' + (d.place ? '' : ' selected') + '>— 選ぶ —</option>'
+        + '<option value="home"' + (d.place === 'home' ? ' selected' : '') + '>在宅</option>';
+      Object.keys(places).forEach(function (k) { h += '<option value="' + k + '"' + (d.place === k ? ' selected' : '') + '>' + ivEsc(places[k]) + '</option>'; });
+      h += '</select></label>';
+    });
+    h += '</div>';
+    Object.keys(places).forEach(function (k) {
+      var m = mem[k] || null;
+      h += '<div class="iv-fare" data-p="' + k + '" style="display:none;"><b>🚃 ' + ivEsc(places[k]) + '</b> <span class="cnt"></span>'
+        + '<div class="row"><input type="text" name="route[' + k + ']" maxlength="60" placeholder="区間（例 新宿〜池袋）" value="' + ivEsc(m ? m.route : '') + '">'
+        + '往復<input type="text" name="fare[' + k + ']" inputmode="numeric" placeholder="例 480" value="' + ivEsc(m ? m.fare : '') + '">円 <b class="sum"></b></div>'
+        + '<p class="iv-sub" style="margin:2px 0 0;">' + (m ? '前に入れた区間・運賃です（変わったら直してください）' : '初めてなので、区間（駅の名前）と往復の運賃を入れてください') + '</p></div>';
+    });
+    h += '<div style="margin-top:10px;"><button type="submit" class="iv-btn">⑤に入れる</button></div></form>';
+    wrap.innerHTML = h;
+    ivTsSum();
+    wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function ivTsBulk(v) {
+    document.querySelectorAll('#ivTsPlan select[name^=place]').forEach(function (s) { s.value = v; });
+    ivTsSum();
+  }
+  // 場所ごとの日数・合計を出す。選んでいない日は赤い枠。
+  function ivTsSum() {
+    try {
+      var cnt = {};
+      document.querySelectorAll('#ivTsPlan select[name^=place]').forEach(function (s) {
+        cnt[s.value] = (cnt[s.value] || 0) + 1;
+        s.closest('.iv-day').classList.toggle('unset', !s.value);
+      });
+      document.querySelectorAll('#ivTsPlan .iv-fare').forEach(function (f) {
+        var n = cnt[f.dataset.p] || 0, fare = parseInt(String(f.querySelector('input[name^=fare]').value).replace(/[^0-9]/g, ''), 10) || 0;
+        f.style.display = n ? '' : 'none';
+        f.querySelector('.cnt').textContent = n + '日';
+        f.querySelector('.sum').textContent = fare ? '＝ ' + (n * fare).toLocaleString() + '円' : '';
+      });
+    } catch (e) { console.error(e); }
+  }
+  document.addEventListener('input', function (e) { if (e.target && e.target.closest && e.target.closest('#ivTsPlan .iv-fare')) ivTsSum(); });
+  function ivTsPlanCheck(f) {
+    var unset = 0;
+    f.querySelectorAll('select[name^=place]').forEach(function (s) { if (!s.value) unset++; });
+    if (unset && !confirm('場所を選んでいない日が ' + unset + '日 あります。その日は交通費に入りません（在宅と同じ）。このまま入れますか？')) return false;
+    return true;
   }
 
   // 「手当を選ぶ」（2026-12-09 小沼さん）。選んだ手当の名前・金額を入れて、日付を書いてもらう。

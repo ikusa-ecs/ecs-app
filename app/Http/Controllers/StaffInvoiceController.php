@@ -14,6 +14,7 @@ use App\Support\StaffInvoiceFlow;
 use App\Support\StaffInvoiceMonth;
 use App\Support\StaffInvoicePdf;
 use App\Support\StaffInvoiceView;
+use App\Support\CommuteFare;
 use App\Support\TimesheetImport;
 use App\Support\TravelByVenue;
 use Illuminate\Http\Request;
@@ -191,7 +192,90 @@ class StaffInvoiceController extends Controller
             'qty' => TimesheetImport::hours($r['totalMinutes']),
             'dayCount' => count($r['days']),
             'totalText' => intdiv($r['totalMinutes'], 60).'時間'.($r['totalMinutes'] % 60 ? ($r['totalMinutes'] % 60).'分' : ''),
+            // 通勤交通費（2026-12-15）：日ごとの場所の見当（無ければ null）と、場所ごとに前に入れた区間・往復運賃。
+            'days' => array_map(fn ($d) => [
+                'day' => $d['day'],
+                'md' => $month->month.'/'.$d['day'].'('.['日', '月', '火', '水', '木', '金', '土'][(int) $month->copy()->day($d['day'])->dayOfWeek].')',
+                'place' => $d['place'],
+            ], $r['days']),
+            'places' => CommuteFare::PLACES,
+            'commute' => (object) CommuteFare::memory((string) Auth::id()),
         ]);
+    }
+
+    /**
+     * 出勤簿から ⑤ に入れる（2026-12-15 小沼さん）：常勤勤務の時間の1行＋場所ごとの通勤交通費の行を、まとめて足す。
+     * 品目名は ECS で作る（形をそろえる＝担当が見比べやすい）。在宅の日は交通費に入れない。正本＝CommuteFare。
+     */
+    public function saveTimesheet(Request $request)
+    {
+        $me = Auth::user();
+        $in = $request->all();
+        foreach (['unit_price'] as $k) {
+            $in[$k] = str_replace([',', '，'], '', mb_convert_kana((string) ($in[$k] ?? ''), 'n'));
+        }
+        foreach (array_keys(CommuteFare::PLACES) as $p) {
+            $in['fare'][$p] = str_replace([',', '，'], '', mb_convert_kana((string) ($in['fare'][$p] ?? ''), 'n'));
+        }
+        $data = validator($in, [
+            'ym' => ['required', 'date_format:Y-m'],
+            'with_hours' => ['nullable', 'boolean'],
+            'label' => ['required_if:with_hours,1', 'nullable', 'string', 'max:150'],
+            'qty' => ['required_if:with_hours,1', 'nullable', 'numeric', 'min:0.01', 'max:9999', 'decimal:0,2'],
+            'unit_price' => ['required_if:with_hours,1', 'nullable', 'integer', 'min:1', 'max:1000000'],
+            'place' => ['nullable', 'array'],
+            'place.*' => ['nullable', 'in:home,'.implode(',', array_keys(CommuteFare::PLACES))],
+            'fare' => ['nullable', 'array'],
+            'fare.*' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'route' => ['nullable', 'array'],
+            'route.*' => ['nullable', 'string', 'max:60'],
+        ], [
+            'unit_price.required_if' => '時給（円）を入れてください。',
+        ], ['unit_price' => '時給', 'fare.*' => '往復の運賃', 'route.*' => '区間'])->validate();
+        $month = $this->ownMonth($data['ym']);
+        if ($locked = $this->locked($me->id, $month)) {
+            return $locked;
+        }
+
+        // 場所ごとに日を集める（月に無い日・在宅は入れない）。
+        $last = (int) $month->copy()->endOfMonth()->day;
+        $byPlace = [];
+        foreach ((array) ($data['place'] ?? []) as $day => $p) {
+            $day = (int) $day;
+            if ($day >= 1 && $day <= $last && isset(CommuteFare::PLACES[$p ?? ''])) {
+                $byPlace[$p][] = $day;
+            }
+        }
+        $lines = [];
+        foreach ($byPlace as $p => $days) {
+            $fare = (int) ($data['fare'][$p] ?? 0);
+            if ($fare < 1) {
+                return back()->withErrors(['fare' => CommuteFare::PLACES[$p].' の往復の運賃を入れてください（'.count($days).'日あります）。'])->withInput();
+            }
+            $lines[] = ['label' => CommuteFare::label((int) $month->month, $p, (string) ($data['route'][$p] ?? ''), $days),
+                'qty' => count($days), 'unit' => '回', 'unit_price' => $fare, 'tax_type' => '10', 'memo' => null];
+        }
+        $withHours = (bool) ($data['with_hours'] ?? false);
+        if (! $withHours && $lines === []) {
+            return back()->withErrors(['place' => '入れるものがありません（勤務時間にチェックを付けるか、出社した日の場所を選んでください）。'])->withInput();
+        }
+
+        DB::transaction(function () use ($me, $month, $data, $withHours, $lines) {
+            $inv = $this->invoiceFor($me->id, $month->format('Y-m'));
+            $sort = (int) $inv->items()->max('sort');
+            if ($withHours) {
+                $inv->items()->create(['label' => trim($data['label']), 'qty' => $data['qty'], 'unit' => '時間', 'unit_price' => (int) $data['unit_price'],
+                    'tax_type' => '10', 'memo' => null, 'sort' => ++$sort]);
+            }
+            foreach ($lines as $l) {
+                $inv->items()->create($l + ['sort' => ++$sort]);
+            }
+            $inv->touch();
+        });
+
+        $n = ($withHours ? 1 : 0) + count($lines);
+
+        return redirect('/staff/invoice?ym='.$month->format('Y-m').'#items')->with('ok', '出勤簿から '.$n.' 行を足しました（勤務時間'.($withHours ? '' : 'なし').'・通勤交通費 '.count($lines).' 行）。');
     }
 
     /**

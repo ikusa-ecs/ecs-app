@@ -17,7 +17,7 @@ namespace App\Support;
 class TimesheetImport
 {
     /**
-     * @return array{ok: bool, message?: string, days?: list<array{day: int, minutes: int}>, totalMinutes?: int}
+     * @return array{ok: bool, message?: string, days?: list<array{day: int, minutes: int, place: ?string}>, totalMinutes?: int}
      */
     public static function parse(string $text, int $year, int $month): array
     {
@@ -75,7 +75,14 @@ class TimesheetImport
                 return ['ok' => false, 'message' => "{$month}/{$day} の労働時間「".trim((string) ($r[$hourCol] ?? ''))."」が読めませんでした（例 7:30・8:00:00・7.5）。"];
             }
             if ($min > 0) {
-                $days[] = ['day' => $day, 'minutes' => $min];
+                // その日の場所の見当（在宅／Arena／One-Ikebukuro）。日と時間の欄のほかに書いてあれば拾う（2026-12-15・通勤交通費）。
+                $rest = [];
+                foreach ($r as $ci => $c) {
+                    if ($ci !== $dayCol && $ci !== $hourCol) {
+                        $rest[] = (string) $c;
+                    }
+                }
+                $days[] = ['day' => $day, 'minutes' => $min, 'place' => CommuteFare::hint(implode(' ', $rest))];
             }
         }
 
