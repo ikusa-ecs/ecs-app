@@ -86,7 +86,7 @@
   @endif
 
   @if (session('status'))
-    <div class="si-flash ok">{{ session('status') }}@if (session('folder_url')) <a href="{{ session('folder_url') }}" target="_blank" rel="noopener noreferrer" style="font-weight:700; margin-left:6px;">📁 フォルダを開く</a>@endif</div>
+    <div class="si-flash ok">{{ session('status') }}@if (session('folder_url')) @if (str_starts_with(session('folder_url'), '/project-form'))<a href="{{ session('folder_url') }}" style="font-weight:700; margin-left:6px;">📁 フォルダを作る</a>@else<a href="{{ session('folder_url') }}" target="_blank" rel="noopener noreferrer" style="font-weight:700; margin-left:6px;">📁 フォルダを開く</a>@endif @endif</div>
   @endif
   @if (session('error'))
     <div class="si-flash err">{{ session('error') }}</div>
@@ -132,7 +132,7 @@
         <label><input type="checkbox" name="with_calendar" value="1" checked> 📅 カレンダーにも入れる</label>
       @endif
       @if ($gcal['drive'] ?? false)
-        <label><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る</label>
+        <label><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る（場所と名前を確かめてから）</label>
       @endif
       <span class="si-sub">各カードの左のチェックで選びます。拠点は各カードで選んでいる拠点です（拠点が要確認の商談はできません）。</span>
     </form>
@@ -239,7 +239,7 @@
               <label title="押した人のGoogle名義で、拠点のイベントカレンダーに予定を作ります"><input type="checkbox" name="with_calendar" value="1" checked> 📅 カレンダーにも入れる</label>
             @endif
             @if ($gcal['drive'] ?? false)
-              <label title="押した人のGoogle名義で、コンテンツの親フォルダの中に案件のフォルダを作り、運営シートなどのひな形をコピーします"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る</label>
+              <label title="登録のあと「📁 フォルダを作る」を押すと、作る場所と名前を見せます。OKを押したら、押した人のGoogle名義で作ります（12/15〜）"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る（場所と名前を確かめてから）</label>
             @elseif ($gcal['configured'] ?? false)
               <a class="si-dim" href="/google-calendar/connect?back={{ urlencode('/sf-inbox') }}">📁 フォルダも作るには、Googleと連携し直してください</a>
             @endif

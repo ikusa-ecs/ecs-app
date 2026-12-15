@@ -62,6 +62,11 @@ class ProjectDriveFolderTest extends TestCase
 
                 return Http::response(['id' => 'C'.count($this->g['calls'])]);
             }
+            if (str_contains($url, '/drive/v3/files') && $r->method() === 'GET') {
+                $this->g['calls'][] = ['get', $url];
+
+                return Http::response(['name' => '捜査型謎解き_運営']);
+            }
             if (str_contains($url, '/drive/v3/files')) {
                 $this->g['calls'][] = [$r['name'] === ProjectDriveFolder::PHOTO_FOLDER ? 'photo' : 'folder', $r['name'], $r['parents'], $url];
 
@@ -250,6 +255,35 @@ class ProjectDriveFolderTest extends TestCase
         $this->assertSame('OLD1234567890', $p->fresh()->drive_folder_id);
     }
 
+    public function test_作る前に場所と名前だけ見せる_作らない(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $this->g['rows'] = [$this->row()];
+        $this->fakeGoogle();
+
+        $this->actingAsPerson($me)->getJson("/project-drive-folder/{$p->id}/preview")
+            ->assertOk()
+            ->assertJson(['ok' => true, 'parent_name' => '捜査型謎解き_運営', 'name' => '270129_捜査型謎解き_OFS様_八重', 'photo' => '写真',
+                'parent_url' => 'https://drive.google.com/drive/folders/PARENTabc1234567']);
+        $this->assertSame([], $this->calls('folder'));
+        $this->assertSame([], $this->calls('photo'));
+        $this->assertSame([], $this->calls('copy'));
+        $this->assertNull($p->fresh()->drive_folder_id);
+    }
+
+    public function test_作る前の下調べ_もうあればそう返す_ほかの拠点は403(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['drive_folder_id' => 'OLD1234567890']);
+        Http::fake();
+        $this->actingAsPerson($me)->getJson("/project-drive-folder/{$p->id}/preview")->assertJson(['ok' => true, 'already' => true]);
+        Http::assertNothingSent();
+
+        $other = $this->project(['office' => '大阪', 'sales_owners' => ['だれか']]);
+        $this->actingAsPerson($me)->getJson("/project-drive-folder/{$other->id}/preview")->assertForbidden();
+    }
+
     public function test_お客様名にはかならず様が1つだけ付く_もとから様や御中があっても様様にしない(): void
     {
         $me = $this->me();
@@ -279,6 +313,21 @@ class ProjectDriveFolderTest extends TestCase
             ->assertSessionHas('drive_status', fn ($m) => str_contains($m, 'もうあります'));
         $this->assertCount(1, $this->calls('folder'));
         $this->actingAsPerson($me)->get('/project-form?project='.urlencode($child->id))->assertSee('NEWFOLDER1');
+    }
+
+    public function test_ボタンを押すと先に場所と名前を調べる_確認の窓のしかけが入っている(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $this->fakeGoogle();
+
+        $html = $this->actingAsPerson($me)->get('/project-form?project='.urlencode($p->id))
+            ->assertSee('ドライブのフォルダを作る</button>', false)
+            ->assertSee('onsubmit="return ecsDriveFolderAsk(this);"', false)
+            ->assertSee('この場所に、この名前で作ります。', false)
+            ->getContent();
+        $this->assertStringContainsString(json_encode('/project-drive-folder/'.urlencode($p->id).'/preview'), $html);
+        $this->assertSame([], $this->calls('folder'));   // 画面を開いただけでは作らない
     }
 
     public function test_ドライブを許可していない人にはボタンを出さず_押しても_googleに行かない(): void
@@ -345,36 +394,25 @@ class ProjectDriveFolderTest extends TestCase
             ->assertSee('フォルダも作るには、Googleと連携し直してください');
     }
 
-    public function test_マイページ_フォルダが作れなくても案件の登録は残る(): void
+    public function test_マイページ_登録ではフォルダを作らず_場所と名前を確かめる画面へ案内する(): void
     {
         $owner = $this->sfOwner(true);
         $item = $this->sfItem();
-        $this->g['sheet'] = 500;
-        $this->fakeGoogle();
-
-        $this->actingAsPerson($owner)->post("/mypage/sf-inbox/{$item->id}/register", ['office' => '東京', 'with_folder' => '1'])
-            ->assertRedirect('/mypage')
-            ->assertSessionHas('sf_status', fn ($m) => str_contains($m, 'フォルダは作れませんでした'));
-        $this->assertSame(1, Project::count());
-        $this->assertSame(SfInboxItem::REGISTERED, $item->fresh()->status);
-    }
-
-    public function test_マイページ_チェックがあれば登録と一緒にフォルダを作る(): void
-    {
-        $owner = $this->sfOwner(true);
-        $item = $this->sfItem();
-        // 表の行は、登録された案件のコンテンツ名に合わせる（見本の商談の中身に左右されないように、その場で作る）
         $this->g['rows'] = 'auto';
         $this->fakeGoogle();
 
-        $res = $this->actingAsPerson($owner)->post("/mypage/sf-inbox/{$item->id}/register", ['office' => '東京', 'with_folder' => '1']);
+        $res = $this->actingAsPerson($owner)->post("/mypage/sf-inbox/{$item->id}/register", ['office' => '東京', 'with_folder' => '1'])
+            ->assertRedirect('/mypage');
         $p = Project::firstOrFail();
-        if (ProjectContentName::names($p) === []) {
-            $this->markTestSkipped('見本の商談にコンテンツが入らなかった');
-        }
-        $res->assertSessionHas('sf_status', fn ($m) => str_contains($m, 'ドライブのフォルダを作りました'))
-            ->assertSessionHas('sf_folder_url');
-        $this->assertSame('NEWFOLDER1', $p->drive_folder_id);
+        $res->assertSessionHas('sf_status', fn ($m) => str_contains($m, 'フォルダはまだ作っていません'))
+            ->assertSessionHas('sf_folder_url', '/project-form?project='.urlencode($p->id).'#drive-folder');
+        $this->assertSame([], $this->calls('folder'));
+        $this->assertNull($p->drive_folder_id);
+        $this->assertSame(SfInboxItem::REGISTERED, $item->fresh()->status);
+
+        // 知らせのリンクは「📁 フォルダを作る」（新しいタブではなく編集画面へ）
+        $this->actingAsPerson($owner)->withSession(['sf_status' => 'x', 'sf_folder_url' => '/project-form?project='.$p->id.'#drive-folder'])
+            ->get('/mypage')->assertSee('📁 フォルダを作る', false);
     }
 
     public function test_受信箱_登録と一緒にフォルダも作れる_チェックがなければ作らない(): void

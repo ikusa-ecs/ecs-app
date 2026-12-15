@@ -401,9 +401,9 @@ class SfInboxController extends Controller
     }
 
     /**
-     * 登録した直後にドライブのフォルダも作る（2026-12-04 小沼さん）。知らせの後ろに足す一文を返す。中身の正本＝ProjectDriveFolder。
-     * ⚠ 失敗しても案件の登録は取り消さない（案件はもうできている）＝あとから案件の編集画面の「📁 ドライブのフォルダを作る」で作れる、と伝えるだけ。
-     * $url には作れたフォルダのURLを入れる（知らせの横に「フォルダを開く」を出す用）。
+     * 登録した直後の、ドライブのフォルダの案内（2026-12-04→12-15 小沼さん）。知らせの後ろに足す一文を返す。中身の正本＝ProjectDriveFolder。
+     * ⚠ ここでは作らない（12/15〜）。作るのは、編集画面で「この場所に、この名前で作ります」を見て「OK」を押したときだけ。
+     * $url には、編集画面の確認の窓を開くURL（#drive-folder）を入れる。もうフォルダがあれば、そのフォルダのURL。
      */
     private static function folderAfterRegister(string $projectId, ?string &$url = null): string
     {
@@ -412,23 +412,18 @@ class SfInboxController extends Controller
         if (! $me instanceof Person || ! $project) {
             return '';
         }
-        $later = '（案件の編集画面の「📁 ドライブのフォルダを作る」から作れます）';
-        if (! ProjectDriveFolder::url($project) && ! GoogleCalendarSync::hasDrive($me)) {
-            return ' フォルダは作っていません：Googleと連携し直すと作れます'.$later;
-        }
-        try {
-            $res = ProjectDriveFolder::create($me, $project);
-        } catch (\Throwable $e) {
-            report($e);
+        $have = ProjectDriveFolder::url($project);
+        if ($have) {
+            $url = $have;
 
-            return ' フォルダは作れませんでした：'.$e->getMessage().$later;
+            return ' この案件のドライブのフォルダはもうあります。';
         }
-        if (! $res['ok']) {
-            return ' フォルダは作れませんでした：'.$res['message'].$later;
+        if (! GoogleCalendarSync::hasDrive($me)) {
+            return ' フォルダはまだ作っていません：Googleと連携し直すと、案件の編集画面の「📁 ドライブのフォルダを作る」から作れます。';
         }
-        $url = $res['url'];
+        $url = '/project-form?project='.urlencode((string) $project->id).'#drive-folder';
 
-        return ' '.$res['message'];
+        return ' 📁 ドライブのフォルダはまだ作っていません。「📁 フォルダを作る」を押すと、場所と名前を見せてから作ります。';
     }
 
     /**

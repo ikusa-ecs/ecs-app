@@ -77,16 +77,11 @@ final class ProjectDriveFolder
             return ['ok' => true, 'already' => true, 'url' => self::url($holder),
                 'message' => 'この案件のドライブのフォルダはもうあります（新しくは作っていません）。'] + $out;
         }
-        if (! GoogleCalendarSync::hasDrive($me)) {
-            return ['message' => 'ドライブのフォルダを作るには、マイページでGoogleと連携し直してください。'] + $out;
-        }
-        if (! $holder->start_date) {
-            return ['message' => '開催日が決まっていないので、フォルダは作れません（フォルダ名の頭に開催日を付けるため）。'] + $out;
+        $err = self::precheck($me, $holder);
+        if ($err !== null) {
+            return ['message' => $err] + $out;
         }
         $client = trim((string) $holder->client);
-        if ($client === '') {
-            return ['message' => 'クライアント（企業名）が空なので、フォルダは作れません。'] + $out;
-        }
 
         // 2人がほぼ同時に押しても2つできないように、作っているあいだは同じ案件を止める。
         $lock = Cache::lock('drive-folder:'.$holder->id, 120);
@@ -106,28 +101,90 @@ final class ProjectDriveFolder
         }
     }
 
+    /**
+     * 作る前に「どこに・どんな名前で作るか」だけを調べる（作らない・2026-12-15 小沼さん「OKを押してから作る」）。
+     *
+     * @return array{ok:bool, message:string, already?:bool, url?:?string, parent_name?:string, parent_url?:string, name?:string, photo?:string}
+     */
+    public static function preview(Person $me, Project $project): array
+    {
+        $holder = self::holder($project);
+        if ($holder->drive_folder_id) {
+            return ['ok' => true, 'already' => true, 'url' => self::url($holder),
+                'message' => 'この案件のドライブのフォルダはもうあります（新しくは作りません）。'];
+        }
+        $err = self::precheck($me, $holder);
+        if ($err !== null) {
+            return ['ok' => false, 'message' => $err];
+        }
+        $token = GoogleCalendarSync::tokenFor($me);
+        $plan = self::plan($me, $holder, trim((string) $holder->client), $token);
+        if (isset($plan['error'])) {
+            return ['ok' => false, 'message' => $plan['error']];
+        }
+        // 親フォルダの名前（読めなければ「（名前を読めませんでした）」＝URLは出す）
+        $r = Http::withToken($token)->get(self::FILES_URL.'/'.rawurlencode($plan['parentId']), ['supportsAllDrives' => 'true', 'fields' => 'name']);
+        $parentName = $r->successful() ? (string) $r->json('name', '') : '';
+
+        return ['ok' => true, 'message' => '',
+            'parent_name' => $parentName !== '' ? $parentName : '（名前を読めませんでした）',
+            'parent_url' => self::folderUrl($plan['parentId']),
+            'name' => $plan['base'].'_'.$plan['sales'],
+            'photo' => self::PHOTO_FOLDER];
+    }
+
+    /** 作れない理由（作れるなら null）。create と preview で同じ。 */
+    private static function precheck(Person $me, Project $holder): ?string
+    {
+        if (! GoogleCalendarSync::hasDrive($me)) {
+            return 'ドライブのフォルダを作るには、マイページでGoogleと連携し直してください。';
+        }
+        if (! $holder->start_date) {
+            return '開催日が決まっていないので、フォルダは作れません（フォルダ名の頭に開催日を付けるため）。';
+        }
+        if (trim((string) $holder->client) === '') {
+            return 'クライアント（企業名）が空なので、フォルダは作れません。';
+        }
+
+        return null;
+    }
+
+    /**
+     * 表を読んで、親フォルダ・名前を決める。create と preview で同じ。
+     *
+     * @return array{error?:string, row?:array, parentId?:string, base?:string, sales?:string}
+     */
+    private static function plan(Person $me, Project $holder, string $client, string $token): array
+    {
+        $rows = self::table($token);
+        if ($rows === null) {
+            return ['error' => 'コンテンツの表（データベースタブ）を読めませんでした。表を見る権限があるか確かめてください。'];
+        }
+        $row = self::match($holder, $rows);
+        if (! $row) {
+            return ['error' => 'データベースタブにこのコンテンツが無いので、フォルダは作れません。'];
+        }
+        $parentId = self::folderId((string) ($row[self::COL_PARENT] ?? ''));
+        if ($parentId === null) {
+            return ['error' => 'データベースタブの「'.$row[self::COL_SERVICE].'」の行に、運営ドライブ（親フォルダ）のURLが無いので、フォルダは作れません。'];
+        }
+        $sales = trim((string) (((array) ($holder->sales_owners ?? []))[0] ?? '')) ?: trim((string) $me->name);
+        // お客様名には必ず「様」を1つだけ付ける（もとから「様」「御中」が付いていたら外してから付け直す＝「様様」にしない）
+        $customer = preg_replace('/[\s　]*(様|御中)$/u', '', $client) ?: $client;
+        $base = Carbon::parse($holder->start_date)->format('ymd').'_'.$row[self::COL_SERVICE].'_'.$customer.'様';
+
+        return ['row' => $row, 'parentId' => $parentId, 'base' => $base, 'sales' => $sales];
+    }
+
     private static function build(Person $me, Project $holder, string $client, array $out): array
     {
         $token = GoogleCalendarSync::tokenFor($me);
 
-        $rows = self::table($token);
-        if ($rows === null) {
-            return ['message' => 'コンテンツの表（データベースタブ）を読めませんでした。表を見る権限があるか確かめてください。'] + $out;
+        $plan = self::plan($me, $holder, $client, $token);
+        if (isset($plan['error'])) {
+            return ['message' => $plan['error']] + $out;
         }
-        $row = self::match($holder, $rows);
-        if (! $row) {
-            return ['message' => 'データベースタブにこのコンテンツが無いので、フォルダは作れません。'] + $out;
-        }
-        $parentId = self::folderId((string) ($row[self::COL_PARENT] ?? ''));
-        if ($parentId === null) {
-            return ['message' => 'データベースタブの「'.$row[self::COL_SERVICE].'」の行に、運営ドライブ（親フォルダ）のURLが無いので、フォルダは作れません。'] + $out;
-        }
-
-        $service = $row[self::COL_SERVICE];
-        $sales = trim((string) (((array) ($holder->sales_owners ?? []))[0] ?? '')) ?: trim((string) $me->name);
-        // お客様名には必ず「様」を1つだけ付ける（もとから「様」「御中」が付いていたら外してから付け直す＝「様様」にしない）
-        $customer = preg_replace('/[\s　]*(様|御中)$/u', '', $client) ?: $client;
-        $base = Carbon::parse($holder->start_date)->format('ymd').'_'.$service.'_'.$customer.'様';
+        ['row' => $row, 'parentId' => $parentId, 'base' => $base, 'sales' => $sales] = $plan;
 
         // ① フォルダを作る（親が共有ドライブでも作れるよう supportsAllDrives を付ける）
         $res = Http::withToken($token)->post(self::FILES_URL.'?supportsAllDrives=true&fields=id,webViewLink', [

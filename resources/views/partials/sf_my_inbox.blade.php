@@ -44,7 +44,7 @@
   <p class="sfm-lead">あなたが担当営業の商談です（月の切替に関係なく出ます）。中身を見て、ECSの案件にするなら<b>「案件として登録」</b>、登録しないなら<b>「見送り」</b>を押してください。押すまでECSの案件は変わりません。見送った商談は消えずに下に残り、あとで戻せます。<br>商談は1行ずつ閉じてあります。<b>押すと開いて</b>、中身とボタンが出ます。中身を直したいときは<b>「✏ 編集」</b>（案件の編集画面で直して保存すると、直した内容がここにとっておかれ「✏ 直しあり」になります。案件ができるのは「案件として登録」を押したとき）。左のチェックで選んで、まとめて登録もできます。</p>
 
   @if (session('sf_status'))
-    <div class="sfm-flash ok">{{ session('sf_status') }}@if (session('sf_project_id')) <a href="/project-form?project={{ urlencode(session('sf_project_id')) }}" style="font-weight:700; margin-left:6px;">→ 編集画面を開く</a>@endif @if (session('sf_folder_url')) <a href="{{ session('sf_folder_url') }}" target="_blank" rel="noopener noreferrer" style="font-weight:700; margin-left:6px;">📁 フォルダを開く</a>@endif</div>
+    <div class="sfm-flash ok">{{ session('sf_status') }}@if (session('sf_project_id')) <a href="/project-form?project={{ urlencode(session('sf_project_id')) }}" style="font-weight:700; margin-left:6px;">→ 編集画面を開く</a>@endif @if (session('sf_folder_url')) @if (str_starts_with(session('sf_folder_url'), '/project-form'))<a href="{{ session('sf_folder_url') }}" style="font-weight:700; margin-left:6px;">📁 フォルダを作る</a>@else<a href="{{ session('sf_folder_url') }}" target="_blank" rel="noopener noreferrer" style="font-weight:700; margin-left:6px;">📁 フォルダを開く</a>@endif @endif</div>
   @endif
   @if (session('sf_error'))
     <div class="sfm-flash err">{{ session('sf_error') }}</div>
@@ -89,7 +89,7 @@
         <label style="font-size:12.5px;"><input type="checkbox" name="with_calendar" value="1" checked> 📅 カレンダーにも入れる</label>
       @endif
       @if ($googleCal['drive'] ?? false)
-        <label style="font-size:12.5px;"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る</label>
+        <label style="font-size:12.5px;"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る（場所と名前を確かめてから）</label>
       @endif
     </form>
   @endif
@@ -163,7 +163,7 @@
           {{-- 登録と同時にドライブのフォルダも作る（はじめからチェック・2026-12-04 小沼さん）。ドライブを許可した連携の人だけ。
                ドライブを足す前に連携した人には、連携し直す入口を出す（押すとGoogleの「許可」→ マイページに戻る）。 --}}
           @if ($googleCal['drive'] ?? false)
-            <label title="押した人のGoogle名義で、コンテンツの親フォルダの中に案件のフォルダを作り、運営シートなどのひな形をコピーします"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る</label>
+            <label title="登録のあと「📁 フォルダを作る」を押すと、作る場所と名前を見せます。OKを押したら、押した人のGoogle名義で作ります（12/15〜）"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る（場所と名前を確かめてから）</label>
           @elseif ($googleCal['configured'] ?? false)
             <a href="/google-calendar/connect?back={{ urlencode('/mypage') }}" style="font-size:12px;">📁 フォルダも作るには、Googleと連携し直してください</a>
           @endif

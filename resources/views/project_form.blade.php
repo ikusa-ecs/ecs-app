@@ -1209,9 +1209,39 @@
 </form>
 {{-- 「📁 ドライブのフォルダを作る」の送り先。⚠ 案件フォームの中に入れない（入れ子で案件フォームが途中で切れる）。 --}}
 @if (!empty($driveFolder) && empty($driveFolder['url']) && !empty($driveFolder['allowed']) && !empty($driveFolder['canCreate']))
-<form id="driveFolderForm" method="POST" action="/project-drive-folder/{{ urlencode($driveFolder['id']) }}/create" style="display:none;" onsubmit="return confirm('ドライブにこの案件のフォルダを作り、運営シートなどのひな形をコピーします。よろしいですか？');">
+<form id="driveFolderForm" method="POST" action="/project-drive-folder/{{ urlencode($driveFolder['id']) }}/create" style="display:none;" onsubmit="return ecsDriveFolderAsk(this);">
   @csrf
 </form>
+<script>
+{{-- 作る前に「この場所に、この名前で作ります」を見せて、OKを押したら作る（2026-12-15 小沼さん）。
+     中身を調べるのは GET /project-drive-folder/{id}/preview（作らない）。 --}}
+function ecsDriveFolderAsk(form) {
+  if (form.dataset.asking === '1') return false;   // 調べている間に2回押しても1回だけ
+  form.dataset.asking = '1';
+  fetch(@json('/project-drive-folder/'.urlencode($driveFolder['id']).'/preview'), {headers: {'Accept': 'application/json'}})
+    .then(function (r) { return r.json(); })
+    .then(function (p) {
+      if (p.already) { alert(p.message); location.reload(); return; }
+      if (!p.ok) { alert('フォルダは作れません：' + p.message); return; }
+      var msg = 'この場所に、この名前で作ります。\n\n'
+        + '場所：' + p.parent_name + '\n'
+        + '名前：' + p.name + '\n'
+        + '（中に「' + p.photo + '」フォルダも作り、運営シートなどのひな形をコピーします）\n\n'
+        + 'よろしいですか？';
+      if (confirm(msg)) form.submit();   // submit() は onsubmit を通らない＝ここで作る
+    })
+    .catch(function () { alert('作る場所を調べられませんでした。少し待ってからもう一度押してください。'); })
+    .finally(function () { form.dataset.asking = ''; });
+  return false;   // 調べ終わるまで送らない
+}
+// Salesforceから登録した直後の「📁 フォルダを作る」（#drive-folder）で来たら、すぐ確認の窓を出す
+if (location.hash === '#drive-folder') {
+  document.addEventListener('DOMContentLoaded', function () {
+    var f = document.getElementById('driveFolderForm');
+    if (f) ecsDriveFolderAsk(f);
+  });
+}
+</script>
 @endif
 
 {{-- ===== 編集履歴（先-1・2026-08-18）=====
