@@ -58,6 +58,7 @@
     .iv-tr { display: grid; grid-template-columns: 74px 1fr; gap: 4px 8px; align-items: center; border-top: 1px solid var(--line); padding: 8px 0; }
     .iv-tr:first-of-type { border-top: 0; }
     .iv-tr .d { font-weight: 700; font-size: 13.5px; }
+    .iv-tr .iv-place { display: block; font-weight: 400; font-size: 10.5px; color: var(--muted); line-height: 1.3; word-break: break-all; }
     .iv-tr .in { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .iv-body input[type=number], .iv-body input[type=text], .iv-body input[type=date] {
       font-size: 16px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-family: inherit; }
@@ -259,21 +260,21 @@
     {{-- ③ 交通費（日ごと） --}}
     <div class="iv-card" id="travel">
       <h2>③ 交通費（日ごと・往復）</h2>
-      <p class="iv-sub">往復の金額を入れてください。<b>はじめは前回の金額</b>が入っています（違う日は直してください）。かからなかった日は 0 か空にしてください。往復{{ number_format($travelCap) }}円を超える日は注意が出ます（保存はできます。理由を区間メモに書いてください）。</p>
+      <p class="iv-sub">往復の金額を入れてください。日付の下に<b>会場と集合形式</b>が出ます。<b>前に同じ会場（事務所集合の日は同じ集合先）で入れた金額</b>があれば、はじめから入っています（違う日は直してください）。<b>初めての会場の日は空</b>です。かからなかった日は 0 か空にしてください。往復{{ number_format($travelCap) }}円を超える日は注意が出ます（保存はできます。理由を区間メモに書いてください）。</p>
       @if ($travels)
         <form method="POST" action="/staff/invoice/travel" id="travelForm">@csrf
           <fieldset @disabled(! $editable)>
           <input type="hidden" name="ym" value="{{ $ym }}">
           @foreach ($travels as $i => $t)
             <div class="iv-tr {{ ($t['amount'] ?? 0) > $travelCap ? 'is-over' : '' }}">
-              <span class="d">{{ $t['label'] }}</span>
+              <span class="d">{{ $t['label'] }}@if ($t['place'] !== '')<span class="iv-place">{{ \Illuminate\Support\Str::limit($t['place'], 40) }}</span>@endif</span>
               <span class="in">
                 <input type="hidden" name="travel[{{ $i }}][date]" value="{{ $t['ymd'] }}">
                 <input type="number" name="travel[{{ $i }}][amount]" value="{{ $t['amount'] }}" min="0" max="100000" step="1" inputmode="numeric" placeholder="円" class="js-travel" aria-label="{{ $t['label'] }}の往復の金額">円
                 <input type="text" name="travel[{{ $i }}][memo]" value="{{ $t['memo'] }}" maxlength="200" placeholder="区間（例 新宿〜幕張本郷）" aria-label="{{ $t['label'] }}の区間">
               </span>
               <span class="over">⚠ 往復{{ number_format($travelCap) }}円を超えています（理由を区間メモに）</span>
-              @if ($t['prefilled'])<span class="pre">前回の金額を入れています（まだ保存していません）</span>@endif
+              @if ($t['prefilled'])<span class="pre">前に同じ会場で入れた金額です（まだ保存していません）</span>@endif
             </div>
           @endforeach
           @if ($editable)<div style="margin-top:8px;"><button type="submit" class="iv-btn">交通費を下書きに保存</button></div>@endif
@@ -411,7 +412,7 @@
         保存したぶんの税の分け方：10%対象 {{ number_format($lines['taxable']) }}円（うち消費税 {{ number_format($lines['tax']) }}円）／非課税 {{ number_format($lines['free']) }}円<br>
         報酬・手当は10%の<b>税込み</b>（内税）、交通費は<b>非課税</b>です。ECSが自動で分けるので、自分で計算しなくて大丈夫です。
       </p>
-      @if ($hasUnsaved && $editable)<p class="iv-sub" style="margin-top:6px;">※ 交通費に、まだ保存していない「前回の金額」が入っています。「交通費を下書きに保存」を押すと保存されます。</p>@endif
+      @if ($hasUnsaved && $editable)<p class="iv-sub" style="margin-top:6px;">※ 交通費に、まだ保存していない「前に同じ会場で入れた金額」が入っています。「交通費を下書きに保存」を押すと保存されます。</p>@endif
     </div>
 
     {{-- 提出（2026-12-09 小沼さん）。締切を過ぎても出せる（遅れの印が付くだけ）。 --}}

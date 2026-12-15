@@ -15,6 +15,7 @@ use App\Support\StaffInvoiceMonth;
 use App\Support\StaffInvoicePdf;
 use App\Support\StaffInvoiceView;
 use App\Support\TimesheetImport;
+use App\Support\TravelByVenue;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -73,24 +74,37 @@ class StaffInvoiceController extends Controller
 
         $invoice = StaffInvoice::with(['travels', 'expenses', 'items'])->where('staff_id', $me->id)->where('ym', $ym)->first();
         $saved = $invoice ? $invoice->travels->keyBy(fn ($t) => $t->date->format('Y-m-d')) : collect();
-        $last = StaffInvoiceView::lastTravel($me->id);
+        // 交通費は会場ごとに覚える（2026-12-15 小沼さん・正本 TravelByVenue）。初めての会場の日は空のまま。
+        $byVenue = TravelByVenue::memory((string) $me->id);
 
         // 交通費の行＝働いた日（確定のアサイン＋手当の記録の日）＋前に保存した日。
         $travelDates = collect(array_keys($days))
             ->merge(array_map(fn ($a) => $a['date'], $allow))
             ->merge($saved->keys())
             ->unique()->sort()->values();
-        $travels = $travelDates->map(function ($ymd) use ($saved, $last) {
+        $travels = $travelDates->map(function ($ymd) use ($saved, $byVenue, $days) {
             $s = $saved->get($ymd);
             $d = Carbon::parse($ymd);
+            $cases = $days[$ymd]['cases'] ?? [];
+            $k = TravelByVenue::dayKey($cases);
+            $known = (! $s && $k !== null) ? ($byVenue[$k] ?? null) : null;
+            // 会場名＋集合形式（例「幕張メッセ…（One-Ikebukuro集合）」）。現地へ直接行く日は会場だけ。
+            $places = array_values(array_unique(array_filter(array_map(function ($c) {
+                $a = trim((string) ($c['assembly'] ?? ''));
+                $tail = ($a !== '' && ! in_array($a, TravelByVenue::ONSITE, true)) ? '（'.$a.'集合）' : '';
+
+                return trim((string) ($c['place'] ?? '')).$tail;
+            }, $cases))));
 
             return [
                 'ymd' => $ymd,
                 'label' => $d->format('n/j').'('.['日', '月', '火', '水', '木', '金', '土'][$d->dayOfWeek].')',
-                // 保存した行があればその値（空も「空」のまま）。無ければ前回の金額をあらかじめ入れる。
-                'amount' => $s ? $s->amount : ($last['amount'] ?? null),
-                'memo' => $s ? (string) ($s->memo ?? '') : ($last['memo'] ?? ''),
-                'prefilled' => ! $s && $last !== null,
+                // その日の会場（何の日か分かるように小さく出す）。
+                'place' => implode('／', $places),
+                // 保存した行があればその値（空も「空」のまま）。無ければ、前に同じ会場で入れた金額。初めての会場は空。
+                'amount' => $s ? $s->amount : ($known['amount'] ?? null),
+                'memo' => $s ? (string) ($s->memo ?? '') : ($known['memo'] ?? ''),
+                'prefilled' => $known !== null,
             ];
         })->all();
         $expenses = $invoice ? $invoice->expenses : collect();
