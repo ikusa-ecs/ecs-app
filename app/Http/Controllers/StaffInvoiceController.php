@@ -14,6 +14,7 @@ use App\Support\StaffInvoiceFlow;
 use App\Support\StaffInvoiceMonth;
 use App\Support\StaffInvoicePdf;
 use App\Support\StaffInvoiceView;
+use App\Support\TimesheetImport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -134,6 +135,45 @@ class StaffInvoiceController extends Controller
             'taxTypes' => StaffInvoiceItem::TAX_TYPES,
             // 「手当を選ぶ」（2026-12-09 小沼さん：社員が手当を全部入れているとは限らない＝本人が足せるように）。
             'allowanceOptions' => self::allowanceOptions($month, $own['allow']),
+            // 「📋 出勤簿から入れる」（2026-12-15）。時給は、前に入れた常勤勤務の単価を使う（無ければ空＝本人が入れる）。
+            'lastHourly' => self::lastHourly((string) $me->id),
+        ]);
+    }
+
+    /** 前に入れた「常勤勤務」（単位＝時間）の単価。いちばん新しいもの。 */
+    private static function lastHourly(string $staffId): ?int
+    {
+        $v = StaffInvoiceItem::query()
+            ->whereIn('staff_invoice_id', StaffInvoice::where('staff_id', $staffId)->select('id'))
+            ->where('unit', '時間')->where('label', 'like', '常勤%')
+            ->orderByDesc('updated_at')->orderByDesc('id')->value('unit_price');
+
+        return $v ? (int) $v : null;
+    }
+
+    /**
+     * 出勤簿（貼り付け・CSV）を読み取る（2026-12-15 小沼さん）。保存はしない＝読んだ結果を返すだけ。
+     * 画面が「⑤ 自分で足す品目」の入力欄に入れ、本人が確かめて「＋ 品目を足す」を押す（保存は saveItem の1か所）。
+     * 読み方の正本＝TimesheetImport。
+     */
+    public function timesheet(Request $request)
+    {
+        $data = $request->validate([
+            'ym' => ['required', 'date_format:Y-m'],
+            'text' => ['required', 'string', 'max:300000'],
+        ], ['text.required' => '出勤簿を貼り付けるか、CSVファイルを選んでください。']);
+        $month = Carbon::createFromFormat('Y-m-d', $data['ym'].'-01');
+        $r = TimesheetImport::parse($data['text'], (int) $month->year, (int) $month->month);
+        if (! $r['ok']) {
+            return response()->json($r, 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'label' => TimesheetImport::label((int) $month->month, $r['days']),
+            'qty' => TimesheetImport::hours($r['totalMinutes']),
+            'dayCount' => count($r['days']),
+            'totalText' => intdiv($r['totalMinutes'], 60).'時間'.($r['totalMinutes'] % 60 ? ($r['totalMinutes'] % 60).'分' : ''),
         ]);
     }
 

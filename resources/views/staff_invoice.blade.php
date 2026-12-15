@@ -73,6 +73,9 @@
     .iv-ex .amt { font-weight: 700; }
     .iv-ex .memo { color: var(--muted); flex: 1; min-width: 120px; }
     .iv-ex form { margin: 0; }
+    .iv-ts { margin: 8px 0; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; }
+    .iv-ts summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+    .iv-ts textarea { width: 100%; box-sizing: border-box; font-size: 13px; font-family: inherit; margin-top: 6px; }
     .iv-add { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
     .iv-add label { font-size: 13px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; min-width: 0; }
     /* レシート写真の「ファイルを選択」ボタンを、指で押しやすい大きさにする（2026-12-15 小沼さん「ボタンが小さい」）。
@@ -354,7 +357,19 @@
         </div>
       @endforeach
       @if ($editable)
-        <form method="POST" action="/staff/invoice/item" class="iv-add">@csrf
+        {{-- 📋 出勤簿から入れる（2026-12-15 小沼さん）。貼り付け or CSV を読み取って、下の入力欄に「常勤勤務 11/2・4・9…／合計時間／時給」を入れる。
+             ⚠ ここでは保存しない＝本人が確かめて「＋ 品目を足す」を押す（保存の入口は1つ）。読み方の正本＝TimesheetImport。
+             ⚠ イベント・手当は読まない（② で自動で出る＝二重になるため）。 --}}
+        <details class="iv-ts" id="ivTs" data-ym="{{ $ym }}" data-hourly="{{ $lastHourly ?? '' }}" data-has-jokin="{{ $items->contains(fn ($i) => str_starts_with($i->label, '常勤')) ? '1' : '' }}">
+          <summary>📋 出勤簿から入れる（常勤勤務の時間）</summary>
+          <p class="iv-sub">出勤簿のスプレッドシートで、<b>見出し（日・労働時間）の行から最後の日まで</b>を選んでコピーし、下の枠に貼ってください（<b>シート全体を選んでもOK</b>）。
+            CSVファイル（スプレッドシートの「ファイル → ダウンロード → CSV」）を選んでも読めます。<b>イベントや手当は読みません</b>（② に自動で出るため）。</p>
+          <textarea id="ivTsText" rows="4" placeholder="ここに出勤簿を貼り付け"></textarea>
+          <label class="iv-sub" style="margin:6px 0 0;">または CSVファイル <input type="file" id="ivTsFile" accept=".csv,text/csv,text/plain"></label>
+          <div style="margin-top:8px;"><button type="button" class="iv-btn sub" onclick="ivReadTimesheet()">読み取る</button></div>
+          <p class="iv-note" id="ivTsMsg" style="display:none;"></p>
+        </details>
+        <form method="POST" action="/staff/invoice/item" class="iv-add" id="ivItemAdd">@csrf
           <input type="hidden" name="ym" value="{{ $ym }}">
           {{-- 手当を選ぶ（2026-12-09 小沼さん）。選ぶと品目名・単位・単価・税が入る＝あとは日付と回数だけ。 --}}
           <label>手当を選ぶ（手当のときだけ）
@@ -424,6 +439,49 @@
 </div>
 @verbatim
 <script>
+  // 📋 出勤簿から入れる（2026-12-15 小沼さん）。貼り付け or CSV をサーバーで読み取り（正本 TimesheetImport）、
+  // 下の「⑤ 自分で足す品目」の入力欄に入れる。⚠ ここでは保存しない＝本人が確かめて「＋ 品目を足す」を押す。
+  // CSV は UTF-8（スプレッドシートのダウンロード）を前提に、文字化けしていたら Shift_JIS（Excel保存）で読み直す。
+  function ivReadFileText(file) {
+    return file.arrayBuffer().then(function (buf) {
+      var t = new TextDecoder('utf-8').decode(buf);
+      if (t.indexOf('\uFFFD') >= 0) { try { t = new TextDecoder('shift_jis').decode(buf); } catch (e) {} }
+      return t;
+    });
+  }
+  function ivReadTimesheet() {
+    var box = document.getElementById('ivTs'), msg = document.getElementById('ivTsMsg');
+    var form = document.getElementById('ivItemAdd');
+    var fileEl = document.getElementById('ivTsFile'), textEl = document.getElementById('ivTsText');
+    function say(t, bad) { msg.style.display = ''; msg.style.color = bad ? 'var(--danger, #b91c1c)' : ''; msg.textContent = t; }
+    var file = fileEl.files && fileEl.files[0];
+    var getText = file ? ivReadFileText(file) : Promise.resolve(textEl.value);
+    getText.then(function (text) {
+      if (!text.trim()) { say('出勤簿を貼り付けるか、CSVファイルを選んでください。', true); return; }
+      say('読み取っています…');
+      return fetch('/staff/invoice/timesheet', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json',
+                   'X-CSRF-TOKEN': form.querySelector('input[name=_token]').value },
+        body: JSON.stringify({ ym: box.dataset.ym, text: text })
+      }).then(function (r) { return r.json().catch(function () { return null; }); }).then(function (res) {
+        if (!res || !res.ok) { say((res && (res.message || (res.errors && Object.values(res.errors)[0][0]))) || '読み取れませんでした。', true); return; }
+        form.querySelector('[name=label]').value = res.label;
+        form.querySelector('[name=qty]').value = res.qty;
+        form.querySelector('[name=unit]').value = '時間';
+        var price = form.querySelector('[name=unit_price]');
+        if (!price.value && box.dataset.hourly) price.value = box.dataset.hourly;
+        var pick = document.getElementById('ivAllowPick'); if (pick) pick.value = '';
+        var t = res.dayCount + '日・合計 ' + res.totalText + ' を下の欄に入れました。'
+              + (price.value ? '時給（単価）を確かめて' : '時給（単価）を入れて') + '「＋ 品目を足す」を押してください。';
+        if (box.dataset.hasJokin) t += '\n⚠ この月にはもう「常勤勤務」の品目があります。二重にならないように気をつけてください。';
+        say(t, false);
+        msg.style.whiteSpace = 'pre-line';
+        msg.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }).catch(function () { say('通信エラーで読み取れませんでした。', true); });
+  }
+
   // 「手当を選ぶ」（2026-12-09 小沼さん）。選んだ手当の名前・金額を入れて、日付を書いてもらう。
   // すでに社員が手当の記録に入れている種類なら、二重にならないように注意を出す。
   function ivPickAllowance(sel) {
