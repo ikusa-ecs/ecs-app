@@ -28,6 +28,12 @@ class FinanceReminderService
     /** 締切から何日ぶんまで遡って拾うか（古すぎる案件を今さら催促しないための上限）。 */
     public const LOOKBACK_DAYS = 60;
 
+    /** 写真の印の知らせの重複防止キーの頭（finance_reminder_logs.dedup_key＝「photo:根っこの案件ID」）。 */
+    public const PHOTO_KEY_PREFIX = 'photo:';
+
+    /** 写真の印のお願い（タスクと本文に入れる1行）。 */
+    public const PHOTO_LINE = '📷 写真フォルダに掲載の印（O＝掲載OK／N＝NG／F＝顔NG）を付けてください';
+
     public function __construct(private ?ChatworkClient $chatwork = null)
     {
         $this->chatwork = $chatwork ?? new ChatworkClient();
@@ -64,6 +70,7 @@ class FinanceReminderService
         $sentKeys = FinanceReminderLog::pluck('dedup_key')->flip();
 
         $cases = [];
+        $photoSeen = [];   // この回ですでに写真を知らせることにした根っこの案件
         // ⚠ 3か月より前は読まない（さかのぼるのは LOOKBACK_DAYS＝60日だけ・過去の取込で何千件にもなるため）。
         foreach (RecentWindow::apply(Project::query())->orderBy('start_date')->get() as $p) {
             // 下書きは対象外。キャンセルも催促しない（収支が発生しないため）。
@@ -87,9 +94,26 @@ class FinanceReminderService
                 continue;   // 締切当日まではまだ猶予
             }
 
-            $fin = $finances->get($p->id);
-            if (FinanceItems::isFilledFinance($fin)) {
-                continue;   // すでに入力済み（SFから仮に入れた売上だけでは入力済みにしない）
+            // すでに入力済み（SFから仮に入れた売上だけでは入力済みにしない）
+            $filled = FinanceItems::isFilledFinance($finances->get($p->id));
+            $financeSent = $sentKeys->has($p->id);
+
+            // 写真フォルダの掲載の印（2026-12-15 小沼さん）。連日イベントはフォルダが1つ＝根っこの案件で1回だけ。
+            // 収支の知らせをもう送った案件・写真をもう知らせた案件は、ドライブを見に行かない（二度送らない）。
+            $needPhoto = false;
+            $photoKey = null;
+            if ($filled || ! $financeSent) {
+                $holderId = (string) ProjectSeries::rootId($p);
+                $photoKey = self::PHOTO_KEY_PREFIX.$holderId;
+                if (! $sentKeys->has($photoKey) && ! isset($photoSeen[$holderId])) {
+                    $needPhoto = ProjectDriveFolder::photoMarkState($p) === 'missing';
+                }
+                if ($needPhoto) {
+                    $photoSeen[$holderId] = true;
+                }
+            }
+            if ($filled && ! $needPhoto) {
+                continue;   // 収支も写真の印もそろっている
             }
 
             // 知らせに出すコンテンツ名。複数選んであれば「A・B」と全部つなぐ（正本＝ProjectContentName）。
@@ -100,7 +124,11 @@ class FinanceReminderService
             $wd = ['日', '月', '火', '水', '木', '金', '土'][$ev->dayOfWeek];
 
             $cases[] = [
-                'key' => $p->id,     // 案件1件につき1回（重複防止キー）
+                // 案件1件につき1回（重複防止キー）。写真だけの知らせは「photo:根っこの案件ID」。
+                'key' => $filled ? $photoKey : $p->id,
+                'kind' => $filled ? 'photo' : 'finance',   // photo＝収支は入っていて写真の印だけ無い
+                'needPhoto' => $needPhoto,
+                'photoKey' => $needPhoto ? $photoKey : null,
                 'id' => $p->id,
                 'dateStr' => $ev->format('n/j') . '(' . $wd . ')',
                 'eventDate' => $ev->format('Y-m-d'),
@@ -112,7 +140,7 @@ class FinanceReminderService
                 'office' => EventCalendarTitle::office($p),   // 拠点ごとに1通ずつ送る（空は東京）
                 'sales' => trim($sales),
                 'director' => trim((string) ($directorByProject->get($p->id) ?: ($sheetDirectors[$p->id] ?? ''))),
-                'alreadySent' => $sentKeys->has($p->id),
+                'alreadySent' => $filled ? false : $financeSent,   // 写真だけの案件は、送ったものはここに来ない
             ];
         }
 
@@ -208,15 +236,28 @@ class FinanceReminderService
             }
 
             foreach ($taskTargets as $cwid => $g) {
-                $taskBody = '【収支の入力をお願いします（期限 ' . $limitLabel . '）】' . "\n"
-                    . 'イベント終了後3営業日以内が収支入力の締切です。下記の案件が未入力です。' . "\n"
-                    . 'ECSの「収支入力」から、売上と経費を入れてください。' . "\n"
-                    . implode("\n", $g['lines']);
-                try {
-                    $this->chatwork->postTask($room, $taskBody, (string) $cwid, $limitSec);
-                    $taskCount++;
-                } catch (Throwable $e) {
-                    $taskErr++;
+                $taskBodies = [];
+                if ($g['lines'] !== []) {
+                    $taskBodies[] = '【収支の入力をお願いします（期限 ' . $limitLabel . '）】' . "\n"
+                        . 'イベント終了後3営業日以内が収支入力の締切です。下記の案件が未入力です。' . "\n"
+                        . 'ECSの「収支入力」から、売上と経費を入れてください。' . "\n"
+                        . ($g['photo'] ? self::PHOTO_LINE . '（📷 の付いた案件）' . "\n" : '')
+                        . implode("\n", $g['lines']);
+                }
+                if ($g['photoLines'] !== []) {
+                    // 収支はもう入っていて、写真の印だけ無い案件（2026-12-15 小沼さん・印を付けるのはD）
+                    $taskBodies[] = '【写真フォルダに掲載の印をお願いします（期限 ' . $limitLabel . '）】' . "\n"
+                        . self::PHOTO_LINE . '。' . "\n"
+                        . '案件のドライブのフォルダの中の「写真」フォルダの名前の後ろに付けます（例：写真_O）。' . "\n"
+                        . implode("\n", $g['photoLines']);
+                }
+                foreach ($taskBodies as $taskBody) {
+                    try {
+                        $this->chatwork->postTask($room, $taskBody, (string) $cwid, $limitSec);
+                        $taskCount++;
+                    } catch (Throwable $e) {
+                        $taskErr++;
+                    }
                 }
             }
 
@@ -224,16 +265,19 @@ class FinanceReminderService
             if ($ok && ! $isTest) {
                 $now = Carbon::now();
                 foreach ($officeCases as $c) {
-                    FinanceReminderLog::firstOrCreate(
-                        ['dedup_key' => $c['key']],
-                        [
-                            'project_id' => $c['id'],
-                            'event_date' => $c['eventDate'],
-                            'deadline' => $c['deadline'],
-                            'room_id' => $room,
-                            'sent_at' => $now,
-                        ]
-                    );
+                    // 収支の知らせに写真の1行も入れたときは、写真のキーも残す（あとで写真だけ二度送らないため）
+                    foreach (array_unique(array_filter([$c['key'], $c['photoKey'] ?? null])) as $key) {
+                        FinanceReminderLog::firstOrCreate(
+                            ['dedup_key' => $key],
+                            [
+                                'project_id' => $c['id'],
+                                'event_date' => $c['eventDate'],
+                                'deadline' => $c['deadline'],
+                                'room_id' => $room,
+                                'sent_at' => $now,
+                            ]
+                        );
+                    }
                 }
             }
         }
@@ -279,8 +323,11 @@ class FinanceReminderService
             $label = $dId
                 ? '👤 D '.ReminderMessage::who($x['director'], $dId)
                 : '👤 営業 '.ReminderMessage::who($x['sales'], $sId, '未記入');
+            $isPhotoOnly = ($x['kind'] ?? 'finance') === 'photo';
             $line = '・'.$x['dateStr'].'開催　'.ReminderMessage::caseName($x['content'], $x['client'])."\n"
-                .'　⚠ 締切 '.$x['deadlineStr'].'（'.$x['daysLate'].'日すぎ）';
+                .($isPhotoOnly
+                    ? '　📷 写真の印がまだです（収支は入力ずみ）'
+                    : '　⚠ 締切 '.$x['deadlineStr'].'（'.$x['daysLate'].'日すぎ）'.(! empty($x['needPhoto']) ? '　📷 写真の印も' : ''));
             $line .= $dId
                 ? '　営業 '.($x['sales'] !== '' ? $x['sales'].'さん' : '未記入')
                 : '　D '.($x['director'] !== '' ? $x['director'].'さん' : '未定');
@@ -296,25 +343,39 @@ class FinanceReminderService
             $to = $dId ?: $sId;
             if ($to) {
                 if (! isset($taskTargets[$to])) {
-                    $taskTargets[$to] = ['name' => $dId ? $x['director'] : $x['sales'], 'lines' => []];
+                    $taskTargets[$to] = ['name' => $dId ? $x['director'] : $x['sales'], 'lines' => [], 'photoLines' => [], 'photo' => false];
                 }
-                $taskTargets[$to]['lines'][] = '・' . $x['dateStr'] . ' ' . $x['content']
+                $taskLine = '・' . $x['dateStr'] . ' ' . $x['content']
                     . ($x['client'] !== '' ? '／' . \App\Support\ClientName::withSama($x['client']) : '');
+                if ($isPhotoOnly) {
+                    $taskTargets[$to]['photoLines'][] = $taskLine;
+                } else {
+                    $taskTargets[$to]['lines'][] = $taskLine . (! empty($x['needPhoto']) ? '　📷' : '');
+                    $taskTargets[$to]['photo'] = $taskTargets[$to]['photo'] || ! empty($x['needPhoto']);
+                }
             }
         }
+        $photoOnly = count(array_filter($cases, fn ($x) => ($x['kind'] ?? 'finance') === 'photo'));
+        $anyPhoto = count(array_filter($cases, fn ($x) => ! empty($x['needPhoto']))) > 0;
+        $title = $photoOnly === count($cases)
+            ? '📷 写真フォルダの印のお願い（'.count($cases).'件）'
+            : '💰 収支の入力のお願い（'.count($cases).'件）';
 
         // 共通設定で選んだ「この知らせで毎回メンションする人」（2026-09-17 baba要望）は枠の上に。
         return ReminderMessage::build(
             $isTest,
             ChatworkMentions::head(ChatworkRooms::FINANCE),
-            ReminderMessage::officeTag($office).'💰 収支の入力のお願い（'.count($cases).'件）',
-            [
-                '下の案件の収支がまだ入っていません（締切＝イベント終了後3営業日）。',
-                'ECSの「収支入力」から、売上と経費の入力をお願いします🙏',
-                url('/mypage-finance'),
-            ],
+            ReminderMessage::officeTag($office).$title,
+            array_merge(
+                $photoOnly === count($cases) ? [] : [
+                    '下の案件の収支がまだ入っていません（締切＝イベント終了後3営業日）。',
+                    'ECSの「収支入力」から、売上と経費の入力をお願いします🙏',
+                    url('/mypage-finance'),
+                ],
+                $anyPhoto ? [self::PHOTO_LINE.'（📷 の付いた案件・ドライブの案件フォルダの中の「写真」フォルダの名前の後ろに。例：写真_O）'] : [],
+            ),
             $groups,
-            ['📌 Dさん（Dが決まっていない案件は営業さん）に「収支の入力」のタスク（期限つき）もお付けします。よろしくお願いします😊'],
+            ['📌 Dさん（Dが決まっていない案件は営業さん）に'.($photoOnly === count($cases) ? '「写真の印」' : ($photoOnly > 0 ? '「収支の入力」「写真の印」' : '「収支の入力」')).'のタスク（期限つき）もお付けします。よろしくお願いします😊'],
         );
     }
 

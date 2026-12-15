@@ -130,7 +130,7 @@
 
 {{-- 対象案件の一覧 --}}
 <div class="cr-card">
-  <h3>対象案件（締切を過ぎて未入力・{{ count($cases) }}件）</h3>
+  <h3>対象案件（締切を過ぎて未入力・写真の印が無い・{{ count($cases) }}件）</h3>
   @if(count($cases) === 0)
     <div class="cr-empty">いまは対象の案件がありません（締切を過ぎて未入力の案件はありません）。</div>
   @else
@@ -148,7 +148,10 @@
             <td>
               <span class="days-late {{ ($c['daysLate'] ?? 0) >= 7 ? 'bad' : '' }}">{{ $c['daysLate'] }}日</span>
             </td>
-            <td>{{ $c['content'] !== '' ? $c['content'] : '(未記入)' }}</td>
+            <td>{{ $c['content'] !== '' ? $c['content'] : '(未記入)' }}
+              @if(($c['kind'] ?? '') === 'photo')<span class="todo-tag" title="収支は入力ずみ。写真フォルダに掲載の印が無い">📷 写真の印だけ</span>
+              @elseif(!empty($c['needPhoto']))<span class="todo-tag" title="写真フォルダに掲載の印も無い">📷 写真の印も</span>@endif
+            </td>
             <td>{{ $c['client'] !== '' ? \App\Support\ClientName::withSama($c['client']) : '—' }}</td>
             <td class="{{ $c['director'] === '' ? 'cwid-miss' : '' }}">{{ $c['director'] !== '' ? $c['director'] : '(D未定＝タスクを付けられません)' }}</td>
             <td>{{ $c['sales'] !== '' ? $c['sales'] : '(未記入)' }}</td>

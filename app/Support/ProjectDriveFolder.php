@@ -349,6 +349,46 @@ final class ProjectDriveFolder
         return null;
     }
 
+    /**
+     * 写真フォルダに掲載の印（_O＝掲載OK／_N＝NG／_F＝顔NG）が付いているか（2026-12-15 小沼さん・収支リマインドで使う）。
+     * フォルダを作った人（drive_folder_by）のGoogle連携で、案件フォルダのすぐ下を見る。
+     *
+     * @return 'ok'|'missing'|null  ok＝「写真…_O」などがある／missing＝写真フォルダが無い・印が無い／
+     *                              null＝見られない（案件フォルダが無い・連携が切れた・読めない）＝知らせない（まちがって催促しないため）
+     */
+    public static function photoMarkState(Project $project): ?string
+    {
+        $h = self::holder($project);
+        $folderId = (string) $h->drive_folder_id;
+        $person = $h->drive_folder_by ? Person::find($h->drive_folder_by) : null;
+        if ($folderId === '' || ! $person) {
+            return null;
+        }
+        try {
+            $res = Http::withToken(GoogleCalendarSync::tokenFor($person))->get(self::FILES_URL, [
+                'q' => "'".$folderId."' in parents and mimeType='".self::FOLDER_MIME."' and trashed=false",
+                'fields' => 'files(name)', 'pageSize' => 100,
+                'supportsAllDrives' => 'true', 'includeItemsFromAllDrives' => 'true',
+            ]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
+        if (! $res->successful()) {
+            return null;
+        }
+        foreach ((array) $res->json('files', []) as $f) {
+            $name = (string) ($f['name'] ?? '');
+            // 「写真_O」「写真_N」「写真_F」（後ろに続けて「写真_O_0115」なども可）
+            if (str_starts_with($name, self::PHOTO_FOLDER) && preg_match('/_[ONF](?![A-Za-z0-9])/u', $name)) {
+                return 'ok';
+            }
+        }
+
+        return 'missing';
+    }
+
     /** ファイルのURL（/d/{ID}/ か ?id={ID}）からIDを取り出す。 */
     public static function fileId(string $url): ?string
     {
