@@ -8,6 +8,7 @@ use App\Models\StaffBillingProfile;
 use App\Models\StaffInvoice;
 use App\Models\StaffInvoiceCheck;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -130,11 +131,23 @@ final class StaffInvoiceFlow
         $file = StaffInvoicePdf::fileName($inv, $name, $isNew, trim((string) ($profile?->reg_no ?? '')) !== '');
 
         $pdf = StaffInvoicePdf::render(StaffInvoicePdf::data($staff, $profile, $inv->ym, self::lines($inv, $staff), false));
-        $res = StaffInvoiceDrive::store($by, $inv->ym, (string) ($staff->office ?? ''), $file, $pdf);
-        if (! $res['ok']) {
-            $inv->forceFill(['store_error' => mb_substr($res['message'], 0, 300)])->save();
+        $fail = function (string $message) use ($inv) {
+            $inv->forceFill(['store_error' => mb_substr($message, 0, 300)])->save();
 
-            return $res;
+            return ['ok' => false, 'message' => $message];
+        };
+        $folder = StaffInvoiceDrive::officeFolder($by, $inv->ym, (string) ($staff->office ?? ''));
+        if (! $folder['ok']) {
+            return $fail($folder['message']);
+        }
+        try {
+            // ① レシートの写真を、PDFと同じフォルダに置く（2026-12-15 小沼さん）。
+            //   置けた写真は1枚ずつすぐ覚える＝途中で失敗してやり直しても、同じ写真を二重に置かない。
+            self::storeReceipts($inv, $name, $folder['token'], $folder['id']);
+            // ② 請求書のPDF。
+            $res = StaffInvoiceDrive::put($folder['token'], $folder['id'], $file, $pdf, 'application/pdf');
+        } catch (\RuntimeException $e) {
+            return $fail($e->getMessage());
         }
         $inv->forceFill([
             'status' => 'stored', 'stored_at' => Carbon::now(), 'stored_by' => (string) $by->name,
@@ -142,8 +155,50 @@ final class StaffInvoiceFlow
         ])->save();
         // 住所・振込先が入ったPDFをドライブに置いた＝記録に残す。
         StaffBillingAccess::log($by, $inv->staff_id, 'store', [$file]);
+        // ③ ドライブに入ったレシートの写真は、サーバーから消す（2026-12-15 小沼さん「写真のデータをずっと持ってる必要はない」）。
+        //   ⚠ 消すのは drive_file_id がある（＝ドライブに入ったのを確かめた）写真だけ。
+        self::forgetStoredReceipts($inv);
 
         return ['ok' => true, 'message' => 'OKにして、ドライブに置きました（'.$file.'）。'];
+    }
+
+    /** レシートの写真の名前：【レシート】yymm_氏名_番号.拡張子（番号＝日付順）。 */
+    public static function receiptName(string $ym, string $name, int $n, string $path): string
+    {
+        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION)) ?: 'jpg';
+        $name = preg_replace('/[\\\\\/:*?"<>|\s　]+/u', '', $name);
+
+        return '【レシート】'.Carbon::createFromFormat('Y-m-d', $ym.'-01')->format('ym').'_'.$name.'_'.$n.'.'.$ext;
+    }
+
+    /** まだドライブに入っていないレシートの写真を置く。失敗したら RuntimeException（置けた分は覚えたまま）。 */
+    private static function storeReceipts(StaffInvoice $inv, string $name, string $token, string $folderId): void
+    {
+        $mimes = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif',
+            'webp' => 'image/webp', 'heic' => 'image/heic', 'heif' => 'image/heif'];
+        $expenses = $inv->expenses()->orderBy('date')->orderBy('id')->get();
+        foreach ($expenses->values() as $i => $e) {
+            if ($e->drive_file_id || (string) $e->photo_path === '') {
+                continue;
+            }
+            $disk = Storage::disk('local');
+            if (! $disk->exists($e->photo_path)) {
+                throw new \RuntimeException('レシートの写真（'.$e->date->format('n/j').' '.number_format((int) $e->amount).'円）がサーバーに見つかりません。担当に知らせてください。');
+            }
+            $ext = strtolower(pathinfo($e->photo_path, PATHINFO_EXTENSION));
+            $f = StaffInvoiceDrive::put($token, $folderId, self::receiptName($inv->ym, $name, $i + 1, $e->photo_path),
+                (string) $disk->get($e->photo_path), $mimes[$ext] ?? 'application/octet-stream');
+            $e->forceFill(['drive_file_id' => $f['id'], 'drive_file_url' => $f['url']])->save();
+        }
+    }
+
+    /** ドライブに入ったレシートの写真をサーバーから消す（photo_path を '' に）。 */
+    private static function forgetStoredReceipts(StaffInvoice $inv): void
+    {
+        foreach ($inv->expenses()->whereNotNull('drive_file_id')->where('photo_path', '!=', '')->get() as $e) {
+            Storage::disk('local')->delete($e->photo_path);
+            $e->forceFill(['photo_path' => ''])->save();
+        }
     }
 
     /**

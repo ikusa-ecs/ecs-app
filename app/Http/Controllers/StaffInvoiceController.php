@@ -562,7 +562,10 @@ class StaffInvoiceController extends Controller
         if (! $e->invoice->isEditable()) {
             return redirect('/staff/invoice?ym='.$ym)->withErrors(['locked' => '提出したあとは直せません（差し戻されたら直せます）。']);
         }
-        Storage::disk('local')->delete($e->photo_path);
+        // ⚠ 格納ずみ（photo_path が ''）のときは消さない＝空の名前で delete を呼ばない。
+        if ((string) $e->photo_path !== '') {
+            Storage::disk('local')->delete($e->photo_path);
+        }
         $e->delete();
         $e->invoice->touch();
 
@@ -576,6 +579,12 @@ class StaffInvoiceController extends Controller
         $e = StaffInvoiceExpense::with('invoice')->find($id);
         $isEmployee = in_array($me->permission ?? '', ['employee', 'manager', 'admin'], true);
         abort_if(! $e || ! $e->invoice || ($e->invoice->staff_id !== $me->id && ! $isEmployee), 404);
+        // 格納ずみ＝サーバーからは消して、ドライブにある（2026-12-15）。社員ならドライブの写真へ。
+        if ((string) $e->photo_path === '') {
+            abort_unless($isEmployee && $e->drive_file_url, 404);
+
+            return redirect()->away($e->drive_file_url);
+        }
         abort_unless(Storage::disk('local')->exists($e->photo_path), 404);
 
         return Storage::disk('local')->response($e->photo_path, null, ['Cache-Control' => 'private, max-age=0, no-store']);

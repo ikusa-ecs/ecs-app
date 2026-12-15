@@ -541,4 +541,78 @@ class StaffInvoiceSubmitTest extends TestCase
             '【ECS】11月ぶんの請求書を受け付けました', '【ECS】11月ぶんの請求書を受理しました'], $sent);
         \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\StaffInvoiceStatusMail::class, fn ($m) => str_contains($m->bodyText, '交通費の区間を書いてください'));
     }
+
+    /**
+     * 格納のとき、レシートの写真もPDFと同じフォルダに入れ、入ったのを確かめてからサーバーの写真を消す（2026-12-15 小沼さん）。
+     * PDFで失敗したら写真は消さない／やり直しで写真を二重に置かない。
+     */
+    public function test_store_puts_receipts_to_drive_then_forgets_them_on_server(): void
+    {
+        $me = $this->readyStaff();
+        foreach (['2026-11-05' => '700', '2026-11-03' => '500'] as $d => $amt) {
+            $this->actingAsPerson($me)->post('/staff/invoice/expense', ['ym' => '2026-11', 'date' => $d, 'amount' => $amt, 'kind' => 'travel',
+                'photo' => UploadedFile::fake()->image('r.jpg')])->assertSessionHasNoErrors();
+        }
+        $this->actingAsPerson($me)->post('/staff/invoice/submit', ['ym' => '2026-11'])->assertSessionHasNoErrors();
+        $inv = StaffInvoice::firstOrFail();
+        $paths = $inv->expenses()->orderBy('date')->pluck('photo_path')->all();
+        foreach ($paths as $path) {
+            Storage::disk('local')->assertExists($path);
+        }
+
+        $emp = $this->employee();
+        config(['services.google_calendar.client_id' => 'cid', 'services.google_calendar.client_secret' => 'sec']);
+        GoogleCalendarLink::create(['person_id' => $emp->id, 'refresh_token' => 'RT',
+            'scopes' => 'openid '.GoogleCalendarSync::SCOPE.' '.GoogleCalendarSync::SCOPE_DRIVE.' '.GoogleCalendarSync::SCOPE_SHEETS]);
+        $uploads = [];
+        $pdfFails = true;   // 1回目はPDFだけ失敗させる
+        Http::fake(function (HttpRequest $r) use (&$uploads, &$pdfFails) {
+            $url = rawurldecode($r->url());
+            if (str_contains($url, 'oauth2.googleapis.com/token')) {
+                return Http::response(['access_token' => 'AT']);
+            }
+            if (str_contains($url, '/upload/drive/v3/files')) {
+                preg_match('/"name":"([^"]+)"/', $r->body(), $m);
+                $name = json_decode('"'.$m[1].'"');
+                if (str_ends_with($name, '.pdf') && $pdfFails) {
+                    return Http::response([], 500);
+                }
+                $uploads[] = $name;
+
+                return Http::response(['id' => 'F'.count($uploads), 'webViewLink' => 'https://drive.google.com/file/d/F'.count($uploads).'/view']);
+            }
+            if ($r->method() === 'GET') {
+                return Http::response(['files' => [['id' => 'M1', 'name' => '202612']]]);
+            }
+
+            return Http::response(['id' => 'NEW']);
+        });
+
+        // 1回目：写真2枚は置けた・PDFで失敗 → 格納されない・サーバーの写真は消さない
+        $this->actingAsPerson($emp)->post('/staff-invoice-check/invoice/'.$inv->id.'/approve')->assertSessionHasErrors('store');
+        $this->assertSame('approved', $inv->refresh()->status);
+        $this->assertSame(['【レシート】2611_山田太郎_1.jpg', '【レシート】2611_山田太郎_2.jpg'], $uploads, '日付順に番号');
+        foreach ($paths as $path) {
+            Storage::disk('local')->assertExists($path);
+        }
+
+        // 2回目（やり直し）：写真は二重に置かない・PDFが入る → 格納・サーバーの写真は消える
+        $pdfFails = false;
+        $this->actingAsPerson($emp)->post('/staff-invoice-check/invoice/'.$inv->id.'/store')->assertSessionHasNoErrors();
+        $this->assertSame('stored', $inv->refresh()->status);
+        $this->assertCount(3, $uploads, '写真を二重に置いていない');
+        $this->assertStringEndsWith('.pdf', $uploads[2]);
+        foreach ($paths as $path) {
+            Storage::disk('local')->assertMissing($path);
+        }
+        $first = $inv->expenses()->orderBy('date')->first();
+        $this->assertSame('', $first->photo_path);
+        $this->assertSame('https://drive.google.com/file/d/F1/view', $first->drive_file_url);
+
+        // 社員の📷＝ドライブの写真へ／スタッフ本人は「格納ずみ」の印だけ（開こうとしても 404）
+        $this->actingAsPerson($emp)->get('/staff-invoice-check?ym=2026-11')->assertOk()->assertSee('https://drive.google.com/file/d/F1/view', false);
+        $this->actingAsPerson($emp)->get('/staff/invoice/photo/'.$first->id)->assertRedirect('https://drive.google.com/file/d/F1/view');
+        $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()->assertSee('📁 格納ずみ');
+        $this->actingAsPerson($me)->get('/staff/invoice/photo/'.$first->id)->assertNotFound();
+    }
 }

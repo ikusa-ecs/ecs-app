@@ -296,7 +296,8 @@
           <span class="amt">{{ number_format(\App\Support\StaffInvoicePdf::expenseClaim($e)) }}円</span>
           @if (($expenseKinds[\App\Support\StaffInvoicePdf::expenseKind($e->kind)][2] ?? null) && $e->amount > $expenseKinds[\App\Support\StaffInvoicePdf::expenseKind($e->kind)][2])<span style="color:var(--warn); font-size:12px;">⚠ レシート{{ number_format($e->amount) }}円・上限の{{ number_format($expenseKinds[\App\Support\StaffInvoicePdf::expenseKind($e->kind)][2]) }}円まで請求</span>@endif
           <span class="memo">{{ $e->memo }}</span>
-          <a href="/staff/invoice/photo/{{ $e->id }}" target="_blank" rel="noopener">📷 写真</a>
+          {{-- 格納ずみの写真はドライブへ移した（サーバーには無い・スタッフはドライブを見られない）＝印だけ出す（2026-12-15）。 --}}
+          @if ($e->drive_file_id)<span class="iv-sub" style="margin:0;">📁 格納ずみ</span>@elseif ((string) $e->photo_path !== '')<a href="/staff/invoice/photo/{{ $e->id }}" target="_blank" rel="noopener">📷 写真</a>@endif
           @if ($editable)
           <form method="POST" action="/staff/invoice/expense/{{ $e->id }}/delete" onsubmit="return confirm('この立替を消しますか？（写真も消えます）');">@csrf
             <button type="submit" class="iv-btn sub">消す</button>
