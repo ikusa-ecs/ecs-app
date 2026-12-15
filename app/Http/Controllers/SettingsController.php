@@ -103,6 +103,8 @@ class SettingsController extends Controller
             // 案件の登録先＝拠点のイベントカレンダーのID（2026-12-01 小沼さん・FB No.33）。正本＝App\Support\EventCalendars。
             // 拠点名 => カレンダーID（空＝未設定）。直せるのは管理者以上。
             'eventCalendars' => collect(OfficeScope::options())->mapWithKeys(fn ($o) => [$o => EventCalendars::forOffice($o)])->all(),
+            // 常勤さんの出社先（通勤交通費・2026-12-15 小沼さん）。正本＝App\Support\CommuteFare。
+            'commutePlaces' => collect(OfficeScope::options())->mapWithKeys(fn ($o) => [$o => implode("\n", \App\Support\CommuteFare::namesFor($o))])->all(),
             'eventCalendarArena' => EventCalendars::arena(),
             'canEditEventCalendars' => in_array(auth()->user()->permission ?? '', ['manager', 'admin'], true),
             // 車・音響機材の台帳（2026-12-02 小沼さん）。止めた機材も出す。直せるのは管理者以上（上と同じ門）。正本＝App\Support\GearCalendars。
@@ -129,6 +131,23 @@ class SettingsController extends Controller
         EventCalendars::saveArena((string) $request->input('arena', ''));
 
         return back()->with('event_calendars_status', 'イベントカレンダーの登録先を保存しました。');
+    }
+
+    /**
+     * 常勤さんの出社先を拠点ごとに保存する（POST /settings/commute-places・2026-12-15 小沼さん）。
+     * スタッフの請求書「📋 出勤簿から入れる」で、日ごとに選ぶ場所になる。空にした拠点は、はじめの値（東京＝Arena/One-Ikebukuro・ほか＝事務所）に戻る。
+     */
+    public function saveCommutePlaces(Request $request)
+    {
+        $in = $request->input('places', []);
+        $in = is_array($in) ? $in : [];
+        foreach (OfficeScope::options() as $office) {
+            if (array_key_exists($office, $in)) {
+                \App\Support\CommuteFare::saveNames($office, (string) $in[$office]);
+            }
+        }
+
+        return back()->with('ok', '常勤さんの出社先を保存しました。');
     }
 
     /**

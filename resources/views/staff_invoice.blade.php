@@ -389,7 +389,7 @@
       @endforeach
       @if ($editable)
         {{-- 📋 出勤簿から入れる（2026-12-15 小沼さん）。貼り付け or CSV を読み取って、「常勤勤務 11/2・4・9…／合計時間／時給」と
-             日ごとの出社場所（在宅／Arena／One-Ikebukuro）→ 場所ごとの通勤交通費 を出す。本人が確かめて「⑤に入れる」でまとめて足す。
+             日ごとの出社場所（在宅／拠点の出社先（設定画面・東京＝Arena/One-Ikebukuro・ほか＝事務所）／その他）→ 場所ごとの通勤交通費 を出す。本人が確かめて「⑤に入れる」でまとめて足す。
              読み方の正本＝TimesheetImport・通勤交通費の正本＝CommuteFare。
              ⚠ イベント・手当は読まない（② で自動で出る＝二重になるため）。 --}}
         <h3 class="iv-add-h">＋ 新しく足す</h3>
@@ -399,12 +399,12 @@
           <summary>📋 出勤簿から入れる（常勤勤務の時間・通勤交通費）</summary>
           <p class="iv-sub">出勤簿のスプレッドシートで、<b>見出し（日・労働時間）の行から最後の日まで</b>を選んでコピーし、下の枠に貼ってください（<b>シート全体を選んでもOK</b>）。
             CSVファイル（スプレッドシートの「ファイル → ダウンロード → CSV」）を選んでも読めます。<b>イベントや手当は読みません</b>（② に自動で出るため）。
-            読み取ったら、<b>日ごとに出社した場所（在宅／Arena／One-Ikebukuro）を選ぶと、通勤交通費も入れられます</b>。</p>
+            読み取ったら、<b>日ごとに出社した場所（在宅・出社先・その他）を選ぶと、通勤交通費も入れられます</b>。</p>
           <textarea id="ivTsText" rows="4" placeholder="ここに出勤簿を貼り付け"></textarea>
           <label class="iv-sub" style="margin:6px 0 0;">または CSVファイル <input type="file" id="ivTsFile" accept=".csv,text/csv,text/plain"></label>
           <div style="margin-top:8px;"><button type="button" class="iv-btn sub" onclick="ivReadTimesheet()">読み取る</button></div>
           <p class="iv-note" id="ivTsMsg" style="display:none;"></p>
-          {{-- 読み取ったあとに出る：勤務時間＋日ごとの出社場所（在宅／Arena／One-Ikebukuro）＋場所ごとの区間・往復運賃 →「⑤に入れる」（2026-12-15 小沼さん）。正本＝CommuteFare。 --}}
+          {{-- 読み取ったあとに出る：勤務時間＋日ごとの出社場所（在宅／拠点の出社先／その他）＋場所ごとの区間・往復運賃 →「⑤に入れる」（2026-12-15 小沼さん）。正本＝CommuteFare。 --}}
           <div id="ivTsPlan"></div>
         </details>
         @endif
@@ -528,7 +528,7 @@
       + (hasJokin ? '<br><small style="color:var(--danger,#b91c1c);">⚠ この月にはもう「' + ivEsc(box.dataset.hasJokin) + '」が入っています。同じ日なら二重になるので、チェックを外すか、上の行を消してから入れてください。</small>' : '') + '</span></label>'
       + '<label style="font-size:13px;">時給（円）<input type="text" name="unit_price" inputmode="numeric" style="width:110px;" value="' + ivEsc(box.dataset.hourly || '') + '" placeholder="例 1375"></label>'
       + '<h4>② 通勤（日ごとに出社した場所を選ぶ）</h4>'
-      + '<p class="iv-sub" style="margin:0;">在宅の日は交通費に入りません。1日に両方回った日（家⇒池袋⇒Arena⇒家 など）は「その他」を選んで、その日の区間と金額を書いてください。</p>'
+      + '<p class="iv-sub" style="margin:0;">在宅の日は交通費に入りません。1日に2か所回った日（例 家⇒池袋⇒Arena⇒家）は「その他」を選んで、その日の区間と金額を書いてください。</p>'
       + '<div class="bulk">まとめて：<button type="button" class="iv-btn sub" onclick="ivTsBulk(\'home\')">全部 在宅</button>';
     Object.keys(places).forEach(function (k) { h += '<button type="button" class="iv-btn sub" onclick="ivTsBulk(\'' + k + '\')">全部 ' + ivEsc(places[k]) + '</button>'; });
     h += '</div><div class="iv-days">';

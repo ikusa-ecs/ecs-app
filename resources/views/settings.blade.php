@@ -577,6 +577,42 @@
         </p>
       </div>
 
+      {{-- 常勤さんの出社先（通勤交通費・2026-12-15 小沼さん「設定画面で変えれるように」）。正本＝App\Support\CommuteFare。
+           スタッフの請求書「📋 出勤簿から入れる」で、日ごとに「在宅／（ここの出社先）／その他」を選ぶ。
+           ⚠ ふつうのフォームで送る。直せるのは管理者以上（上のイベントカレンダーと同じ門）。
+           ⚠ このコメントにBladeの命令名（＠から始まる語）を書かないこと。 --}}
+      <div class="panel settings-wrap" style="margin-top:20px;">
+        <div class="panel-head"><h2>常勤さんの出社先（通勤交通費）</h2></div>
+        <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
+          スタッフの請求書の<b>「📋 出勤簿から入れる」</b>で、常勤さんが日ごとに選ぶ出社先です。<b>1行に1つ</b>書いてください（最大{{ \App\Support\CommuteFare::MAX_PLACES }}つ）。
+          どの拠点でも「在宅」と「その他（区間と金額を書く）」は必ず出ます。<b>空にすると、はじめの値</b>（東京＝Arena・One-Ikebukuro／ほかの拠点＝事務所）に戻ります。
+        </p>
+        <form method="POST" action="/settings/commute-places">
+          @csrf
+          <table style="width:100%; border-collapse:collapse; font-size:13px;">
+            @foreach ($commutePlaces as $cpOffice => $cpNames)
+              <tr>
+                <td style="padding:6px 8px 6px 0; white-space:nowrap; width:110px; vertical-align:top;"><b>{{ $cpOffice }}</b></td>
+                <td style="padding:6px 0;">
+                  <textarea name="places[{{ $cpOffice }}]" rows="2" {{ $canEditEventCalendars ? '' : 'readonly' }}
+                            style="width:100%; box-sizing:border-box; padding:7px 10px; border:1px solid var(--line);
+                                   border-radius:8px; font-size:12.5px; font-family:inherit; background:var(--panel); color:var(--ink);">{{ $cpNames }}</textarea>
+                </td>
+              </tr>
+            @endforeach
+          </table>
+          @if ($canEditEventCalendars)
+            <div style="padding:10px 0 2px;"><button type="submit" class="btn primary">出社先を保存</button></div>
+          @endif
+        </form>
+        <p class="muted" style="font-size:11.5px; margin:8px 0 0; line-height:1.7;">
+          ※ 区間と往復の運賃は、スタッフごと・出社先の名前ごとに覚えます。<b>名前を変えると、その出社先は初めて扱い</b>（運賃が空）になります。<br>
+          @if (! $canEditEventCalendars)
+            ※ 直せるのは管理者・Administratorだけです。
+          @endif
+        </p>
+      </div>
+
       {{-- 車・音響機材の台帳（2026-12-02 小沼さん）。正本＝App\Support\GearCalendars。
            機材1つ＝Googleのリソースカレンダー1つ。予約そのものはGoogleカレンダーが正（ECSは台帳だけ持つ）。
            ⚠ ふつうのフォームで送る。直せるのは管理者以上（上のイベントカレンダーと同じ門）。

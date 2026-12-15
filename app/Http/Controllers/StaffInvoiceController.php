@@ -186,6 +186,8 @@ class StaffInvoiceController extends Controller
             return response()->json($r, 422);
         }
 
+        $places = CommuteFare::placesFor(Auth::user()->office ?? null);   // 拠点ごとの出社先（設定画面で変えられる）
+
         return response()->json([
             'ok' => true,
             'label' => TimesheetImport::label((int) $month->month, $r['days']),
@@ -196,10 +198,10 @@ class StaffInvoiceController extends Controller
             'days' => array_map(fn ($d) => [
                 'day' => $d['day'],
                 'md' => $month->month.'/'.$d['day'].'('.['日', '月', '火', '水', '木', '金', '土'][(int) $month->copy()->day($d['day'])->dayOfWeek].')',
-                'place' => $d['place'],
+                'place' => CommuteFare::guess((string) $d['note'], $places),
             ], $r['days']),
-            'places' => CommuteFare::PLACES,
-            'commute' => (object) CommuteFare::memory((string) Auth::id()),
+            'places' => $places,   // 拠点ごと（東京＝Arena/One-Ikebukuro・ほか＝事務所）
+            'commute' => (object) CommuteFare::memory((string) Auth::id(), Auth::user()->office ?? null),
         ]);
     }
 
@@ -211,10 +213,11 @@ class StaffInvoiceController extends Controller
     {
         $me = Auth::user();
         $in = $request->all();
+        $places = CommuteFare::placesFor($me->office ?? null);   // 拠点ごとの出社先
         foreach (['unit_price'] as $k) {
             $in[$k] = str_replace([',', '，'], '', mb_convert_kana((string) ($in[$k] ?? ''), 'n'));
         }
-        foreach (array_keys(CommuteFare::PLACES) as $p) {
+        foreach (array_keys($places) as $p) {
             $in['fare'][$p] = str_replace([',', '，'], '', mb_convert_kana((string) ($in['fare'][$p] ?? ''), 'n'));
         }
         foreach ((array) ($in['other_fare'] ?? []) as $d => $v) {
@@ -227,7 +230,7 @@ class StaffInvoiceController extends Controller
             'qty' => ['required_if:with_hours,1', 'nullable', 'numeric', 'min:0.01', 'max:9999', 'decimal:0,2'],
             'unit_price' => ['required_if:with_hours,1', 'nullable', 'integer', 'min:1', 'max:1000000'],
             'place' => ['nullable', 'array'],
-            'place.*' => ['nullable', 'in:home,other,'.implode(',', array_keys(CommuteFare::PLACES))],
+            'place.*' => ['nullable', 'in:home,other,'.implode(',', array_keys($places))],
             'other_route' => ['nullable', 'array'],
             'other_route.*' => ['nullable', 'string', 'max:60'],
             'other_fare' => ['nullable', 'array'],
@@ -252,7 +255,7 @@ class StaffInvoiceController extends Controller
             if ($day < 1 || $day > $last) {
                 continue;
             }
-            if (isset(CommuteFare::PLACES[$p ?? ''])) {
+            if (isset($places[$p ?? ''])) {
                 $byPlace[$p][] = $day;
             } elseif ($p === 'other') {
                 $route = trim((string) ($data['other_route'][$day] ?? ''));
@@ -267,9 +270,9 @@ class StaffInvoiceController extends Controller
         foreach ($byPlace as $p => $days) {
             $fare = (int) ($data['fare'][$p] ?? 0);
             if ($fare < 1) {
-                return back()->withErrors(['fare' => CommuteFare::PLACES[$p].' の往復の運賃を入れてください（'.count($days).'日あります）。'])->withInput();
+                return back()->withErrors(['fare' => $places[$p].' の往復の運賃を入れてください（'.count($days).'日あります）。'])->withInput();
             }
-            $lines[] = ['label' => CommuteFare::label((int) $month->month, $p, (string) ($data['route'][$p] ?? ''), $days),
+            $lines[] = ['label' => CommuteFare::label((int) $month->month, $places[$p], (string) ($data['route'][$p] ?? ''), $days),
                 'qty' => count($days), 'unit' => '回', 'unit_price' => $fare, 'tax_type' => 'free', 'memo' => null];   // 交通費は非課税（③の交通費と同じ）
         }
         foreach ($others as $k => $days) {
