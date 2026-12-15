@@ -288,5 +288,6 @@
   render();
 </script>
 @endverbatim
+@include('partials.save_toast')
 </body>
 </html>

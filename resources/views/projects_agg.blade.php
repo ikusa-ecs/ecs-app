@@ -251,5 +251,6 @@
     window.addEventListener('focus', requestData);
   </script>
   @endverbatim
+@include('partials.save_toast')
 </body>
 </html>

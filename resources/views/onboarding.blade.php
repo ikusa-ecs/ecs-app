@@ -200,5 +200,6 @@
       <button type="submit" style="background:none; border:none; color:var(--muted); font-size:12px; cursor:pointer; text-decoration:underline;">別のアカウントでログインし直す</button>
     </form>
   </div>
+@include('partials.save_toast')
 </body>
 </html>

@@ -3154,5 +3154,6 @@
     renderJobs();
   </script>
 @include('partials.error_watch_js')
+@include('partials.save_toast')
 </body>
 </html>
