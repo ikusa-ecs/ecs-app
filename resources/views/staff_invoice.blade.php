@@ -78,6 +78,11 @@
     .iv-ex .amt { font-weight: 700; }
     .iv-ex .memo { color: var(--muted); flex: 1; min-width: 120px; }
     .iv-ex form { margin: 0; }
+    .iv-edit-btn { display: inline-block; list-style: none; cursor: pointer; margin-top: 2px; padding: 4px 12px; border-radius: 999px;
+      border: 1px solid var(--brand-fill); color: var(--brand-fill); background: var(--panel, #fff); font-size: 13px; font-weight: 700; }
+    .iv-edit-btn::-webkit-details-marker { display: none; }
+    details[open] > .iv-edit-btn { background: var(--brand-fill); color: #fff; }
+    .iv-add-h { font-size: 14px; margin: 14px 0 4px; padding-top: 10px; border-top: 2px solid var(--line); }
     .iv-ts { margin: 8px 0; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; }
     .iv-ts summary { cursor: pointer; font-weight: 700; font-size: 14px; }
     .iv-ts textarea { width: 100%; box-sizing: border-box; font-size: 13px; font-family: inherit; margin-top: 6px; }
@@ -343,7 +348,8 @@
           </div>
           @if ($editable)
             <details style="margin-top:4px;">
-              <summary class="iv-sub" style="display:inline; cursor:pointer;">✎ 直す・消す</summary>
+              {{-- はっきりしたボタンにする（小さい灰色の字だと押せる所が狭く、下の「出勤簿から入れる」を押してしまっていた・2026-12-15）。 --}}
+              <summary class="iv-edit-btn">✎ 直す・消す</summary>
               <form method="POST" action="/staff/invoice/item" class="iv-add">@csrf
                 <input type="hidden" name="ym" value="{{ $ym }}"><input type="hidden" name="id" value="{{ $it->id }}">
                 <label>品目<input type="text" name="label" required maxlength="150" value="{{ $it->label }}"></label>
@@ -367,6 +373,7 @@
         {{-- 📋 出勤簿から入れる（2026-12-15 小沼さん）。貼り付け or CSV を読み取って、下の入力欄に「常勤勤務 11/2・4・9…／合計時間／時給」を入れる。
              ⚠ ここでは保存しない＝本人が確かめて「＋ 品目を足す」を押す（保存の入口は1つ）。読み方の正本＝TimesheetImport。
              ⚠ イベント・手当は読まない（② で自動で出る＝二重になるため）。 --}}
+        <h3 class="iv-add-h">＋ 新しく足す</h3>
         <details class="iv-ts" id="ivTs" data-ym="{{ $ym }}" data-hourly="{{ $lastHourly ?? '' }}" data-has-jokin="{{ $items->contains(fn ($i) => str_starts_with($i->label, '常勤')) ? '1' : '' }}">
           <summary>📋 出勤簿から入れる（常勤勤務の時間）</summary>
           <p class="iv-sub">出勤簿のスプレッドシートで、<b>見出し（日・労働時間）の行から最後の日まで</b>を選んでコピーし、下の枠に貼ってください（<b>シート全体を選んでもOK</b>）。
