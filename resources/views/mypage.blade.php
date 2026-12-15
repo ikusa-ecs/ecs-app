@@ -988,7 +988,12 @@
     const keys = new Set();
     assignedCases().forEach(c => keys.add(monthKey(c.off)));
     salesCases().forEach(c => keys.add(monthKey(c.off)));
-    const sorted = Array.from(keys).sort();
+    // 並び＝今月 → これからの月（近い順）→ 過去の月（新しい順）（2026-12-15 小沼さん「2023/1からになってる」）
+    const now = monthKey(0);
+    const all = Array.from(keys);
+    const sorted = all.filter(k => k === now)
+      .concat(all.filter(k => k > now).sort())
+      .concat(all.filter(k => k < now).sort().reverse());
     const sel = document.getElementById('monthFilter');
     sel.innerHTML = '<option value="">すべての月</option>' +
       sorted.map(k => '<option value="' + k + '">' + monthLabel(k) + '</option>').join('');
