@@ -58,7 +58,10 @@
     .iv-tr { display: grid; grid-template-columns: 74px 1fr; gap: 4px 8px; align-items: center; border-top: 1px solid var(--line); padding: 8px 0; }
     .iv-tr:first-of-type { border-top: 0; }
     .iv-tr .d { font-weight: 700; font-size: 13.5px; }
-    .iv-tr .iv-place { display: block; font-weight: 400; font-size: 10.5px; color: var(--muted); line-height: 1.3; word-break: break-all; }
+    /* 会場があるときは「日付 📍会場」を見出しの1行にして、金額・区間はその下に全幅で並べる。 */
+    .iv-tr .d.has-place { grid-column: 1 / -1; }
+    .iv-tr .d.has-place ~ * { grid-column: 1 / -1; }
+    .iv-tr .iv-place { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 8px; }
     .iv-tr .in { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .iv-body input[type=number], .iv-body input[type=text], .iv-body input[type=date] {
       font-size: 16px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-family: inherit; }
@@ -267,7 +270,8 @@
           <input type="hidden" name="ym" value="{{ $ym }}">
           @foreach ($travels as $i => $t)
             <div class="iv-tr {{ ($t['amount'] ?? 0) > $travelCap ? 'is-over' : '' }}">
-              <span class="d">{{ $t['label'] }}@if ($t['place'] !== '')<span class="iv-place">{{ \Illuminate\Support\Str::limit($t['place'], 40) }}</span>@endif</span>
+              {{-- 会場と集合形式は1行ぶん使って上に出す（日付の欄に詰めると読めなかった・2026-12-15 小沼さん「ぐちゃってなってて分かりにくい」）。 --}}
+              <span class="d {{ $t['place'] !== '' ? 'has-place' : '' }}">{{ $t['label'] }}@if ($t['place'] !== '')<span class="iv-place">📍 {{ $t['place'] }}</span>@endif</span>
               <span class="in">
                 <input type="hidden" name="travel[{{ $i }}][date]" value="{{ $t['ymd'] }}">
                 <input type="number" name="travel[{{ $i }}][amount]" value="{{ $t['amount'] }}" min="0" max="100000" step="1" inputmode="numeric" placeholder="円" class="js-travel" aria-label="{{ $t['label'] }}の往復の金額">円
