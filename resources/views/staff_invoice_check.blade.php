@@ -357,7 +357,7 @@
                 @if ($r['own']['expenses'])
                   ／ 立替 {{ number_format($r['own']['expenseTotal']) }}円：
                   @foreach ($r['own']['expenses'] as $ex)
-                    {{ $ex['md'] }} ［{{ $ex['kind'] }}］{{ number_format($ex['amount']) }}円{{ $ex['capNote'] ?? '' }}{{ $ex['memo'] !== '' ? '（'.$ex['memo'].'）' : '' }} @if ($ex['photoUrl'])<a class="si-photo-btn" href="{{ $ex['photoUrl'] }}" target="_blank" rel="noopener">📷 写真を見る</a>@endif @if (! $loop->last)、@endif
+                    {{ $ex['md'] }} ［{{ $ex['kind'] }}］{{ number_format($ex['amount']) }}円{{ $ex['capNote'] ?? '' }}{{ $ex['memo'] !== '' ? '（'.$ex['memo'].'）' : '' }} @if ($ex['photoUrl'])<a class="si-photo-btn" href="{{ $ex['photoUrl'] }}" target="_blank" rel="noopener" data-caption="{{ $r['name'] ?? '' }} {{ $ex['md'] }}［{{ $ex['kind'] }}］{{ number_format($ex['amount']) }}円" onclick="return siPhotoOpen(this)">📷 写真を見る</a>@endif @if (! $loop->last)、@endif
                   @endforeach
                 @endif
                 @if (! empty($r['own']['items']))
@@ -697,6 +697,19 @@
       var det = row ? row.querySelector('details.si-detail') : null;
       if (det) det.open = true;
       if (row) row.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return false;
+    } catch (e) { console.error(e); return true; }
+  }
+  // 立替の写真も、PDFと同じ横の枠で開く（2026-12-15 小沼さん「別タブに行かずに同じタブで横に」）。
+  // 格納前＝ECSの中の写真／格納後＝ドライブの写真（Googleのプレビュー）。開けないときは枠の「別タブで開く」。
+  function siPhotoOpen(a) {
+    try {
+      var url = a.getAttribute('href') || '';
+      var m = url.match(/^https:\/\/drive\.google\.com\/file\/d\/([^/?#]+)/);
+      document.getElementById('siPdfFrame').src = m ? 'https://drive.google.com/file/d/' + m[1] + '/preview' : url;
+      document.getElementById('siPdfNew').href = url;
+      document.getElementById('siPdfTitle').textContent = '📷 ' + (a.getAttribute('data-caption') || 'レシートの写真');
+      document.body.classList.add('si-pdf-open');
       return false;
     } catch (e) { console.error(e); return true; }
   }
