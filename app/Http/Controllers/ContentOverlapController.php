@@ -45,6 +45,8 @@ class ContentOverlapController extends Controller
             ->whereNotNull('start_date')
             ->where(fn ($q) => $q->whereNull('status')->orWhereNotIn('status', ['完了', '下書き']))
             ->whereDate('start_date', '>=', $monthStart->copy()->subDays(ContentOverlap::MARGIN_DAYS)->format('Y-m-d'))
+            // 終わった案件（今日より前）は出さない＝もう取り合いにならないため（2026-12-15 小沼さん「過去のやつは表示しなくていい」）
+            ->whereDate('start_date', '>=', Carbon::today()->format('Y-m-d'))
             ->whereDate('start_date', '<=', $monthEnd->copy()->addDays(ContentOverlap::MARGIN_DAYS)->format('Y-m-d'))
             ->with(['shares:id,project_id,office,kind', 'director:id,name', 'subDirector:id,name'])
             ->get(['id', 'project_name', 'client', 'office', 'start_date', 'content_ids', 'content_names', 'parent_project_id', 'status', 'director_id', 'sd_id', 'guest_count', 'team_count']);

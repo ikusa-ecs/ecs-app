@@ -118,6 +118,21 @@ class ContentOverlapTest extends TestCase
             ->assertSee('＋テスト謎')->assertSee('＋べつの謎');
     }
 
+    public function test_今日より前の案件は出さない(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2027-03-15 09:00'));
+        $this->mk('きのうA社', '2027-03-13');
+        $this->mk('きのうB社', '2027-03-14');
+        $this->mk('きょうC社', '2027-03-15');
+        $this->mk('あすD社', '2027-03-17');
+
+        $html = $this->actingAsPerson($this->emp())->get('/content-overlap?month='.self::YM)->getContent();
+        $this->assertStringNotContainsString('きのうA社', $html);
+        $this->assertStringNotContainsString('きのうB社', $html);
+        $this->assertStringContainsString('きょうC社', $html);   // 今日の案件は出す
+        $this->assertStringContainsString('あすD社', $html);
+    }
+
     public function test_かぶりが無い月は出ない(): void
     {
         $this->mk('ひとりA社', '2027-03-01');
