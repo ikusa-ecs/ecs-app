@@ -72,5 +72,6 @@
     </form>
   </div>
 </div>
+@include('partials.save_toast')
 </body>
 </html>
