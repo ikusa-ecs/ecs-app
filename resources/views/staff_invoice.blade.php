@@ -395,7 +395,7 @@
         <h3 class="iv-add-h">＋ 新しく足す</h3>
         {{-- 常勤（スタッフ名簿でチェック）の人だけ（2026-12-15 小沼さん）。欄が無くてもJSは「読み取る」を押したときだけ動く＝こわれない。 --}}
         @if ($isFulltime ?? false)
-        <details class="iv-ts" id="ivTs" data-ym="{{ $ym }}" data-hourly="{{ $lastHourly ?? '' }}" data-has-jokin="{{ $items->contains(fn ($i) => str_starts_with($i->label, '常勤')) ? '1' : '' }}">
+        <details class="iv-ts" id="ivTs" data-ym="{{ $ym }}" data-hourly="{{ $lastHourly ?? '' }}" data-has-jokin="{{ $items->filter(fn ($i) => str_starts_with($i->label, '常勤'))->pluck('label')->implode('、') }}">
           <summary>📋 出勤簿から入れる（常勤勤務の時間・通勤交通費）</summary>
           <p class="iv-sub">出勤簿のスプレッドシートで、<b>見出し（日・労働時間）の行から最後の日まで</b>を選んでコピーし、下の枠に貼ってください（<b>シート全体を選んでもOK</b>）。
             CSVファイル（スプレッドシートの「ファイル → ダウンロード → CSV」）を選んでも読めます。<b>イベントや手当は読みません</b>（② に自動で出るため）。
@@ -522,8 +522,10 @@
       + '<input type="hidden" name="_token" value="' + ivEsc(token) + '"><input type="hidden" name="ym" value="' + ivEsc(box.dataset.ym) + '">'
       + '<input type="hidden" name="label" value="' + ivEsc(res.label) + '"><input type="hidden" name="qty" value="' + ivEsc(res.qty) + '">'
       + '<h4>① 勤務時間</h4>'
-      + '<label class="ck"><input type="checkbox" name="with_hours" value="1"' + (hasJokin ? '' : ' checked') + '> <span>' + ivEsc(res.label) + '（合計 ' + ivEsc(res.totalText) + '）を入れる'
-      + (hasJokin ? '<br><small style="color:var(--danger,#b91c1c);">⚠ この月にはもう「常勤勤務」の品目があります。二重にならないように、はじめはチェックを外しています。</small>' : '') + '</span></label>'
+      // 勤務時間ははじめからチェック（入れ忘れ＝報酬が足りない方が困る・2026-12-15 小沼さん「常勤分がPDFにのってない」）。
+      // もう「常勤勤務」の行がある月は、その行の名前を赤で出して二重に気づけるようにする。
+      + '<label class="ck"><input type="checkbox" name="with_hours" value="1" checked> <span>' + ivEsc(res.label) + '（合計 ' + ivEsc(res.totalText) + '）を入れる'
+      + (hasJokin ? '<br><small style="color:var(--danger,#b91c1c);">⚠ この月にはもう「' + ivEsc(box.dataset.hasJokin) + '」が入っています。同じ日なら二重になるので、チェックを外すか、上の行を消してから入れてください。</small>' : '') + '</span></label>'
       + '<label style="font-size:13px;">時給（円）<input type="text" name="unit_price" inputmode="numeric" style="width:110px;" value="' + ivEsc(box.dataset.hourly || '') + '" placeholder="例 1375"></label>'
       + '<h4>② 通勤（日ごとに出社した場所を選ぶ）</h4>'
       + '<p class="iv-sub" style="margin:0;">在宅の日は交通費に入りません。1日に両方回った日（家⇒池袋⇒Arena⇒家 など）は「その他」を選んで、その日の区間と金額を書いてください。</p>'

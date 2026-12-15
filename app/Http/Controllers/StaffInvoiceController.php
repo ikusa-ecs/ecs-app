@@ -270,12 +270,12 @@ class StaffInvoiceController extends Controller
                 return back()->withErrors(['fare' => CommuteFare::PLACES[$p].' の往復の運賃を入れてください（'.count($days).'日あります）。'])->withInput();
             }
             $lines[] = ['label' => CommuteFare::label((int) $month->month, $p, (string) ($data['route'][$p] ?? ''), $days),
-                'qty' => count($days), 'unit' => '回', 'unit_price' => $fare, 'tax_type' => '10', 'memo' => null];
+                'qty' => count($days), 'unit' => '回', 'unit_price' => $fare, 'tax_type' => 'free', 'memo' => null];   // 交通費は非課税（③の交通費と同じ）
         }
         foreach ($others as $k => $days) {
             [$route, $fare] = explode("\n", $k);
             $lines[] = ['label' => CommuteFare::otherLabel((int) $month->month, $route, $days),
-                'qty' => count($days), 'unit' => '回', 'unit_price' => (int) $fare, 'tax_type' => '10', 'memo' => null];
+                'qty' => count($days), 'unit' => '回', 'unit_price' => (int) $fare, 'tax_type' => 'free', 'memo' => null];
         }
         $withHours = (bool) ($data['with_hours'] ?? false);
         if (! $withHours && $lines === []) {

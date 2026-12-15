@@ -158,6 +158,7 @@ class TimesheetImportTest extends TestCase
             'fare' => ['arena' => '560', 'ikebukuro' => '３４０'],
         ])->assertRedirect('/staff/invoice?ym=2026-11#items');
 
+        $this->assertSame(['10', 'free', 'free', 'free'], StaffInvoiceItem::orderBy('sort')->pluck('tax_type')->all());   // 交通費は非課税（③と同じ）
         $items = StaffInvoiceItem::orderBy('sort')->get(['label', 'qty', 'unit', 'unit_price'])->toArray();
         $this->assertCount(4, $items);
         $this->assertSame(['常勤勤務 11/2・4・5・12', '28.00', '時間', 1375], array_values($items[0]));
