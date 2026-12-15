@@ -1152,10 +1152,17 @@
     renderPick();
   }
   function closePick(){ PICK = null; const el = document.getElementById('dpickPop'); if (el) el.style.display = 'none'; }
-  function toggleRole(caseId, role){
-    if (!PICK) return;
+  // dirChecked＝「未経験でもDにする」をもう確かめ終わった人のID（確かめたあとにもう一度呼ぶときだけ渡す）。
+  function toggleRole(caseId, role, dirChecked){
+    if (!PICK && !dirChecked) return;
     const c = cases.find(x => x.id === caseId); if (!c) return;
-    const id = PICK.empId;
+    const id = dirChecked || PICK.empId;
+    // ⚠ 未経験の人をDにしようとしたら、先に確かめる（2026-12-15 小沼さん）。正本＝App\Support\DirectorExperience。
+    //   確かめている間に吹き出しが閉じても困らないよう、人のIDを渡してもう一度呼ぶ。キャンセルなら何も変えない。
+    if (role === 'D' && c.dirId !== id && !dirChecked && window.ecsConfirmDirector) {
+      window.ecsConfirmDirector(id, caseId).then(ok => { if (ok) toggleRole(caseId, role, id); });
+      return;
+    }
     c.fcIds = c.fcIds || [];
     c.sdIds = c.sdIds || [];
 
