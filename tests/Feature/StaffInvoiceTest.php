@@ -135,7 +135,8 @@ class StaffInvoiceTest extends TestCase
 
         $rows = collect($this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()->viewData('travels'))->keyBy('ymd');
         $this->assertSame(600, $rows['2026-11-02']['amount'], '事務所集合の日は会場に関係なく同じ金額');
-        $this->assertSame('東京ビッグサイト（One-Ikebukuro集合）', $rows['2026-11-02']['place']);
+        $this->assertSame('東京ビッグサイト', $rows['2026-11-02']['place']);
+        $this->assertSame('One-Ikebukuro', $rows['2026-11-02']['assembly']);
         $this->assertSame(1200, $rows['2026-11-03']['amount'], '同じ会場・現地集合の金額');
         $this->assertNull($rows['2026-11-04']['amount'], '初めての会場（現地）は空');
 

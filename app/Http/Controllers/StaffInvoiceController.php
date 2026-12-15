@@ -88,19 +88,20 @@ class StaffInvoiceController extends Controller
             $cases = $days[$ymd]['cases'] ?? [];
             $k = TravelByVenue::dayKey($cases);
             $known = (! $s && $k !== null) ? ($byVenue[$k] ?? null) : null;
-            // 会場名＋集合形式（例「幕張メッセ…（One-Ikebukuro集合）」）。現地へ直接行く日は会場だけ。
-            $places = array_values(array_unique(array_filter(array_map(function ($c) {
+            // 会場名と集合場所（集合形式）。どちらもいつでも出す（2026-12-15 小沼さん「集合場所はどこ」）。空なら「未定」。
+            $places = array_values(array_unique(array_map(function ($c) {
+                $p = trim((string) ($c['place'] ?? ''));
                 $a = trim((string) ($c['assembly'] ?? ''));
-                $tail = ($a !== '' && ! in_array($a, TravelByVenue::ONSITE, true)) ? '（'.$a.'集合）' : '';
 
-                return trim((string) ($c['place'] ?? '')).$tail;
-            }, $cases))));
+                return ['place' => $p !== '' ? $p : '会場未定', 'assembly' => $a !== '' ? $a : '未定'];
+            }, $cases), SORT_REGULAR));
 
             return [
                 'ymd' => $ymd,
                 'label' => $d->format('n/j').'('.['日', '月', '火', '水', '木', '金', '土'][$d->dayOfWeek].')',
                 // その日の会場（何の日か分かるように小さく出す）。
-                'place' => implode('／', $places),
+                'place' => implode('／', array_map(fn ($x) => $x['place'], $places)),
+                'assembly' => implode('／', array_map(fn ($x) => $x['assembly'], $places)),
                 // 保存した行があればその値（空も「空」のまま）。無ければ、前に同じ会場で入れた金額。初めての会場は空。
                 'amount' => $s ? $s->amount : ($known['amount'] ?? null),
                 'memo' => $s ? (string) ($s->memo ?? '') : ($known['memo'] ?? ''),
