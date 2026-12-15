@@ -158,7 +158,7 @@
             <b>行をクリックすると、その人のコンテンツごとの回数が開きます。</b>
             見出しの「通算」「出勤日数」を押すと並べ替えられます。
           </p>
-          <div class="ex-wrap"><table class="ex-tbl" id="tblPeople"></table></div>
+          <div id="tblPeople"></div>
         </div>
       </div>
 
@@ -170,7 +170,7 @@
           <!-- 少し打つと候補が出る（2026-12-04 小沼さん）。途中までの文字でも、名前にその文字を含む最初のコンテンツで探す。 -->
           <div class="ex-filters"><input type="search" id="fContent" list="fContentList" placeholder="コンテンツ名を少し入力（例：謎解き）" style="min-width:260px;" oninput="exRender()"><datalist id="fContentList"></datalist>
             <span class="ex-hint" id="fContentHit"></span></div>
-          <div class="ex-wrap"><table class="ex-tbl" id="tblContent"></table></div>
+          <div id="tblContent"></div>
         </div>
       </div>
 
@@ -180,7 +180,7 @@
           <h3>🎬 ポジションから探す</h3>
           <p class="sub">ポジションを選ぶと、<b>そのポジションをやったことがある人</b>を回数の多い順に並べます。</p>
           <div class="ex-filters"><select id="fRole" onchange="exRender()"></select></div>
-          <div class="ex-wrap"><table class="ex-tbl" id="tblRole"></table></div>
+          <div id="tblRole"></div>
         </div>
       </div>
 
@@ -286,13 +286,25 @@
     });
     return rows;
   }
+  // 人の一覧を「表で見る」と同じ区分（社員（イベプラ）・社員（セールス）・社員（そのほか）・スタッフ）に分けて出す
+  // （2026-12-15 小沼さん「社員とスタッフが分かれてない」）。番号（#）は区分ごとに1から。
+  function renderGrouped(boxId, list, tableOf, emptyMsg){
+    let html = '';
+    MX_GROUPS.forEach(function(g){
+      const part = tableOf(list.filter(g.hit));
+      if (!part) return;
+      html += '<h4 style="margin:14px 0 6px;">' + esc(g.label) + '（' + part.n + '人）</h4>'
+        + '<div class="ex-wrap"><table class="ex-tbl">' + part.html + '</table></div>';
+    });
+    document.getElementById(boxId).innerHTML = html
+      || '<div class="ex-wrap"><table class="ex-tbl"><tbody><tr><td class="ex-empty">' + emptyMsg + '</td></tr></tbody></table></div>';
+  }
   function renderPeople(list){
-    const tbl = document.getElementById('tblPeople');
-    if (list.length === 0){
-      tbl.innerHTML = '<tbody><tr><td class="ex-empty">この条件に合う人がいません。'
-        + '<br>拠点を「すべて」にするか、しぼり込みを消してみてください。</td></tr></tbody>';
-      return;
-    }
+    renderGrouped('tblPeople', list, peopleTable, 'この条件に合う人がいません。'
+      + '<br>拠点を「すべて」にするか、しぼり込みを消してみてください。');
+  }
+  function peopleTable(list){
+    if (list.length === 0) return null;
     let html = '<thead><tr>'
       + '<th class="ex-rank">#</th>'
       + '<th class="sortable" onclick="exSort(\'kana\')">氏名 ▾</th>'
@@ -330,7 +342,7 @@
         + '</tr>'
         + '<tr class="detail" style="display:none;"><td colspan="7">' + detailHtml(e) + '</td></tr>';
     });
-    tbl.innerHTML = html + '</tbody>';
+    return { n: list.length, html: html + '</tbody>' };
   }
   // 行を開く／閉じる（その人のコンテンツごとの回数）。
   function exToggle(tr){
@@ -359,6 +371,9 @@
   // ===== タブ②③：コンテンツ／ポジションから探す =====
   // どちらも「その人の集計の中から1つ取り出して、多い順に並べる」だけ＝作りは同じ。
   function renderPick(tblId, list, pick, headLabel, emptyLabel){
+    renderGrouped(tblId, list, function(sub){ return pickTable(sub, pick, headLabel); }, esc(emptyLabel));
+  }
+  function pickTable(list, pick, headLabel){
     const rows = [];
     list.forEach(function(p){
       const hit = pick(expOf(p.id));
@@ -370,11 +385,7 @@
         || String(a.p.name).localeCompare(String(b.p.name), 'ja');
     });
 
-    const tbl = document.getElementById(tblId);
-    if (rows.length === 0){
-      tbl.innerHTML = '<tbody><tr><td class="ex-empty">' + esc(emptyLabel) + '</td></tr></tbody>';
-      return;
-    }
+    if (rows.length === 0) return null;
     let html = '<thead><tr><th class="ex-rank">#</th><th>氏名</th><th>区分・拠点</th>'
       + '<th class="num">' + esc(headLabel) + '</th><th class="num">通算</th>'
       + '<th>最後にやった日</th><th>そのときのポジション</th></tr></thead><tbody>';
@@ -390,7 +401,7 @@
         + '<td>' + esc(r.hit.last || '') + '</td>'
         + '<td>' + esc(r.hit.roles || '') + '</td></tr>';
     });
-    tbl.innerHTML = html + '</tbody>';
+    return { n: rows.length, html: html + '</tbody>' };
   }
 
   // ===== タブ④：表で見る（コンテンツ × 人）=====
