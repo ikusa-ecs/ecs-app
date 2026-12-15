@@ -130,7 +130,25 @@ final class ProjectDriveFolder
             'parent_name' => $parentName !== '' ? $parentName : '（名前を読めませんでした）',
             'parent_url' => self::folderUrl($plan['parentId']),
             'name' => $plan['base'].'_'.$plan['sales'],
-            'photo' => self::PHOTO_FOLDER];
+            'photo' => self::PHOTO_FOLDER, 'days' => self::photoDays($holder)];
+    }
+
+    /**
+     * 写真フォルダの中に作る日のフォルダの名前（「12/14」の形・開催日順）。連日イベント（本番が2日以上）のときだけ。1日なら空。
+     * 日は ProjectSeries::daysFor（キャンセルの日は入らない）の本番の日。⚠ フォルダを作ったあとに足した日は入らない（手で作る）。
+     *
+     * @return list<string>
+     */
+    public static function photoDays(Project $holder): array
+    {
+        $days = [];
+        foreach (ProjectSeries::daysFor([$holder])[ProjectSeries::rootId($holder)] ?? [] as $d) {
+            if ($d['type'] === '本番') {
+                $days[$d['md']] = true;
+            }
+        }
+
+        return count($days) >= 2 ? array_keys($days) : [];
     }
 
     /** 作れない理由（作れるなら null）。create と preview で同じ。 */
@@ -246,9 +264,26 @@ final class ProjectDriveFolder
             'mimeType' => self::FOLDER_MIME,
             'parents' => [$folderId],
         ]);
-        $photoNote = $photo->successful() && $photo->json('id')
+        $photoId = $photo->successful() ? (string) $photo->json('id', '') : '';
+        $photoNote = $photoId !== ''
             ? ''
             : ' 「'.self::PHOTO_FOLDER.'」フォルダは作れませんでした（手で作ってください）。';
+        // ④ 連日イベントは、写真フォルダの中に日ごとのフォルダ「12/14」も作る（写真アルバム検索が、この名前の日付順に見出しを分ける）。
+        $days = $photoId !== '' ? self::photoDays($holder) : [];
+        $dayFailed = [];
+        foreach ($days as $md) {
+            $d = Http::withToken($token)->post(self::FILES_URL.'?supportsAllDrives=true&fields=id', [
+                'name' => $md,
+                'mimeType' => self::FOLDER_MIME,
+                'parents' => [$photoId],
+            ]);
+            if (! $d->successful() || ! $d->json('id')) {
+                $dayFailed[] = $md;
+            }
+        }
+        if ($dayFailed) {
+            $photoNote .= ' 「'.self::PHOTO_FOLDER.'」の中の日のフォルダ（'.implode('・', $dayFailed).'）は作れませんでした（手で作ってください）。';
+        }
 
         $msg = '📁 ドライブのフォルダを作りました（ひな形'.$copied.'件をコピー）。'.$photoNote;
         if ($skipped) {

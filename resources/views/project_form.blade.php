@@ -1226,7 +1226,9 @@ function ecsDriveFolderAsk(form) {
       var msg = 'この場所に、この名前で作ります。\n\n'
         + '場所：' + p.parent_name + '\n'
         + '名前：' + p.name + '\n'
-        + '（中に「' + p.photo + '」フォルダも作り、運営シートなどのひな形をコピーします）\n\n'
+        + '（中に「' + p.photo + '」フォルダ'
+        + ((p.days && p.days.length) ? '（その中に日ごとの ' + p.days.join('・') + '）' : '')
+        + 'も作り、運営シートなどのひな形をコピーします）\n\n'
         + 'よろしいですか？';
       if (confirm(msg)) form.submit();   // submit() は onsubmit を通らない＝ここで作る
     })

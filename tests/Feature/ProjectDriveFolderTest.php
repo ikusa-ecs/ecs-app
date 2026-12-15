@@ -68,7 +68,7 @@ class ProjectDriveFolderTest extends TestCase
                 return Http::response(['name' => '捜査型謎解き_運営']);
             }
             if (str_contains($url, '/drive/v3/files')) {
-                $this->g['calls'][] = [$r['name'] === ProjectDriveFolder::PHOTO_FOLDER ? 'photo' : 'folder', $r['name'], $r['parents'], $url];
+                $this->g['calls'][] = [$r['name'] === ProjectDriveFolder::PHOTO_FOLDER ? 'photo' : (preg_match('#^\d+/\d+$#', (string) $r['name']) ? 'day' : 'folder'), $r['name'], $r['parents'], $url];
 
                 return Http::response(['id' => 'NEWFOLDER1', 'webViewLink' => 'https://drive.google.com/drive/folders/NEWFOLDER1'], $this->g['folder']);
             }
@@ -294,6 +294,28 @@ class ProjectDriveFolderTest extends TestCase
             $this->actingAsPerson($me)->post("/project-drive-folder/{$p->id}/create");
             $this->assertSame('270129_捜査型謎解き_OFS様_八重', $this->calls('folder')[$i][1]);
         }
+    }
+
+    public function test_連日イベントは写真フォルダの中に日ごとのフォルダ_1日だけなら作らない_キャンセルの日は入れない(): void
+    {
+        $me = $this->me();
+        $root = $this->project(['date_type' => '本番']);
+        $this->project(['start_date' => '2027-01-31', 'parent_project_id' => $root->id, 'date_type' => '本番']);
+        $this->project(['start_date' => '2027-01-30', 'parent_project_id' => $root->id, 'date_type' => '本番']);
+        $this->project(['start_date' => '2027-02-01', 'parent_project_id' => $root->id, 'date_type' => '本番', 'is_cancelled' => true]);
+        $this->project(['start_date' => '2027-01-28', 'parent_project_id' => $root->id, 'date_type' => '前日設営']);
+        $this->g['rows'] = [$this->row()];
+        $this->fakeGoogle();
+
+        $this->assertSame(['1/29', '1/30', '1/31'], ProjectDriveFolder::photoDays($root));
+        $this->actingAsPerson($me)->getJson("/project-drive-folder/{$root->id}/preview")->assertJson(['days' => ['1/29', '1/30', '1/31']]);
+        $this->actingAsPerson($me)->post("/project-drive-folder/{$root->id}/create");
+        $day = $this->calls('day');
+        $this->assertSame(['1/29', '1/30', '1/31'], array_column($day, 1));
+        $this->assertSame(['NEWFOLDER1'], $day[0][2]);   // 親＝写真フォルダ（見本では同じID）
+
+        $single = $this->project(['client' => 'ひとつ']);
+        $this->assertSame([], ProjectDriveFolder::photoDays($single));
     }
 
     public function test_連日イベントは根っこの案件に1つだけ_2日目は根っこのフォルダを見る(): void
