@@ -152,6 +152,8 @@ class StaffInvoiceController extends Controller
             'allowanceOptions' => self::allowanceOptions($month, $own['allow']),
             // 「📋 出勤簿から入れる」（2026-12-15）。時給は、前に入れた常勤勤務の単価を使う（無ければ空＝本人が入れる）。
             'lastHourly' => self::lastHourly((string) $me->id),
+            // 出勤簿の欄は、スタッフ名簿で「常勤」にチェックがある人だけに出す（2026-12-15 小沼さん）。
+            'isFulltime' => (bool) ($me->is_fulltime ?? false),
         ]);
     }
 

@@ -116,7 +116,7 @@ class TimesheetImportTest extends TestCase
     /** 画面：⑤に「📋 出勤簿から入れる」が出て、前に入れた常勤勤務の時給が入っている。 */
     public function test_page_shows_timesheet_box_with_last_hourly(): void
     {
-        $me = PersonFactory::new()->create(['role' => 'staff', 'permission' => 'staff', 'office' => '東京']);
+        $me = PersonFactory::new()->create(['role' => 'staff', 'permission' => 'staff', 'office' => '東京', 'is_fulltime' => true]);
         $inv = StaffInvoice::create(['staff_id' => $me->id, 'ym' => '2026-10', 'status' => 'draft']);
         StaffInvoiceItem::create(['staff_invoice_id' => $inv->id, 'label' => '常勤勤務 10/1', 'qty' => 8, 'unit' => '時間',
             'unit_price' => 1575, 'tax_type' => '10', 'sort' => 1]);
@@ -124,5 +124,14 @@ class TimesheetImportTest extends TestCase
         $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()
             ->assertSee('📋 出勤簿から入れる', false)
             ->assertSee('data-hourly="1575"', false);
+    }
+
+    public function test_timesheet_box_is_only_for_fulltime_staff(): void
+    {
+        // 名簿で「常勤」にチェックが無い人には出さない（2026-12-15 小沼さん）。
+        $me = PersonFactory::new()->create(['role' => 'staff', 'permission' => 'staff', 'office' => '東京', 'is_fulltime' => false]);
+        $this->actingAsPerson($me)->get('/staff/invoice?ym=2026-11')->assertOk()
+            ->assertDontSee('id="ivTs"', false)
+            ->assertSee('＋ 新しく足す', false);   // ⑤ の手入力はそのまま使える
     }
 }

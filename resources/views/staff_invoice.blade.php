@@ -374,6 +374,8 @@
              ⚠ ここでは保存しない＝本人が確かめて「＋ 品目を足す」を押す（保存の入口は1つ）。読み方の正本＝TimesheetImport。
              ⚠ イベント・手当は読まない（② で自動で出る＝二重になるため）。 --}}
         <h3 class="iv-add-h">＋ 新しく足す</h3>
+        {{-- 常勤（スタッフ名簿でチェック）の人だけ（2026-12-15 小沼さん）。欄が無くてもJSは「読み取る」を押したときだけ動く＝こわれない。 --}}
+        @if ($isFulltime ?? false)
         <details class="iv-ts" id="ivTs" data-ym="{{ $ym }}" data-hourly="{{ $lastHourly ?? '' }}" data-has-jokin="{{ $items->contains(fn ($i) => str_starts_with($i->label, '常勤')) ? '1' : '' }}">
           <summary>📋 出勤簿から入れる（常勤勤務の時間）</summary>
           <p class="iv-sub">出勤簿のスプレッドシートで、<b>見出し（日・労働時間）の行から最後の日まで</b>を選んでコピーし、下の枠に貼ってください（<b>シート全体を選んでもOK</b>）。
@@ -383,6 +385,7 @@
           <div style="margin-top:8px;"><button type="button" class="iv-btn sub" onclick="ivReadTimesheet()">読み取る</button></div>
           <p class="iv-note" id="ivTsMsg" style="display:none;"></p>
         </details>
+        @endif
         <form method="POST" action="/staff/invoice/item" class="iv-add" id="ivItemAdd">@csrf
           <input type="hidden" name="ym" value="{{ $ym }}">
           {{-- 手当を選ぶ（2026-12-09 小沼さん）。選ぶと品目名・単位・単価・税が入る＝あとは日付と回数だけ。 --}}
