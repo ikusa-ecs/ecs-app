@@ -39,6 +39,9 @@ final class ProjectDriveFolder
 
     public const COL_PARENT = '運営ドライブ';
 
+    /** 案件のフォルダの中に作るフォルダ（2026-12-15 小沼さん）。 */
+    public const PHOTO_FOLDER = '写真';
+
     public const TEMPLATE_COLS = ['運営シート', '台本', '準備マニュアル', '運営マニュアル', 'ヒント集', '入力シート', '閲覧シート', 'その他'];
 
     /** フォルダを覚えておく案件（連日イベントは根っこの案件。見つからなければその案件）。 */
@@ -180,7 +183,17 @@ final class ProjectDriveFolder
             }
         }
 
-        $msg = '📁 ドライブのフォルダを作りました（ひな形'.$copied.'件をコピー）。';
+        // ③ 中に「写真」フォルダも作る（当日の写真を入れる用・2026-12-15 小沼さん）。失敗してもフォルダ作りは止めない。
+        $photo = Http::withToken($token)->post(self::FILES_URL.'?supportsAllDrives=true&fields=id', [
+            'name' => self::PHOTO_FOLDER,
+            'mimeType' => self::FOLDER_MIME,
+            'parents' => [$folderId],
+        ]);
+        $photoNote = $photo->successful() && $photo->json('id')
+            ? ''
+            : ' 「'.self::PHOTO_FOLDER.'」フォルダは作れませんでした（手で作ってください）。';
+
+        $msg = '📁 ドライブのフォルダを作りました（ひな形'.$copied.'件をコピー）。'.$photoNote;
         if ($skipped) {
             $msg .= ' コピーしなかったもの：'.implode('／', $skipped).'。';
         }

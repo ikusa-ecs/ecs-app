@@ -63,7 +63,7 @@ class ProjectDriveFolderTest extends TestCase
                 return Http::response(['id' => 'C'.count($this->g['calls'])]);
             }
             if (str_contains($url, '/drive/v3/files')) {
-                $this->g['calls'][] = ['folder', $r['name'], $r['parents'], $url];
+                $this->g['calls'][] = [$r['name'] === ProjectDriveFolder::PHOTO_FOLDER ? 'photo' : 'folder', $r['name'], $r['parents'], $url];
 
                 return Http::response(['id' => 'NEWFOLDER1', 'webViewLink' => 'https://drive.google.com/drive/folders/NEWFOLDER1'], $this->g['folder']);
             }
@@ -160,6 +160,10 @@ class ProjectDriveFolderTest extends TestCase
         $this->assertSame('270129_捜査型謎解き_OFS様_八重', $folder[0][1]);
         $this->assertSame(['PARENTabc1234567'], $folder[0][2]);
         $this->assertStringContainsString('supportsAllDrives=true', $folder[0][3]);
+        // 中に「写真」フォルダを1つ（親＝いま作った案件のフォルダ）
+        $photo = $this->calls('photo');
+        $this->assertCount(1, $photo);
+        $this->assertSame(['NEWFOLDER1'], $photo[0][2]);
 
         $copies = array_map(fn ($c) => [$c[1], $c[2]], $this->calls('copy'));
         $this->assertSame([
