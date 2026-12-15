@@ -75,6 +75,15 @@
     .iv-ex form { margin: 0; }
     .iv-add { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
     .iv-add label { font-size: 13px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; min-width: 0; }
+    /* レシート写真の「ファイルを選択」ボタンを、指で押しやすい大きさにする（2026-12-15 小沼さん「ボタンが小さい」）。
+       ⚠ 中身（カメラ／写真ライブラリを選べるスマホの標準メニュー）は変えない＝見た目だけ。 */
+    .iv-add input[type=file] { font-size: 14px; width: 100%; }
+    .iv-add input[type=file]::file-selector-button { font-size: 15px; font-weight: 700; padding: 10px 18px; margin-right: 10px;
+      border-radius: 10px; border: 1px solid var(--brand-fill); background: var(--panel, #fff); color: var(--brand-fill);
+      cursor: pointer; font-family: inherit; }
+    .iv-add input[type=file]::-webkit-file-upload-button { font-size: 15px; font-weight: 700; padding: 10px 18px; margin-right: 10px;
+      border-radius: 10px; border: 1px solid var(--brand-fill); background: var(--panel, #fff); color: var(--brand-fill);
+      cursor: pointer; font-family: inherit; }
     .iv-total { display: flex; justify-content: space-between; font-size: 13.5px; padding: 3px 0; }
     .iv-state { border-radius: 10px; padding: 10px 12px; font-size: 13.5px; line-height: 1.7; border: 1px solid var(--line); margin-bottom: 10px; }
     .iv-state.returned { background: var(--warn-soft); border-color: var(--warn); }
