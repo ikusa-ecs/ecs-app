@@ -1260,8 +1260,18 @@
   }
 
   // 担当（D／SD／物品）を選んだとき：DB保存＋画面表示・集計を更新。
-  function onCellSaveEmployee(idx, id, field, sel) {
+  function onCellSaveEmployee(idx, id, field, sel, dirChecked) {
     const val = sel.value;                       // 社員ID or ''（担当なし）
+    // ⚠ Dを選んだとき、その人がこのコンテンツ未経験なら先に確かめる（2026-12-15 小沼さん）。
+    //   キャンセルなら保存せず、選ぶ前の担当に戻す。正本＝App\Support\DirectorExperience。
+    if (field === 'director_id' && val && !dirChecked && window.ecsConfirmDirector) {
+      window.ecsConfirmDirector(val, id).then(ok => {
+        if (ok) { onCellSaveEmployee(idx, id, field, sel, true); return; }
+        sel.value = (projects[idx] && projects[idx].directorId) || '';
+      });
+      return;
+    }
+    if (field === 'director_id' && projects[idx]) projects[idx].directorId = val;   // キャンセルで戻す先
     saveCell(id, field, val);
     const name = val ? (empName(val) || '未定') : (field === 'sd_id' ? '未設定' : '未定');
     if (field === 'director_id') {

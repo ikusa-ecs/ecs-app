@@ -648,7 +648,23 @@
   // ※役割なしでアサインしたいとき（ポジション枠の無い案件・役割未定で先に押さえる等）は、
   //   従来どおりチェックだけでOK。役割を「—」に戻してもチェックは自動では外さない（誤操作防止）。
   document.querySelectorAll('select.role-sel').forEach(sel => {
+    sel.dataset.prev = sel.value;   // キャンセルで戻す先（D未経験の確かめ・2026-12-15）
     sel.addEventListener('change', function () {
+      // ⚠ D（兼任も）を選んだとき、その人がこのコンテンツ未経験なら先に確かめる（2026-12-15 小沼さん）。
+      //   キャンセルなら選ぶ前の役割に戻す（この画面は「保存」ボタンで送るので、戻せば保存されない）。
+      if (this.value === 'D' && this.dataset.prev !== 'D' && window.ecsConfirmDirector) {
+        const me = this;
+        const m = /\[([^\]]+)\]/.exec(me.name || '');
+        const pidEl = document.querySelector('input[name="project_id"]');
+        const cb0 = me.closest('.staff-row')?.querySelector('input[name="staff_ids[]"]');
+        const wasChecked = cb0 ? cb0.checked : false;   // 下で自動でチェックが付く前の状態
+        window.ecsConfirmDirector(m ? m[1] : '', pidEl ? pidEl.value : '').then(ok => {
+          if (!ok) { me.value = me.dataset.prev || ''; if (cb0) cb0.checked = wasChecked; updateCount(); }
+          else { me.dataset.prev = me.value; }
+        });
+      } else {
+        this.dataset.prev = this.value;
+      }
       if (this.value) {
         const cb = this.closest('.staff-row')?.querySelector('input[name="staff_ids[]"]');
         if (cb) cb.checked = true;

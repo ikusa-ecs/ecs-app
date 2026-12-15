@@ -347,6 +347,9 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     // ※ 2026-06-25 並行作業：サブエージェント2が AssignDirectorController を作成中。
     Route::get('/assign-director', [AssignDirectorController::class, 'index']);
     Route::post('/assign-director/save', [AssignDirectorController::class, 'save']);
+    // Dにしようとした人が、その案件のコンテンツ未経験かを聞く（見るだけ・2026-12-15 小沼さん）。
+    // 正本＝App\Support\DirectorExperience。画面の窓は partials/director_experience_js（ecsConfirmDirector）。
+    Route::get('/director-experience', [\App\Http\Controllers\DirectorExperienceController::class, 'show']);
     // 「この月のDをカレンダーに招待」（2026-12-01 小沼さん）。D決めの保存と同じ門。正本＝App\Support\DirectorCalendarInvite。
     Route::post('/assign-director/invite-calendar', [\App\Http\Controllers\ProjectCalendarController::class, 'inviteDirectors']);
     // 人ごとのメモ（2026-09-02 baba要望）。D決めで社員名を押したときのふきだしから保存する。
