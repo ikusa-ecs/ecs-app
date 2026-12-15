@@ -9,6 +9,7 @@ use App\Models\StaffInvoiceExpense;
 use App\Models\StaffInvoiceItem;
 use App\Support\ReadOnlyAccounts;
 use App\Support\StaffBillingAccess;
+use App\Support\StaffInvoiceCsv;
 use App\Support\StaffInvoiceDraft;
 use App\Support\StaffInvoiceFlow;
 use App\Support\StaffInvoiceMonth;
@@ -55,13 +56,7 @@ class StaffInvoiceController extends Controller
         $tentative = count(array_unique(array_map(fn ($c) => $c['ymd'],
             array_filter($all, fn ($c) => $c['status'] !== '確定' && empty($c['cancelled'])))));
 
-        // 1日1かたまり（日付・案件・役割・実施形態）。
-        $days = [];
-        foreach ($mine as $c) {
-            $days[$c['ymd']]['date'] = $c['date'];
-            $days[$c['ymd']]['cases'][] = $c;
-        }
-        ksort($days);
+        ['days' => $days, 'travels' => $travels, 'invoice' => $invoice] = self::monthRows($me, $ym, $mine, $allow);
 
         // スタッフ向けのお知らせ（社員向けの「要確認」はそのまま見せない）。
         $notes = [];
@@ -73,42 +68,6 @@ class StaffInvoiceController extends Controller
             $notes[] = '予備日のアサインは金額に入っていません。実際に出た日があれば担当にお知らせください。';
         }
 
-        $invoice = StaffInvoice::with(['travels', 'expenses', 'items'])->where('staff_id', $me->id)->where('ym', $ym)->first();
-        $saved = $invoice ? $invoice->travels->keyBy(fn ($t) => $t->date->format('Y-m-d')) : collect();
-        // 交通費は会場ごとに覚える（2026-12-15 小沼さん・正本 TravelByVenue）。初めての会場の日は空のまま。
-        $byVenue = TravelByVenue::memory((string) $me->id);
-
-        // 交通費の行＝働いた日（確定のアサイン＋手当の記録の日）＋前に保存した日。
-        $travelDates = collect(array_keys($days))
-            ->merge(array_map(fn ($a) => $a['date'], $allow))
-            ->merge($saved->keys())
-            ->unique()->sort()->values();
-        $travels = $travelDates->map(function ($ymd) use ($saved, $byVenue, $days) {
-            $s = $saved->get($ymd);
-            $d = Carbon::parse($ymd);
-            $cases = $days[$ymd]['cases'] ?? [];
-            $k = TravelByVenue::dayKey($cases);
-            $known = (! $s && $k !== null) ? ($byVenue[$k] ?? null) : null;
-            // 会場名と集合場所（集合形式）。どちらもいつでも出す（2026-12-15 小沼さん「集合場所はどこ」）。空なら「未定」。
-            $places = array_values(array_unique(array_map(function ($c) {
-                $p = trim((string) ($c['place'] ?? ''));
-                $a = trim((string) ($c['assembly'] ?? ''));
-
-                return ['place' => $p !== '' ? $p : '会場未定', 'assembly' => $a !== '' ? $a : '未定'];
-            }, $cases), SORT_REGULAR));
-
-            return [
-                'ymd' => $ymd,
-                'label' => $d->format('n/j').'('.['日', '月', '火', '水', '木', '金', '土'][$d->dayOfWeek].')',
-                // その日の会場（何の日か分かるように小さく出す）。
-                'place' => implode('／', array_map(fn ($x) => $x['place'], $places)),
-                'assembly' => implode('／', array_map(fn ($x) => $x['assembly'], $places)),
-                // 保存した行があればその値（空も「空」のまま）。無ければ、前に同じ会場で入れた金額。初めての会場は空。
-                'amount' => $s ? $s->amount : ($known['amount'] ?? null),
-                'memo' => $s ? (string) ($s->memo ?? '') : ($known['memo'] ?? ''),
-                'prefilled' => $known !== null,
-            ];
-        })->all();
         $expenses = $invoice ? $invoice->expenses : collect();
 
         // 提出・差し戻し・OK・格納（第2歩・2026-12-09 小沼さん）。税の分け方（10%対象・非課税）は PDF と同じ計算＝StaffInvoicePdf。
@@ -156,6 +115,138 @@ class StaffInvoiceController extends Controller
             // 出勤簿の欄は、スタッフ名簿で「常勤」にチェックがある人だけに出す（2026-12-15 小沼さん）。
             'isFulltime' => (bool) ($me->is_fulltime ?? false),
         ]);
+    }
+
+    /**
+     * 働いた日のかたまりと、交通費の行（画面の③と、CSVのひな形で同じものを使う・2026-12-15）。
+     *
+     * @return array{days: array, travels: list<array>, invoice: ?StaffInvoice}
+     */
+    private static function monthRows(Person $me, string $ym, array $mine, array $allow): array
+    {
+        // 1日1かたまり（日付・案件・役割・実施形態）。
+        $days = [];
+        foreach ($mine as $c) {
+            $days[$c['ymd']]['date'] = $c['date'];
+            $days[$c['ymd']]['cases'][] = $c;
+        }
+        ksort($days);
+
+
+        $invoice = StaffInvoice::with(['travels', 'expenses', 'items'])->where('staff_id', $me->id)->where('ym', $ym)->first();
+        $saved = $invoice ? $invoice->travels->keyBy(fn ($t) => $t->date->format('Y-m-d')) : collect();
+        // 交通費は会場ごとに覚える（2026-12-15 小沼さん・正本 TravelByVenue）。初めての会場の日は空のまま。
+        $byVenue = TravelByVenue::memory((string) $me->id);
+
+        // 交通費の行＝働いた日（確定のアサイン＋手当の記録の日）＋前に保存した日。
+        $travelDates = collect(array_keys($days))
+            ->merge(array_map(fn ($a) => $a['date'], $allow))
+            ->merge($saved->keys())
+            ->unique()->sort()->values();
+        $travels = $travelDates->map(function ($ymd) use ($saved, $byVenue, $days) {
+            $s = $saved->get($ymd);
+            $d = Carbon::parse($ymd);
+            $cases = $days[$ymd]['cases'] ?? [];
+            $k = TravelByVenue::dayKey($cases);
+            $known = (! $s && $k !== null) ? ($byVenue[$k] ?? null) : null;
+            // 会場名と集合場所（集合形式）。どちらもいつでも出す（2026-12-15 小沼さん「集合場所はどこ」）。空なら「未定」。
+            $places = array_values(array_unique(array_map(function ($c) {
+                $p = trim((string) ($c['place'] ?? ''));
+                $a = trim((string) ($c['assembly'] ?? ''));
+
+                return ['place' => $p !== '' ? $p : '会場未定', 'assembly' => $a !== '' ? $a : '未定'];
+            }, $cases), SORT_REGULAR));
+
+            return [
+                'ymd' => $ymd,
+                'label' => $d->format('n/j').'('.['日', '月', '火', '水', '木', '金', '土'][$d->dayOfWeek].')',
+                // その日の会場（何の日か分かるように小さく出す）。
+                'place' => implode('／', array_map(fn ($x) => $x['place'], $places)),
+                'assembly' => implode('／', array_map(fn ($x) => $x['assembly'], $places)),
+                // 保存した行があればその値（空も「空」のまま）。無ければ、前に同じ会場で入れた金額。初めての会場は空。
+                'amount' => $s ? $s->amount : ($known['amount'] ?? null),
+                'memo' => $s ? (string) ($s->memo ?? '') : ($known['memo'] ?? ''),
+                'prefilled' => $known !== null,
+            ];
+        })->all();
+
+        return ['days' => $days, 'travels' => $travels, 'invoice' => $invoice];
+    }
+
+    /** CSV のひな形（その月の働いた日・交通費は今の値）。正本＝StaffInvoiceCsv（2026-12-15 小沼さん）。 */
+    public function csvTemplate(Request $request)
+    {
+        $me = Auth::user();
+        $month = $this->ownMonth((string) $request->query('ym'));
+        $ym = $month->format('Y-m');
+        $own = StaffInvoiceMonth::own($me, $month);
+        ['days' => $days, 'travels' => $travels] = self::monthRows($me, $ym, $own['cases'], $own['allow']);
+        $name = '請求書_'.$ym.'_交通費と手当.csv';
+
+        return response(StaffInvoiceCsv::template($travels, $days), 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"invoice_{$ym}.csv\"; filename*=UTF-8''".rawurlencode($name),
+        ]);
+    }
+
+    /**
+     * CSV を読み込んで ③ 交通費 と ⑤ 手当 に入れる（2026-12-15 小沼さん）。
+     * ⚠ 1行でもおかしければ何も入れない（理由を全部返す）。交通費は書いた日だけ上書き（空の日は消さない）。
+     */
+    public function csvImport(Request $request)
+    {
+        $me = Auth::user();
+        $request->validate([
+            'ym' => ['required', 'date_format:Y-m'],
+            'csv' => ['required', 'file', 'max:2048'],
+        ], ['csv.required' => 'CSVファイルを選んでください。', 'csv.max' => 'CSVファイルが大きすぎます（2MBまで）。']);
+        $month = $this->ownMonth((string) $request->input('ym'));
+        if ($locked = $this->locked($me->id, $month)) {
+            return $locked;
+        }
+        $ym = $month->format('Y-m');
+        $own = StaffInvoiceMonth::own($me, $month);
+        ['travels' => $travels] = self::monthRows($me, $ym, $own['cases'], $own['allow']);
+        $kinds = [];
+        foreach (self::allowanceOptions($month, $own['allow']) as $o) {
+            $kinds[$o['kind']] = $o['amount'];
+        }
+        $recorded = [];
+        foreach ($own['allow'] as $a) {
+            $recorded[$a['kind'].'|'.$a['date']] = true;
+        }
+        $r = StaffInvoiceCsv::parse((string) file_get_contents($request->file('csv')->getRealPath()), $month,
+            array_column($travels, 'ymd'), $kinds, $recorded);
+        $back = redirect('/staff/invoice?ym='.$ym.'#csv');
+        if (! $r['ok']) {
+            return $back->withErrors(array_slice($r['errors'], 0, 30));
+        }
+
+        DB::transaction(function () use ($me, $ym, $month, $r) {
+            $inv = $this->invoiceFor($me->id, $ym);
+            foreach ($r['travel'] as $date => $t) {
+                $row = $inv->travels()->whereDate('date', $date)->first();
+                $memo = $t['memo'] !== '' ? $t['memo'] : ($row->memo ?? null);
+                if ($row) {
+                    $row->update(['amount' => $t['amount'], 'memo' => $memo]);
+                } else {
+                    $inv->travels()->create(['date' => $date, 'amount' => $t['amount'], 'memo' => $memo]);
+                }
+            }
+            $sort = (int) $inv->items()->max('sort');
+            foreach ($r['allowances'] as $a) {
+                $inv->items()->create(['label' => StaffInvoiceCsv::allowanceLabel((int) $month->month, $a['kind'], $a['days']), 'qty' => $a['qty'], 'unit' => '回',
+                    'unit_price' => $a['price'], 'tax_type' => '10', 'memo' => $a['memo'] !== '' ? $a['memo'] : null, 'sort' => ++$sort]);
+            }
+            $inv->touch();
+        });
+
+        $msg = 'CSVから入れました：交通費 '.count($r['travel']).'日・手当 '.count($r['allowances']).'行。';
+        if ($r['skipped']) {
+            $msg .= ' 入れなかったもの：'.implode('、', $r['skipped']).'。';
+        }
+
+        return $back->with('ok', $msg);
     }
 
     /** 前に入れた「常勤勤務」（単位＝時間）の単価。いちばん新しいもの。 */
