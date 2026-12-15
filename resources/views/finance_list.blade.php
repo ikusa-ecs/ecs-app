@@ -97,9 +97,36 @@
             <option value="">（案件がありません）</option>
           @endforelse
         </select>
+        {{-- 絞り込み（2026-12-14 小沼さん）：入力状況・担当者・自分の担当。選んだらすぐ出し直す。 --}}
+        <label for="status" style="font-size:13px; font-weight:700;">入力：</label>
+        <select name="status" id="status" onchange="this.form.submit()">
+          <option value="" @selected($filters['status'] === '')>すべて</option>
+          <option value="unfilled" @selected($filters['status'] === 'unfilled')>未入力（遅れを含む）</option>
+          <option value="late" @selected($filters['status'] === 'late')>遅れだけ</option>
+          <option value="filled" @selected($filters['status'] === 'filled')>入力済み</option>
+        </select>
+        <label for="person" style="font-size:13px; font-weight:700;">担当者：</label>
+        <select name="person" id="person" onchange="this.form.submit()">
+          <option value="">すべて</option>
+          @foreach ($people as $name)
+            <option value="{{ $name }}" @selected($filters['person'] === $name)>{{ $name }}</option>
+          @endforeach
+        </select>
+        <label for="mine" style="font-size:13px; font-weight:700;">自分の：</label>
+        <select name="mine" id="mine" onchange="this.form.submit()">
+          <option value="" @selected($filters['mine'] === '')>すべて</option>
+          <option value="sales" @selected($filters['mine'] === 'sales')>自分が営業担当</option>
+          <option value="d" @selected($filters['mine'] === 'd')>自分がD</option>
+        </select>
+        @if ($filters['status'] !== '' || $filters['person'] !== '' || $filters['mine'] !== '')
+          <a class="btn" href="/finance-list?{{ http_build_query(array_filter(['month' => $selectedMonth, 'office' => request()->query('office')])) }}">✕ 絞り込みをやめる</a>
+        @endif
         <div class="spacer"></div>
-        <a class="btn" href="/finance-list/export.csv?{{ http_build_query(array_filter(['month' => $selectedMonth, 'office' => request()->query('office')])) }}">⬇ この月をCSVで書き出す</a>
+        <a class="btn" href="/finance-list/export.csv?{{ http_build_query(array_filter(['month' => $selectedMonth, 'office' => request()->query('office')] + $filters)) }}">⬇ この月をCSVで書き出す</a>
       </form>
+      @if ($summary['count'] !== $totalInMonth)
+        <p class="fl-note" style="margin:-6px 0 10px;">絞り込み中：この月 {{ $totalInMonth }}件のうち {{ $summary['count'] }}件を出しています（合計も絞り込んだ分だけ）。</p>
+      @endif
 
       <div class="fl-kpis">
         <div class="fl-kpi"><div class="lbl">売上 合計</div><div class="num">¥{{ number_format($summary['revenue']) }}</div></div>
@@ -120,7 +147,7 @@
       </div>
 
       @if ($rows->isEmpty())
-        <div class="panel"><p class="fl-empty">この月に対象の案件がありません。</p></div>
+        <div class="panel"><p class="fl-empty">{{ $totalInMonth > 0 ? '絞り込みに合う案件がありません。' : 'この月に対象の案件がありません。' }}</p></div>
       @else
       <div class="panel" style="padding:0; overflow-x:auto;">
         <table class="fl">

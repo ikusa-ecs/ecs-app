@@ -152,6 +152,26 @@
   </div>
 
   <div class="sp-card">
+    <details class="sp-import" @if ($errors->any()) open @endif>
+      <summary>商品を1件だけ足す（Salesforceで商品が1つ増えたとき）</summary>
+      <p class="sp-lead" style="margin-top:8px;">
+        Salesforceの商品の<b>Id（01tで始まる）と名前</b>を入れてください。足した商品は「未対応」で入るので、上の表でつなぐコンテンツを選びます。<br>
+        商品ファミリーが空なら、名前の最後の（　）から読みます（例：「〇〇（ビジパ）」→ ビジパ）。
+      </p>
+      @if ($errors->any())
+        <p class="sp-lead" style="color:#c62828;">{{ $errors->first() }}</p>
+      @endif
+      <form method="POST" action="/sf-products/add" class="sp-filter">
+        @csrf
+        <input type="text" name="sf_product_id" value="{{ old('sf_product_id') }}" placeholder="商品Id（例 01tTL00001HkOgAYAV）" required style="min-width:220px;">
+        <input type="text" name="name" value="{{ old('name') }}" placeholder="商品名（例 社員-1グランプリ（ビジパ））" required style="min-width:260px;">
+        <input type="text" name="family" value="{{ old('family') }}" placeholder="商品ファミリー（空でOK）">
+        <button class="btn" type="submit">＋ 足す</button>
+      </form>
+    </details>
+  </div>
+
+  <div class="sp-card">
     <details class="sp-import" @if ($counts['all'] === 0) open @endif>
       <summary>商品一覧を取り込む（Salesforceの商品が増えたとき）</summary>
       <p class="sp-lead" style="margin-top:8px;">

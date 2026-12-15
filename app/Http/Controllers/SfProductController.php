@@ -155,6 +155,46 @@ class SfProductController extends Controller
         ]);
     }
 
+    /**
+     * 商品を1件だけ手で足す（2026-12-14 小沼さん「SF側で商材が増えた・1つだけ追加できるように」）。
+     * 足した商品は「未対応」で入る＝つなぐコンテンツはいつもどおり表で選ぶ。
+     * 同じ商品Idがもうあるときは足さずに知らせる（決めた扱いを上書きしない）。
+     */
+    public function add(Request $request)
+    {
+        $data = $request->validate([
+            // SFの商品Idは「01t」で始まる15桁か18桁
+            'sf_product_id' => ['required', 'string', 'regex:/^01t[A-Za-z0-9]{12}([A-Za-z0-9]{3})?$/'],
+            'name' => ['required', 'string', 'max:255'],
+            'family' => ['nullable', 'string', 'max:100'],
+        ], [
+            'sf_product_id.regex' => '商品Idは「01t」で始まる15桁か18桁の英数字です。',
+        ]);
+
+        $id = trim($data['sf_product_id']);
+        $name = trim($data['name']);
+        if (SfProduct::where('sf_product_id', $id)->exists()) {
+            return redirect('/sf-products?show=all')->with('status', "この商品Id（{$id}）はもう入っています。足していません。");
+        }
+
+        // 商品ファミリーが空なら、名前の最後の（　）から読む（例：「社員-1グランプリ（ビジパ）」→ ビジパ）
+        $family = trim((string) ($data['family'] ?? ''));
+        if ($family === '' && preg_match('/[（(]([^（）()]+)[）)]\s*$/u', $name, $m)) {
+            $family = trim($m[1]);
+        }
+
+        SfProduct::create([
+            'sf_product_id' => $id,
+            'name' => $name,
+            'family' => $family !== '' ? $family : null,
+            'is_active' => true,
+            'handling' => SfProduct::PENDING,
+            'with_asoken' => $family === SfProduct::ASOKEN,
+        ]);
+
+        return redirect('/sf-products?show=all')->with('status', "「{$name}」を足しました（未対応）。表でつなぐコンテンツを選んでください。");
+    }
+
     /** CSVの取込（アップロード、またはECSに入っている205件のCSV）。 */
     public function import(Request $request)
     {

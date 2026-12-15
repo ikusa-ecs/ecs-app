@@ -608,6 +608,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::get('/sf-products', [\App\Http\Controllers\SfProductController::class, 'index'])->middleware('tier:manager');
     Route::post('/sf-products/save', [\App\Http\Controllers\SfProductController::class, 'save'])->middleware('tier:manager');
     Route::post('/sf-products/import', [\App\Http\Controllers\SfProductController::class, 'import'])->middleware('tier:manager');
+    // 商品を1件だけ手で足す（SFで商品が1つ増えたとき・CSVを出し直さなくてよい＝2026-12-14 小沼さん）
+    Route::post('/sf-products/add', [\App\Http\Controllers\SfProductController::class, 'add'])->middleware('tier:manager');
     Route::get('/sf-inbox', [\App\Http\Controllers\SfInboxController::class, 'index'])->middleware('tier:manager');
     Route::post('/sf-inbox/check-fields', [\App\Http\Controllers\SfInboxController::class, 'checkFields'])->middleware('tier:manager');
     Route::post('/sf-inbox/{id}/register', [\App\Http\Controllers\SfInboxController::class, 'register'])->whereNumber('id')->middleware('tier:manager');
