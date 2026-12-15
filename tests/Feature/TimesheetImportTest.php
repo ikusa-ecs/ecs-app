@@ -142,9 +142,15 @@ class TimesheetImportTest extends TestCase
         $text = "日\t労働時間\t場所\n2\t7:00\tArena\n4\t7:00\t在宅\n5\t7:00\tOne-Ikebukuro\n9\t7:00\t";
         $r = TimesheetImport::parse($text, 2026, 11);
         $this->assertTrue($r['ok']);
-        $this->assertSame(['arena', 'home', 'ikebukuro', null], array_column($r['days'], 'place'));
-        $this->assertSame('ikebukuro', CommuteFare::hint('池袋'));
-        $this->assertSame('home', CommuteFare::hint('リモート'));
+        $tokyo = CommuteFare::placesFor('東京');
+        $this->assertSame(['p1' => 'Arena', 'p2' => 'One-Ikebukuro'], $tokyo);
+        $this->assertSame(['p1', 'home', 'p2', null], array_map(fn ($d) => CommuteFare::guess($d['note'], $tokyo), $r['days']));
+        $this->assertSame('p2', CommuteFare::guess('池袋', $tokyo));
+        $this->assertSame('home', CommuteFare::guess('リモート', $tokyo));
+        // 東京以外は、はじめ「事務所」だけ。「出社」と書いてあれば事務所。
+        $this->assertSame(['p1' => '事務所'], CommuteFare::placesFor('大阪'));
+        $this->assertSame('p1', CommuteFare::guess('出社', CommuteFare::placesFor('名古屋')));
+        $this->assertNull(CommuteFare::guess('Arena', CommuteFare::placesFor('名古屋')));
     }
 
     public function test_save_adds_hours_and_commute_lines_by_place(): void
@@ -152,10 +158,10 @@ class TimesheetImportTest extends TestCase
         $me = PersonFactory::new()->create(['role' => 'staff', 'permission' => 'staff', 'office' => '東京', 'is_fulltime' => true]);
         $this->actingAsPerson($me)->post('/staff/invoice/timesheet/save', [
             'ym' => '2026-11', 'with_hours' => '1', 'label' => '常勤勤務 11/2・4・5・12', 'qty' => '28', 'unit_price' => '1,375',
-            'place' => [2 => 'arena', 4 => 'home', 5 => 'ikebukuro', 9 => 'other', 12 => 'arena', 31 => 'arena'],
+            'place' => [2 => 'p1', 4 => 'home', 5 => 'p2', 9 => 'other', 12 => 'p1', 31 => 'p1'],
             'other_route' => [9 => '新宿〜池袋〜新木場〜新宿'], 'other_fare' => [9 => '１,０２０'],
-            'route' => ['arena' => '新宿〜新木場', 'ikebukuro' => '新宿〜池袋'],
-            'fare' => ['arena' => '560', 'ikebukuro' => '３４０'],
+            'route' => ['p1' => '新宿〜新木場', 'p2' => '新宿〜池袋'],
+            'fare' => ['p1' => '560', 'p2' => '３４０'],
         ])->assertRedirect('/staff/invoice?ym=2026-11#items');
 
         $this->assertSame(['10', 'free', 'free', 'free'], StaffInvoiceItem::orderBy('sort')->pluck('tax_type')->all());   // 交通費は非課税（③と同じ）
@@ -169,10 +175,11 @@ class TimesheetImportTest extends TestCase
         $this->assertSame(['通勤交通費 その他（新宿〜池袋〜新木場〜新宿） 11/9', '1.00', '回', 1020], array_values($items[3]));
 
         // 次に読むとき、場所ごとに区間と運賃を覚えている（初めての場所は無い）。
-        $this->assertSame(['arena' => ['fare' => 560, 'route' => '新宿〜新木場'], 'ikebukuro' => ['fare' => 340, 'route' => '新宿〜池袋']],
-            CommuteFare::memory((string) $me->id));
+        $this->assertSame(['p1' => ['fare' => 560, 'route' => '新宿〜新木場'], 'p2' => ['fare' => 340, 'route' => '新宿〜池袋']],
+            CommuteFare::memory((string) $me->id, '東京'));
         $res = $this->actingAsPerson($me)->postJson('/staff/invoice/timesheet', ['ym' => '2026-12', 'text' => "日\t労働時間\n1\t7:00"])->assertOk();
-        $this->assertSame(560, $res->json('commute.arena.fare'));
+        $this->assertSame(560, $res->json('commute.p1.fare'));
+        $this->assertSame('Arena', $res->json('places.p1'));
         $this->assertSame('12/1(火)', $res->json('days.0.md'));
     }
 
@@ -180,7 +187,7 @@ class TimesheetImportTest extends TestCase
     {
         $me = PersonFactory::new()->create(['role' => 'staff', 'permission' => 'staff', 'office' => '東京', 'is_fulltime' => true]);
         $this->actingAsPerson($me)->from('/staff/invoice?ym=2026-11')->post('/staff/invoice/timesheet/save', [
-            'ym' => '2026-11', 'place' => [2 => 'arena'], 'fare' => ['arena' => ''],
+            'ym' => '2026-11', 'place' => [2 => 'p1'], 'fare' => ['p1' => ''],
         ])->assertSessionHasErrors('fare');
         // その他を選んだのに金額が無い。
         $this->actingAsPerson($me)->from('/staff/invoice?ym=2026-11')->post('/staff/invoice/timesheet/save', [
@@ -191,5 +198,29 @@ class TimesheetImportTest extends TestCase
             'ym' => '2026-11', 'place' => [2 => 'home'],
         ])->assertSessionHasErrors('place');
         $this->assertSame(0, StaffInvoiceItem::count());
+    }
+
+    public function test_places_follow_office_and_settings(): void
+    {
+        // 大阪の常勤さん＝はじめは「事務所」。Arena（東京の出社先）は送っても入らない。
+        $me = PersonFactory::new()->create(['role' => 'staff', 'permission' => 'staff', 'office' => '大阪', 'is_fulltime' => true]);
+        $this->actingAsPerson($me)->postJson('/staff/invoice/timesheet', ['ym' => '2026-11', 'text' => "日\t労働時間\t場所\n2\t7:00\t出社"])
+            ->assertOk()->assertJsonPath('places', ['p1' => '事務所'])->assertJsonPath('days.0.place', 'p1');
+        $this->actingAsPerson($me)->post('/staff/invoice/timesheet/save', [
+            'ym' => '2026-11', 'place' => [2 => 'p1'], 'route' => ['p1' => '梅田〜本町'], 'fare' => ['p1' => '460'],
+        ])->assertRedirect();
+        $this->assertSame('通勤交通費 事務所（梅田〜本町） 11/2', StaffInvoiceItem::value('label'));
+
+        // 設定画面で大阪の出社先を変える（管理者以上）→ その名前で選べる。空にすると、はじめの値に戻る。
+        $admin = PersonFactory::new()->create(['role' => 'employee', 'permission' => 'admin', 'office' => '東京']);
+        $this->actingAsPerson($admin)->post('/settings/commute-places', ['places' => ['大阪' => "大阪事務所\n梅田会場\n大阪事務所"]])->assertRedirect();
+        $this->assertSame(['p1' => '大阪事務所', 'p2' => '梅田会場'], CommuteFare::placesFor('大阪'));
+        $this->actingAsPerson($admin)->get('/settings')->assertOk()->assertSee('常勤さんの出社先（通勤交通費）', false)->assertSee("大阪事務所\n梅田会場", false);
+        $this->actingAsPerson($admin)->post('/settings/commute-places', ['places' => ['大阪' => '']])->assertRedirect();
+        $this->assertSame(['p1' => '事務所'], CommuteFare::placesFor('大阪'));
+
+        // スタッフ・社員は変えられない。
+        $this->actingAsPerson($me)->post('/settings/commute-places', ['places' => ['大阪' => 'X']]);
+        $this->assertSame(['p1' => '事務所'], CommuteFare::placesFor('大阪'));
     }
 }

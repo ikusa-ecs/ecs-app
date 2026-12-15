@@ -580,6 +580,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     // 案件の登録先＝拠点のイベントカレンダーのID（2026-12-01 小沼さん）。正本＝App\Support\EventCalendars。
     // ⚠ 違うカレンダーに書き込まれる事故を防ぐため、直せるのは管理者以上（見るのは社員も）。
     Route::post('/settings/event-calendars', [SettingsController::class, 'saveEventCalendars'])->middleware('tier:manager');
+    // 常勤さんの出社先（拠点ごと・通勤交通費）。2026-12-15 小沼さん。正本＝App\Support\CommuteFare。
+    Route::post('/settings/commute-places', [SettingsController::class, 'saveCommutePlaces'])->middleware('tier:manager');
     // 車・音響機材の台帳（2026-12-02 小沼さん）。直せるのは管理者以上（見るのは社員も）。正本＝App\Support\GearCalendars。
     Route::post('/settings/gear-calendars', [\App\Http\Controllers\GearController::class, 'saveSettings'])->middleware('tier:manager');
 
