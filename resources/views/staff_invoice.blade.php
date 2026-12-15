@@ -577,7 +577,20 @@
     } catch (e) { console.error(e); }
   }
   document.addEventListener('input', function (e) { if (e.target && e.target.closest && e.target.closest('#ivTsPlan .iv-fare')) ivTsSum(); });
+  // 押したその場で、足りないものを知らせる（2026-12-15 小沼さん「押せない」＝何も入らずエラーがページの上に出て見えなかった）。
   function ivTsPlanCheck(f) {
+    var num = function (v) { return parseInt(String(v || '').replace(/[^0-9０-９]/g, '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }), 10) || 0; };
+    var withHours = f.querySelector('[name=with_hours]').checked, cnt = {};
+    f.querySelectorAll('select[name^=place]').forEach(function (s) { cnt[s.value] = (cnt[s.value] || 0) + 1; });
+    var go = Object.keys(cnt).filter(function (k) { return k && k !== 'home'; });
+    if (!withHours && !go.length) {
+      alert('入れるものがありません。\n・勤務時間を入れるなら「① 勤務時間」にチェック\n・交通費を入れるなら「② 通勤」で出社した日の場所を選んでください。');
+      return false;
+    }
+    if (withHours && num(f.querySelector('[name=unit_price]').value) < 1) { alert('時給（円）を入れてください。'); f.querySelector('[name=unit_price]').focus(); return false; }
+    var noFare = [];
+    f.querySelectorAll('.iv-fare').forEach(function (b) { if ((cnt[b.dataset.p] || 0) && num(b.querySelector('input[name^=fare]').value) < 1) noFare.push(b.querySelector('b').textContent.replace('🚃 ', '')); });
+    if (noFare.length) { alert(noFare.join('・') + ' の往復の運賃を入れてください。'); return false; }
     var unset = 0;
     f.querySelectorAll('select[name^=place]').forEach(function (s) { if (!s.value) unset++; });
     var miss = 0;
@@ -588,6 +601,8 @@
     });
     if (miss) { alert('「その他」を選んだ日が ' + miss + '日 あります。その日の区間と金額を入れてください。'); return false; }
     if (unset && !confirm('場所を選んでいない日が ' + unset + '日 あります。その日は交通費に入りません（在宅と同じ）。このまま入れますか？')) return false;
+    var btn = f.querySelector('button[type=submit]');
+    if (btn) { btn.disabled = true; btn.textContent = '入れています…'; }
     return true;
   }
 
