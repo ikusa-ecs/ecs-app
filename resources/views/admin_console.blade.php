@@ -156,6 +156,66 @@
         })();
       </script>
 
+      {{-- スタッフを社員に切り替える（2026-12-17 小沼さん「内定者が社員になるとき」）。Administrator だけ。
+           ⚠ ID は S- のまま（記録が people.id でつながっているため）。正本＝AdminConsoleController::staffToEmployee。 --}}
+      {{-- 部屋がごちゃつかないよう、権限の変更と同じく、はじめはたたんで1行だけ（2026-12-17 小沼さん）。 --}}
+      <details id="staff-to-employee" class="ac-fold" @if ($errors->any() && old('id')) open @endif>
+      <summary style="cursor:pointer; list-style:none; margin:20px 0 4px;">
+        <h2 style="display:inline; margin:0;"><span class="ac-fold-arrow">▶</span> 🎓 スタッフを社員に切り替える（内定者の入社など）</h2>
+        <span class="muted" style="font-size:12.5px; margin-left:6px;">押すと開きます</span>
+      </summary>
+      <p class="muted" style="font-size:12.5px; margin:0 0 10px;">
+        スタッフとして使っていた人を、そのまま社員にします。<b>IDは S- のまま</b>で、アサイン・経験回数などこれまでの記録は引き継がれます。<br>
+        新しく社員アカウントを発行すると同じ人が2人になってしまうので、こちらを使ってください。変えた内容は名簿の編集履歴に残ります。
+      </p>
+      <div class="panel" style="max-width:720px;">
+        <form method="POST" action="/admin-console/staff-to-employee" style="display:grid; gap:10px; font-size:13px;"
+              onsubmit="var s=this.querySelector('[name=id]'); return s.value !== '' &amp;&amp; confirm(s.options[s.selectedIndex].text + ' さんをスタッフから社員に切り替えます。よいですか？');">
+          @csrf
+          <label>切り替える人（在籍中のスタッフ）
+            <select name="id" required style="display:block; margin-top:4px; padding:6px 8px; min-width:260px;">
+              <option value="">選んでください</option>
+              @foreach ($staffChoices as $s)
+                <option value="{{ $s->id }}" @selected(old('id') === $s->id)>{{ $s->id }} {{ $s->name }}{{ $s->office ? '（'.$s->office.'）' : '' }}</option>
+              @endforeach
+            </select>
+          </label>
+          <label>社員としての権限
+            <select name="permission" style="display:block; margin-top:4px; padding:6px 8px;">
+              @foreach (['employee','manager','admin'] as $p)
+                <option value="{{ $p }}" @selected(old('permission', 'employee') === $p)>{{ $permLabels[$p] }}</option>
+              @endforeach
+            </select>
+          </label>
+          <label>主な所属
+            <select name="department" style="display:block; margin-top:4px; padding:6px 8px;">
+              <option value="">あとで（本人が直せます）</option>
+              @foreach (\App\Support\Departments::ALL as $opt)
+                <option value="{{ $opt }}" @selected(old('department') === $opt)>{{ $opt }}</option>
+              @endforeach
+            </select>
+          </label>
+          <div>兼務している所属
+            <div style="display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:4px;">
+              @foreach (\App\Support\Departments::ALL as $opt)
+                <label style="font-weight:400;"><input type="checkbox" name="departments[]" value="{{ $opt }}" @checked(in_array($opt, (array) old('departments', []), true))> {{ $opt }}</label>
+              @endforeach
+            </div>
+          </div>
+          <label>入社日
+            <input type="date" name="hire_date" value="{{ old('hire_date') }}" style="display:block; margin-top:4px; padding:5px 8px;">
+          </label>
+          <label>ログインのメールアドレスを変える（会社のメールにするときだけ・空なら今のまま）
+            <input type="email" name="email" value="{{ old('email') }}" placeholder="例）name@ikusa.co.jp" style="display:block; margin-top:4px; padding:5px 8px; min-width:260px;">
+          </label>
+          @if ($errors->any())
+            <div style="color:#b3261e;">@foreach ($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>
+          @endif
+          <div><button type="submit" class="btn primary">社員に切り替える</button></div>
+        </form>
+      </div>
+      </details>
+
       {{-- ② お知らせメールの一斉送信（2026-10-22 baba要望）。正本＝App\Support\BroadcastMail。
            ⚠ 件名・本文はどこにも保存しない（共通パスワードなどを書くため）。 --}}
       <h2 style="margin:26px 0 4px;">📧 お知らせメールの一斉送信</h2>

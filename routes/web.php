@@ -276,6 +276,7 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::get('/admin-console', [AdminConsoleController::class, 'index'])->middleware('tier:admin');
     Route::get('/admin-console/people.csv', [AdminConsoleController::class, 'exportPeopleCsv'])->middleware('tier:admin');   // 名簿のCSV（2026-12-02）
     Route::post('/admin-console/permission', [AdminConsoleController::class, 'updatePermission'])->middleware('tier:admin');
+    Route::post('/admin-console/staff-to-employee', [AdminConsoleController::class, 'staffToEmployee'])->middleware('tier:admin');   // スタッフ→社員（内定者の入社・2026-12-17）
     // イベプラの「社員」をまとめて管理者に（2026-12-02 小沼さん）。上げるだけ・下げない。
     Route::post('/admin-console/permission/promote-evepla', [AdminConsoleController::class, 'promoteEvepla'])->middleware('tier:admin');
     // お知らせメールの一斉送信（2026-10-22・Basic認証の共通パスワードを配るため）。送り先の確認→小分けに送信。

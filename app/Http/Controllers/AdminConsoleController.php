@@ -36,6 +36,8 @@ class AdminConsoleController extends Controller
             // 「イベプラをまとめて管理者に」のボタンに出す人数（0なら押せない）。表示している拠点の人だけ。
             'eveplaPromoteCount' => $this->eveplaToPromote($office)->count(),
             'staffCount'     => Person::staff()->count(),
+            // 「スタッフを社員に切り替える」の選択肢（在籍中のスタッフ・あいうえお順）。
+            'staffChoices'   => Person::staff()->inService()->byKana()->get(['id', 'name', 'office']),
             'adminCount'     => Person::where('permission', 'admin')->count(),
             // 表示用ラベル・色はビューの @php に頼らずコントローラから渡す（Blade の @php 挙動に依存しない）
             'permLabels'     => ['employee' => '社員', 'manager' => '管理者', 'admin' => 'Administrator'],
@@ -142,6 +144,52 @@ class AdminConsoleController extends Controller
         $target->save();
 
         return back()->with('admin_status', "{$target->name} さんの権限を「{$old}」→「{$labels[$new]}」に変更しました。");
+    }
+
+    /**
+     * スタッフを社員に切り替える（2026-12-17 小沼さん「内定者が社員になるとき」）。Administrator だけ（ルートは tier:admin）。
+     * ⚠ ID は S- のまま変えない（小沼さん了承）。アサイン・経験回数・請求などの記録が people.id でつながっているため、
+     *   ID を変えたり社員を新しく発行したりすると、内定者時代の記録が切れて同じ人が2人になる。
+     * 1人を save する＝編集履歴（PersonHistoryRecorder）に「区分：スタッフ → 社員」などが残る。
+     */
+    public function staffToEmployee(Request $request)
+    {
+        $target = Person::find((string) $request->input('id'));
+        $data = $request->validate([
+            'id'            => ['required', 'string', Rule::exists('people', 'id')],
+            'permission'    => ['required', Rule::in(['employee', 'manager', 'admin'])],
+            'department'    => ['nullable', Rule::in(\App\Support\Departments::ALL)],
+            'departments'   => ['nullable', 'array'],
+            'departments.*' => [Rule::in(\App\Support\Departments::ALL)],
+            'hire_date'     => ['nullable', 'date'],
+            // 会社のメールに変えるときだけ入れる（空なら今のまま）。
+            'email'         => ['nullable', 'email', Rule::unique('people', 'email')->ignore($target?->getKey(), 'id')],
+        ], [
+            'email.unique' => 'このメールアドレスは既に使われています。',
+        ], [
+            'permission' => '権限', 'department' => '主な所属', 'hire_date' => '入社日', 'email' => 'メールアドレス',
+        ]);
+
+        if (! $target || $target->role !== 'staff') {
+            return back()->with('admin_error', 'この人はスタッフではないため、切り替えできません。');
+        }
+
+        $target->role = 'employee';
+        $target->permission = $data['permission'];
+        $target->department = ($data['department'] ?? null) ?: null;
+        $target->departments = \App\Support\Departments::normalize($data['department'] ?? null, $data['departments'] ?? []);
+        if (! empty($data['hire_date'])) {
+            $target->hire_date = $data['hire_date'];
+        }
+        if (! empty($data['email'])) {
+            $target->email = $data['email'];
+        }
+        $target->save();
+        \Illuminate\Support\Facades\Log::info('スタッフを社員に切り替え', ['by' => Auth::id(), 'id' => $target->id]);
+
+        $labels = ['employee' => '社員', 'manager' => '管理者', 'admin' => 'Administrator'];
+
+        return back()->with('admin_status', "{$target->name} さん（{$target->id}）をスタッフから社員（権限：{$labels[$data['permission']]}）に切り替えました。IDはそのまま、これまでの記録も残っています。");
     }
 
     /**
