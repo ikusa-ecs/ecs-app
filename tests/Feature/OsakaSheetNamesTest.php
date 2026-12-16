@@ -42,6 +42,10 @@ class OsakaSheetNamesTest extends TestCase
         $this->assertSame([$tamako->id], PersonLookup::resolveNames('ＪＪ', $index)['ids']);
         $this->assertSame([$ikeda->id], PersonLookup::resolveNames('池田 まさひろ', $index)['ids']);
         $this->assertSame([$ikeda->id], PersonLookup::resolveNames('池田まさひろ', $index)['ids']);
+
+        $adachi = PersonFactory::new()->create(['name' => '足立 芽衣']);
+        $index = PersonLookup::index();
+        $this->assertSame([$adachi->id], PersonLookup::resolveNames('【社】足立 芽生', $index)['ids'], '表の書き違い（芽生）でも名簿の足立 芽衣さんになる');
     }
 
     public function test_format_mark_is_removed_before_matching_content(): void
