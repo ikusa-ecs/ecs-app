@@ -103,6 +103,11 @@
     <b>変わったところを確かめてから</b>反映してください。
   </p>
 
+  {{-- 拠点の切替（2026-12-16 小沼さん「下にあるとわかりづらい」→ほかの画面と同じボタンを上に）。
+       受け取ったシートは拠点ごとに別物＝混ぜると取り違えるので「全拠点」は出さない。 --}}
+  @include('partials.office_switch', ['osNoAll' => true, 'osActive' => $office,
+    'osNoAllNote' => '受け取ったシートは拠点ごとに別物です。取り違えないように1拠点ずつ表示します'])
+
   @if (! $ready)
     <div class="sx-flash warn">
       <b>まだ届きません（合言葉が設定されていません）。</b><br>
@@ -233,17 +238,5 @@
     @endif
   </div>
 
-  <div class="sx-card">
-    <h2 style="font-size:14px; margin:0 0 8px;">拠点</h2>
-    <form method="GET" action="/sheet-inbox" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-      <select name="office" style="padding:7px 10px; border:1px solid var(--line); border-radius:8px; font-size:13px;">
-        @foreach ($offices as $o)
-          <option value="{{ $o }}" @selected($o === $office)>{{ $o }}</option>
-        @endforeach
-      </select>
-      <button class="btn" type="submit">切り替える</button>
-      <span class="sx-when">※ 受け取ったシートは拠点ごとに別物です。混ぜて出すと取り違えるので、1拠点ずつ表示します。</span>
-    </form>
-  </div>
 </div>
 @endsection

@@ -38,7 +38,8 @@
 <div class="office-switch">
   <span class="os-label">表示する拠点</span>
   @if ($__osNoAll)
-    <span style="font-size:11.5px;color:var(--muted,#8a7a6b);">（この画面は<b>1拠点ずつ</b>。まとめて公開する事故を防ぐため「全拠点」はありません）</span>
+    {{-- osNoAllNote＝画面ごとの「全拠点が無いわけ」（無ければ公開ボードの言い方） --}}
+    <span style="font-size:11.5px;color:var(--muted,#8a7a6b);">（この画面は<b>1拠点ずつ</b>。{{ $osNoAllNote ?? 'まとめて公開する事故を防ぐため「全拠点」はありません' }}）</span>
   @endif
   @unless ($__osNoAll)
     {{-- ⚠ 「全拠点」は ?office=all。空文字にすると、月を動かすリンクなどで消えて自拠点に戻ってしまう。 --}}
