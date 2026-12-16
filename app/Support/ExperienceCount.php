@@ -83,14 +83,17 @@ final class ExperienceCount
             ->where(function ($q) {
                 $q->whereNull('projects.is_cancelled')->orWhere('projects.is_cancelled', false);
             })
-            ->get([
+            // ⚠ モデルにせず軽い行で1件ずつ読む（過去の取込で件数が増え、/staff がメモリ上限で500になった・2026-12-16）。
+            ->toBase()
+            ->select([
                 'assignments.staff_id',
                 'assignments.project_id',
                 'assignments.role',
                 'projects.start_date',
                 'projects.content_names',
                 'projects.project_name',
-            ]);
+            ])
+            ->cursor();
 
         // 集計は PHP 側で行う（コンテンツが JSON の配列なので SQL では数えられない）。
         $acc = [];

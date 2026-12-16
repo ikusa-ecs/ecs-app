@@ -36,13 +36,16 @@ class StaffStatusController extends Controller
      * 稼働指標の一覧を組み立てて返す（スタッフ画面の「稼働状況」タブでも再利用する）。
      * 画面（view）に依存しないので、他のコントローラからも呼べる。
      */
-    public function buildStatus()
+    public function buildStatus(?array $experience = null)
     {
         $today = Carbon::today();
+        $todayStr = $today->toDateString();
         // 対象月＝今日の当月（当月の1日〜末日）。period は '2026-07' の形の月キー。
         $period = $today->format('Y-m');
         $monthStart = $today->copy()->startOfMonth();
         $monthEnd = $today->copy()->endOfMonth();
+        $monthStartStr = $monthStart->toDateString();
+        $monthEndStr = $monthEnd->toDateString();
 
         // 案件ID → date_type（本番/予備日/リハ等）。回数は本番のみ数えるため。
         $projectType = Project::pluck('date_type', 'id');
@@ -57,9 +60,23 @@ class StaffStatusController extends Controller
         // キャンセルされたアサインは数えない（/assign・マイページ・スタッフ画面と同じ扱いにそろえる）。
         // キャンセルになった案件のアサインも数えない（人は記録に残す・2026-10-21 baba）。
         // ここだけ全件を数えていると、同じ人の稼働数・連勤・選ばれた率が他画面とズレるため。
-        $assignsByStaff = Assignment::where('status', '!=', 'キャンセル')->onLiveProject()->get()->groupBy('staff_id');
-        $prefByStaff = ShiftPreference::where('period', $period)->available()->get()->groupBy('staff_id');
-        $appsByStaff = Application::all()->groupBy('staff_id');
+        // ⚠ 全件をモデル（Assignment）で読まない＝必要な3列だけを軽い行で読む。
+        //   過去のアサイン表を取り込んで件数が増え、/staff がメモリ上限（128MB）で500になった（2026-12-16）。
+        //   日付は 'Y-m-d' の文字列にそろえて比べる（文字列でも日付の前後は正しく比べられる）。
+        $assignsByStaff = [];
+        foreach (Assignment::where('status', '!=', 'キャンセル')->onLiveProject()
+            ->toBase()->select(['staff_id', 'project_id', 'date'])->cursor() as $row) {
+            $assignsByStaff[(string) $row->staff_id][] = [
+                'project_id' => (string) $row->project_id,
+                'date' => $row->date ? substr((string) $row->date, 0, 10) : null,
+            ];
+        }
+        $prefCount = ShiftPreference::where('period', $period)->available()
+            ->toBase()->selectRaw('staff_id, count(*) as n')->groupBy('staff_id')->pluck('n', 'staff_id');
+        $appsByStaff = [];
+        foreach (Application::query()->toBase()->select(['staff_id', 'project_id'])->cursor() as $row) {
+            $appsByStaff[(string) $row->staff_id][] = (string) $row->project_id;
+        }
 
         // 退職した人は外す。ただし今月アサインがある人は残す（2026-10-16 baba決定・正本＝Person::inService）。
         $workingThisMonth = Assignment::where('status', '!=', 'キャンセル')->onLiveProject()
@@ -68,39 +85,50 @@ class StaffStatusController extends Controller
 
         // 通算＝アサインから数え直した数（正本＝ExperienceCount・名簿の詳細「通算 ○件」と同じ）。
         // ⚠ 保存された people.experience_count（参考値・本番はほぼ空）は使わない＝全員0で新人扱いになっていた（2026-11-02）。
+        // 名簿（/staff）はもう数えてあるので受け取る＝同じ重い集計を2回しない。
         $people = Person::staff()->inService($workingThisMonth)->get();
-        $experience = ExperienceCount::forMany($people->pluck('id')->all());
+        $experience ??= ExperienceCount::forMany($people->pluck('id')->all());
         $status = $people
             ->sortByDesc(fn (Person $p) => (int) ($experience[$p->id]['projects'] ?? 0))
-            ->map(function (Person $p) use ($today, $monthStart, $monthEnd, $projectType, $eventDays, $assignsByStaff, $prefByStaff, $appsByStaff, $experience) {
-                $myAssigns = $assignsByStaff->get($p->id, collect());
+            ->map(function (Person $p) use ($todayStr, $monthStartStr, $monthEndStr, $projectType, $eventDays, $assignsByStaff, $prefCount, $appsByStaff, $experience) {
+                $myAssigns = $assignsByStaff[(string) $p->id] ?? [];
 
                 // 今月アサイン数（対象月・本番のみ）
-                $month = $myAssigns->filter(function (Assignment $a) use ($monthStart, $monthEnd, $projectType) {
-                    return $a->date
-                        && $a->date->between($monthStart, $monthEnd)
-                        && $projectType->get($a->project_id) === '本番';
-                })->count();
+                $month = 0;
+                $dateSet = [];
+                $lastPast = null;
+                $assignedProjectIds = [];
+                foreach ($myAssigns as $a) {
+                    $d = $a['date'];
+                    $assignedProjectIds[$a['project_id']] = true;
+                    if (! $d) {
+                        continue;
+                    }
+                    $dateSet[$d] = true;
+                    if ($d >= $monthStartStr && $d <= $monthEndStr && $projectType->get($a['project_id']) === '本番') {
+                        $month++;
+                    }
+                    // ご無沙汰（基準日以前で最後にアサインされた日）
+                    if ($d <= $todayStr && ($lastPast === null || $d > $lastPast)) {
+                        $lastPast = $d;
+                    }
+                }
 
                 // 希望日数（対象月の「稼働可/希望」の日数）＝稼働率の分母
-                $want = $prefByStaff->get($p->id, collect())->count();
+                $want = (int) ($prefCount[$p->id] ?? 0);
                 $rate = $want > 0 ? (int) round($month / $want * 100) : null;
 
                 // 最大連勤（全アサイン日で最長連続）
-                $dates = $myAssigns->pluck('date')->filter()
-                    ->map(fn (Carbon $d) => $d->format('Y-m-d'))->unique()->sort()->values();
+                $dates = array_keys($dateSet);
+                sort($dates);
                 $renkin = $this->maxConsecutive($dates);
 
-                // ご無沙汰（基準日以前で最後にアサインされてからの日数）
-                $lastPast = $myAssigns->pluck('date')->filter()
-                    ->filter(fn (Carbon $d) => $d->lte($today))->max();
-                $lastDays = $lastPast ? (int) abs($today->diffInDays($lastPast)) : null;
+                $lastDays = $lastPast ? (int) abs(Carbon::parse($todayStr)->diffInDays(Carbon::parse($lastPast))) : null;
 
                 // 選ばれた率（応募のうち実アサインされた割合）
-                $myApps = $appsByStaff->get($p->id, collect());
-                $applied = $myApps->count();
-                $assignedProjectIds = $myAssigns->pluck('project_id')->unique();
-                $picked = $myApps->filter(fn (Application $a) => $assignedProjectIds->contains($a->project_id))->count();
+                $myApps = $appsByStaff[(string) $p->id] ?? [];
+                $applied = count($myApps);
+                $picked = count(array_filter($myApps, fn ($pid) => isset($assignedProjectIds[$pid])));
 
                 // 活性度（対象月の希望日数 ÷ 本番開催日数）
                 $ratio = $eventDays > 0 ? $want / $eventDays : 0;

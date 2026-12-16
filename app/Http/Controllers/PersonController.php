@@ -485,7 +485,7 @@ class PersonController extends Controller
             ->values();
 
         // 「稼働状況」タブぶんのデータ。計算は StaffStatusController に一本化して再利用する。
-        $status = app(StaffStatusController::class)->buildStatus();
+        $status = app(StaffStatusController::class)->buildStatus($experience);
 
         return view('staff', [
             'people' => $people,
