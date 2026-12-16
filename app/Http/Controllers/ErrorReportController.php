@@ -68,6 +68,28 @@ class ErrorReportController extends Controller
             ->where('created_at', '>=', now()->subDay())
             ->selectRaw('kind, count(*) as n')->groupBy('kind')->pluck('n', 'kind');
 
+        // Claude（朝チェック）が読む形（2026-12-16 小沼さん「ECSのエラーもClaude側でわかるように」）。
+        // Accept: application/json のときだけ。画面の一覧と同じ並び・同じ絞り込み。
+        // ⚠ 中身（detail）は長いことがあるので頭の500字だけ。
+        if ($request->wantsJson()) {
+            return response()->json([
+                'counts24h' => $counts,
+                'rows' => $rows->map(fn (ErrorReport $r) => [
+                    'id' => $r->id,
+                    'kind' => $r->kind,
+                    'label' => ErrorReport::KIND_LABELS[$r->kind] ?? $r->kind,
+                    'message' => $r->message,
+                    'detail' => mb_substr((string) $r->detail, 0, 500),
+                    'url' => $r->url,
+                    'who' => $r->person_name,
+                    'count' => $r->count,
+                    'created_at' => $r->created_at?->toIso8601String(),
+                    'last_seen_at' => $r->last_seen_at?->toIso8601String(),
+                    'resolved_at' => $r->resolved_at?->toIso8601String(),
+                ])->values(),
+            ]);
+        }
+
         return view('error_reports', [
             'rows' => $rows,
             'kind' => $kind,

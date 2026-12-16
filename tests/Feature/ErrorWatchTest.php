@@ -150,6 +150,21 @@ class ErrorWatchTest extends TestCase
         $this->get('/error-reports')->assertDontSee('TypeError: y');
     }
 
+    /** Claude（朝チェック）が読む形＝JSON（2026-12-16）。解決ずみは出ない。 */
+    public function test_list_as_json_for_claude(): void
+    {
+        $u = PersonFactory::new()->create();
+        ErrorWatch::record('js', 'TypeError: z', str_repeat('あ', 800), 'http://localhost/a');
+        $done = ErrorWatch::record('js', 'TypeError: old', null, 'http://localhost/b');
+        $done->forceFill(['resolved_at' => now()])->save();
+
+        $res = $this->actingAsPerson($u)->getJson('/error-reports')->assertOk();
+        $res->assertJsonPath('rows.0.message', 'TypeError: z');
+        $res->assertJsonPath('rows.0.label', '画面のプログラムが止まった');
+        $res->assertJsonCount(1, 'rows');
+        $this->assertSame(500, mb_strlen($res->json('rows.0.detail')));
+    }
+
     public function test_layout_has_the_bug_button_and_watcher(): void
     {
         $u = PersonFactory::new()->create();
