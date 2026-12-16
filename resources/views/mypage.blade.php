@@ -88,6 +88,14 @@
     /* カレンダー表示（出勤可能日画面の作りを踏襲） */
     .mp-cal { display: none; }
     .mp-cal.show { display: block; }
+    /* 月の移動ボタン（2026-12-16） */
+    .mp-mon-btn {
+      border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px;
+      padding: 5px 12px; font-size: 14px; font-weight: 700; cursor: pointer; line-height: 1.2;
+    }
+    .mp-mon-btn:hover { background: var(--brand-soft); }
+    .mp-cal-nav { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 8px; }
+    .mp-cal-nav strong { font-size: 17px; min-width: 9em; text-align: center; color: var(--ink); }
     .mp-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
     .mp-cal-grid .dow { text-align: center; font-size: 12px; color: var(--muted); padding-bottom: 4px; font-weight: 600; }
     .mp-cal-grid .dow.sat { color: var(--brand-ink); }
@@ -439,7 +447,10 @@
       <div class="panel mp-wrap" style="margin-top:12px;">
         <div class="mp-filter">
           <label for="monthFilter">月で絞り込み：</label>
+          <!-- 左右のボタンでも月を移動（2026-12-16 babaさん🐞「カレンダーアプリのように」）。正本 shiftMonth()。 -->
+          <button type="button" class="mp-mon-btn" onclick="shiftMonth(-1)" title="前の月">‹</button>
           <select id="monthFilter" onchange="render()"></select>
+          <button type="button" class="mp-mon-btn" onclick="shiftMonth(1)" title="次の月">›</button>
           <span class="note">「アサインされた案件」「営業担当の案件」の両方に効きます</span>
         </div>
       </div>
@@ -472,6 +483,11 @@
 
         <!-- カレンダー表示 -->
         <div class="mp-cal" id="asgCalView">
+          <div class="mp-cal-nav">
+            <button type="button" class="mp-mon-btn" onclick="shiftMonth(-1)">‹ 前の月</button>
+            <strong id="asgCalTitle"></strong>
+            <button type="button" class="mp-mon-btn" onclick="shiftMonth(1)">次の月 ›</button>
+          </div>
           <div class="mp-cal-legend">
             <span class="lg lg-big">大型</span>
             <span class="lg lg-real">リアル</span>
@@ -1283,6 +1299,7 @@
 
   function renderAsgCalendar() {
     const { y, m } = asgCalMonth();
+    document.getElementById('asgCalTitle').textContent = y + '年' + m + '月';
     const grid = document.getElementById('asgCalGrid');
     const dayMap = asgByDay(y, m);
     const stayMap = asgStayByDay(y, m);
@@ -1325,6 +1342,24 @@
       '</div>';
     }
     grid.innerHTML = html;
+  }
+
+  // 左右のボタンで月を1つ前／次へ（2026-12-16 babaさん）。月のプルダウンと同じ値を動かす＝リスト・営業担当・カレンダーみな同じ月になる。
+  // 「すべての月」のときは、いまカレンダーに出ている月から動かす。
+  // 案件の無い月はプルダウンに無いので、そのときは選択肢を1つ足してから選ぶ（その月は「ありません」と出る）。
+  function shiftMonth(delta) {
+    const { y, m } = asgCalMonth();
+    const d = new Date(y, m - 1 + delta, 1);
+    const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    const sel = document.getElementById('monthFilter');
+    if (!Array.from(sel.options).some(o => o.value === key)) {
+      const opt = document.createElement('option');
+      opt.value = key;
+      opt.textContent = monthLabel(key);
+      sel.appendChild(opt);
+    }
+    sel.value = key;
+    render();
   }
 
   // リスト／カレンダーの表示切替
