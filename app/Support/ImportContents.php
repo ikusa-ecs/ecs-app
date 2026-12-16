@@ -42,6 +42,8 @@ final class ImportContents
     public function resolve(string $raw): array
     {
         $raw = trim($raw);
+        // 頭の「【リアル】」「【オンライン】」は実施形態の印＝コンテンツ名ではない（2026-12-16 大阪の表。外さないと台帳に当たらない）。
+        $raw = trim((string) preg_replace('/^(?:【(?:リアル|オンライン|ハイブリッド)[^】]{0,6}】\s*)+/u', '', $raw));
         if ($raw === '') {
             return ['ids' => [], 'names' => [], 'unknown' => []];
         }

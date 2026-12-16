@@ -32,11 +32,18 @@ final class PersonLookup
      * **その人だけ「名簿に見つかりません」になり、アサインが丸ごと落ちる**。
      * 照合のときだけ落とす（名簿に保存する名前は触らない）。
      */
-    private const NAME_MARKS = ['★', '☆', '◎', '●', '○', '◯', '▲', '△', '▼', '▽', '■', '□', '◆', '◇', '※', '*'];
+    // 「【社】」＝大阪のアサイン表で社員の名前の頭に付く印（2026-12-16 小沼さん・大阪の取込で社員50人が名簿に無いになった）。
+    private const NAME_MARKS = ['【社】', '★', '☆', '◎', '●', '○', '◯', '▲', '△', '▼', '▽', '■', '□', '◆', '◇', '※', '*'];
+
+    /**
+     * 照合のときだけ同じ字とみなす異体字（2026-12-16）。表は「塩崎」、名簿は「塩﨑」のようにずれる。
+     * ⚠ 名簿に保存する名前は変えない（displayName は触らない）。
+     */
+    private const SAME_CHARS = ['﨑' => '崎', '髙' => '高', '𠮷' => '吉', '濵' => '浜', '濱' => '浜', '邊' => '辺', '邉' => '辺'];
 
     public static function normName(string $name): string
     {
-        return ChatworkIds::normName(str_replace(self::NAME_MARKS, '', $name));
+        return strtr(ChatworkIds::normName(str_replace(self::NAME_MARKS, '', $name)), self::SAME_CHARS);
     }
 
     /**
