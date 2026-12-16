@@ -41,22 +41,25 @@ class BirthDateTest extends TestCase
 
     // ===== 初回の初期設定 =====
 
-    public function test_onboarding_requires_birth_date_for_staff_only(): void
+    public function test_onboarding_requires_birth_date_for_staff_and_employee(): void
     {
         $me = $this->person('S-BD1', 'staff', 'staff', ['must_onboard' => true]);
         $this->actingAsPerson($me)->post('/onboarding', $this->onboardingInput($me))
             ->assertSessionHasErrors('birth_date');
         $this->assertTrue((bool) $me->fresh()->must_onboard, 'スタッフは生年月日なしでは先へ進めない');
 
-        // 社員の生年月日はECSでは持たない（管理部門だけが把握・2026-12-09 小沼さん）＝聞かない・送られても保存しない。
+        // 社員も必須（12/16 小沼さん＝社員にも広げた）。
         $emp = $this->person('E-BD1', 'employee', 'employee', ['must_onboard' => true]);
         $html = $this->actingAsPerson($emp)->get('/onboarding')->assertOk()->getContent();
-        $this->assertStringNotContainsString('name="birth_y"', $html, '社員の初期設定に生年月日の欄が出ている');
+        $this->assertStringContainsString('name="birth_y"', $html, '社員の初期設定に生年月日の欄が出ていない');
+        $this->actingAsPerson($emp)->post('/onboarding', $this->onboardingInput($emp))
+            ->assertSessionHasErrors('birth_date');
+        $this->assertTrue((bool) $emp->fresh()->must_onboard, '社員も生年月日なしでは先へ進めない');
         $this->actingAsPerson($emp)->post('/onboarding', $this->onboardingInput($emp, [
             'birth_y' => '1990', 'birth_m' => '1', 'birth_d' => '1',
         ]))->assertSessionHasNoErrors();
-        $this->assertFalse((bool) $emp->fresh()->must_onboard, '社員は生年月日なしで先へ進める');
-        $this->assertNull($emp->fresh()->birth_date, '社員の生年月日が保存されている');
+        $this->assertFalse((bool) $emp->fresh()->must_onboard);
+        $this->assertSame('1990-01-01', $emp->fresh()->birth_date?->format('Y-m-d'));
     }
 
     public function test_onboarding_saves_birth_date_from_three_selects(): void
@@ -162,14 +165,14 @@ class BirthDateTest extends TestCase
         $html = $this->actingAsPerson($me)->get('/profile')->assertOk()->getContent();
         $this->assertMatchesRegularExpression('/<option value="1988" selected/', $html, '/profile に保存済みの年が選ばれている');
 
-        // 社員のマイプロフィール・マイページには生年月日の欄を出さない（社員はECSでは持たない）。
+        // 社員も本人が入れられる（12/16 社員にも広げた）。
         $emp = $this->person('E-BD8', 'employee', 'employee');
         foreach (['/profile', '/mypage'] as $url) {
             $html = $this->actingAsPerson($emp)->get($url)->assertOk()->getContent();
-            $this->assertStringNotContainsString('name="birth_y"', $html, "社員の {$url} に生年月日の欄が出ている");
+            $this->assertStringContainsString('name="birth_y"', $html, "社員の {$url} に生年月日の欄が出ていない");
         }
         $this->actingAsPerson($emp)->post('/profile/basic', ['name' => $emp->name, 'birth_y' => '1990', 'birth_m' => '1', 'birth_d' => '1']);
-        $this->assertNull($emp->fresh()->birth_date, '社員の生年月日が保存されている');
+        $this->assertSame('1990-01-01', $emp->fresh()->birth_date?->format('Y-m-d'), '社員の生年月日が保存されない');
     }
 
     public function test_staff_portal_profile_saves_and_keeps_birth_date(): void
@@ -237,18 +240,33 @@ class BirthDateTest extends TestCase
             ->assertOk()->assertJson(['ok' => true, 'birth_date' => '1985-06-15']);
     }
 
-    public function test_employee_birth_date_is_not_kept_in_ecs(): void
+    public function test_admin_can_read_and_save_employee_birth_date_on_employee_list(): void
     {
-        // 社員の生年月日はECSでは持たない（管理部門だけが把握・2026-12-09 小沼さん）。
+        // 12/16 社員にも広げた（小沼さん）。社員名簿の詳細で管理者以上が見る・直す。
         $admin = $this->person('E-BD13', 'employee', 'manager');
-        $emp = $this->person('E-BD14', 'employee', 'employee');
+        $emp = $this->person('E-BD14', 'employee', 'employee', ['hire_date' => '2020-04-01']);
 
+        $this->assertStringContainsString('birthDateAdminTpl', $this->actingAsPerson($admin)->get('/employees')->getContent(), '社員名簿に生年月日の欄が出ていない');
         $this->actingAsPerson($admin)->postJson("/employees/{$emp->id}/profile", [
             'birth_y' => '1979', 'birth_m' => '11', 'birth_d' => '3',
         ])->assertOk();
-        $this->assertNull($emp->fresh()->birth_date, '社員名簿から社員の生年月日が保存されている');
-        $this->actingAsPerson($admin)->getJson("/people/{$emp->id}/birth-date")->assertStatus(404);
-        $this->assertStringNotContainsString('birthDateAdminTpl', $this->actingAsPerson($admin)->get('/employees')->getContent(), '社員名簿に生年月日の欄が出ている');
+        $this->assertSame('1979-11-03', $emp->fresh()->birth_date?->format('Y-m-d'));
+        $this->assertSame('2020-04-01', $emp->fresh()->hire_date?->format('Y-m-d'), '入社年月日が消えた');
+        $this->actingAsPerson($admin)->getJson("/people/{$emp->id}/birth-date")
+            ->assertOk()->assertJson(['birth_date' => '1979-11-03']);
+
+        // 空で送られても消さない。
+        $this->actingAsPerson($admin)->postJson("/employees/{$emp->id}/profile", ['height' => '170'])->assertOk();
+        $this->assertSame('1979-11-03', $emp->fresh()->birth_date?->format('Y-m-d'));
+
+        // 管理者でない社員は、他の社員の生年月日を見る・直すことはできない。
+        $other = $this->person('E-BD14b', 'employee', 'employee');
+        $this->actingAsPerson($other)->getJson("/people/{$emp->id}/birth-date")->assertStatus(403);
+        $this->actingAsPerson($other)->postJson("/employees/{$emp->id}/profile", [
+            'birth_y' => '1980', 'birth_m' => '1', 'birth_d' => '1',
+        ])->assertStatus(403);
+        $this->assertSame('1979-11-03', $emp->fresh()->birth_date?->format('Y-m-d'));
+        $this->assertStringNotContainsString('birthDateAdminTpl', $this->actingAsPerson($other)->get('/employees')->getContent(), '管理者でない人に生年月日の欄が出ている');
     }
 
     public function test_plain_employee_cannot_read_or_write_others_birth_date(): void
