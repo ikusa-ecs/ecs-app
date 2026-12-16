@@ -39,6 +39,12 @@ final class PersonLookup
      * 照合のときだけ同じ字とみなす異体字（2026-12-16）。表は「塩崎」、名簿は「塩﨑」のようにずれる。
      * ⚠ 名簿に保存する名前は変えない（displayName は触らない）。
      */
+    /**
+     * アサイン表であだ名で書かれる人（2026-12-16 小沼さん・大阪の表）。あだ名 => 名簿の氏名。
+     * ⚠ 名簿に同じ名前の人がいれば、そちらが先（あだ名は使わない）。
+     */
+    private const NAME_ALIASES = ['たまこ' => '小山内 潤子'];
+
     private const SAME_CHARS = ['﨑' => '崎', '髙' => '高', '𠮷' => '吉', '濵' => '浜', '濱' => '浜', '邊' => '辺', '邉' => '辺'];
 
     public static function normName(string $name): string
@@ -75,6 +81,15 @@ final class PersonLookup
                 }
                 $map[$key][] = ['id' => $p->id, 'name' => $p->name];
             });
+
+        // アサイン表で名前のかわりに書かれるあだ名（同じ名前の人が名簿にいなければ、その人として引く）。
+        foreach (self::NAME_ALIASES as $alias => $real) {
+            $a = self::normName($alias);
+            $r = self::normName($real);
+            if (! isset($map[$a]) && isset($map[$r])) {
+                $map[$a] = $map[$r];
+            }
+        }
 
         return $map;
     }

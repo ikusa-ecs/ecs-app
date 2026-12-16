@@ -30,6 +30,14 @@ class OsakaSheetNamesTest extends TestCase
         $this->assertSame('山田 桜', PersonLookup::displayName('【社】山田 桜'), '登録する名前にも【社】は残さない');
     }
 
+    public function test_nickname_in_sheet_is_matched(): void
+    {
+        $tamako = PersonFactory::new()->create(['name' => '小山内 潤子']);
+        $index = PersonLookup::index();
+
+        $this->assertSame([$tamako->id], PersonLookup::resolveNames('【社】たまこ', $index)['ids']);
+    }
+
     public function test_format_mark_is_removed_before_matching_content(): void
     {
         Content::create(['id' => 'CT-1', 'content_name' => 'チャンバラ合戦', 'active' => true]);
