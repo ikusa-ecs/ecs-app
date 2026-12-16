@@ -629,7 +629,7 @@ class PastProjectImportController extends Controller
                     $this->countFor($get, $info['name'], $info['count']));
                 $target = SheetDiff::target($found, $edit);
                 $kept = $this->keepOnUpdate($target, $attrs, $info['name'], $get);
-                $diff = SheetDiff::forCase($kept, $target, $assignments, $info['date']);
+                $diff = SheetDiff::forCase($kept, $target, $assignments, $info['date'], ! empty($edit['addOnly']));
                 // この取込でECSの案件がキャンセルになるか（2026-11-16）。すでにキャンセルの案件は出さない
                 // （毎朝「キャンセルになります」と出続けないように）。
                 $willCancel = ($kept['is_cancelled'] ?? false) === true && ! ($target && $target->is_cancelled);
@@ -1286,6 +1286,8 @@ class PastProjectImportController extends Controller
             $crossPlan = $crossKind !== '' ? self::crossPlan($get('拠点間の元'), $get('拠点間の先'), $office, $shareOffice) : null;
 
             $isFuture = $mode === self::MODE_FUTURE;
+            // 「人を足すだけ」＝消さない・今いる人の行は書き換えない（2026-12-16 小沼さん）。
+            $addOnly = ! empty($edit['addOnly']);
 
             // ECSの案件IDをアサイン表へ書き戻すための目印（2026-09-15 baba要望）。
             // 「どの列の案件が、ECSのどのIDになったか」をここで拾って、あとで受信箱に残す。
@@ -1293,7 +1295,7 @@ class PastProjectImportController extends Controller
             $sheetIdHere = $entry['sheetId'] ?? null;
 
             DB::transaction(function () use ($existing, $attrs, $date, $assignments, $assignStatus, $isFuture,
-                $crossKind, $crossPlan, $shareOffice, $office, $seriesCol, $sheetIdHere, &$idChanges, &$created, &$updated, &$assignCount, &$shared,
+                $crossKind, $crossPlan, $shareOffice, $office, $seriesCol, $sheetIdHere, $addOnly, &$idChanges, &$created, &$updated, &$assignCount, &$shared,
                 &$idsByColumn, &$needParent) {
                 if ($existing) {
                     // ⚠ 公開の状態（staff_published）は、読み込み直しでは触らない（2026-08-28 baba報告）。
@@ -1376,7 +1378,7 @@ class PastProjectImportController extends Controller
                 // その案件のこの取込ぶんは作り直す（取り込み直しで二重にならないように）。
                 // ⚠ 消すのは「この取込が入れる役割」で、しかも「この日」だけ。
                 //   他の画面で入れた役割や、同じ案件の別の日は消さない。
-                $roles = array_values(array_unique(array_column($assignments, 'role')));
+                $roles = $addOnly ? [] : array_values(array_unique(array_column($assignments, 'role')));
                 // 消す前に「確定していた人」を覚えておく（2026-10-08 baba「確定してた人も仮になっちゃうのはやめてほしい」）。
                 // ⚠ 作り直すと、ECSで確定にした人までシートの取込で「仮」に戻っていた。
                 //   シートにまだ並んでいる人は、確定と「誰がいつ確定したか」をそのまま引き継ぐ。
@@ -1414,6 +1416,9 @@ class PastProjectImportController extends Controller
                         ->where('staff_id', $a['id'])
                         ->whereDate('date', $date)
                         ->first();
+                    if ($row && $addOnly) {
+                        continue;   // 足すだけ＝もういる人はECSのまま（役割・備考・状態を変えない）
+                    }
                     if ($row) {
                         // 確定している人は仮に戻さない（役割だけシートに合わせる）。
                         $status = $row->status === '確定' ? '確定' : $assignStatus;
@@ -1946,6 +1951,12 @@ class PastProjectImportController extends Controller
                     }
                 }
                 $clean['only'] = array_values(array_unique($only));
+            }
+            // 「人を足すだけ」（2026-12-16 小沼さん・大阪の表）。ECSにいる人は外さない・役割も備考も変えない。
+            // ⚠ 案件の項目には触らない＝only は「スタッフ」だけにそろえる（上書きする案件が要る）。
+            if (! empty($edit['addOnly'])) {
+                $clean['addOnly'] = true;
+                $clean['only'] = ['staff'];
             }
             // 手でつなぐECSの案件ID（2026-09-29）。
             // ⚠ 形がおかしくても捨てない＝linkIdFor で「見つかりません」と止める（黙って新しい案件にしない）。

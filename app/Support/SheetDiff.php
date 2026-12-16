@@ -85,6 +85,12 @@ final class SheetDiff
     /** 氏名の控え（ID => 氏名）。同じ人を何度も引かないための覚え書き。 */
     private static array $names = [];
 
+    /** 名前の覚え置きを空にする（テストのはじめに使う＝前のテストの名簿が残らないように・2026-12-16）。 */
+    public static function forgetNames(): void
+    {
+        self::$names = [];
+    }
+
     /**
      * 取込先の案件を決める（見つかった候補のうち、実際に上書きされるもの）。
      *
@@ -120,7 +126,7 @@ final class SheetDiff
      * @return array{kind: string, changes: list<array{label: string, was: string, now: string}>,
      *               people: array{add: list<string>, remove: list<string>, role: list<string>, swap: list<string>, remark: list<string>}}
      */
-    public static function forCase(array $attrs, ?Project $existing, array $assignments, ?string $date): array
+    public static function forCase(array $attrs, ?Project $existing, array $assignments, ?string $date, bool $addOnly = false): array
     {
         $empty = ['add' => [], 'remove' => [], 'role' => [], 'swap' => [], 'remark' => []];
 
@@ -149,7 +155,8 @@ final class SheetDiff
 
         $people = $date === null
             ? $empty
-            : self::peopleDiff((string) $existing->id, $date, $assignments);
+            : ($addOnly ? self::addOnlyDiff((string) $existing->id, $date, $assignments)
+                : self::peopleDiff((string) $existing->id, $date, $assignments));
 
         $moved = $changes !== [] || $people['add'] !== [] || $people['remove'] !== [] || $people['role'] !== [] || $people['swap'] !== []
             || $people['remark'] !== [];
@@ -171,6 +178,26 @@ final class SheetDiff
      * @param  list<array{id: string, role: string, remark?: string}>  $assignments
      * @return array{add: list<string>, remove: list<string>, role: list<string>, swap: list<string>, remark: list<string>}
      */
+    private static function addOnlyDiff(string $projectId, string $date, array $assignments): array
+    {
+        // 「足すだけ」（2026-12-16 小沼さん・大阪の表）＝ECSにいる人は外さない・役割も備考も変えない。
+        // 増えるのは「その日のその案件に、まだどの役割でも入っていない人」だけ（取込と同じ判定）。
+        $have = Assignment::where('project_id', $projectId)->whereDate('date', $date)
+            ->pluck('staff_id')->map(fn ($v) => (string) $v)->flip()->all();
+        $add = [];
+        $seen = [];
+        foreach ($assignments as $a) {
+            $id = (string) $a['id'];
+            if (isset($have[$id]) || isset($seen[$id])) {
+                continue;
+            }
+            $seen[$id] = true;
+            $add[] = self::personLabel($id).'（'.AssignmentRole::label((string) $a['role']).'）';
+        }
+
+        return ['add' => $add, 'remove' => [], 'role' => [], 'swap' => [], 'remark' => []];
+    }
+
     private static function peopleDiff(string $projectId, string $date, array $assignments): array
     {
         $now = [];

@@ -1096,6 +1096,38 @@ class PastProjectImportTest extends TestCase
         $this->assertSame(5, $p->required_count);
     }
 
+    /** 「人を足すだけ」（addOnly）は、ECSにいる人を外さずに、表の人を足す（2026-12-16 大阪のヘルプ）。 */
+    public function test_add_only_keeps_existing_people_and_adds_new_ones(): void
+    {
+        $this->staff('S-001', '鈴木 彩');
+        $this->staff('S-002', '佐藤 花');
+        $this->actingAsPerson($this->manager())->post('/past-import', [
+            'csv' => $this->csv([$this->row([20 => '20', 50 => '鈴木 彩'])]),
+        ])->assertRedirect('/past-import');
+        $this->assertSame(1, Assignment::count());
+        $before = Assignment::firstOrFail();
+        $before->update(['remark' => 'ECSで書いた備考']);
+
+        // 下見：入れ替わり（swap）ではなく「増える」だけが出る。
+        $pv = $this->actingAsPerson($this->manager())->post('/past-import/preview', [
+            'csv' => $this->csv([$this->row([20 => '30', 50 => '佐藤 花'])]),
+            'edits' => json_encode([0 => ['addOnly' => true]]),
+        ])->assertOk()->json();
+        $people = $pv['rows'][0]['diff']['people'];
+        $this->assertSame([], $people['swap']);
+        $this->assertSame([], $people['remove']);
+        $this->assertCount(1, $people['add']);
+
+        $this->actingAsPerson($this->manager())->post('/past-import', [
+            'csv' => $this->csv([$this->row([20 => '30', 50 => '佐藤 花'])]),
+            'edits' => json_encode([0 => ['addOnly' => true]]),
+        ])->assertRedirect('/past-import');
+
+        $this->assertSame(2, Assignment::count(), '鈴木さんは残り、佐藤さんが増えること');
+        $this->assertSame('ECSで書いた備考', $before->fresh()->remark, 'いた人の備考は変えないこと');
+        $this->assertSame(20, Project::firstOrFail()->guest_count, '案件の項目には触らないこと');
+    }
+
     /** 「項目だけ入れる」は新しい案件を作らない（上書きする案件が無ければ止める）。 */
     public function test_only_never_creates_a_new_project(): void
     {

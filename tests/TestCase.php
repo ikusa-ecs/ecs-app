@@ -7,6 +7,13 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // 取込の差分が覚えている名前（static）を毎回空にする。残ると別のテストの人の名前が出る（2026-12-16）。
+        \App\Support\SheetDiff::forgetNames();
+    }
+
     /**
      * 「この人でログイン中＋メール2段階認証（OTP）も確認済み」の状態を作る。
      *
