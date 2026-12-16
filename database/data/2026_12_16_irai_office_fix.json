@@ -1,0 +1,3444 @@
+[
+ {
+  "id": "P-2023-0445",
+  "no": "20",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0457",
+  "no": "19",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0459",
+  "no": "22",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0478",
+  "no": "17",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0479",
+  "no": "18",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0480",
+  "no": "29",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0492",
+  "no": "27",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0494",
+  "no": "31",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0501",
+  "no": "28",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0508",
+  "no": "23",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0522",
+  "no": "32",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0528",
+  "no": "30",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0538",
+  "no": "36",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0011",
+  "no": "38",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0010",
+  "no": "43",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0071",
+  "no": "45",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0109",
+  "no": "53",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0119",
+  "no": "44",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0120",
+  "no": "48",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0115",
+  "no": "46",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0123",
+  "no": "51",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0137",
+  "no": "50",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0154",
+  "no": "55",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0157",
+  "no": "57",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0158",
+  "no": "58",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0160",
+  "no": "59",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0169",
+  "no": "73",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0177",
+  "no": "63",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0188",
+  "no": "65",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0190",
+  "no": "66",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0213",
+  "no": "68・74",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0235",
+  "no": "86",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0228",
+  "no": "70",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0233",
+  "no": "71",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0234",
+  "no": "72",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0263",
+  "no": "89",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0266",
+  "no": "79",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0281",
+  "no": "90",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0554",
+  "no": "91",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0561",
+  "no": "100",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0580",
+  "no": "99",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0611",
+  "no": "80",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0617",
+  "no": "106",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0620",
+  "no": "107",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り",
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0625",
+  "no": "101",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0635",
+  "no": "105",
+  "office_before": "名古屋",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0646",
+  "no": "83",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0656",
+  "no": "108",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0657",
+  "no": "109",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0662",
+  "no": "110",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り",
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0666",
+  "no": "119",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0674",
+  "no": "96",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0684",
+  "no": "127",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0692",
+  "no": "111",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0302",
+  "no": "120",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0306",
+  "no": "121",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0308",
+  "no": "102",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0319",
+  "no": "125",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り",
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0326",
+  "no": "122",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0331",
+  "no": "123",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0333",
+  "no": "134",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0336",
+  "no": "135",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0348",
+  "no": "136",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り",
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0356",
+  "no": "137",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り",
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0365",
+  "no": "103",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0372",
+  "no": "126",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2023-0401",
+  "no": "142",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0402",
+  "no": "143",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2023-0431",
+  "no": "139",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0744",
+  "no": "147",
+  "office_before": "名古屋",
+  "shares_before": {
+   "東京": "ヘルプ"
+  },
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0743",
+  "no": "145",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0049",
+  "no": "163",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0764",
+  "no": "160",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0071",
+  "no": "161",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0766",
+  "no": "155",
+  "office_before": "名古屋",
+  "shares_before": {
+   "東京": "ヘルプ"
+  },
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0084",
+  "no": "167・184",
+  "office_before": "名古屋",
+  "shares_before": {
+   "東京": "ヘルプ"
+  },
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0879",
+  "no": "188",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0885",
+  "no": "164",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0897",
+  "no": "200",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0898",
+  "no": "202",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0899",
+  "no": "204",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0900",
+  "no": "206",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0907",
+  "no": "176",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0915",
+  "no": "190",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0919",
+  "no": "208",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0931",
+  "no": "182",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0103",
+  "no": "226",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0110",
+  "no": "222",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0778",
+  "no": "214",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-1101",
+  "no": "238",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0160",
+  "no": "240",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0170",
+  "no": "242",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り",
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0197",
+  "no": "230",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0191",
+  "no": "244",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "ヘルプ"
+  },
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1023",
+  "no": "236",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0207",
+  "no": "232",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0241",
+  "no": "264",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0257",
+  "no": "248",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-1028",
+  "no": "252",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0264",
+  "no": "258",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り",
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0294",
+  "no": "280",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0302",
+  "no": "268",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0304",
+  "no": "294",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-1041",
+  "no": "314",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0323",
+  "no": "276",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0327",
+  "no": "318",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1047",
+  "no": "256",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1048",
+  "no": "292",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1049",
+  "no": "300",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-1051",
+  "no": "274",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0392",
+  "no": "324",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0406",
+  "no": "328",
+  "office_before": "名古屋",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0428",
+  "no": "282",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "福岡",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0825",
+  "no": "320",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0443",
+  "no": "329",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0445",
+  "no": "330",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0448",
+  "no": "284",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "福岡",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1125",
+  "no": "343",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "ヘルプ",
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1135",
+  "no": "346",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "福岡": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0479",
+  "no": "302",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "ヘルプ"
+  },
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0484",
+  "no": "331",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0514",
+  "no": "351",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0515",
+  "no": "352",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1074",
+  "no": "336",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1078",
+  "no": "340",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0547",
+  "no": "354",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1161",
+  "no": "349",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "巻き取り",
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-1164",
+  "no": "310",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "福岡",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1167",
+  "no": "356",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1172",
+  "no": "344・365",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-1179",
+  "no": "304",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0578",
+  "no": "357",
+  "office_before": "名古屋",
+  "shares_before": {
+   "東京": "ヘルプ"
+  },
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1183",
+  "no": "361",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-1083",
+  "no": "364",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1084",
+  "no": "335",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1086",
+  "no": "358",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0593",
+  "no": "362",
+  "office_before": "福岡",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0620",
+  "no": "347",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0613",
+  "no": "355",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り",
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-1089",
+  "no": "359",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0630",
+  "no": "338",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り",
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0636",
+  "no": "360",
+  "office_before": "名古屋",
+  "shares_before": {
+   "東京": "ヘルプ"
+  },
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0640",
+  "no": "350",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0857",
+  "no": "342",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-1212",
+  "no": "378",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0867",
+  "no": "373",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-1221",
+  "no": "375",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2024-0690",
+  "no": "379",
+  "office_before": "福岡",
+  "shares_before": {
+   "東京": "ヘルプ"
+  },
+  "office_after": "福岡",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2024-0710",
+  "no": "381",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0009",
+  "no": "377",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1038",
+  "no": "382",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1413",
+  "no": "398",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0037",
+  "no": "383",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1041",
+  "no": "386",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0040",
+  "no": "387",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0056",
+  "no": "395",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0058",
+  "no": "385",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0067",
+  "no": "388",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0069",
+  "no": "393",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0080",
+  "no": "399",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0085",
+  "no": "391",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0109",
+  "no": "392",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0117",
+  "no": "389",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り",
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0143",
+  "no": "407",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0159",
+  "no": "426",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0195",
+  "no": "405",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1461",
+  "no": "425",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1464",
+  "no": "424",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0954",
+  "no": "398",
+  "office_before": "大阪",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1465",
+  "no": "429",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "福岡",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1067",
+  "no": "434",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0963",
+  "no": "427",
+  "office_before": "福岡",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1478",
+  "no": "449",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "福岡": "巻き取り",
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0204",
+  "no": "454",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0207",
+  "no": "455",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0212",
+  "no": "411",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0234",
+  "no": "465",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0244",
+  "no": "408",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1509",
+  "no": "436",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0250",
+  "no": "459",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0256",
+  "no": "462",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0267",
+  "no": "461",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1087",
+  "no": "464",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1088",
+  "no": "458",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1225",
+  "no": "460",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "福岡",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1099",
+  "no": "469",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0301",
+  "no": "472",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1105",
+  "no": "440",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0320",
+  "no": "481",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "福岡": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0317",
+  "no": "482",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "福岡": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1106",
+  "no": "441",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0323",
+  "no": "474",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0321",
+  "no": "484",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0326",
+  "no": "478",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0334",
+  "no": "491",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0338",
+  "no": "477",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0341",
+  "no": "483",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0340",
+  "no": "485",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0344",
+  "no": "473",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0371",
+  "no": "493",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0370",
+  "no": "443",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0372",
+  "no": "494",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0373",
+  "no": "495",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0394",
+  "no": "502",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "ヘルプ",
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0397",
+  "no": "492",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "福岡",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0396",
+  "no": "497",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0405",
+  "no": "511",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0414",
+  "no": "512",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1128",
+  "no": "480",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0437",
+  "no": "519",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "福岡",
+  "shares_after": {
+   "名古屋": "ヘルプ",
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0445",
+  "no": "524",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1275",
+  "no": "508",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0450",
+  "no": "525",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0454",
+  "no": "500",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "福岡",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0452",
+  "no": "504",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0490",
+  "no": "503",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0499",
+  "no": "522",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0492",
+  "no": "526",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1281",
+  "no": "535",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0517",
+  "no": "521",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0526",
+  "no": "523",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1149",
+  "no": "517",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "福岡": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1150",
+  "no": "532",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0554",
+  "no": "537",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0564",
+  "no": "529",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0571",
+  "no": "534",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0568",
+  "no": "539",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0578",
+  "no": "538",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0590",
+  "no": "445",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1165",
+  "no": "501",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0591",
+  "no": "513",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1017",
+  "no": "554",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0640",
+  "no": "541",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0646",
+  "no": "549",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0658",
+  "no": "546",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0667",
+  "no": "566",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "福岡",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0679",
+  "no": "544",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1024",
+  "no": "555",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1025",
+  "no": "557",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1026",
+  "no": "558",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1329",
+  "no": "569",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0703",
+  "no": "547",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1170",
+  "no": "545",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0748",
+  "no": "527",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1352",
+  "no": "568",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "福岡": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0760",
+  "no": "552",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0777",
+  "no": "572",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0779",
+  "no": "581",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1186",
+  "no": "567",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0799",
+  "no": "575",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1370",
+  "no": "585",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-0817",
+  "no": "548",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0830",
+  "no": "576",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-1388",
+  "no": "561",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0880",
+  "no": "565",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0888",
+  "no": "507",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2025-0892",
+  "no": "584",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2025-1392",
+  "no": "587",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0512",
+  "no": "574",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0519",
+  "no": "592",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0535",
+  "no": "586",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0540",
+  "no": "601",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0547",
+  "no": "600",
+  "office_before": "名古屋",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-1159",
+  "no": "588",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0569",
+  "no": "598",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0584",
+  "no": "620",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0593",
+  "no": "606",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1360",
+  "no": "608",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0609",
+  "no": "612",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0618",
+  "no": "621",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0633",
+  "no": "628",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1179",
+  "no": "630",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1185",
+  "no": "626",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "福岡": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0748",
+  "no": "636",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "福岡",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1197",
+  "no": "648",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0773",
+  "no": "638",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0775",
+  "no": "646",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "福岡",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0774",
+  "no": "647",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "福岡",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0794",
+  "no": "624",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0829",
+  "no": "641",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1413",
+  "no": "639",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0865",
+  "no": "653",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1221",
+  "no": "654",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0876",
+  "no": "617",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0877",
+  "no": "664",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1314",
+  "no": "662",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-1226",
+  "no": "663",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-1231",
+  "no": "680",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0931",
+  "no": "672",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0925",
+  "no": "678",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1242",
+  "no": "659",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1447",
+  "no": "695",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1048",
+  "no": "706",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-1051",
+  "no": "696",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1062",
+  "no": "692",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-1070",
+  "no": "675",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1252",
+  "no": "698",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-1254",
+  "no": "699",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-1083",
+  "no": "691",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-1088",
+  "no": "669",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1089",
+  "no": "687",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1087",
+  "no": "700",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "福岡",
+  "shares_after": {
+   "東京": "巻き取り",
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0183",
+  "no": "684",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0196",
+  "no": "715",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-1279",
+  "no": "736",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ",
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0207",
+  "no": "720",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "福岡": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0213",
+  "no": "728",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0225",
+  "no": "693",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0229",
+  "no": "719",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り",
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0232",
+  "no": "679",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0007",
+  "no": "729",
+  "office_before": "東京",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1288",
+  "no": "743",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-1512",
+  "no": "689",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1293",
+  "no": "726",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-1297",
+  "no": "750",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-1299",
+  "no": "・740",
+  "office_before": "名古屋",
+  "shares_before": {},
+  "office_after": "名古屋",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-1534",
+  "no": "731",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "福岡": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1540",
+  "no": "754",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "札幌",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0107",
+  "no": "673",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0489",
+  "no": "755",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0494",
+  "no": "777",
+  "office_before": "福岡",
+  "shares_before": {
+   "東京": "ヘルプ"
+  },
+  "office_after": "福岡",
+  "shares_after": {
+   "東京": "ヘルプ",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-1565",
+  "no": "771",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0499",
+  "no": "764",
+  "office_before": "名古屋",
+  "shares_before": {
+   "東京": "巻き取り"
+  },
+  "office_after": "名古屋",
+  "shares_after": {
+   "東京": "巻き取り",
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0379",
+  "no": "748",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0458",
+  "no": "688",
+  "office_before": "名古屋",
+  "shares_before": {
+   "東京": "ヘルプ"
+  },
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り",
+   "名古屋": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-0361",
+  "no": "757",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "東京",
+  "shares_after": {
+   "大阪": "ヘルプ"
+  }
+ },
+ {
+  "id": "P-2026-0453",
+  "no": "775",
+  "office_before": "東京",
+  "shares_before": {
+   "名古屋": "巻き取り"
+  },
+  "office_after": "東京",
+  "shares_after": {
+   "名古屋": "巻き取り",
+   "大阪": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1027",
+  "no": "779",
+  "office_before": "東京",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2026-1012",
+  "no": "786",
+  "office_before": "東京",
+  "shares_before": {
+   "福岡": "ヘルプ"
+  },
+  "office_after": "福岡",
+  "shares_after": {
+   "東京": "巻き取り"
+  }
+ },
+ {
+  "id": "P-2027-0096",
+  "no": "811",
+  "office_before": "大阪",
+  "shares_before": {},
+  "office_after": "大阪",
+  "shares_after": {
+   "名古屋": "巻き取り"
+  }
+ }
+]
