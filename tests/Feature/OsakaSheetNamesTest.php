@@ -38,6 +38,8 @@ class OsakaSheetNamesTest extends TestCase
         $ikeda = PersonFactory::new()->create(['name' => '池田昌広']);
         $index = PersonLookup::index();
         $this->assertSame([$tamako->id], PersonLookup::resolveNames('【社】たまこ', $index)['ids']);
+        $this->assertSame([$tamako->id], PersonLookup::resolveNames('【社】JJ', $index)['ids']);
+        $this->assertSame([$tamako->id], PersonLookup::resolveNames('ＪＪ', $index)['ids']);
         $this->assertSame([$ikeda->id], PersonLookup::resolveNames('池田 まさひろ', $index)['ids']);
         $this->assertSame([$ikeda->id], PersonLookup::resolveNames('池田まさひろ', $index)['ids']);
     }
