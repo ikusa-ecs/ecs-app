@@ -61,9 +61,15 @@
         .then(function (r) { return r.json(); })
         .then(function (d) {
           if (!d || !d.ok) { td.innerHTML = '<span class="sx-when">数えられませんでした</span>'; return; }
-          var chg = 0, nw = 0, same = 0, ng = 0, who = 0;
+          var chg = 0, nw = 0, same = 0, ng = 0, who = 0, off = 0;
           (d.rows || []).forEach(function (r) {
             if (r.cancelled) return;
+            // 取り込まないと決まっている行は数えない（2026-12-16 小沼さん「一回まわせばきえる？」）。
+            //   他の拠点の案件（決められない ambiguous は人が選ぶので数える）・ECSが正の日・
+            //   前に「取り込まない」にして表が変わっていない行・案件も人も無い空の列。
+            var empty = r.errors && r.errors.length && !r.name && !r.client && !r.people;
+            if ((r.otherOffice && r.otherOffice.kind === 'other') || r.ecsMaster
+                || (r.skipMemo && r.skipMemo.remembered) || empty) { off++; return; }
             if (r.errors && r.errors.length) { ng++; return; }
             var k = (r.diff && r.diff.kind) || '';
             if (k === 'changed') chg++; else if (k === 'new') nw++; else if (k === 'same') same++;
@@ -76,7 +82,8 @@
           if (nw) parts.push('<span class="n-new">🆕 新規 ' + nw + '</span>');
           if (ng) parts.push('<span class="sx-need">⚠ エラー ' + ng + '</span>');
           td.innerHTML = (parts.length ? parts.join('<br>') : '<span class="sx-done">差分なし</span>')
-            + '<br><span class="sx-when">✅ 変化なし ' + same + '</span>';
+            + '<br><span class="sx-when">✅ 変化なし ' + same + '</span>'
+            + (off ? '<br><span class="sx-when">🔕 取り込まない ' + off + '</span>' : '');
           // 差分が1つも無い月は、取り込むものが無い＝「差分を見て取り込む」を「差分なし」に変えて、取り込み済みと同じく隠す（2026-10-28 baba）。
           var row = td.closest('tr');
           if (row && !chg && !nw && !ng) {
