@@ -11,6 +11,7 @@ use App\Support\AssignmentRole;
 use App\Support\AssignmentStamp;
 use App\Support\ClientName;
 use App\Support\CsvText;
+use App\Support\EcsMaster;
 use App\Support\ImportContents;
 use App\Support\Headcount;
 use App\Support\MonthlySheetReader;
@@ -649,13 +650,17 @@ class PastProjectImportController extends Controller
 
             // 他の拠点の案件か（2026-11-16 小沼さん決定・正本＝otherOffice。取込と同じ判定）。
             $other = self::otherOffice($get('持ち主の拠点'), $office);
+            // この日から先はECSが正＝表から何も入れない（2026-12-16 小沼さん決定・正本＝EcsMaster。取込と同じ判定）。
+            $ecsMaster = ! $info['errors'] && EcsMaster::applies($office, (string) $info['date']);
 
             $rows[] = [
                 // 何件目か＝画面で直した内容を、取り込みのときに同じ案件へ当てるための鍵。
                 'index' => $i,
+                // ECSが正の案件（true＝取り込まない。表にだけある案件は、セールスにマイページから登録してもらう）。
+                'ecsMaster' => $ecsMaster,
                 // 「この件は取り込まない」に印を付けたかどうか（確かめ直しても印が消えないように返す）。
                 // どの拠点か決められない案件は、人がチェックを入れる（takeOther）まで取り込まない。
-                'skip' => ! empty($edit['skip'])
+                'skip' => ! empty($edit['skip']) || $ecsMaster
                     || ($other !== null && $other['kind'] === 'ambiguous' && empty($edit['takeOther'])),
                 // 他の拠点の案件（other＝取り込まない／ambiguous＝人が見て選ぶ）。null＝今までどおり。
                 'otherOffice' => $other,
@@ -885,6 +890,86 @@ class PastProjectImportController extends Controller
     }
 
     /**
+     * 「表にもある案件で、ECSの値を表に書き戻す欄」（GET /past-import/ecs-to-sheet・2026-12-16 小沼さん）。
+     *
+     * 【なぜ】移動車両はECSが正（12/9）。ECSは号数つき（IKUSAカー1号など＝車の空き /gear とつながっている）。
+     *   これまでは「取込で上書きしない」だけだったので、表には古い車・号数なしが残り、表を見る人が迷っていた。
+     *   朝チェックのスクリプトがこれを読んで、表の箱の「移動方法」の欄にECSの値を書く。登録はしない（読むだけ）。
+     *
+     * 【何を返すか】下見と同じつなぎ方（matchEntry）で表のブロックにつながった案件のうち、
+     *   ECSに移動車両が入っていて、表の値と違うもの。ECSが空なら書かない（表の値を消さない）。
+     * 対象：今日以降の案件（終わった案件の表は直さない）。
+     */
+    public function ecsToSheet(Request $request)
+    {
+        $request->validate([
+            'office' => ['nullable', 'string', 'max:20'],
+            'from' => ['nullable', 'regex:/^\d{4}-\d{2}$/'],
+            'to' => ['nullable', 'regex:/^\d{4}-\d{2}$/'],
+        ]);
+
+        $office = trim((string) $request->query('office', '')) ?: OfficeScope::DEFAULT_OFFICE;
+        if (! in_array($office, OfficeScope::options(), true)) {
+            return response()->json(['ok' => false, 'message' => '知らない拠点名です：'.$office], 422);
+        }
+        $from = Carbon::createFromFormat('Y-m-d', ($request->query('from') ?: Carbon::today()->format('Y-m')).'-01')->startOfDay();
+        $to = Carbon::createFromFormat('Y-m-d', ($request->query('to') ?: $from->copy()->addMonths(3)->format('Y-m')).'-01')->startOfDay();
+        if ($to->lessThan($from)) {
+            return response()->json(['ok' => false, 'message' => 'to が from より前です。'], 422);
+        }
+        $months = [];
+        for ($m = $from->copy(); $m->lessThanOrEqualTo($to) && count($months) < 12; $m->addMonth()) {
+            $months[] = $m->format('Y-m');
+        }
+        $today = Carbon::today()->format('Y-m-d');
+        // 比べるときは空白のゆれを無視する（「IKUSAカー 1号」と「IKUSAカー1号」を同じに見る）。
+        $key = fn ($v) => preg_replace('/\s+/u', '', mb_convert_kana(trim((string) $v), 'as'));
+
+        $syncs = SheetSync::where('office', $office)->whereIn('period', $months)->get()->keyBy('period');
+        $out = [];
+        foreach ($syncs as $ym => $sync) {
+            $out[$ym] = ['sync' => $sync->id, 'tab' => (string) $sync->tab, 'book' => (string) ($sync->book ?? ''), 'items' => []];
+            // ⚠ 下見と同じ入口・同じつなぎ方。読み方を別に持たない。
+            $read = $this->readCsv(new Request(['sync' => $sync->id]));
+            if ($read['error'] !== null || ! $read['isMonthly']) {
+                continue;
+            }
+            foreach ($read['entries'] as $entry) {
+                ['get' => $get, 'info' => $info, 'found' => $found] = $this->matchEntry($read['period'], $entry);
+                $t = SheetDiff::target($found);
+                if ($t === null || $t->is_cancelled || ($entry['col'] ?? null) === null) {
+                    continue;
+                }
+                $date = optional($t->start_date)->format('Y-m-d');
+                if ($date === null || $date < $today) {
+                    continue;
+                }
+                $ecs = trim((string) $t->transport);
+                $sheet = trim((string) $get('移動車両'));
+                if ($ecs === '' || $key($ecs) === $key($sheet)) {
+                    continue;
+                }
+                $out[$ym]['items'][] = [
+                    'id' => $t->id,
+                    'date' => $date,
+                    'label' => $t->id.'『'.$t->project_name.'』'.optional($t->start_date)->format('n/j'),
+                    'col' => $entry['col'],
+                    'field' => '移動方法',
+                    'sheet' => $sheet,
+                    'ecs' => $ecs,
+                ];
+            }
+        }
+
+        return response()->json([
+            'ok' => true,
+            'office' => $office,
+            'months' => (object) $out,
+            'missing' => array_values(array_filter($months, fn ($ym) => ! isset($syncs[$ym]))),
+        ]);
+    }
+
+    /**
      * ECSの案件 → アサイン表に書く値（見出しは MonthlySheetReader の項目名に合わせる）。
      *
      * ⚠ 書いたものを翌朝そのまま取り込んでも差分が出ない形にする（＝取込の読み方の逆）。
@@ -1055,6 +1140,7 @@ class PastProjectImportController extends Controller
         $skipped = 0;
         $cancelled = [];        // キャンセルの印が付いていて取り込まなかった案件（終わった案件のとき）
         $otherOffices = [];     // 他の拠点の案件なので取り込まなかった案件（2026-11-16・otherOffice）
+        $ecsMasterSkipped = []; // ECSが正の日なので取り込まなかった案件（2026-12-16・EcsMaster）
         $estimated = [];        // 運営人数が空だったので「仮」で入れた案件（黙って入れない・2026-09-09）
         $errors = [];
         $missingNames = [];     // 名簿に無かった人
@@ -1116,6 +1202,14 @@ class PastProjectImportController extends Controller
             $info = $this->inspect($period, $get, $edit, $entry);
             if ($info['errors']) {
                 $errors[] = $entry['label']."（{$info['name']}）：".implode('／', $info['errors']);
+
+                continue;
+            }
+
+            // この日から先はECSが正＝表から何も入れない（2026-12-16 小沼さん決定・正本＝EcsMaster。下見と同じ判定）。
+            // ⚠ 黙って捨てない。何件・どれを入れなかったかを結果に出す。
+            if (EcsMaster::applies($office, (string) $info['date'])) {
+                $ecsMasterSkipped[] = $entry['label'].'（'.$info['date'].' '.$info['name'].'）';
 
                 continue;
             }
@@ -1411,7 +1505,7 @@ class PastProjectImportController extends Controller
         }
 
         return redirect('/past-import')
-            ->with('status', $this->buildMessage($isMonthly, $created, $updated, $assignCount, $skipped, $errors, $unmapped, $mode, $shared, $cancelled, $estimated, $linked, $unlinked, $otherOffices, $office))
+            ->with('status', $this->buildMessage($isMonthly, $created, $updated, $assignCount, $skipped, $errors, $unmapped, $mode, $shared, $cancelled, $estimated, $linked, $unlinked, $otherOffices, $office, $ecsMasterSkipped))
             ->with('past_missing', array_keys($missingNames))
             // 台帳に無かったコンテンツ名（過去の取込のみ。足していないので必ず知らせる）。
             ->with('past_new_contents', array_keys($this->newContentNames))
@@ -2347,7 +2441,7 @@ class PastProjectImportController extends Controller
     private function buildMessage(bool $isMonthly, int $created, int $updated, int $assignCount,
         int $skipped, array $errors, array $unmapped, string $mode = self::MODE_PAST, int $shared = 0,
         array $cancelled = [], array $estimated = [], int $linked = 0, array $unlinked = [],
-        array $otherOffices = [], string $office = ''): string
+        array $otherOffices = [], string $office = '', array $ecsMasterSkipped = []): string
     {
         $future = $mode === self::MODE_FUTURE;
         $msg = $isMonthly
@@ -2398,6 +2492,15 @@ class PastProjectImportController extends Controller
                 .implode(' / ', $otherOffices)
                 .'（'.($office !== '' ? $office.'の' : '').'表に載っている、ヘルプ・巻き取りで関わった案件です。'
                 .'その拠点で登録するため。どの拠点か決められない案件は、'.($office !== '' ? $office : 'この拠点').'の案件なら下見でチェックを入れてから取り込んでください）';
+        }
+
+        // ⚠ ECSが正の日の案件も黙って捨てない（2026-12-16 小沼さん決定・EcsMaster）。
+        if ($ecsMasterSkipped) {
+            $msg .= ' '.EcsMaster::label($office).'の案件'.count($ecsMasterSkipped).'件は取り込みませんでした：'
+                .implode(' / ', array_slice($ecsMasterSkipped, 0, 10))
+                .(count($ecsMasterSkipped) > 10 ? ' ほか'.(count($ecsMasterSkipped) - 10).'件' : '')
+                .'（'.$office.'は'.EcsMaster::label($office).'はECSが正です。中身はECSの画面で直してください。'
+                .'表にだけある案件は、マイページから案件を登録してもらってください）';
         }
 
         // ⚠ 仮で入れた人数は黙って入れない。どの案件に何名を、どう出したかを必ず出す

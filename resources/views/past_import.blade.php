@@ -529,12 +529,14 @@
     var memoChanged = rows.filter(function (r) { return r.skipMemo && r.skipMemo.changedSince; }).length;
 
     var okCount = 0, ngCount = 0, skipCount = 0, peopleCount = 0, cxlCount = 0;
-    var newCount = 0, chgCount = 0, sameCount = 0, othCount = 0, ambCount = 0;
+    var newCount = 0, chgCount = 0, sameCount = 0, othCount = 0, ambCount = 0, ecsmCount = 0;
     rows.forEach(function (r) {
       // 他の拠点の案件（2026-11-16）。取り込まないので、ECSとの違いにも数えない。
       // ⚠ 判定はサーバー（otherOffice・取込と同じ）。ここで判定し直さない。
       var oth = r.otherOffice ? r.otherOffice.kind : '';
       if (oth === 'other' && !r.cancelled) { othCount++; return; }
+      // ECSが正の日の案件（2026-12-16・正本＝サーバーの EcsMaster）。取り込まないので、ECSとの違いにも数えない。
+      if (r.ecsMaster) { ecsmCount++; return; }
       if (oth === 'ambiguous' && r._skip) { ambCount++; }
       // ECSとの違いは、取り込む／取り込まないに関わらず数える（今の食い違いを知るため）。
       var kind = (r.diff && r.diff.kind) || 'new';
@@ -621,6 +623,12 @@
         + '<br>この表に載っている、ヘルプ・巻き取りで関わった他の拠点の案件です（日程の上の「イベント東（ヘルプ）」などの印で見ています）。'
         + 'その拠点で登録するので、ここでは入れません（二重登録や、その拠点のアサインを消してしまうのを防ぐため）。</div>';
     }
+    // ECSが正の日の案件（2026-12-16 小沼さん決定）。
+    if (ecsmCount > 0) {
+      w += '<div class="pj-flash warn"><b>ECSが正の日（東京は2027年2月1日以降）の案件 ' + ecsmCount + '件は取り込みません。</b>'
+        + '<br>セールスもECSに案件を入れるようになったので、表の古い値でECSを上書きしないためです。中身はECSの画面で直してください。'
+        + '表にだけある案件は、マイページから案件を登録してもらってください。</div>';
+    }
     if (ambCount > 0) {
       w += '<div class="pj-flash warn"><b>どの拠点の案件か決められない ' + ambCount + '件があります。</b>'
         + '<br>「イベント阪名福（巻き取り）」のように拠点が複数書かれた案件です。はじめは<b>取り込まない</b>ようにしてあります。'
@@ -641,6 +649,9 @@
       // 他の拠点の案件・どの拠点か決められない案件（2026-11-16）。文言はサーバー（otherOffice）が作る。
       var oth = r.otherOffice ? r.otherOffice.kind : '';
       var othOut = oth === 'other' && !r.cancelled;
+      // ECSが正の日の案件（2026-12-16）。他の拠点の案件と同じく、チェックできない。
+      var ecsmOut = !!r.ecsMaster;
+      if (ecsmOut) { notes.unshift('ECSが正の日の案件なので取り込みません（' + ((r.diff && r.diff.kind) === 'new' ? 'ECSに無い＝マイページから登録してもらう' : '中身はECSの画面で直す') + '）'); }
       if (r.otherOffice && !r.cancelled) { notes.unshift(r.otherOffice.note || ''); }
       // これからの案件：シートのキャンセルの印で、ECSの案件もキャンセルになる（2026-11-16）。
       if (r.willCancel) { notes.unshift('🚫 シートにキャンセルの印＝取り込むとECSの案件もキャンセルになります（アサインは残ります）'); }
@@ -648,7 +659,7 @@
       if (r.idMismatch) { notes.unshift(r.idMismatch); }
       // 日付しか合わないIDでつながっている（2026-11-02 P-2026-0269）。はじめは取り込まない（下の _skip）。
       if (r.idWeak) { notes.unshift(r.idWeak); }
-      var cls = (r._skip || r.cancelled || othOut) ? 'row-skip' : (ok ? 'row-ok' : 'row-ng');
+      var cls = (r._skip || r.cancelled || othOut || ecsmOut) ? 'row-skip' : (ok ? 'row-ok' : 'row-ng');
       // data-kind / data-date＝上の「まとめてチェック」で使う（new／changed／same・日程）。
       // data-memo-*＝外して取り込んだら覚えるための鍵（案件IDと差分の指紋・2026-10-21）。
       var memo = r.skipMemo || {};
@@ -660,9 +671,10 @@
         + '<td style="text-align:center;">'
           // 他の拠点の案件はチェックできない（取り込まない決まり・2026-11-16）。
           + '<input type="checkbox" data-f="skip" onchange="pjToggleSkip(this)"'
-          + (othOut ? ' disabled title="他の拠点の案件なので取り込みません"'
+          + (ecsmOut ? ' disabled title="ECSが正の日の案件なので取り込みません"'
+            : othOut ? ' disabled title="他の拠点の案件なので取り込みません"'
             : ' title="チェックを外すと、この案件は取り込みません"' + (r._skip ? '' : ' checked')) + '></td>'
-        + '<td>' + (othOut ? '他の拠点' : (r._skip ? (oth === 'ambiguous' ? '要確認' : '—') : (r.cancelled ? 'キャンセル' : (ok ? 'OK' : 'エラー')))) + '</td>'
+        + '<td>' + (ecsmOut ? 'ECSが正' : othOut ? '他の拠点' : (r._skip ? (oth === 'ambiguous' ? '要確認' : '—') : (r.cancelled ? 'キャンセル' : (ok ? 'OK' : 'エラー')))) + '</td>'
         + '<td>' + pjInput('date', r.date, 'date') + '</td>'
         + '<td>' + pjInput('name', r.name, 'text') + '</td>'
         + '<td>' + pjInput('client', r.client, 'text') + '</td>'

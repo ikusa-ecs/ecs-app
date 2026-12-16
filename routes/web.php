@@ -246,6 +246,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/past-import/preview', [PastProjectImportController::class, 'preview'])->middleware('tier:manager');
     // ECSにあるのにアサイン表に無い案件（JSON・2026-12-07）。朝チェックが読んで表の空き箱に書く。門は下見と同じ。
     Route::get('/past-import/ecs-only', [PastProjectImportController::class, 'ecsOnly'])->middleware('tier:manager');
+    // ECSの値を表に書き戻す欄（いまは移動車両だけ・2026-12-16）。朝チェックが読んで表に書く。
+    Route::get('/past-import/ecs-to-sheet', [PastProjectImportController::class, 'ecsToSheet'])->middleware('tier:manager');
     Route::post('/past-import', [PastProjectImportController::class, 'import'])->middleware('tier:manager');
     // エントリーの点検（2026-10-02 baba）。取込でIDがずれ、エントリーが別の案件を指していないか。見るだけ。
     Route::get('/entry-check', [EntryCheckController::class, 'index'])->middleware('tier:manager');
