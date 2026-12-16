@@ -1162,6 +1162,11 @@ class PastProjectImportController extends Controller
             //   どの拠点か決められない案件は、人が下見でチェックを入れた（takeOther）ときだけ入れる。
             $other = self::otherOffice($get('持ち主の拠点'), $office);
             $otherBlocked = $other !== null && ($other['kind'] === 'other' || empty($edit['takeOther']));
+            // ⚠ ただし「人を足すだけ」でつなぐ先を指定した行は通す（2026-12-16 小沼さん）。
+            //   他の拠点の案件にヘルプで入った人を、その案件に足すため。項目には触らず、だれも外さない。
+            if ($otherBlocked && ! empty($edit['addOnly']) && ! empty($edit['linkId'])) {
+                $otherBlocked = false;
+            }
 
             // 「この件は取り込まない」に印が付いていれば、まるごと飛ばす。
             if (! empty($edit['skip']) && ! $otherBlocked) {

@@ -154,6 +154,28 @@ class NagoyaSheetImportTest extends TestCase
         $this->assertSame(['S-100'], Assignment::where('project_id', $p->id)->pluck('staff_id')->all(), '東京のアサインはそのまま');
     }
 
+    /** 他拠点の案件でも「人を足すだけ」でつなぐ先を指定すれば、ヘルプの人だけ足す（東京の人は残る・2026-12-16）。 */
+    public function test_他拠点の案件でも足すだけでつなげばヘルプの人を足す(): void
+    {
+        $tokyo = PersonFactory::new()->create(['id' => 'S-100', 'name' => '東京 太郎', 'role' => 'staff',
+            'permission' => 'staff', 'office' => '東京', 'must_onboard' => false]);
+        $this->staff('S-001', '鈴木 彩');
+        $p = Project::create(['id' => 'P-2025-0001', 'project_name' => '五稜郭チャンバラ', 'content_names' => ['五稜郭チャンバラ'],
+            'client' => '株式会社なごや', 'start_date' => '2025-10-19', 'start_time' => '8:00', 'office' => '東京',
+            'status' => '確定', 'required_count' => 5]);
+        Assignment::create(['project_id' => $p->id, 'staff_id' => $tokyo->id, 'date' => '2025-10-19', 'role' => 'MC', 'status' => '確定']);
+
+        $this->actingAsPerson($this->manager())->post('/past-import', [
+            'office' => '名古屋',
+            'csv' => $this->sheet([$this->block('イベント東（ヘルプのみ）', '10/19(日)', '五稜郭チャンバラ', [['鈴木 彩', 'MC']])]),
+            'edits' => json_encode([0 => ['linkId' => 'P-2025-0001', 'addOnly' => true]]),
+        ])->assertRedirect('/past-import');
+
+        $this->assertEqualsCanonicalizing(['S-100', 'S-001'], Assignment::where('project_id', $p->id)->pluck('staff_id')->all());
+        $this->assertSame('東京', $p->fresh()->office, '拠点は変えない');
+        $this->assertSame(1, Project::count());
+    }
+
     /**
      * 拠点が複数並ぶ印は勝手に決めない。はじめは取り込まず、人がチェックを入れた（takeOther）ときだけ入れる。
      */
