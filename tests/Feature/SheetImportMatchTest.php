@@ -401,6 +401,16 @@ class SheetImportMatchTest extends TestCase
      * 運営人数が空で、となりの「形式」に「募集」とあるとき、運営人数を「募集」と読まない
      * （2026-09-30 baba「12/26 株式会社リアル・コアで運営人数が募集になってる」）。
      */
+    /** いちばん上に「見本FMT」とあるブロックは見本＝案件として読まない（2026-12-16 大阪の表）。 */
+    public function test_見本のブロックは読まない(): void
+    {
+        $rows = $this->rows('チャンバラ', '株式会社高虎');
+        $this->assertCount(1, \App\Support\MonthlySheetReader::read($rows)['cases']);
+
+        $rows[0][self::A] = '見本FMT';
+        $this->assertCount(0, \App\Support\MonthlySheetReader::read($rows)['cases'], '見本を案件として読んでいる');
+    }
+
     public function test_運営人数が空で形式が募集でも運営人数にしない(): void
     {
         $rows = $this->rows('チャンバラ', 'リアル・コア');

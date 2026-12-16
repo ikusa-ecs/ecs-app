@@ -238,6 +238,11 @@ final class MonthlySheetReader
             if (($fields['コンテンツ'] ?? '') === '' && ($fields['日程'] ?? '') === '') {
                 continue;
             }
+            // 見本のブロック（いちばん上に「見本FMT」など）は案件ではない＝飛ばす（2026-12-16 小沼さん・大阪の表）。
+            // ⚠ 大阪の表は各月の1件目に見本があり、日付入りなので、取り込むと架空の案件ができていた（P-2026-1508・1536）。
+            if (self::isSampleBlock($rows, $col)) {
+                continue;
+            }
 
             $read = $assignRow === null
                 ? ['people' => [], 'slots' => 0]
@@ -524,6 +529,21 @@ final class MonthlySheetReader
      * ⚠ 2026-11-16 から「持ち主の拠点」としては読む（他拠点の案件を取込で飛ばすため・ownerFromMark）。
      *   登録拠点は今までどおり画面で選んだ拠点。
      */
+    /** ブロックの日程の行より上（左端の列）に「見本」で始まるセルがあれば見本のブロック。 */
+    private static function isSampleBlock(array $rows, int $col): bool
+    {
+        for ($r = 0; $r < min(count($rows), 40); $r++) {
+            if (self::hasDateLabel($rows, $r, $col)) {
+                return false;
+            }
+            if (str_starts_with(self::cell($rows, $r, $col), '見本')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static function readAbove(array $rows, int $col, array &$unknown): array
     {
         $dateRow = null;
