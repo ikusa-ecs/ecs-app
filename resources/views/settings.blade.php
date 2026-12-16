@@ -370,15 +370,28 @@
               {{-- メンションする人（2026-09-17 baba要望）。
                    ⚠ 覚えるのは名簿の人であって、チャットワークIDの数字ではない。
                    ⚠ チャットワークIDが名簿に無い人は選べない（選んでも [To:] を作れないため）。 --}}
+              {{-- 拠点ごとにメンションを分ける知らせ（2026-12-16 小沼さん「拠点ごとにアサイン担当が違う」）。
+                   共通の行のあとに拠点の行を並べる。拠点の行が空なら共通の人にメンション。
+                   ⚠ 保存の名前は mentions[new_project@大阪][]。正本＝ChatworkMentions::kindFor --}}
+              @php($__mentRows = [[$__kind, 'メンションする人', $__chosen]])
+              @if (in_array($__kind, \App\Support\ChatworkMentions::OFFICE_SPLIT_KINDS, true))
+                @php($__mentRows[0][1] = 'メンションする人（共通：拠点の行が空のとき）')
+                @foreach (\App\Support\OfficeScope::options() as $__of)
+                  @php($__ok = \App\Support\ChatworkMentions::officeKey($__kind, $__of))
+                  @php($__mentRows[] = [$__ok, 'メンションする人（'.$__of.'の案件）', \App\Support\ChatworkMentions::ids($__ok)])
+                @endforeach
+              @endif
+              @foreach ($__mentRows as [$__mk, $__mlabel, $__chosen])
+              @php($__missing = \App\Support\ChatworkMentions::missingIdNames($__mk))
               <div class="cw-ment">
-                <div class="cw-ment-h">メンションする人<span class="cw-ment-n">{{ $__chosen ? count($__chosen).'名' : '選んでいません' }}</span></div>
+                <div class="cw-ment-h">{{ $__mlabel }}<span class="cw-ment-n">{{ $__chosen ? count($__chosen).'名' : '選んでいません' }}</span></div>
                 {{-- 2026-11-16 小沼さん「全員が並んでいて使いにくい。名前を入力して増やす形に」。
                      選んだ人だけを札で並べ、名前を入力して足す。保存で送る中身（mentions[知らせ][]＝名簿のID）は今までと同じ。
                      ⚠ 札の中の hidden が保存される本体。札を消す＝その人を外す。 --}}
-                <div class="cw-chips" data-kind="{{ $__kind }}">
+                <div class="cw-chips" data-kind="{{ $__mk }}">
                   @foreach ($mentionPeople as $__p)
                     @if (in_array($__p['id'], $__chosen, true))
-                      <span class="cw-chip" data-id="{{ $__p['id'] }}"><input type="hidden" name="mentions[{{ $__kind }}][]" value="{{ $__p['id'] }}">{{ $__p['name'] }}<b class="rm" title="外す" onclick="cwRemove(this)">×</b></span>
+                      <span class="cw-chip" data-id="{{ $__p['id'] }}"><input type="hidden" name="mentions[{{ $__mk }}][]" value="{{ $__p['id'] }}">{{ $__p['name'] }}<b class="rm" title="外す" onclick="cwRemove(this)">×</b></span>
                     @endif
                   @endforeach
                 </div>
@@ -391,6 +404,7 @@
                   <div class="cw-ment-alert">⚠ {{ implode('・', $__missing) }} さんはチャットワークIDが登録されていないので、メンションされません。アカウント管理で登録してください。</div>
                 @endif
               </div>
+              @endforeach
             </div>
           @endforeach
 

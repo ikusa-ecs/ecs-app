@@ -35,6 +35,33 @@ final class ChatworkMentions
     /** settings テーブルのキーの頭。 */
     private const KEY_PREFIX = 'chatwork_mention:';
 
+    /**
+     * 拠点ごとにメンションする人を分けられる知らせ（2026-12-16 小沼さん「拠点ごとにアサイン担当が違う」）。
+     * 拠点の人は `new_project@大阪` のキーで持つ。拠点の人が空なら共通の人（今までの設定）。
+     */
+    public const OFFICE_SPLIT_KINDS = [ChatworkRooms::NEW_PROJECT];
+
+    /** 拠点の行のキー（例 new_project@大阪）。 */
+    public static function officeKey(string $kind, string $office): string
+    {
+        return $kind.'@'.$office;
+    }
+
+    /**
+     * その拠点の案件の知らせで使うキー。拠点の人が選ばれていれば拠点のキー、無ければ共通のキー。
+     * ⚠ 宛名を付ける側はここを通す（ChatworkMentions::prefix(ChatworkMentions::kindFor(...), ...)）。
+     */
+    public static function kindFor(string $kind, ?string $office): string
+    {
+        $office = trim((string) $office);
+        if ($office !== '' && in_array($kind, self::OFFICE_SPLIT_KINDS, true)
+            && self::ids(self::officeKey($kind, $office)) !== []) {
+            return self::officeKey($kind, $office);
+        }
+
+        return $kind;
+    }
+
     /** 1つの知らせに選べる人数の上限（宛名だらけで本文が読めなくならないように）。 */
     public const MAX_PEOPLE = 10;
 

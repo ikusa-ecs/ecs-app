@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\SfInboxItem;
+use App\Support\ChatworkMentions;
 use App\Support\ChatworkRooms;
 use App\Support\SfInboxRegister;
 use App\Support\SfInboxSample;
@@ -64,6 +65,45 @@ class NewProjectNoticeTest extends TestCase
         $this->assertStringContainsString('水合戦', $body);
         $this->assertStringContainsString('登録：山田 太郎', $body);
         $this->assertStringNotContainsString('[To:', $body, 'メンションなし');
+    }
+
+    /** 拠点ごとのアサイン担当にメンション（2026-12-16）。拠点の人が空なら共通の人。 */
+    public function test_mention_is_split_by_office(): void
+    {
+        ChatworkRooms::save([ChatworkRooms::NEW_PROJECT => '999']);
+        $common = PersonFactory::new()->create(['name' => '共通 さん', 'chatwork_id' => '100']);
+        $tokyo = PersonFactory::new()->create(['name' => '東京 担当', 'chatwork_id' => '200']);
+        $osaka = PersonFactory::new()->create(['name' => '大阪 担当', 'chatwork_id' => '300']);
+        ChatworkMentions::save(ChatworkRooms::NEW_PROJECT, [$common->id]);
+        ChatworkMentions::save(ChatworkMentions::officeKey(ChatworkRooms::NEW_PROJECT, '大阪'), [$osaka->id]);
+
+        // 東京の行が空 → 共通の人。
+        $this->register(now('Asia/Tokyo')->addDays(10)->toDateString());
+        $this->assertStringContainsString('[To:100]', $this->sent()[0]['body']);
+
+        // 東京の行を選ぶ → 東京の担当だけ（共通の人は付かない）。
+        ChatworkMentions::save(ChatworkMentions::officeKey(ChatworkRooms::NEW_PROJECT, '東京'), [$tokyo->id]);
+        $this->register(now('Asia/Tokyo')->addDays(11)->toDateString(), 'チャンバラ合戦');
+        $body = $this->sent()[1]['body'];
+        $this->assertStringContainsString('[To:200]', $body);
+        $this->assertStringNotContainsString('[To:100]', $body);
+        $this->assertStringNotContainsString('[To:300]', $body, '大阪の担当は東京の案件で呼ばない');
+
+        $this->assertSame('new_project@大阪', ChatworkMentions::kindFor(ChatworkRooms::NEW_PROJECT, '大阪'));
+        $this->assertSame(ChatworkRooms::NEW_PROJECT, ChatworkMentions::kindFor(ChatworkRooms::NEW_PROJECT, '名古屋'));
+    }
+
+    /** 設定画面に拠点の行が出て、保存できる。 */
+    public function test_settings_saves_office_mentions(): void
+    {
+        $admin = PersonFactory::new()->admin()->create(['office' => '東京']);
+        $osaka = PersonFactory::new()->create(['name' => '大阪 担当', 'chatwork_id' => '300']);
+        $key = ChatworkMentions::officeKey(ChatworkRooms::NEW_PROJECT, '大阪');
+
+        $this->actingAsPerson($admin)->get('/settings')->assertOk()->assertSee('メンションする人（大阪の案件）')
+            ->assertSee('data-kind="'.$key.'"', false);
+        $this->post('/settings/chatwork-rooms', ['mentions' => [$key => [$osaka->id]]]);
+        $this->assertSame([$osaka->id], ChatworkMentions::ids($key));
     }
 
     public function test_nothing_is_sent_without_the_room(): void

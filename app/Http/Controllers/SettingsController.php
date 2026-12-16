@@ -263,6 +263,14 @@ class SettingsController extends Controller
         foreach (array_keys(ChatworkRooms::KINDS) as $kind) {
             $ids = $mentions[$kind] ?? [];
             ChatworkMentions::save($kind, is_array($ids) ? $ids : []);
+            // 拠点ごとの行（2026-12-16）。これも画面に出ているので必ず保存し直す（全部外したら空にする）。
+            if (in_array($kind, ChatworkMentions::OFFICE_SPLIT_KINDS, true)) {
+                foreach (\App\Support\OfficeScope::options() as $office) {
+                    $key = ChatworkMentions::officeKey($kind, $office);
+                    $ids = $mentions[$key] ?? [];
+                    ChatworkMentions::save($key, is_array($ids) ? $ids : []);
+                }
+            }
         }
 
         // 毎朝の「届きました」にもメンションを付けるか（既定＝付けない）。
