@@ -208,6 +208,8 @@ class StaffPortalController extends Controller
             // 体験用（見本）アカウントか。true のときは応募・希望が保存されないので、
             // 画面の上に注意を出す（2026-08-21 baba：保存されないのに応募できたように見えた）。
             'mockOnly' => (! $me || TestAccounts::isMockOnly($me)),
+            // 社員の試し見（2026-12-17）。上に知らせを出し、エントリーは保存しない。
+            'employeeTrial' => self::employeeTrial($me),
             'myProfile' => $this->myProfile($me),           // 設定タブの初期表示（本人のDB値）
             // 生年月日がまだの人だけ、画面の上に控えめな案内を出す（2026-12-09 小沼さん・必須にはしない）。
             // 見本アカウントは保存できないので出さない（押しても入れられない案内になる）。
@@ -611,6 +613,10 @@ class StaffPortalController extends Controller
 
         $user = Auth::user();
 
+        if (self::employeeTrial($user)) {
+            return self::employeeTrialResponse($applied);
+        }
+
         // テスト用アカウント・未ログインは実DBに本人が居ないので保存しない（見本）。
         // 画面は成功として扱えるよう ok:true を返しつつ saved:false で「保存はしていない」と伝える。
         if (! $user || TestAccounts::isMockOnly($user)) {
@@ -664,6 +670,26 @@ class StaffPortalController extends Controller
      *   対象は同じイベントの日（本番＋リハ日・前日設営・予備日＝ProjectSeries::daysFor）だけ。
      *   送らなければ、これまでどおり本番の全日程。
      */
+    /**
+     * 社員がスタッフ画面を開いている＝試し見か（2026-12-17 小沼さん）。
+     * 社員は「案件がちゃんと出ているか・エントリーボタンが押せるか」を確かめたいだけ。
+     * 本当に保存するとエントリー一覧に社員が混ざる（それまでは保存されていた・内田さん4件）ので、エントリーは保存しない。
+     */
+    private static function employeeTrial(?object $user): bool
+    {
+        return $user !== null && ($user->role ?? null) === 'employee' && ! TestAccounts::isMockOnly($user);
+    }
+
+    private static function employeeTrialResponse(bool $applied)
+    {
+        return response()->json([
+            'ok' => true,
+            'saved' => false,
+            'applied' => $applied,
+            'message' => '社員の試し見のため、保存していません。スタッフが押すと、このままエントリーになります。',
+        ]);
+    }
+
     public function saveSeriesEntry(Request $request)
     {
         $data = $request->validate([
@@ -673,6 +699,10 @@ class StaffPortalController extends Controller
             'cancel_ids' => ['nullable', 'array'],
             'cancel_ids.*' => ['string'],
         ]);
+
+        if (self::employeeTrial(Auth::user())) {
+            return self::employeeTrialResponse(true);
+        }
 
         if ($request->has('apply_ids') || $request->has('cancel_ids')) {
             return $this->saveGroupChoice($data);

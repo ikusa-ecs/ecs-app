@@ -40,6 +40,8 @@
         {{-- コンテンツのかぶり（2026-12-10 小沼さん）＝同じコンテンツの案件が近い日に重なっていないか（道具の取り合い）。正本＝App\Support\ContentOverlap。 --}}
         <a class="{{ ($active ?? '') === 'content_overlap' ? 'active' : '' }}" href="/content-overlap"><span class="nav-icon">{!! \App\Support\NavIcon::svg('zap') !!}</span> コンテンツのかぶり</a>
         <a class="{{ ($active ?? '') === 'assign_publish' ? 'active' : '' }}" href="/assign-publish"><span class="nav-icon">{!! \App\Support\NavIcon::svg('megaphone') !!}</span> スタッフ公開ボード</a>
+        {{-- スタッフ画面の試し見（2026-12-17 小沼さん）。自拠点のスタッフと同じ案件が出る・エントリーは保存しない。別タブ＝社員のメニューに戻れるように。 --}}
+        <a href="/staff-portal" target="_blank" rel="noopener"><span class="nav-icon">{!! \App\Support\NavIcon::svg('user') !!}</span> 👁 スタッフ画面（試し見）</a>
         {{-- 編集履歴＝「誰がいつ何を変えたか」。複数人で同じ案件を触るときの言った言わないを防ぐ。 --}}
         <a class="{{ ($active ?? '') === 'project_history' ? 'active' : '' }}" href="/project-history"><span class="nav-icon">{!! \App\Support\NavIcon::svg('history') !!}</span> 編集履歴</a>
         <a class="{{ ($active ?? '') === 'count_reminder' ? 'active' : '' }}" href="/count-reminder"><span class="nav-icon">{!! \App\Support\NavIcon::svg('alarm') !!}</span> 人数確定リマインド</a>
