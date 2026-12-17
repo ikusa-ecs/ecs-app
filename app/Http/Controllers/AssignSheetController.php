@@ -125,6 +125,17 @@ class AssignSheetController extends Controller
             ])
             ->values();
 
+        // ?only=案件ID＝その案件のカード1枚だけ作る（保存したあとの描き直し用・2026-12-17 小沼さん「保存したら重い」）。
+        // ⚠ 月まるごと作り直すと、案件が多い月ほど待たされて「保存できたか分からない」になっていた。
+        //   カードの番号（No.）は月の中の並び順のまま出す（$noOffset）。この月に無ければ0枚＝画面側が月まるごとに戻す。
+        $noOffset = 0;
+        $onlyId = trim((string) $request->query('only', ''));   // 案件IDは「P-2026-0723」の形（数字ではない）
+        if ($onlyId !== '') {
+            $idx = $monthProjects->search(fn (Project $p) => (string) $p->id === $onlyId);
+            $monthProjects = $idx === false ? collect() : collect([$monthProjects[$idx]]);
+            $noOffset = $idx === false ? 0 : $idx;
+        }
+
         // メンバー（assignments・キャンセル除く）をまとめて引く。
         $projectIds = $monthProjects->pluck('id');
         $assignments = $projectIds->isEmpty()
@@ -190,7 +201,7 @@ class AssignSheetController extends Controller
             ->map(fn ($rows) => $rows->flatMap(fn ($r) => [$r->kind, $r->category,
                 $r->must ? '新人必修' : null, $r->recommend ? '新人推奨' : null])->filter()->unique()->values()->all());
 
-        $cards = $monthProjects->map(function (Project $p, int $i) use ($contentTags, $membersByProject, $dispatchesByProject, $slotsByProject, $people, $contentNames, $reqByContent, $sharesByProject, $myOffice, $canManageShare, $entryNotes, $wishIdsByProject) {
+        $cards = $monthProjects->map(function (Project $p, int $i) use ($contentTags, $membersByProject, $dispatchesByProject, $slotsByProject, $people, $contentNames, $reqByContent, $sharesByProject, $myOffice, $canManageShare, $entryNotes, $wishIdsByProject, $noOffset) {
             // メンバー行（assignments → {name, pos, status, type}）。Dが先頭に来るよう優先順で並べる。
             $members = ($membersByProject->get($p->id) ?? collect())
                 ->map(function ($a) use ($people, $entryNotes) {
@@ -262,7 +273,7 @@ class AssignSheetController extends Controller
 
             return [
                 'id'          => $p->id,
-                'no'          => $i + 1,
+                'no'          => $noOffset + $i + 1,
                 'wishIds'     => $wishIdsByProject[$p->id] ?? [],   // 名前の欄の候補の上に出す希望者（スタッフ）
                 'projectName' => $this->clean($p->project_name),   // 編集用の生の案件名（見出しはコンテンツ名優先で出す）
                 // ---- 拠点まわり ----

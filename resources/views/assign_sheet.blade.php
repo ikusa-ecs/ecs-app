@@ -772,6 +772,7 @@
       @endphp
       <div class="acard"
            data-project="{{ $c['id'] }}"
+           data-no="{{ $c['no'] }}"
            {{-- 名前の欄の候補の上に出す希望者（エントリー or その日〇のスタッフ・2026-12-10）。 --}}
            data-wish="{{ implode(',', $c['wishIds'] ?? []) }}"
            {{-- 人の名前でも探せる（2026-11-09）＝メンバー・営業・物品も入れる。空白は抜く（「西本 蓮太郎」も「西本蓮太郎」で当たるように）。 --}}
@@ -1176,7 +1177,7 @@
       var tries = 0;
       (function wait() {
         if (ecsSheetPending > 0 && tries++ < 100) { setTimeout(wait, 100); return; }
-        ecsSheetReload();
+        ecsSheetReload(btn);
       })();
     }
   }
@@ -1248,6 +1249,7 @@
         if (!(res && res.ok)) { alert('確定にできませんでした。' + (res && res.message ? '\n' + res.message : '')); return; }
         row.setAttribute('data-status', '確定');   // このあと役割などを直しても仮に戻さないため
         badge.remove();
+        try { if (window.ecsToast) window.ecsToast('確定にしました', true); } catch (e) {}
       })
       .catch(function () { badge.removeAttribute('data-busy'); alert('通信エラーで確定にできませんでした。'); });
   }
@@ -1267,7 +1269,7 @@
       body: JSON.stringify({ project_id: row.getAttribute('data-project'), slot_id: row.getAttribute('data-slot'), field: 'delete', value: '' })
     })
       .then(function (r) { return r.json(); })
-      .then(function (res) { if (!(res && res.ok)) { btn.disabled = false; alert('消せませんでした。' + (res && res.message ? '\n' + res.message : '')); return; } ecsSheetReload(); })
+      .then(function (res) { if (!(res && res.ok)) { btn.disabled = false; alert('消せませんでした。' + (res && res.message ? '\n' + res.message : '')); return; } ecsSheetReload(btn); })
       .catch(function () { btn.disabled = false; alert('通信エラーで消せませんでした。'); });
   }
   function ecsSheetSaveSlot(inp, field, value) {
@@ -1340,7 +1342,7 @@
         }
         // 手で作った枠（Dのイベプラ待ち・備考を書いた枠など）は、サーバーが人に引き継いで消している（slot_id・2026-12-03）。
         // ⚠ 以前はDの枠だけ画面から消していた。消さないと「D決め」に「イベプラ待ち」が残る／同じ役の行が2つ並ぶ。
-        ecsSheetReload();
+        ecsSheetReload(sel);
       })
       .catch(function () { sel.disabled = false; sel.value = ''; alert('通信エラーで入れられませんでした。'); });
   }
@@ -1379,7 +1381,7 @@
       unassignOld()
         .then(function (res) {
           if (!(res && res.ok)) { reset(); alert('外せませんでした。' + (res && res.message ? '\n' + res.message : '')); return; }
-          ecsSheetReload();
+          ecsSheetReload(row);
         })
         .catch(function () { reset(); alert('通信エラーで外せませんでした。'); });
       return;
@@ -1407,7 +1409,7 @@
         if (!(res && res.ok)) { reset(); alert('入れ替えられませんでした。' + (res && res.message ? '\n' + res.message : '')); return; }
         return unassignOld().then(function (res2) {
           if (!(res2 && res2.ok)) alert(newName + ' さんは入りましたが、' + oldName + ' さんを外せませんでした。画面を開き直して確かめてください。');
-          ecsSheetReload();
+          ecsSheetReload(row);
         });
       })
       .catch(function () { reset(); alert('通信エラーで入れ替えられませんでした。画面を開き直して確かめてください。'); });
@@ -1428,7 +1430,7 @@
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (!(res && res.ok)) { btn.disabled = false; alert('作れませんでした。' + (res && res.message ? '\n' + res.message : '')); return; }
-        ecsSheetReload();
+        ecsSheetReload(btn);
       })
       .catch(function () { btn.disabled = false; alert('通信エラーで作れませんでした。'); });
   }
@@ -1476,7 +1478,7 @@
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (!(res && res.ok)) { sel.disabled = false; alert('保存に失敗しました。' + (res && res.message ? '\n' + res.message : '')); return; }
-        ecsSheetReload();
+        ecsSheetReload(sel);
       })
       .catch(function () { sel.disabled = false; alert('通信エラーで保存できませんでした。'); });
   }
@@ -1635,7 +1637,7 @@
   // 「✎編集中のカード」「検索の文字・人数不足だけ」を覚えておき、開き直したら元に戻す。
   // ⚠ 同じURL（同じ月・拠点）のときだけ戻す。覚えるのはこのタブの中だけ（sessionStorage）。
   var ECS_SHEET_POS = 'ecsSheetPos';
-  function ecsSheetReload() {
+  function ecsSheetReload(el) {
     try {
       var box = document.querySelector('.sheet-scroll');
       var q = document.getElementById('sheetSearch');
@@ -1654,7 +1656,46 @@
     //   （2026-12-17 小沼さん「保存したら画面がぐわんぐわんうごく」）。
     //   → 裏で同じページを取ってきて、カードの並び（#sheetRow）だけ差し替える。スクロールの箱はそのまま＝位置が動かない。
     //   うまくいかないときだけ、今までどおり読み直す（下の location.reload）。
-    ecsSheetSoftReload().catch(function () { location.reload(); });
+    // ⚠ 保存はもう終わっている（呼ぶのは保存できたあとだけ）。描き直しを待たずに、すぐ「保存しました」を出す
+    //   （2026-12-17 小沼さん「閉じても保存されてるかわからない」）。
+    try { if (window.ecsToast) window.ecsToast('保存しました', true); } catch (e) {}
+    // 取り直すのは、さわったカード1枚だけ（月まるごとは重い・2026-12-17）。分からないときは月まるごと。
+    var card = el && el.closest ? el.closest('.acard') : null;
+    var pid = card ? card.getAttribute('data-project') : '';
+    (pid ? ecsSheetSoftReloadOne(pid) : ecsSheetSoftReload()).catch(function () { location.reload(); });
+  }
+  // カード1枚だけ取り直して差し替える（サーバーの ?only=案件ID）。
+  // その月から外れた（日付を別の月にした）・並び順が変わった（No.がずれた）ときは、月まるごとに切りかえる。
+  function ecsSheetSoftReloadOne(pid) {
+    var url = location.pathname + (location.search ? location.search + '&' : '?') + 'only=' + encodeURIComponent(pid);
+    var sel = '#sheetRow .acard[data-project="' + pid + '"]';
+    return fetch(url, { headers: { 'Accept': 'text/html' }, credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var fresh = doc.querySelector(sel);
+        var cur = document.querySelector(sel);
+        if (!fresh || !cur || fresh.getAttribute('data-no') !== cur.getAttribute('data-no')) return ecsSheetSoftReload();
+        var st = null;
+        try { st = JSON.parse(sessionStorage.getItem(ECS_SHEET_POS) || 'null'); sessionStorage.removeItem(ECS_SHEET_POS); } catch (e) {}
+        var box = document.querySelector('.sheet-scroll');
+        var sx = box ? box.scrollLeft : 0, sy = box ? box.scrollTop : 0, wy = window.scrollY;
+        cur.outerHTML = fresh.outerHTML;
+        // 上の「人数が足りない案件だけ（◯）」の数は、画面のカードを数え直す（1枚しか取ってきていないため）。
+        var n2 = document.getElementById('sheetShortN');
+        if (n2) n2.textContent = document.querySelectorAll('#sheetRow .acard[data-short="1"]').length;
+        try {
+          if (st && (st.editing || []).indexOf(pid) >= 0) {
+            var card = document.querySelector(sel);
+            var btn = card && card.querySelector('[onclick*="ecsSheetToggleEdit"]');
+            if (btn && !card.classList.contains('editing')) ecsSheetToggleEdit(btn);
+          }
+        } catch (e) {}
+        try { ecsSheetFilter(); } catch (e) {}
+        try { ecsSheetNoteMoreInit(); } catch (e) {}
+        if (box) { box.scrollLeft = sx; box.scrollTop = sy; }
+        window.scrollTo(0, wy);
+      });
   }
   function ecsSheetSoftReload() {
     return fetch(location.href, { headers: { 'Accept': 'text/html' }, credentials: 'same-origin' })
