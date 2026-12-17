@@ -74,6 +74,16 @@ class Assignment extends Model
         static::created(fn (Assignment $a) => \App\Support\AssignmentHistory::noteCreated($a));
     }
 
+    /**
+     * 🧪お試しスタッフ（S-TRIAL）の行を外す（2026-12-17 小沼さん）。
+     * 人数・回数・残り枠など「数えるところ」で通す。日別ボードの行・スタッフ画面・請求書では外さない（試すため）。
+     * お試しは決まったID1人だけなので、people をつなげずに id で外す（軽い）。正本＝App\Support\TrialStaff
+     */
+    public function scopeReal($query)
+    {
+        return $query->where($query->qualifyColumn('staff_id'), '!=', \App\Support\TrialStaff::ID);
+    }
+
     /** 確定だけを取り出すクエリスコープ（回数集計などに使う）。 */
     public function scopeConfirmed($query)
     {

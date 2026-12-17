@@ -61,7 +61,9 @@ final class WishCount
 
         // 〇を出した日（人ごと）。
         $okDays = [];
+        // 🧪お試しスタッフ（S-TRIAL）は数えない（2026-12-17 小沼さん・正本 TrialStaff）。
         ShiftPreference::query()
+            ->where('staff_id', '!=', \App\Support\TrialStaff::ID)
             ->whereBetween('date', [$from, $to])
             ->when($staffIds, fn ($q) => $q->whereIn('staff_id', $staffIds))
             ->get(['staff_id', 'date', 'availability'])
@@ -76,7 +78,7 @@ final class WishCount
         $entryDays = [];
         $entryTotal = [];
         if ($dayOfProject) {
-            Application::whereIn('project_id', array_keys($dayOfProject))
+            Application::real()->whereIn('project_id', array_keys($dayOfProject))
                 ->when($staffIds, fn ($q) => $q->whereIn('staff_id', $staffIds))
                 ->get(['project_id', 'staff_id'])
                 ->each(function ($a) use (&$entryDays, &$entryTotal, $dayOfProject) {

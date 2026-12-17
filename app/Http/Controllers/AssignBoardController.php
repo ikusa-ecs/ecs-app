@@ -146,7 +146,8 @@ class AssignBoardController extends Controller
         }
 
         $assigned = self::onePerPerson(
-            Assignment::where('project_id', $project->id)->where('status', '!=', 'キャンセル')
+            // 🧪お試しスタッフは埋まった枠に数えない（2026-12-17 小沼さん）。
+            Assignment::real()->where('project_id', $project->id)->where('status', '!=', 'キャンセル')
                 ->get(['project_id', 'staff_id', 'date', 'role', 'status']),
             $project
         )->map(fn ($a) => ['roleCode' => (string) ($a->role ?? ''), 'status' => $a->status])->values()->all();
@@ -709,7 +710,9 @@ class AssignBoardController extends Controller
                         'name' => $person->name ?? $a->staff_id,
                         'id' => $a->staff_id,          // ポジション編集の保存に使う（案件×人）
                         // 拠点ごとに人数を分けた案件で、見ている拠点の人か（false＝数に入れない・カードでは薄く出す）。
-                        'here' => $splitNeed === null || OfficeCounts::personIs($person, (string) $office),
+                        // 🧪お試しスタッフも false＝行は出すが人数に数えない（画面の filledOf も here で数える・2026-12-17 小沼さん）。
+                        'here' => ! \App\Support\TrialStaff::isTrial((string) $a->staff_id)
+                            && ($splitNeed === null || OfficeCounts::personIs($person, (string) $office)),
                         'office' => (string) (($person->office ?? '') ?: OfficeScope::DEFAULT_OFFICE),
                         'lv' => '-',   // 経験レベルは希望者カラム用。メンバー行では未表示。
                         'pos' => self::POS_LABELS[$a->role] ?? ($a->role ?: '—'),
@@ -1018,7 +1021,7 @@ class AssignBoardController extends Controller
     {
         $end = $anchor->copy()->addDays(self::BOARD_DAYS);
 
-        $rows = Assignment::whereBetween('date', [$anchor->format('Y-m-d'), $end->format('Y-m-d')])
+        $rows = Assignment::real()->whereBetween('date', [$anchor->format('Y-m-d'), $end->format('Y-m-d')])   // 🧪お試しは数えない（12/17）
             ->where('status', '!=', 'キャンセル')->onLiveProject()   // キャンセル案件は上限に数えない（2026-10-21）
             ->get(['staff_id']);
 
@@ -1345,7 +1348,8 @@ class AssignBoardController extends Controller
                 'need' => $p->required_count ?? 0,
                 // IKUSAの添え書き（2026-09-18）。正本＝App\Support\Headcount::ikusaNote
                 'needIkusaNote' => Headcount::ikusaNote($p->ikusa_count_min, $p->ikusa_count),
-                'filled' => count($assignedIds) + ($dispatched[$p->id] ?? 0),   // 派遣10名＝10名（2026-09-29）
+                // 🧪お試しスタッフは行には出すが人数に数えない（2026-12-17 小沼さん）。
+                'filled' => count(array_filter($assignedIds, fn ($sid) => ! \App\Support\TrialStaff::isTrial((string) $sid))) + ($dispatched[$p->id] ?? 0),   // 派遣10名＝10名（2026-09-29）
                 'status' => $p->status ?? '未着手',
                 'dayType' => $p->date_type ?? '本番',
                 // 連日イベント（◯日目／全◯日・本番だけで数える）。1日だけの案件は null。
@@ -1518,7 +1522,8 @@ class AssignBoardController extends Controller
                 'need' => $p->required_count ?? 0,
                 // IKUSAの添え書き（2026-09-18）。正本＝App\Support\Headcount::ikusaNote
                 'needIkusaNote' => Headcount::ikusaNote($p->ikusa_count_min, $p->ikusa_count),
-                'filled' => count($assignedIds) + DispatchRows::liveCount($dispatchesByProject[$p->id] ?? []),   // 派遣10名＝10名（2026-09-29）
+                // 🧪お試しスタッフは行には出すが人数に数えない（2026-12-17 小沼さん）。
+                'filled' => count(array_filter($assignedIds, fn ($sid) => ! \App\Support\TrialStaff::isTrial((string) $sid))) + DispatchRows::liveCount($dispatchesByProject[$p->id] ?? []),   // 派遣10名＝10名（2026-09-29）
                 'meet' => $p->start_time ?? '—',
                 'leave' => $p->end_time ?? '—',
                 'place' => $p->location ?? '',

@@ -80,6 +80,7 @@ class Person extends Model implements AuthenticatableContract
             'must_onboard' => 'boolean',   // 初回ログインの初期設定が必要か
             // 臨時スタッフ（インターン・知り合いの助っ人など）。ログインしない（2026-08-25 baba）
             'is_spot' => 'boolean',
+            'is_trial' => 'boolean',   // 🧪お試しスタッフ（S-TRIAL・2026-12-17）。正本＝App\Support\TrialStaff
             'in_assign_pool' => 'boolean',
             'invited_at' => 'datetime',      // ログイン案内メールを最後に送った日時
             'password_set_at' => 'datetime', // 本人が自分でパスワードを決めた日時
@@ -188,6 +189,17 @@ class Person extends Model implements AuthenticatableContract
                 $q->orWhereIn('id', $keepIds);
             }
         });
+    }
+
+    /**
+     * 🧪お試しスタッフを外すクエリスコープ（2026-12-17 小沼さん）。
+     * 名簿・集計・名前合わせで通す。アサインのプルダウンでは外さない（社員が試しに入れて確定まで押せるように）。
+     * お試しは決まったID（S-TRIAL）の1人だけなので、id で外す（列の有無を毎回調べずにすむ＝migrate 前でも落ちない）。
+     * 正本＝App\Support\TrialStaff
+     */
+    public function scopeNotTrial($query)
+    {
+        return $query->where($query->qualifyColumn('id'), '!=', \App\Support\TrialStaff::ID);
     }
 
     /** スタッフだけを取り出すクエリスコープ（Person::staff()->get()） */

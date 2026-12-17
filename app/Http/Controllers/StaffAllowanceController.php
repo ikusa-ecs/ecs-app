@@ -146,7 +146,9 @@ class StaffAllowanceController extends Controller
         if ($asg->isNotEmpty()) {
             StaffAllowances::syncAuto(Carbon::parse($asg->min('date'))->startOfDay(), Carbon::parse($asg->max('date'))->startOfDay(), null, $project->id);
         }
-        $people = Person::staff()->whereIn('id', $asg->pluck('staff_id'))->pluck('name', 'id');
+        // 🧪お試しスタッフ（S-TRIAL）は収支（お金）に出さない（2026-12-17 小沼さん）。
+        //   ⚠ 手当の自動の行（syncAuto）は作る＝お試しの請求書には反映される（流れを試すため）。
+        $people = Person::staff()->notTrial()->whereIn('id', $asg->pluck('staff_id'))->pluck('name', 'id');
 
         $staff = [];
         foreach ($asg as $a) {
@@ -161,7 +163,7 @@ class StaffAllowanceController extends Controller
             'ok' => true,
             'date' => optional($project->start_date)->format('Y-m-d'),
             'staff' => array_values($staff),
-            'items' => StaffAllowance::where('project_id', $project->id)->whereNull('dismissed_at')->orderBy('date')->orderBy('id')->get()
+            'items' => StaffAllowance::where('project_id', $project->id)->where('staff_id', '!=', \App\Support\TrialStaff::ID)->whereNull('dismissed_at')->orderBy('date')->orderBy('id')->get()
                 ->map(fn ($a) => $this->row($a))->values(),
             'kinds' => StaffAllowances::kinds(),
             'hints' => StaffAllowances::hints(),

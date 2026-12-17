@@ -231,7 +231,8 @@ class DirectorSync
     private static function validEmployeeId(?string $id): ?string
     {
         $id = trim((string) $id);
-        if ($id === '') {
+        // 🧪お試しスタッフはD・SDにしない（2026-12-17 小沼さん）。スタッフなので下でも落ちるが、はっきり書いておく。
+        if ($id === '' || TrialStaff::isTrial($id)) {
             return null;
         }
 

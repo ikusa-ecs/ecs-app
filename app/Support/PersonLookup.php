@@ -92,7 +92,8 @@ final class PersonLookup
     public static function index(): array
     {
         $map = [];
-        Person::query()
+        // 🧪お試しスタッフ（S-TRIAL）は名前合わせに使わない＝表の名前が当たらないように（2026-12-17 小沼さん）。
+        Person::query()->notTrial()
             ->get(['id', 'name'])
             ->each(function (Person $p) use (&$map) {
                 $key = self::normName((string) $p->name);

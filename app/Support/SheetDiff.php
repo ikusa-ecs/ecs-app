@@ -216,7 +216,8 @@ final class SheetDiff
         }
 
         $was = [];
-        $rows = Assignment::where('project_id', $projectId)
+        // 🧪お試しスタッフ（S-TRIAL）は表に載らないので比べない（毎朝「外れる」と出続けないように・2026-12-17）。
+        $rows = Assignment::real()->where('project_id', $projectId)
             ->whereDate('date', $date)
             ->whereIn('role', $roles)
             ->get();

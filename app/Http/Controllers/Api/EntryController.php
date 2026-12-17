@@ -42,7 +42,8 @@ class EntryController extends Controller
             ->keyBy('id');
         $ids = $projects->keys()->all();
 
-        $apps = $ids ? Application::whereIn('project_id', $ids)->orderBy('created_at')
+        // 🧪お試しスタッフ（S-TRIAL）は外へ出さない＝大阪の表に書かれない（2026-12-17 小沼さん）。
+        $apps = $ids ? Application::real()->whereIn('project_id', $ids)->orderBy('created_at')
             ->get(['project_id', 'staff_id']) : collect();
         $assigned = $ids ? Assignment::whereIn('project_id', $ids)->where('status', '!=', 'キャンセル')
             ->get(['project_id', 'staff_id'])

@@ -25,6 +25,7 @@ use App\Support\ProjectContentName;
 use App\Support\ProjectSeries;
 use App\Support\StaffOfficeReach;
 use App\Support\StayDayCheck;
+use App\Support\TrialStaff;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -479,8 +480,9 @@ class AssignmentController extends Controller
                     'staff_id' => $sid,
                     'date' => $date,
                     // 正規の役割コード以外（空・別表記）は「役割なし（''）」に倒す＝表記ゆれを入れない
-                    'role' => AssignmentRole::isValid($roles[$sid] ?? null) ? $roles[$sid] : '',
-                    'role2' => AssignmentRole::isValid($roles2[$sid] ?? null) ? $roles2[$sid] : null,  // 兼任（無効・空はnull）
+                    // 🧪お試しスタッフはD・SDにしない（2026-12-17 小沼さん）＝FCに倒す。
+                    'role' => $this->trialSafeRole($sid, AssignmentRole::isValid($roles[$sid] ?? null) ? $roles[$sid] : ''),
+                    'role2' => $this->trialSafeRole($sid, AssignmentRole::isValid($roles2[$sid] ?? null) ? $roles2[$sid] : null),  // 兼任（無効・空はnull）
                     'note' => $this->cleanNote($notes[$sid] ?? null),      // 担当メモ（軍師/サポ 等）
                     'patrol' => $this->cleanPatrol($patrols[$sid] ?? null), // 巡回数（数値・空はnull）
                     'remark' => $this->cleanRemark($remarks[$sid] ?? null), // 備考（一言・自由記入）
@@ -605,12 +607,13 @@ class AssignmentController extends Controller
                 }
             }
             $role = AssignmentRole::isValid($data['role'] ?? null) ? $data['role'] : '';
+            $role = (string) $this->trialSafeRole($sid, $role);   // 🧪お試しスタッフはD・SDにしない（2026-12-17）
             $status = $data['status'] ?? '確定';
             // note/patrol/remark/role2 は「送られてきたキーだけ」更新する（役割だけ変える操作で担当・備考・兼任を消さないため）。
             $note = $this->cleanNote($data['note'] ?? null);
             $patrol = $this->cleanPatrol($data['patrol'] ?? null);
             $remark = $this->cleanRemark($data['remark'] ?? null);
-            $role2 = AssignmentRole::isValid($data['role2'] ?? null) ? $data['role2'] : null;
+            $role2 = $this->trialSafeRole($sid, AssignmentRole::isValid($data['role2'] ?? null) ? $data['role2'] : null);
             if ($existing) {
                 $update = [
                     'status' => $status,
@@ -835,5 +838,15 @@ class AssignmentController extends Controller
         }
 
         return response()->json(['ok' => true, 'confirmed' => $rows->count(), 'names' => $names]);
+    }
+
+    /**
+     * 🧪お試しスタッフ（社員がなりかわる子）はD・SDにしない（2026-12-17 小沼さん）＝FCに倒す。
+     * D・SDになると、カレンダー招待やチャットワークの催促の宛先になってしまうため。ほかの人・ほかの役割はそのまま返す。
+     */
+    private function trialSafeRole(string $staffId, ?string $role): ?string
+    {
+        return TrialStaff::isTrial($staffId) && in_array($role, [AssignmentRole::D, AssignmentRole::SD], true)
+            ? AssignmentRole::FC : $role;
     }
 }

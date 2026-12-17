@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Project;
+use App\Support\TrialStaff;
 use Database\Factories\PersonFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -10,8 +11,8 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * 社員のスタッフ画面の試し見（2026-12-17 小沼さん「案件ちゃんと出てるかな・エントリーボタン押せるかな」）。
- * 社員が開くと自拠点のスタッフと同じ案件が出る。エントリーは押せるが保存しない（エントリー一覧に社員が混ざらない）。
+ * 🧪お試しスタッフ（2026-12-17 小沼さん）。社員がスタッフ側の画面を開くと、お試しの子（S-TRIAL）になりかわる。
+ * エントリーなどは S-TRIAL の本物の記録として残る（日別ボード・確定・請求書まで試せる）。社員の画面は社員のまま。
  */
 class StaffPortalEmployeeTrialTest extends TestCase
 {
@@ -32,56 +33,59 @@ class StaffPortalEmployeeTrialTest extends TestCase
         ]);
     }
 
-    public function test_employee_sees_banner_and_sidebar_link(): void
+    public function test_employee_acts_as_trial_staff_on_staff_portal(): void
     {
-        $emp = $this->person(['id' => 'E-501', 'role' => 'employee', 'permission' => 'employee']);
+        $emp = $this->person(['id' => 'E-501', 'name' => '大阪太郎', 'role' => 'employee', 'permission' => 'employee']);
 
         $this->actingAsPerson($emp)->get('/staff-portal')->assertOk()
-            ->assertSee('社員の試し見です')->assertSee('大阪の');
+            ->assertSee('お試しスタッフとして動いています')->assertSee('大阪太郎さんが操作中');
 
-        $this->actingAsPerson($emp)->get('/dashboard')->assertOk()
-            ->assertSee('スタッフ画面（試し見）');
+        $trial = DB::table('people')->where('id', TrialStaff::ID)->first();
+        $this->assertNotNull($trial, 'お試しスタッフが作られていない');
+        $this->assertSame(1, (int) $trial->is_trial);
+        $this->assertSame('staff', $trial->role);
+        $this->assertSame('大阪', $trial->office);   // 押した社員の拠点に合わせる
+
+        // 社員の画面は社員のまま（左メニューに入口がある）。
+        $this->actingAsPerson($emp)->get('/dashboard')->assertOk()->assertSee('スタッフ画面（お試し）');
     }
 
-    /** 社員のエントリーは試しの印つきで保存＝スタッフ画面では残る・ほかの画面（モデル経由）には出ない・取り消せる。 */
-    public function test_employee_entry_is_saved_as_trial(): void
+    public function test_entry_is_saved_for_trial_staff_not_employee(): void
     {
         $emp = $this->person(['id' => 'E-501', 'role' => 'employee', 'permission' => 'manager']);
         $this->project();
 
+        $this->actingAsPerson($emp)->get('/staff-portal')->assertOk();
         $this->actingAsPerson($emp)->postJson('/staff-portal/entry', ['project_id' => 'P-TRY'])
             ->assertOk()->assertJson(['ok' => true, 'saved' => true]);
 
-        $row = DB::table('applications')->where('staff_id', 'E-501')->first();
-        $this->assertNotNull($row);
-        $this->assertSame(1, (int) $row->is_trial);
-        $this->assertSame(0, \App\Models\Application::where('staff_id', 'E-501')->count());   // ほかの画面には出ない
-        $this->assertSame(1, \App\Models\Application::withTrials()->where('staff_id', 'E-501')->count());
-
-        // 開き直してもエントリー済みのまま（画面に渡す募集の一覧で applied）。
-        $html = $this->actingAsPerson($emp)->get('/staff-portal')->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/"id":"P-TRY"[^}]*"applied":true/', $html);
-
-        // エントリー一覧にも出ない。
-        $admin = $this->person(['id' => 'E-900', 'role' => 'employee', 'permission' => 'admin']);
-        $this->actingAsPerson($admin)->get('/entries/export.csv?office=all')->assertOk()->assertDontSee('E-501');
-
-        // 取り消せる。
-        $this->actingAsPerson($emp)->postJson('/staff-portal/entry', ['project_id' => 'P-TRY', 'action' => 'cancel'])
-            ->assertOk()->assertJson(['saved' => true]);
+        $this->assertSame(1, DB::table('applications')->where('staff_id', TrialStaff::ID)->count());
         $this->assertSame(0, DB::table('applications')->where('staff_id', 'E-501')->count());
+
+        // 開き直してもエントリー済み。
+        $html = $this->actingAsPerson($emp)->get('/staff-portal')->getContent();
+        $this->assertMatchesRegularExpression('/"id":"P-TRY"[^}]*"applied":true/', $html);
     }
 
-    public function test_staff_entry_is_still_saved_and_no_banner(): void
+    public function test_staff_is_not_impersonated_and_no_banner(): void
     {
         $staff = $this->person(['id' => 'S-501', 'role' => 'staff', 'permission' => 'staff']);
         $this->project();
 
-        $this->actingAsPerson($staff)->get('/staff-portal')->assertOk()->assertDontSee('社員の試し見です');
-
-        $this->actingAsPerson($staff)->postJson('/staff-portal/entry', ['project_id' => 'P-TRY'])
-            ->assertOk()->assertJson(['ok' => true, 'saved' => true]);
+        $this->actingAsPerson($staff)->get('/staff-portal')->assertOk()->assertDontSee('お試しスタッフとして動いています');
+        $this->actingAsPerson($staff)->postJson('/staff-portal/entry', ['project_id' => 'P-TRY'])->assertJson(['saved' => true]);
 
         $this->assertSame(1, DB::table('applications')->where('staff_id', 'S-501')->count());
+        $this->assertNull(DB::table('people')->where('id', TrialStaff::ID)->first());
+    }
+
+    public function test_trial_id_does_not_change_staff_numbering(): void
+    {
+        $emp = $this->person(['id' => 'E-501', 'role' => 'employee', 'permission' => 'admin']);
+        $this->person(['id' => 'S-010', 'role' => 'staff', 'permission' => 'staff']);
+        $this->actingAsPerson($emp)->get('/staff-portal')->assertOk();   // S-TRIAL ができる
+
+        \App\Support\SpotStaff::create('番号 確認', '大阪');
+        $this->assertTrue(DB::table('people')->where('id', 'S-011')->exists(), '次のスタッフ番号が S-011 にならない');
     }
 }

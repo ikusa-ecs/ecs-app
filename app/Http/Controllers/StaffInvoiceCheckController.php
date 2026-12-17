@@ -82,8 +82,10 @@ class StaffInvoiceCheckController extends Controller
             $confirmed = count(array_filter($cases, fn ($x) => $x['status'] === '確定' && empty($x['cancelled'])));
             $list[] = [
                 'id' => $sid,
-                'name' => (string) $p->name,
+                'name' => (string) $p->name,   // 🧪お試しスタッフは「🧪お試しスタッフ」のまま出す（見分けるため）
                 'kana' => (string) ($p->name_kana ?? ''),
+                // 🧪お試しスタッフか（2026-12-17 小沼さん）。一覧には出す（請求書の流れを試すため）が、上の件数には数えない。
+                'trial' => \App\Support\TrialStaff::isTrial($p),
                 'office' => (string) ($p->office ?? ''),
                 'cases' => $cases,
                 // 中止になった案件は数えない（一覧には【案件中止】で出す・2026-10-21 baba）。
@@ -140,7 +142,7 @@ class StaffInvoiceCheckController extends Controller
             'kindTable' => $tab === 'kinds' ? StaffAllowances::kindTable() : [],
             'canEditKinds' => in_array(Auth::user()->permission ?? '', ['manager', 'admin'], true),
             // スタッフ日当一覧（2026-12-09 小沼さん）。拠点の在籍スタッフ全員・よみがな順。空欄＝標準（StaffInvoiceDraft::BASE）。
-            'rateList' => OfficeScope::applyToPeople(Person::staff(), $office)->inService()
+            'rateList' => OfficeScope::applyToPeople(Person::staff()->notTrial(), $office)->inService()   // 🧪お試しは出さない（12/17）
                 ->orderByRaw("case when coalesce(nullif(name_kana, ''), '') = '' then 1 else 0 end")->orderBy('name_kana')->orderBy('name')
                 ->get(['id', 'name', 'name_kana', 'office', 'daily_rate_real', 'daily_rate_online']),
             'baseRates' => StaffInvoiceDraft::BASE,
@@ -168,11 +170,16 @@ class StaffInvoiceCheckController extends Controller
                 ->orderByRaw("case when coalesce(nullif(name_kana, ''), '') = '' then 1 else 0 end")->orderBy('name_kana')->orderBy('name')
                 ->get(['id', 'name'])->map(fn ($p) => ['id' => $p->id, 'name' => (string) $p->name])->values(),
             'formProjects' => self::formProjects($list),
-            'counts' => [
-                'all' => count($list),
-                'received' => count(array_filter($list, fn ($r) => $r['received'])),
-                'checked' => count(array_filter($list, fn ($r) => $r['checked'])),
-            ],
+            // 🧪お試しスタッフは件数に入れない（行は出す・2026-12-17 小沼さん）。
+            'counts' => (function () use ($list) {
+                $real = array_filter($list, fn ($r) => ! $r['trial']);
+
+                return [
+                    'all' => count($real),
+                    'received' => count(array_filter($real, fn ($r) => $r['received'])),
+                    'checked' => count(array_filter($real, fn ($r) => $r['checked'])),
+                ];
+            })(),
         ]);
     }
 

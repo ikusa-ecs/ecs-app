@@ -8,6 +8,7 @@ use App\Models\Person;
 use App\Models\Project;
 use App\Models\ShiftPreference;
 use App\Support\AssignmentRole;
+use App\Support\TrialStaff;
 use App\Support\RecentWindow;
 use App\Support\AssignSlots;
 use App\Support\AssignmentStamp;
@@ -387,11 +388,15 @@ class AssignDirectorController extends Controller
 
                 // いま選ばれているD（1名）とSD（複数可）の社員ID（未定／なしは空）
                 $dId = trim((string) ($dirs[$pid] ?? ''));
+                // 🧪お試しスタッフはD・SDにしない（2026-12-17 小沼さん・外への知らせやカレンダー招待の宛先にならないように）。
+                if (TrialStaff::isTrial($dId)) {
+                    $dId = '';
+                }
                 // ⚠ 文字列1つでも配列でも受ける（古い形で呼ばれても壊れないように）。
                 $rawSd = $sds[$pid] ?? [];
                 $sIds = array_values(array_unique(array_filter(
                     array_map(fn ($x) => trim((string) $x), is_array($rawSd) ? $rawSd : [$rawSd]),
-                    fn ($x) => $x !== '' && $x !== $dId   // 同じ人をDとSDの両方にはしない
+                    fn ($x) => $x !== '' && $x !== $dId && ! TrialStaff::isTrial($x)   // 同じ人をDとSDの両方にはしない・🧪お試しは外す
                 )));
                 $keep = array_values(array_filter(array_merge([$dId], $sIds), fn ($x) => $x !== ''));
 

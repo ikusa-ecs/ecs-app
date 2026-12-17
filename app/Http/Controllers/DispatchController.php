@@ -59,7 +59,8 @@ class DispatchController extends Controller
             $contentNames = Content::pluck('content_name', 'id');
 
             // その案件のアサイン人数（埋まり具合を横に出す＝あと何人足りないかが分かる）。
-            $filled = Assignment::whereIn('project_id', $projects->keys())
+            // 🧪お試しスタッフは数えない（2026-12-17 小沼さん）。
+            $filled = Assignment::real()->whereIn('project_id', $projects->keys())
                 ->where('status', '!=', 'キャンセル')
                 ->get(['project_id', 'staff_id'])
                 ->groupBy('project_id')

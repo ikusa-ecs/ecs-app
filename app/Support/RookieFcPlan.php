@@ -248,7 +248,8 @@ final class RookieFcPlan
         if ($cases->isEmpty()) {
             return [];
         }
-        $assigned = Assignment::whereIn('project_id', $cases->pluck('id'))->where('status', '!=', 'キャンセル')->get()->groupBy('project_id');
+        // 🧪お試しスタッフは埋まった枠に数えない（2026-12-17 小沼さん）。
+        $assigned = Assignment::real()->whereIn('project_id', $cases->pluck('id'))->where('status', '!=', 'キャンセル')->get()->groupBy('project_id');
         $dispatch = DispatchRows::liveCountsFor($cases->pluck('id'));
 
         $out = [];
@@ -539,7 +540,8 @@ final class RookieFcPlan
         $groups = $all->groupBy(fn ($c) => ProjectSeries::rootId($c))
             ->map(fn ($g) => $g->sortBy(fn ($c) => $c->start_date->format('Y-m-d').(string) $c->start_time)->values());
 
-        $assigned = Assignment::whereIn('project_id', $all->keys())->where('status', '!=', 'キャンセル')->get()->groupBy('project_id');
+        // 🧪お試しスタッフは埋まった枠に数えない（2026-12-17 小沼さん）。
+        $assigned = Assignment::real()->whereIn('project_id', $all->keys())->where('status', '!=', 'キャンセル')->get()->groupBy('project_id');
         $dispatch = DispatchRows::liveCountsFor($all->keys());
         $lastDay = $all->max(fn ($c) => $c->start_date->format('Y-m-d'));
         $avail = ShiftPreference::whereIn('staff_id', array_keys($state))

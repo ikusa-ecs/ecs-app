@@ -800,7 +800,7 @@ class AssignSheetController extends Controller
             ->get(['project_id', 'staff_id'])
             ->groupBy('project_id')
             ->map(fn ($g) => $g->pluck('staff_id')->all());
-        $staffIds = Person::where('role', 'staff')->where('active', true)->pluck('id')->all();
+        $staffIds = Person::where('role', 'staff')->where('active', true)->notTrial()->pluck('id')->all();   // 🧪お試しは数えない（12/17）
         $days = $projects->map(fn ($p) => optional($p->start_date)->format('Y-m-d'))->filter()->unique()->values()->all();
         $wish = ShiftWish::forDays($staffIds, $days);
         $okByDay = [];

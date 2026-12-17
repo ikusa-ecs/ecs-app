@@ -341,7 +341,7 @@ class StatsController extends Controller
         $projectIds = $inPeriod->pluck('id');
         $assignments = $projectIds->isEmpty()
             ? collect()
-            : Assignment::whereIn('project_id', $projectIds)
+            : Assignment::real()->whereIn('project_id', $projectIds)   // 🧪お試しは数えない（12/17）
                 ->where('status', '!=', 'キャンセル')
                 ->get(['staff_id', 'project_id', 'role']);
 
@@ -609,7 +609,8 @@ class StatsController extends Controller
      */
     private function withoutHidden($query)
     {
-        return $query->where(fn ($q) => $q->whereNull('email')->orWhereNotIn('email', self::HIDDEN_EMAILS));
+        // 🧪お試しスタッフ（S-TRIAL）も集計に入れない（2026-12-17 小沼さん・正本 TrialStaff）。
+        return $query->notTrial()->where(fn ($q) => $q->whereNull('email')->orWhereNotIn('email', self::HIDDEN_EMAILS));
     }
 
     /**
@@ -709,7 +710,7 @@ class StatsController extends Controller
         $activeLine = (int) ceil($eventDays / 2);
         $daysByStaff = [];
         $apps = $periodAll->isEmpty() ? collect()
-            : Application::whereIn('project_id', $periodAll->pluck('id')->all())->get(['project_id', 'staff_id']);
+            : Application::real()->whereIn('project_id', $periodAll->pluck('id')->all())->get(['project_id', 'staff_id']);
         $people = $this->withoutHidden(Person::whereIn('id', $apps->pluck('staff_id')->unique()->all()))
             ->get(['id', 'name', 'office'])->keyBy('id');
 
@@ -770,9 +771,9 @@ class StatsController extends Controller
                 ->whereBetween('start_date', [$windowEnd->copy()->subMonthsNoOverflow(3)->addDay()->toDateString(), $windowEnd->toDateString()])
                 ->whereNotIn('status', ['下書き', 'キャンセル', '中止'])
                 ->pluck('id');
-            $alive = $winIds->isEmpty() ? collect() : Assignment::whereIn('project_id', $winIds)->where('status', '!=', 'キャンセル')
+            $alive = $winIds->isEmpty() ? collect() : Assignment::real()->whereIn('project_id', $winIds)->where('status', '!=', 'キャンセル')
                 ->distinct()->pluck('staff_id')
-                ->merge(Application::whereIn('project_id', $winIds)->distinct()->pluck('staff_id'))
+                ->merge(Application::real()->whereIn('project_id', $winIds)->distinct()->pluck('staff_id'))
                 ->map(fn ($id) => (string) $id)->flip();
             $registered = $registered->filter(fn ($id) => isset($alive[(string) $id]))->values();
         }
@@ -859,7 +860,7 @@ class StatsController extends Controller
             return 0;
         }
 
-        $rows = Assignment::whereIn('project_id', $projects->pluck('id')->all())
+        $rows = Assignment::real()->whereIn('project_id', $projects->pluck('id')->all())   // 🧪お試しは数えない（12/17）
             ->where('status', '!=', 'キャンセル')
             ->get(['staff_id']);
 

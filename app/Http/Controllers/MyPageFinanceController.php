@@ -90,7 +90,7 @@ class MyPageFinanceController extends Controller
     {
         $out = [];
         foreach (array_chunk($projectIds, 500) as $chunk) {
-            $rows = Assignment::query()
+            $rows = Assignment::query()->real()   // 🧪お試しスタッフは人数・名前に入れない（2026-12-17 小沼さん）
                 ->join('people', 'people.id', '=', 'assignments.staff_id')
                 ->whereIn('assignments.project_id', $chunk)
                 ->where('assignments.status', '!=', 'キャンセル')
@@ -115,7 +115,7 @@ class MyPageFinanceController extends Controller
     {
         $out = [];
         foreach (array_chunk($projectIds, 500) as $chunk) {
-            $rows = Assignment::query()
+            $rows = Assignment::query()->real()   // 🧪お試しスタッフは数えない（2026-12-17）
                 ->whereIn('project_id', $chunk)
                 ->where('status', '!=', 'キャンセル')
                 ->selectRaw('project_id, count(distinct staff_id) as n')
@@ -141,7 +141,7 @@ class MyPageFinanceController extends Controller
     {
         $out = [];
         foreach (array_chunk($projectIds, 500) as $chunk) {
-            $rows = Assignment::query()
+            $rows = Assignment::query()->real()   // 🧪お試しスタッフは人数・名前に入れない（2026-12-17 小沼さん）
                 ->join('people', 'people.id', '=', 'assignments.staff_id')
                 ->whereIn('assignments.project_id', $chunk)
                 ->where('assignments.status', '!=', 'キャンセル')

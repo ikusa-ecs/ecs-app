@@ -221,7 +221,7 @@ final class ActiveBonus
 
         // 対象になりうる人＝スタッフ（社員は除く・baba選択）。拠点はその人の所属で絞る。
         $people = OfficeScope::applyToPeople(
-            Person::query()->where('role', 'staff'),
+            Person::query()->where('role', 'staff')->notTrial(),   // 🧪お試しスタッフは数えない（2026-12-17 小沼さん）
             $office
         )->get(['id', 'name', 'office', 'is_spot', 'active']);
 

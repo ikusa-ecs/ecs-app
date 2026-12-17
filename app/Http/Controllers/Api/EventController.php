@@ -93,7 +93,9 @@ class EventController extends Controller
         $ids = $projects->pluck('id')->all();
 
         // 確定のスタッフだけ（仮・キャンセルは出さない）。名前と役割だけ。
+        // 🧪お試しスタッフ（S-TRIAL）は外のアプリに出さない（2026-12-17 小沼さん）。
         $staffByProject = Assignment::query()
+            ->real()
             ->confirmed()
             ->whereIn('project_id', $ids)
             ->with('staff:id,name')

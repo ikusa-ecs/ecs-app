@@ -27,7 +27,9 @@ class StaffInvoiceMail
             $staff = Person::find($inv->staff_id);
             $email = trim((string) ($staff?->email ?? ''));
             if (! $staff || ! in_array($event, self::EVENTS, true) || ! filter_var($email, FILTER_VALIDATE_EMAIL)
-                || TestAccounts::isMockOnly($staff) || ReadOnlyAccounts::isReadOnly($staff)) {
+                || TestAccounts::isMockOnly($staff) || ReadOnlyAccounts::isReadOnly($staff)
+                // 🧪お試しスタッフには送らない（2026-12-17 小沼さん・社員が試しただけ）。
+                || TrialStaff::isTrial($staff)) {
                 return false;
             }
             [$subject, $body] = self::text($inv, $event, $comment);

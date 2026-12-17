@@ -64,7 +64,8 @@ final class DirectorCalendarInvite
         $staffIds = Assignment::where('project_id', $p->id)->whereIn('role', self::ROLES)
             ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'キャンセル'))
             ->pluck('staff_id')->filter()->unique()->values()->all();
-        $people = Person::whereIn('id', $staffIds)->get();   // ⚠ 名簿に無いID（イベプラの枠など）はここで落ちる
+        $people = Person::whereIn('id', $staffIds)->get()   // ⚠ 名簿に無いID（イベプラの枠など）はここで落ちる
+            ->reject(fn (Person $d) => TrialStaff::isTrial($d))->values();   // 🧪お試しスタッフは招待しない（2026-12-17）
         if ($people->isEmpty()) {
             return ['noD', ''];
         }

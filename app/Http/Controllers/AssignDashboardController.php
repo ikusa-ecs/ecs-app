@@ -42,7 +42,7 @@ class AssignDashboardController extends Controller
         // 案件ごとの「決まっている人数」＝assignments のうちキャンセル以外の実人数（同じ人が
         // 複数日に出ても1人と数える）。案件IDごとに一度だけ集計して引けるようにする。
         // ⚠ 3か月より前のアサインは読まない（この画面で使うのはこれからの案件だけ・過去の取込で何万行にもなる）。
-        $filledByProject = Assignment::where('status', '!=', 'キャンセル')
+        $filledByProject = Assignment::real()->where('status', '!=', 'キャンセル')
             ->whereDate('date', '>=', RecentWindow::from()->format('Y-m-d'))
             ->select('project_id', DB::raw('COUNT(DISTINCT staff_id) AS cnt'))
             ->groupBy('project_id')
@@ -117,7 +117,7 @@ class AssignDashboardController extends Controller
             ->get();
         $weekConfirmedCount = $weekConfirmed->count();
         $weekManDays = $weekConfirmedCount
-            ? Assignment::where('status', '!=', 'キャンセル')
+            ? Assignment::real()->where('status', '!=', 'キャンセル')
                 ->whereIn('project_id', $weekConfirmed->pluck('id'))
                 ->count()
             : 0;
@@ -126,7 +126,7 @@ class AssignDashboardController extends Controller
         // 稼働状況画面と同じ定義：稼働率＝今月の本番アサイン数 ÷ 対象月の希望日数（希望0件は対象外）。
         // 今月のぶんだけ読む（使うのは今月の本番アサイン数だけ）。
         // ⚠ キャンセルになった案件のアサインは数えない（2026-10-21 baba）。
-        $assignsByStaff = Assignment::whereBetween('date', [$monthStart->format('Y-m-d'), $monthEnd->format('Y-m-d')])
+        $assignsByStaff = Assignment::real()->whereBetween('date', [$monthStart->format('Y-m-d'), $monthEnd->format('Y-m-d')])
             ->onLiveProject()
             ->get()->groupBy('staff_id');
         $prefByStaff = ShiftPreference::where('period', $period)->available()->get()->groupBy('staff_id');
@@ -134,7 +134,8 @@ class AssignDashboardController extends Controller
         $rates = [];
         $zeroPrefCount = 0;
         $alerts = [];
-        $staffList = OfficeScope::applyToPeople(Person::staff(), $office)->get();
+        // 🧪お試しスタッフは数えない（2026-12-17 小沼さん・正本 TrialStaff）。
+        $staffList = OfficeScope::applyToPeople(Person::staff()->notTrial(), $office)->get();
         // 区分（新人/中堅/ベテラン）の元の通算＝アサインから数え直した数（正本＝ExperienceCount・2026-11-02）。
         // ⚠ people.experience_count（参考値・本番はほぼ空）は使わない＝全員「新人」になっていた。
         $experience = ExperienceCount::forMany($staffList->pluck('id')->all());
@@ -179,7 +180,7 @@ class AssignDashboardController extends Controller
             ? RecentWindow::apply(OfficeScope::applyToProjects(Project::query(), $office))->pluck('id')->all()
             : null;
 
-        $confirmedByProject = Assignment::where('status', '確定')->onLiveProject()
+        $confirmedByProject = Assignment::real()->where('status', '確定')->onLiveProject()
             ->whereDate('date', '>=', RecentWindow::from()->format('Y-m-d'))
             ->when($officeProjectIds !== null, fn ($q) => $q->whereIn('project_id', $officeProjectIds))
             ->get()
@@ -268,7 +269,7 @@ class AssignDashboardController extends Controller
 
         // index() と同じ「決まっている人数」（キャンセル以外の実人数）を案件IDごとに集計。
         // ⚠ 3か月より前のアサインは読まない（この画面で使うのはこれからの案件だけ・過去の取込で何万行にもなる）。
-        $filledByProject = Assignment::where('status', '!=', 'キャンセル')
+        $filledByProject = Assignment::real()->where('status', '!=', 'キャンセル')
             ->whereDate('date', '>=', RecentWindow::from()->format('Y-m-d'))
             ->select('project_id', DB::raw('COUNT(DISTINCT staff_id) AS cnt'))
             ->groupBy('project_id')

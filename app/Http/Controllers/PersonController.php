@@ -335,7 +335,8 @@ class PersonController extends Controller
     public function exportStaffCsv()
     {
         // できる役割の判定に staff_role_eligibility を一緒に読む（毎回引かないように）。
-        $people = Person::staff()
+        // 🧪お試しスタッフ（S-TRIAL）は名簿に出さない（2026-12-17 小沼さん・正本 TrialStaff）。
+        $people = Person::staff()->notTrial()
             ->with('roleEligibilities')
             ->orderByDesc('experience_count')
             ->get();
@@ -404,7 +405,8 @@ class PersonController extends Controller
         // 経験回数は保存された people.experience_count（参考値・本番はほぼ空）ではなく、
         // アサインから数え直した数（正本＝ExperienceCount・詳細の「通算 ○件」と同じ）を使う。
         // ⚠ 参考値で並べていたので全員0になり、「経験回数の多い順」が番号順と同じになっていた（2026-11-02 小沼さん）。
-        $rows = Person::staff()->with(['roleEligibilities', 'ngRelations'])->get();
+        // 🧪お試しスタッフ（S-TRIAL）は名簿に出さない（2026-12-17 小沼さん・正本 TrialStaff）。
+        $rows = Person::staff()->notTrial()->with(['roleEligibilities', 'ngRelations'])->get();
         $experience = ExperienceCount::forMany($rows->pluck('id')->all());
         $people = $rows
             ->sortByDesc(fn (Person $p) => (int) ($experience[$p->id]['projects'] ?? 0))

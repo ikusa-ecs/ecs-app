@@ -86,7 +86,8 @@ class StaffStatusController extends Controller
         // 通算＝アサインから数え直した数（正本＝ExperienceCount・名簿の詳細「通算 ○件」と同じ）。
         // ⚠ 保存された people.experience_count（参考値・本番はほぼ空）は使わない＝全員0で新人扱いになっていた（2026-11-02）。
         // 名簿（/staff）はもう数えてあるので受け取る＝同じ重い集計を2回しない。
-        $people = Person::staff()->inService($workingThisMonth)->get();
+        // 🧪お試しスタッフ（S-TRIAL）は稼働状況に出さない＝人数・平均に入れない（2026-12-17 小沼さん）。
+        $people = Person::staff()->notTrial()->inService($workingThisMonth)->get();
         $experience ??= ExperienceCount::forMany($people->pluck('id')->all());
         $status = $people
             ->sortByDesc(fn (Person $p) => (int) ($experience[$p->id]['projects'] ?? 0))

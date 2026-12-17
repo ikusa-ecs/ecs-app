@@ -43,7 +43,7 @@ final class BroadcastMail
         }
 
         return $q->orderBy('role')->orderBy('id')->get()
-            ->reject(fn (Person $p) => TestAccounts::isTest($p))
+            ->reject(fn (Person $p) => TestAccounts::isTest($p) || TrialStaff::isTrial($p))   // 🧪お試しスタッフにも送らない（2026-12-17）
             ->values();
     }
 

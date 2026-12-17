@@ -53,6 +53,7 @@ class FinanceReminderService
         // 案件ごとのD（キャンセル除く）。
         $directorByProject = Assignment::where('role', 'D')
             ->where('status', '!=', 'キャンセル')
+            ->where('staff_id', '!=', TrialStaff::ID)   // 🧪お試しスタッフはDとして呼ばない（2026-12-17）
             ->whereDate('date', '>=', RecentWindow::from()->format('Y-m-d'))   // 3か月より前は使わない（2026-10-09）
             ->get(['project_id', 'staff_id'])
             ->groupBy('project_id')

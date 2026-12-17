@@ -35,18 +35,19 @@ class AssignRate
             ->pluck('start_date', 'id');
 
         $offer = [];    // staff_id => [Y-m-d => true]
-        foreach (Application::whereIn('project_id', $live->keys())->get(['staff_id', 'project_id']) as $a) {
+        // 🧪お試しスタッフ（S-TRIAL）は数えない（2026-12-17 小沼さん・正本 TrialStaff）。
+        foreach (Application::real()->whereIn('project_id', $live->keys())->get(['staff_id', 'project_id']) as $a) {
             $d = $live[$a->project_id] ?? null;
             if ($d) {
                 $offer[(string) $a->staff_id][Carbon::parse($d)->toDateString()] = true;
             }
         }
-        foreach (ShiftPreference::available()->whereBetween('date', [$from, $to])->get(['staff_id', 'date']) as $w) {
+        foreach (ShiftPreference::available()->where('staff_id', '!=', \App\Support\TrialStaff::ID)->whereBetween('date', [$from, $to])->get(['staff_id', 'date']) as $w) {
             $offer[(string) $w->staff_id][$w->date->toDateString()] = true;
         }
 
         $done = [];
-        foreach (Assignment::whereBetween('date', [$from, $to])->where('status', '!=', 'キャンセル')
+        foreach (Assignment::real()->whereBetween('date', [$from, $to])->where('status', '!=', 'キャンセル')
             ->onLiveProject()->get(['staff_id', 'date']) as $a) {
             $done[(string) $a->staff_id][$a->date->toDateString()] = true;
         }

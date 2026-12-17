@@ -125,6 +125,16 @@ final class StaffInvoiceFlow
     public static function store(StaffInvoice $inv, Person $by): array
     {
         $staff = Person::findOrFail($inv->staff_id);
+        // 🧪お試しスタッフはドライブに置かない（2026-12-17 小沼さん）。社員が流れを試せるよう、「格納ずみ」にだけする。
+        //   ファイルは作らないので drive_file_* は空・レシートの写真もサーバーに残したまま（お試しを消すときにまとめて消す）。
+        if (TrialStaff::isTrial($staff)) {
+            $inv->forceFill([
+                'status' => 'stored', 'stored_at' => Carbon::now(), 'stored_by' => (string) $by->name,
+                'drive_file_id' => null, 'drive_file_url' => null, 'drive_file_name' => null, 'store_error' => null,
+            ])->save();
+
+            return ['ok' => true, 'message' => 'OKにしました（🧪お試しスタッフなので、ドライブには置いていません）。'];
+        }
         $profile = StaffBillingProfile::find($inv->staff_id);
         $isNew = ! isset(StaffInvoiceMonth::workedBefore([$inv->staff_id], self::month($inv->ym))[$inv->staff_id]);
         $name = trim((string) ($profile?->name ?: $staff->name));
@@ -207,6 +217,10 @@ final class StaffInvoiceFlow
      */
     public static function notify(StaffInvoice $inv, Person $staff): bool
     {
+        // 🧪お試しスタッフの提出は外に知らせない（2026-12-17 小沼さん）。社員が試しただけで部屋に通知が飛ばないように。
+        if (TrialStaff::isTrial($staff) || TrialStaff::isTrial((string) $inv->staff_id)) {
+            return false;
+        }
         $room = trim((string) Setting::get(self::ROOM_KEY, ''));
         $client = app(ChatworkClient::class);
         if ($room === '' || ! $client->hasToken()) {

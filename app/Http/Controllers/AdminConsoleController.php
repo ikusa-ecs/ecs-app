@@ -35,9 +35,10 @@ class AdminConsoleController extends Controller
             'officeScope'    => $office,
             // 「イベプラをまとめて管理者に」のボタンに出す人数（0なら押せない）。表示している拠点の人だけ。
             'eveplaPromoteCount' => $this->eveplaToPromote($office)->count(),
-            'staffCount'     => Person::staff()->count(),
+            'staffCount'     => Person::staff()->notTrial()->count(),   // 🧪お試しスタッフは数えない（12/17）
             // 「スタッフを社員に切り替える」の選択肢（在籍中のスタッフ・あいうえお順）。
-            'staffChoices'   => Person::staff()->inService()->byKana()->get(['id', 'name', 'office']),
+            // 🧪お試しスタッフは社員に切り替えさせない（12/17）。
+            'staffChoices'   => Person::staff()->notTrial()->inService()->byKana()->get(['id', 'name', 'office']),
             'adminCount'     => Person::where('permission', 'admin')->count(),
             // 表示用ラベル・色はビューの @php に頼らずコントローラから渡す（Blade の @php 挙動に依存しない）
             'permLabels'     => ['employee' => '社員', 'manager' => '管理者', 'admin' => 'Administrator'],
@@ -236,7 +237,8 @@ class AdminConsoleController extends Controller
     public function exportPeopleCsv(Request $request)
     {
         $who = (string) $request->query('who', 'employee');
-        $query = Person::query()->byKana();
+        // 🧪お試しスタッフ（S-TRIAL）は名簿に出さない（2026-12-17 小沼さん・正本 TrialStaff）。
+        $query = Person::query()->notTrial()->byKana();
         if ($who === 'employee') {
             $query->employees();
         } elseif ($who === 'staff') {

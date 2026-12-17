@@ -71,7 +71,7 @@ final class ExperienceCount
 
         $today = Carbon::today();
 
-        $rows = Assignment::query()
+        $rows = Assignment::query()->real()   // 🧪お試しスタッフは数えない（2026-12-17）
             ->join('projects', 'projects.id', '=', 'assignments.project_id')
             ->whereIn('assignments.staff_id', $staffIds)
             // 確定だけ（仮＝声掛け中は数えない）。

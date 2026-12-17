@@ -104,7 +104,7 @@ class StaffPortalController extends Controller
         // ⚠ 下の 'myNote'（assignments.remark＝担当が本人に向けて書いた一言）とは**別物**。
         //   同じ名前にすると入れ違うので、こちらは 'entryNote' で渡す。
         $myEntryNotes = ($me && ! $projects->isEmpty())
-            ? Application::withTrials()->where('staff_id', $me->id)
+            ? Application::where('staff_id', $me->id)
                 ->whereIn('project_id', $projects->keys()->all())
                 ->pluck('note', 'project_id')
                 ->all()
@@ -208,8 +208,8 @@ class StaffPortalController extends Controller
             // 体験用（見本）アカウントか。true のときは応募・希望が保存されないので、
             // 画面の上に注意を出す（2026-08-21 baba：保存されないのに応募できたように見えた）。
             'mockOnly' => (! $me || TestAccounts::isMockOnly($me)),
-            // 社員の試し見（2026-12-17）。上に知らせを出し、エントリーは保存しない。
-            'employeeTrial' => self::employeeTrial($me),
+            // 🧪お試しスタッフになりかわっているか（2026-12-17）。上に知らせと「戻る」「お試しの記録を消す」を出す。正本＝TrialStaff。
+            'trialBy' => \App\Support\TrialStaff::isTrial($me) ? request()->attributes->get('trial_by') : null,
             'myProfile' => $this->myProfile($me),           // 設定タブの初期表示（本人のDB値）
             // 生年月日がまだの人だけ、画面の上に控えめな案内を出す（2026-12-09 小沼さん・必須にはしない）。
             // 見本アカウントは保存できないので出さない（押しても入れられない案内になる）。
@@ -625,7 +625,7 @@ class StaffPortalController extends Controller
         }
 
         if ($action === 'cancel') {
-            Application::withTrials()->where('staff_id', $user->id)
+            Application::where('staff_id', $user->id)
                 ->where('project_id', $data['project_id'])
                 ->delete();
 
@@ -633,13 +633,12 @@ class StaffPortalController extends Controller
         }
 
         // 応募（同じ人×同じ案件は1行だけ＝上書き）。
-        Application::withTrials()->updateOrCreate(
+        Application::updateOrCreate(
             ['staff_id' => $user->id, 'project_id' => $data['project_id']],
             [
                 'intent' => $data['intent'] ?? '希望',
                 'note' => $data['note'] ?? null,
                 'applied_at' => now(),
-                'is_trial' => self::employeeTrial($user),   // 社員の試し見＝試しの印（ほかの画面には出ない）
             ]
         );
 
@@ -667,18 +666,6 @@ class StaffPortalController extends Controller
      *   対象は同じイベントの日（本番＋リハ日・前日設営・予備日＝ProjectSeries::daysFor）だけ。
      *   送らなければ、これまでどおり本番の全日程。
      */
-    /**
-     * 社員がスタッフ画面を開いている＝試し見か（2026-12-17 小沼さん）。
-     * 社員は「案件がちゃんと出ているか・エントリーボタンが押せるか」を確かめたい。
-     * 保存しないと押したあとの様子（エントリー済み・開き直し・取り消し）を試せない（小沼さん「保存されなかったらためせない」）ので、
-     * エントリーは**試しの印（is_trial）を付けて保存**する。印つきはエントリー一覧・候補・件数などには出ない
-     * （正本＝Application の全体の絞り込み。スタッフ画面の自分の分だけ withTrials() で読む）。
-     */
-    private static function employeeTrial(?object $user): bool
-    {
-        return $user !== null && ($user->role ?? null) === 'employee' && ! TestAccounts::isMockOnly($user);
-    }
-
     public function saveSeriesEntry(Request $request)
     {
         $data = $request->validate([
@@ -732,7 +719,6 @@ class StaffPortalController extends Controller
                 'intent' => '希望',
                 'note' => null,
                 'applied_at' => now(),
-                'is_trial' => self::employeeTrial($user),
             ]);
             $applied[] = $pid;
         }
@@ -787,7 +773,6 @@ class StaffPortalController extends Controller
                     'intent' => '希望',
                     'note' => null,
                     'applied_at' => now(),
-                    'is_trial' => self::employeeTrial($user),
                 ]);
             }
             $applied[] = $pid;
@@ -798,7 +783,7 @@ class StaffPortalController extends Controller
             if (! in_array($pid, $groupIds, true) || in_array($pid, $applied, true)) {
                 continue;
             }
-            Application::withTrials()->where('staff_id', $user->id)->where('project_id', $pid)->delete();
+            Application::where('staff_id', $user->id)->where('project_id', $pid)->delete();
             $cancelled[] = $pid;
         }
 
@@ -825,7 +810,7 @@ class StaffPortalController extends Controller
     {
         // 本人の応募（案件ID → 行）。テスト/未ログインは空＝応募状態なし。
         $myApps = ($me && ! TestAccounts::isMockOnly($me))
-            ? Application::withTrials()->where('staff_id', $me->id)->get()->keyBy('project_id')
+            ? Application::where('staff_id', $me->id)->get()->keyBy('project_id')
             : collect();
 
         // 募集は自分の拠点の案件だけ見せる（全拠点運用・2026-08-05 baba確定＝公開ボードと合わせる）。
@@ -868,7 +853,8 @@ class StaffPortalController extends Controller
         // ⚠ 以前は「仮」も数えていたため、アサイン表を取り込んでシートのメンバーが
         //   仮で入った瞬間に「締切・満員」になり、**スタッフがエントリーできなくなっていた**。
         //   仮＝まだ声掛け中で決まっていないので、その枠は募集を続ける。
-        $filledByProject = Assignment::whereIn('project_id', $projects->pluck('id'))
+        // 🧪お試しスタッフの確定は数えない＝本物のスタッフの残り枠を減らさない（2026-12-17 小沼さん）。
+        $filledByProject = Assignment::real()->whereIn('project_id', $projects->pluck('id'))
             ->where('status', '確定')
             ->get(['project_id', 'staff_id'])
             ->groupBy('project_id')

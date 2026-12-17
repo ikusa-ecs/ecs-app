@@ -291,7 +291,8 @@ final class PeopleEmailBulk
         $person = $cands[0];
 
         // --- 送ってよい人か（LoginInvite::send と同じ条件を、先に見せる） ---
-        if (TestAccounts::isTest($person)) {
+        // 🧪お試しスタッフ（2026-12-17）も体験用と同じ扱い。
+        if (TestAccounts::isTest($person) || TrialStaff::isTrial($person)) {
             return $none('test', $person);
         }
         if ($person->is_spot) {

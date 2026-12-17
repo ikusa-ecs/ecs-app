@@ -64,7 +64,7 @@ class AssignWishlistController extends Controller
         $wishCount = WishCount::forMonth($period);
 
         // スタッフごとに一度だけ材料を引いておく（人数分のクエリを避ける）。
-        $assignsByStaff = Assignment::where('status', '!=', 'キャンセル')->onLiveProject()   // キャンセル案件は数えない（2026-10-21）
+        $assignsByStaff = Assignment::real()->where('status', '!=', 'キャンセル')->onLiveProject()   // キャンセル案件は数えない（2026-10-21）
             ->whereBetween('date', [$monthStart->format('Y-m-d'), $monthEnd->format('Y-m-d')])
             ->get()->groupBy('staff_id');
         $posByStaff = StaffRoleEligibility::all()->groupBy('staff_id');
@@ -72,7 +72,8 @@ class AssignWishlistController extends Controller
         // 拠点で絞る（2026-09-15 baba要望＝この画面だけ切替が無かった）。既定＝自分の拠点。
         $office = OfficeScope::filter($request);
 
-        $people = OfficeScope::applyToPeople(Person::staff(), $office)->get()->map(function (Person $p) use (
+        // 🧪お試しスタッフ（S-TRIAL）は一覧・人数に出さない（2026-12-17 小沼さん・正本 TrialStaff）。
+        $people = OfficeScope::applyToPeople(Person::staff()->notTrial(), $office)->get()->map(function (Person $p) use (
             $monthStart, $monthEnd, $projectType, $assignsByStaff, $posByStaff, $wishCount
         ) {
             $mine = $wishCount[$p->id] ?? null;

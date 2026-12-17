@@ -50,7 +50,8 @@ class SizeListController extends Controller
         abort_unless(self::canView($me), 403);
 
         $office = OfficeScope::filter($request);
-        $people = OfficeScope::applyToPeople(Person::query()->whereIn('role', ['staff', 'employee']), $office)
+        // 🧪お試しスタッフ（S-TRIAL）は名簿に出さない（2026-12-17 小沼さん・正本 TrialStaff）。
+        $people = OfficeScope::applyToPeople(Person::query()->whereIn('role', ['staff', 'employee'])->notTrial(), $office)
             ->where(fn ($q) => $q->where('active', true)->orWhereNull('active'))
             ->byKana()
             ->get(['id', 'name', 'name_kana', 'role', 'office', 'department', 'shoe_size', 'shirt_size', 'height', 'is_fulltime', 'can_view_sizes']);

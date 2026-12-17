@@ -49,7 +49,8 @@ final class LoginInvite
         if (! $person->active) {
             return ['ok' => false, 'message' => $person->name.' さんは退職（在籍なし）のため送れません。'];
         }
-        if (TestAccounts::isTest($person)) {
+        // 🧪お試しスタッフ（社員がなりかわる子・2026-12-17）も体験用と同じ扱い＝送らない。
+        if (TestAccounts::isTest($person) || TrialStaff::isTrial($person)) {
             return ['ok' => false, 'message' => '体験用のアカウントには送れません。'];
         }
         // 臨時スタッフはログインしない決まり（2026-08-25 baba）。

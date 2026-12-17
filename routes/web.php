@@ -104,6 +104,8 @@ Route::middleware(['auth', 'twofa'])->group(function () {
 // ── ログイン済みなら誰でも見られる区画（スタッフ本人＋社員）──
 Route::middleware(['auth', 'twofa', 'onboarded'])->group(function () {
     // スタッフ画面（サイドバー無しの独自レイアウト）。スタッフ本人が使う・社員も閲覧できる。
+    // 🧪社員が開いたら、お試しスタッフになりかわる（2026-12-17・正本＝App\Support\TrialStaff）。スタッフ側の画面にだけ付ける。
+    Route::middleware('trial.as')->group(function () {
     Route::get('/staff-portal', [StaffPortalController::class, 'index']);
     // 設定タブの「自分の情報」をDB(people)へ本物保存（AJAX・本人分のみ）。
     Route::post('/staff-portal/profile', [StaffPortalController::class, 'saveProfile']);
@@ -125,7 +127,6 @@ Route::middleware(['auth', 'twofa', 'onboarded'])->group(function () {
     Route::post('/staff/invoice/late', [\App\Http\Controllers\StaffInvoiceController::class, 'late']);
     Route::post('/staff/invoice/expense', [\App\Http\Controllers\StaffInvoiceController::class, 'addExpense']);
     Route::post('/staff/invoice/expense/{id}/delete', [\App\Http\Controllers\StaffInvoiceController::class, 'deleteExpense'])->whereNumber('id');
-    Route::get('/staff/invoice/photo/{id}', [\App\Http\Controllers\StaffInvoiceController::class, 'photo'])->whereNumber('id');
     // 第2歩（2026-12-09 小沼さん）：PDF・提出・請求元と振込先の登録（本人だけ。見るだけ専用アカウントは中で 403）。
     Route::get('/staff/invoice/pdf', [\App\Http\Controllers\StaffInvoiceController::class, 'pdf']);
     Route::post('/staff/invoice/submit', [\App\Http\Controllers\StaffInvoiceController::class, 'submit']);
@@ -136,6 +137,9 @@ Route::middleware(['auth', 'twofa', 'onboarded'])->group(function () {
     Route::post('/staff/invoice/timesheet', [\App\Http\Controllers\StaffInvoiceController::class, 'timesheet']);
     Route::post('/staff/invoice/timesheet/save', [\App\Http\Controllers\StaffInvoiceController::class, 'saveTimesheet']);   // 出勤簿から ⑤ に入れる（勤務時間＋通勤交通費・2026-12-15）   // 出勤簿を読み取るだけ（保存しない・2026-12-15）
     Route::post('/staff/invoice/item/{id}/delete', [\App\Http\Controllers\StaffInvoiceController::class, 'deleteItem'])->whereNumber('id');
+    });   // ← お試しスタッフになりかわる区画ここまで
+    // 立替の写真は区画の外（社員が本物のスタッフの写真を見る入口でもある・なりかわらない）。
+    Route::get('/staff/invoice/photo/{id}', [\App\Http\Controllers\StaffInvoiceController::class, 'photo'])->whereNumber('id');
     // サイズ一覧（靴・服・身長だけ・2026-11-02）。社員以上＋チェックされたスタッフ。
     // ⚠ tier を付けない＝スタッフも通す。門は SizeListController::canView の1か所。
     Route::get('/sizes', [\App\Http\Controllers\SizeListController::class, 'index']);
@@ -178,6 +182,9 @@ Route::middleware(['auth', 'twofa', 'onboarded'])->group(function () {
 // ここから下は「社員以上」だけ（スタッフは入れない＝自分のスタッフ画面へ戻される）。
 // ══════════════════════════════════════════════════════════════════
 Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(function () {
+
+    // 🧪お試しスタッフの記録をぜんぶ消す（スタッフ画面の上の「🧹」ボタン・2026-12-17 小沼さん）。社員以上だけ。正本＝App\Support\TrialStaff
+    Route::post('/staff-trial/reset', [\App\Http\Controllers\StaffTrialController::class, 'reset']);
 
     // 社員側の画面（Blade化済み）
     // ダッシュボードは DB（projects テーブル）から読む。KPI・危険日カレンダーが本物の案件で動く。

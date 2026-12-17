@@ -923,13 +923,23 @@
             実際に試すときは、発行されたスタッフのアカウントでログインしてください。
           </div>
         @endif
-        {{-- 社員の試し見（2026-12-17 小沼さん「案件ちゃんと出てるかな・エントリーボタン押せるかな」）。
-             出る案件は自拠点のスタッフと同じ。エントリーは試しの印（is_trial）を付けて保存（正本＝StaffPortalController::employeeTrial・Application）。 --}}
-        @if (!empty($employeeTrial))
+        {{-- 🧪お試しスタッフになりかわっているとき（2026-12-17 小沼さん）。正本＝App\Support\TrialStaff・門＝ActAsTrialStaff。
+             社員がスタッフ画面を開くと、いつも「お試しの子」として動く。エントリー→確定→請求書まで本物と同じに試せる。 --}}
+        @if (!empty($trialBy))
           <div class="notice" style="background:var(--warn-soft, #fff7e0);border-color:var(--warn, #e0a800);">
-            🧪 <b>社員の試し見です。</b>{{ $myOffice !== '' ? $myOffice.'の' : '' }}スタッフと同じ案件が出ています。
-            エントリーは押して試せます。<b>試しとして保存</b>されるので、開き直しても残り、取り消しもできます。<b>エントリー一覧・候補・件数には出ません</b>。
+            🧪 <b>お試しスタッフとして動いています</b>（{{ $myOffice !== '' ? $myOffice.'・' : '' }}{{ $trialBy->name }}さんが操作中）。<br>
+            {{ $myOffice !== '' ? $myOffice.'の' : '' }}スタッフと同じ案件が出ます。エントリー・確定・請求書まで、本物と同じように試せます。
+            人数や集計には数えず、チャットワークなど外への知らせも送りません。<br>
+            <span style="font-size:12px;">社員の画面に戻るときは、このタブを閉じてください。お試しスタッフは1人だけなので、ほかの社員が同時に試すと混ざります。</span>
+            <form method="POST" action="/staff-trial/reset" style="margin-top:6px;"
+                  onsubmit="return confirm('お試しスタッフのエントリー・アサイン・稼働希望・請求書などを、ぜんぶ消します。よいですか？');">
+              @csrf
+              <button type="submit" class="btn sm">🧹 お試しの記録をぜんぶ消す</button>
+            </form>
           </div>
+        @endif
+        @if (session('trial_status'))
+          <div class="notice">{{ session('trial_status') }}</div>
         @endif
         {{-- お知らせ文は DB（settings.staff_notice）から。担当が公開ボードで保存すると全スタッフに反映される。
              空のときの既定文は、募集が0件のときに「募集が出ています」と出ないように出し分ける

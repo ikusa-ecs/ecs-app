@@ -23,6 +23,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'twofa' => \App\Http\Middleware\EnsureTwoFactor::class,
             // 'api.client' ＝ 外のシステムの鍵（Bearer ecs_…）を確かめる。鍵はAdministratorコンソールで発行。
             'api.client' => \App\Http\Middleware\ApiClientToken::class,
+            // 'trial.as' ＝ 社員がスタッフ側の画面を開いたら🧪お試しスタッフになりかわる（2026-12-17）。正本＝App\Support\TrialStaff。
+            'trial.as' => \App\Http\Middleware\ActAsTrialStaff::class,
         ]);
 
         // ⚠ 表を「コピーして貼り付ける」欄だけは、前後の空白を勝手に落とさない（2026-08-31）。

@@ -112,7 +112,8 @@ class MonthAutoAssign
         $this->ngPairs = NgPairs::load();
         // 前泊の前日・後泊の翌日が×の人（2026-10-14・FBシート No.23）。正本＝App\Support\StayDayCheck。
         $this->stayNg = StayDayCheck::map($projects, $people->keys()->all());
-        $apps = Application::whereIn('project_id', $projects->pluck('id'))
+        // 🧪お試しスタッフ（S-TRIAL）は候補にも人数にも入れない（2026-12-17 小沼さん・正本 TrialStaff）。
+        $apps = Application::real()->whereIn('project_id', $projects->pluck('id'))
             ->get(['project_id', 'staff_id'])
             ->groupBy('project_id')
             ->map(fn ($rows) => $rows->pluck('staff_id')->unique()->all())
@@ -120,7 +121,7 @@ class MonthAutoAssign
 
         // その月の既存アサイン（キャンセル以外）。件数と「その日どこに入っているか」を作る。
         // ⚠ キャンセルになった案件のアサインは数えない＝その日は空いている扱い（2026-10-21 baba）。
-        $existing = Assignment::whereBetween('date', [
+        $existing = Assignment::real()->whereBetween('date', [
             $this->monthStart->format('Y-m-d').' 00:00:00',
             $this->monthEnd->format('Y-m-d').' 23:59:59',
         ])->where('status', '!=', 'キャンセル')->onLiveProject()->get(['project_id', 'staff_id', 'date', 'role']);
@@ -373,7 +374,7 @@ class MonthAutoAssign
      */
     public function handMadeStaff(): array
     {
-        $rows = Assignment::whereBetween('date', [
+        $rows = Assignment::real()->whereBetween('date', [
             $this->monthStart->format('Y-m-d').' 00:00:00',
             $this->monthEnd->format('Y-m-d').' 23:59:59',
         ])
@@ -525,7 +526,7 @@ class MonthAutoAssign
     /** 候補に出してよい人（スタッフ・在籍中・拠点）。 */
     private function candidatePeople(): Collection
     {
-        return OfficeScope::applyToPeople(Person::staff(), $this->office)
+        return OfficeScope::applyToPeople(Person::staff()->notTrial(), $this->office)   // 🧪お試しは候補にしない（12/17）
             ->where(fn ($q) => $q->where('active', true)->orWhereNull('active'))
             ->with(['roleEligibilities', 'ngRelations'])
             ->get()

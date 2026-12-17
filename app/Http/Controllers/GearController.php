@@ -142,7 +142,8 @@ class GearController extends Controller
         if ($error === '' && $projects !== null) {
             // アサインの人数（12/3）：アサイン表と同じ数え方＝入っている人（キャンセル除く）＋派遣の人数 ／ 運営人数
             $ids = collect($projects)->pluck('id')->all();
-            $assigned = \App\Models\Assignment::whereIn('project_id', $ids)->where('status', '!=', 'キャンセル')
+            // 🧪お試しスタッフは数えない（2026-12-17 小沼さん）。
+            $assigned = \App\Models\Assignment::real()->whereIn('project_id', $ids)->where('status', '!=', 'キャンセル')
                 ->get(['project_id'])->countBy('project_id')->all();
             $dispatched = \App\Support\DispatchRows::liveCountsFor($ids);
             foreach ($projects as $p) {
