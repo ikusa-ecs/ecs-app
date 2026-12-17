@@ -100,8 +100,14 @@ class AssignSheetController extends Controller
         $monthValues = $months->pluck('value')->all();
         $requested = (string) $request->query('month', '');
         $current = Carbon::now()->format('Y-m');
+        // ⚠ 月を指定せずに開いたとき（左メニューから・開き直し）は、このログインで最後に見ていた月に戻す
+        //   （2026-12-17 小沼さん「画面更新したらアサイン表が今月に戻っちゃう」）。覚えるのはログイン中だけ（セッション）。
+        $remembered = (string) $request->session()->get('assign_sheet_month', '');
         if (in_array($requested, $monthValues, true)) {
             $selectedMonth = $requested;
+            $request->session()->put('assign_sheet_month', $requested);
+        } elseif ($requested === '' && in_array($remembered, $monthValues, true)) {
+            $selectedMonth = $remembered;
         } else {
             $selectedMonth = collect($monthValues)->first(fn ($m) => $m >= $current)
                 ?? (end($monthValues) ?: $current);
