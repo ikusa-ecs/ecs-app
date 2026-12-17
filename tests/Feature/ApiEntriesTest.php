@@ -65,4 +65,20 @@ class ApiEntriesTest extends TestCase
         $this->assertStringNotContainsString('hanako@example.com', $body, '連絡先は出さない');
         $this->assertStringNotContainsString($tk->fresh()->name, $body, '他拠点のスタッフのエントリーは出さない');
     }
+
+    public function test_言い換えの書き方も同じ人として返す(): void
+    {
+        $day = today()->addDays(3)->toDateString();
+        $ike = PersonFactory::new()->create(['role' => 'staff', 'name' => '池田 昌広', 'office' => '大阪']);
+        $p = ProjectFactory::new()->create(['start_date' => $day, 'office' => '大阪']);
+        Application::create(['staff_id' => $ike->id, 'project_id' => $p->id, 'intent' => '希望']);
+
+        $keys = $this->withToken($this->token())
+            ->getJson('/api/v1/entries?office='.urlencode('大阪'))
+            ->assertOk()
+            ->json('entries.0.keys.0');
+
+        $this->assertContains('池田昌広', $keys);
+        $this->assertContains('池田まさひろ', $keys, '表の「池田まさひろ」も同じ人＝二重に書かない');
+    }
 }

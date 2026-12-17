@@ -54,6 +54,25 @@ final class PersonLookup
     }
 
     /**
+     * この名前の人を、表の上で「同じ人」と見なす書き方（そろえた形）の一覧（2026-12-17・大阪のエントリー枠用）。
+     * 本人の名前＋言い換え（NAME_ALIASES で本人を指しているもの。例 池田 昌広 → 池田まさひろ）。
+     *
+     * @return list<string>
+     */
+    public static function matchKeys(string $name): array
+    {
+        $me = self::normName($name);
+        $keys = [$me];
+        foreach (self::NAME_ALIASES as $alias => $real) {
+            if (self::normName($real) === $me) {
+                $keys[] = self::normName($alias);
+            }
+        }
+
+        return array_values(array_unique($keys));
+    }
+
+    /**
      * 人に見せる／名簿に登録するときの氏名。飾り記号（★☆）だけを外し、空白はそのまま残す。
      *
      * ⚠ 突き合わせ用の normName とは別物。normName は空白まで落とすので、

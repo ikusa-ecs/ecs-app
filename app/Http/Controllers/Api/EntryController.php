@@ -8,6 +8,7 @@ use App\Models\Assignment;
 use App\Models\Person;
 use App\Models\Project;
 use App\Support\OfficeScope;
+use App\Support\PersonLookup;
 use App\Support\StaffOfficeReach;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,7 +17,7 @@ use Illuminate\Http\Request;
  * 拠点ごとの「エントリーした人の名前」を外のシステムに渡す（読むだけ・2026-12-17 小沼さん）。
  * 使う人＝大阪アサイン表のGAS。初代ECSが表の「エントリー枠」に名前を書いていたのを、初代の引退後に引き継ぐため。
  *
- * ⚠ 出すのは 案件ID・開催日・エントリーした人の名前 だけ（コメント・連絡先・アサインの中身は出さない）。
+ * ⚠ 出すのは 案件ID・開催日・エントリーした人の名前（＋同じ人と見なす書き方 keys）だけ（コメント・連絡先・アサインの中身は出さない）。
  * ⚠ 出す人はエントリー一覧のCSV（AssignBoardController::entriesCsv）と同じ決まり：
  *   見ている拠点のスタッフ（＋その拠点の案件に届く拠点のスタッフ）。すでにその案件に入っている人は他拠点でも出す。
  */
@@ -60,9 +61,11 @@ class EntryController extends Controller
             if (! $inIt && ! StaffOfficeReach::applicantShown($person, $office, $p)) {
                 continue;   // エントリー一覧と同じ＝他拠点のスタッフの応募は出さない（入っている人は出す）
             }
-            $byProject[$p->id] ??= ['project_id' => $p->id, 'date' => optional($p->start_date)->format('Y-m-d'), 'names' => []];
+            $byProject[$p->id] ??= ['project_id' => $p->id, 'date' => optional($p->start_date)->format('Y-m-d'), 'names' => [], 'keys' => []];
             if (! in_array($person->name, $byProject[$p->id]['names'], true)) {
                 $byProject[$p->id]['names'][] = (string) $person->name;
+                // 表の上で同じ人と見なす書き方（空白・【社】・印・異体字をそろえた形＋言い換え）。names と同じ並び
+                $byProject[$p->id]['keys'][] = PersonLookup::matchKeys((string) $person->name);
             }
         }
 
