@@ -117,7 +117,9 @@
     return { cls: '', pct: 100 };
   }
 
-  function render(){
+  // 描き直しても画面の位置を動かさない（2026-12-17 小沼さん「入力したら画面がぐわんぐわん」・共通の部品 ecsKeepScroll は layouts/app）。
+  function render(){ return window.ecsKeepScroll(renderNow); }
+  function renderNow(){
     const d = document.getElementById('pickDate').value;
     const onlyShort = document.getElementById('pickShort').checked;
     const grid = document.getElementById('pickGrid');

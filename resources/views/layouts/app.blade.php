@@ -30,6 +30,7 @@
        スマホやPCが古いCSSを覚えたまま「直したのに変わらない」となるのを防ぐ。 --}}
   <link rel="stylesheet" href="/ecs/style.css?v={{ \App\Support\Asset::ver('ecs/style.css') }}">
   {{-- 前回「メニューをたたんだ」状態を、画面が表示される前に復元する（一瞬メニューが見えてから消える"チラつき"を防ぐ）。 --}}
+  @include('partials.keep_scroll_js')
   <script>
     try { if (localStorage.getItem('ecs_nav_hidden') === '1') document.documentElement.classList.add('nav-collapsed'); } catch (e) {}
   </script>
