@@ -317,6 +317,24 @@ class DiffCheckTest extends TestCase
             && $r->method() === 'POST' && $r->data() === ['token' => 'tok-123', 'action' => 'send']);
     }
 
+    public function test_GASが200で断ったら送っていますにしない(): void
+    {
+        config(['ecs.sheet_sync_token' => 'tok']);
+        Setting::put('sheet_gas_url:東京', 'https://script.google.com/macros/s/TOKYO/exec');
+        $me = $this->person('manager');
+
+        // 1回目＝合言葉ちがいの断り（JSON）／2回目＝「全員」でない公開・doPost の無い版＝Googleの画面（HTML）が 200 で返る
+        Http::fake(['script.google.com/*' => Http::sequence()
+            ->push(['ok' => false, 'message' => '合言葉が違うか、知らない頼みです'], 200)
+            ->push('<html>Sign in</html>', 200)]);
+
+        $this->actingAsPerson($me)->postJson('/diff-check/refresh', ['office' => '東京'])
+            ->assertStatus(502)->assertJson(['ok' => false, 'message' => 'GASの返事：合言葉が違うか、知らない頼みです']);
+        $this->actingAsPerson($me)->postJson('/diff-check/refresh', ['office' => '東京'])
+            ->assertStatus(502)->assertJson(['ok' => false])
+            ->assertJsonPath('message', fn ($m) => str_contains($m, '「全員」'));
+    }
+
     public function test_設定画面でGASのURLを保存できる_ほかの住所は保存しない(): void
     {
         $this->actingAsPerson($this->person('manager'))->post('/settings/sheet-gas-urls', ['urls' => [

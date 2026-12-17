@@ -127,6 +127,16 @@ class DiffCheckController extends Controller
         if (! $res->successful()) {
             return response()->json(['ok' => false, 'message' => 'GASが受け付けませんでした（'.$res->status().'）。'], 502);
         }
+        // ⚠ GASは断るときも 200 で返す（合言葉ちがい・doPost が無い古い版・「全員」でない公開＝Googleのログイン画面）。
+        //   返事の中身の ok まで見ないと、届かないのに「送っています…」と出てしまう（2026-12-17 小沼さんの東京で発覚）。
+        $reply = $res->json();
+        if (! is_array($reply) || ($reply['ok'] ?? false) !== true) {
+            $why = is_array($reply) && isset($reply['message'])
+                ? 'GASの返事：'.$reply['message']
+                : 'GASからECS用の返事が来ませんでした。GASの「デプロイを管理」で、アクセスできるユーザーが「全員」か・新しいコードのバージョンかを確かめてください。';
+
+            return response()->json(['ok' => false, 'message' => $why], 502);
+        }
 
         return response()->json(['ok' => true, 'since' => $since]);
     }
