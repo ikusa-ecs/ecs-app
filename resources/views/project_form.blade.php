@@ -1759,12 +1759,33 @@ if (location.hash === '#drive-folder') {
     const d = mtgDate();
     return d ? ((d.getMonth() + 1) + '/' + d.getDate()) : '';
   }
+  // そのMTGで見る月＝MTGの月の2か月後（12/23のMTG → 2月。2026-12-17 小沼さん）。「YYYY-MM」で返す。
+  // ⚠ 正本は AssignMtg::coveredMonth／isExtra（PHP）。変えるときは両方。
+  function mtgCoveredMonth() {
+    const d = mtgDate();
+    if (!d) return '';
+    const c = new Date(d.getFullYear(), d.getMonth() + 2, 1);
+    return c.getFullYear() + '-' + String(c.getMonth() + 1).padStart(2, '0');
+  }
+  function coveredLabel() {
+    const m = mtgCoveredMonth();
+    return m ? (Number(m.slice(5)) + '月') : '';
+  }
+  // 開催日（YYYY-MM-DD）。未定にチェック・空なら ''。
+  function eventDateValue() {
+    const tbd = document.getElementById('dateTbd');
+    const el = document.getElementById('startDate');
+    if ((tbd && tbd.checked) || !el) return '';
+    return el.value || '';
+  }
   let manualAddtl = false;
   function initAddtl() {
     const MTG_DATE = mtgDate();
     if (MTG_DATE) {
       const today = new Date();
-      const isAddtl = today > MTG_DATE;
+      // MTG日より後の登録 かつ 開催日がそのMTGで見た月まで → 追加案件。先の月・未定は通常案件（次のMTGで見る）。
+      const ev = eventDateValue();
+      const isAddtl = today > MTG_DATE && ev !== '' && ev.slice(0, 7) <= mtgCoveredMonth();
       const target = document.querySelector('input[name="addtl"][value="' + (isAddtl ? '追加案件' : '通常案件') + '"]');
       if (target) target.checked = true;
     }
@@ -1789,13 +1810,24 @@ if (location.hash === '#drive-folder') {
       note.innerHTML = '手動で「<b>' + v + '</b>」に設定しています（既定は' + officeName
         + 'の直近アサインMTG ' + MTG_LABEL + ' 基準の自動判定）。';
     } else if (v === '追加案件') {
-      note.innerHTML = officeName + 'の直近のアサインMTG（' + MTG_LABEL
-        + '）より後の登録のため、自動で<b>追加案件</b>にしました。手動で変更できます。';
+      note.innerHTML = officeName + 'の直近のアサインMTG（' + MTG_LABEL + '・' + coveredLabel()
+        + 'まで見た回）より後の登録で、開催日が' + coveredLabel() + 'までのため、自動で<b>追加案件</b>にしました。手動で変更できます。';
+    } else if (new Date() > mtgDate()) {
+      note.innerHTML = '<b>通常案件</b>です（' + officeName + 'の直近のアサインMTG ' + MTG_LABEL + ' は'
+        + coveredLabel() + 'までを見た回。開催日が未定・' + coveredLabel() + 'より先の月は、次のMTGで見るので通常案件）。';
     } else {
       note.innerHTML = officeName + 'の直近のアサインMTG（' + MTG_LABEL
         + '）までに登録された<b>通常案件</b>です。';
     }
   }
+  // 開催日・未定を変えたら判定し直す（新しく登録するときだけ。編集・複製・CSVから来たときは元の区分のまま）。
+  ['startDate', 'dateTbd'].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', function () {
+      if (window.ECS_EDIT) return;
+      if (manualAddtl) { updateAddtlNote(); } else { initAddtl(); }
+    });
+  });
   // 登録拠点を選び直したら、その拠点のMTG日で判定し直す（手動で選んでいればそれを尊重）。
   function refreshAddtlForOffice() {
     if (manualAddtl) { updateAddtlNote(); } else { initAddtl(); }

@@ -202,7 +202,8 @@
         <div class="panel-head"><h2>アサインMTG日の予定表（<span id="mtgOfficeName">—</span>）</h2></div>
         <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
           毎月のアサインMTGの日を、先の月ぶんもまとめて登録できます。システムは自動で
-          <strong>「今日までで一番新しいMTG日」</strong>を基準に使い、その日より後に登録された案件を「追加案件」として扱います（毎月手で直す必要はありません）。<br>
+          <strong>「今日までで一番新しいMTG日」</strong>を基準に使い、その日より後に登録された案件のうち、<strong>開催日がそのMTGで見た月まで</strong>のものを「追加案件」として扱います（毎月手で直す必要はありません）。<br>
+          <strong>MTGで見る月は、MTGの月の2か月後</strong>です（12/23のMTGなら2月まで＝そのあと登録した1月・2月の案件が追加案件。3月の案件と開催日が未定の案件は、次のMTGで見るので通常案件）。<br>
           <strong>MTGの日は拠点ごとに登録します。</strong>上の「どの拠点の設定を編集しますか」で切り替えてください。
           案件登録の「追加案件」の自動判定は、その案件の<strong>登録拠点</strong>のMTG日で行います。
         </p>
@@ -977,12 +978,17 @@
     const past = MTG_DATES.filter(d => d <= t);
     return past.length ? past[past.length - 1] : null;
   }
+  // そのMTGで見る月＝MTGの月の2か月後（12/23 → 2月。正本 AssignMtg::coveredMonth・2026-12-17 小沼さん）。
+  function coveredMonthLabel(d) {
+    const m = (Number(d.slice(5, 7)) + 1) % 12 + 1;
+    return m + '月';
+  }
   function renderMtg() {
     MTG_DATES.sort();
     const cur = currentBase();
     const curEl = document.getElementById('mtgCurrent');
     if (curEl) curEl.textContent = cur
-      ? (mdLabel(cur) + '（この日より後の登録が追加案件）')
+      ? (mdLabel(cur) + '（' + coveredMonthLabel(cur) + 'まで見た回。この日より後に登録した、開催日が' + coveredMonthLabel(cur) + 'までの案件が追加案件）')
       : '未設定（自動判定なし）';
 
     const list = document.getElementById('mtgList');
@@ -996,7 +1002,7 @@
     list.innerHTML = MTG_DATES.map(function (d, i) {
       const isCur = (d === cur);
       return '<span class="mtg-chip' + (isCur ? ' is-current' : '') + '">' +
-             mdLabel(d) + (isCur ? '（基準）' : '') +
+             mdLabel(d) + '（' + coveredMonthLabel(d) + 'まで）' + (isCur ? '（基準）' : '') +
              ' <b class="rm" onclick="removeMtgDate(' + i + ')">×</b></span>';
     }).join('');
   }

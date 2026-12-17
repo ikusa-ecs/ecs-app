@@ -124,6 +124,27 @@ class Project extends Model
         });
     }
 
+    /**
+     * 人を入れる案件＋「アサイン不要」でも**もう人が入っている**案件（2026-12-17 小沼さん
+     * 「社員がアサインされてるのに日別ボードに出ないのはこまる」）。
+     * 人が入っている＝D・SDが決まっている、またはキャンセルでないアサインが1件でもある。
+     * さらに、**ヘルプ・巻き取りで受け取った拠点**では「アサイン不要」を見ない（同日 小沼さん
+     * 「他拠点が自拠点では人がいらないからアサイン不要にしている場合もある」）。
+     * 印は案件に1つだけなので、登録した拠点が「うちでは不要」の意味で付けると、受け取った拠点からも消えてしまうため。
+     * $office ＝いま見ている拠点（null＝全拠点＝どこかの拠点に渡している案件は出す）。
+     * 使うのは日別ボードだけ（入っている人が見えなくなると困るため）。募集・自動アサインなどは needsAssign のまま。
+     */
+    public function scopeNeedsAssignOrStaffed($query, ?string $office = null)
+    {
+        return $query->where(function ($q) use ($office) {
+            $q->where('no_assign', false)->orWhereNull('no_assign')
+                ->orWhereHas('shares', fn ($s) => $office ? $s->where('office', $office) : $s)
+                ->orWhereNotNull('director_id')
+                ->orWhereNotNull('sd_id')
+                ->orWhereIn('id', Assignment::query()->select('project_id')->where('status', '!=', 'キャンセル'));
+        });
+    }
+
     /** 編集履歴（新しい順に取り出すのは呼び出し側で）。 */
     public function histories(): HasMany
     {

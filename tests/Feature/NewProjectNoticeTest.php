@@ -39,7 +39,7 @@ class NewProjectNoticeTest extends TestCase
             ->values()->all();
     }
 
-    private function register(string $date, string $name = '水合戦'): void
+    private function register(string $date, string $name = '水合戦', string $category = '追加案件'): void
     {
         $this->actingAsPerson(PersonFactory::new()->create(['name' => '山田 太郎', 'office' => '東京']))
             ->post('/project-form', [
@@ -48,8 +48,26 @@ class NewProjectNoticeTest extends TestCase
                 'required_count' => '10',
                 'ikusa_count' => '5',
                 'office' => '東京',
+                'addtl' => $category,
                 'intent' => 'publish',
             ]);
+    }
+
+    /** メンションは追加案件のときだけ。通常案件は知らせだけで、人を選んでいても呼ばない（2026-12-17 小沼さん）。 */
+    public function test_mention_only_for_extra_project(): void
+    {
+        ChatworkRooms::save([ChatworkRooms::NEW_PROJECT => '999']);
+        $tokyo = PersonFactory::new()->create(['name' => '東京 担当', 'chatwork_id' => '200']);
+        ChatworkMentions::save(ChatworkMentions::officeKey(ChatworkRooms::NEW_PROJECT, '東京'), [$tokyo->id]);
+
+        $this->register(now('Asia/Tokyo')->addDays(10)->toDateString(), '水合戦', '通常案件');
+        $this->register(now('Asia/Tokyo')->addDays(11)->toDateString(), 'チャンバラ合戦', '追加案件');
+
+        $sent = $this->sent();
+        $this->assertCount(2, $sent, '通常案件も知らせ自体は送る');
+        $this->assertStringContainsString('水合戦', $sent[0]['body']);
+        $this->assertStringNotContainsString('[To:', $sent[0]['body'], '通常案件はメンションしない');
+        $this->assertStringContainsString('[To:200]', $sent[1]['body'], '追加案件はメンションする');
     }
 
     public function test_new_project_is_posted_without_mention(): void

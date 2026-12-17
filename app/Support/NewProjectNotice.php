@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  * 差し込み案件の知らせ（先人の要件定義 #19／2026-12-09 小沼さん）。
  *
  * 新しく案件が登録されたら、チャットワークの「新しい案件」の部屋に1通送る。
- * 小沼さんの決め：**全部知らせる・メンションなし**。
+ * 小沼さんの決め：**全部知らせる・メンションは「追加案件」のときだけ**（2026-12-17）。
  *
  * 送るとき：人が1件ずつ登録したとき＝案件登録（複製・「同じ内容で次の日程」も含む）と、Salesforce受信箱からの登録。
  * 送らないとき：
@@ -56,7 +56,18 @@ final class NewProjectNotice
         }
         // 拠点の人が選ばれていればその拠点のアサイン担当に（2026-12-16 小沼さん）。空なら共通の人。
         // メンションは既定で無し（小沼さん）。設定画面で人を選んだときだけ頭に付く（ほかの知らせと同じ入口）。
-        $client->postMessage($room, ChatworkMentions::prefix(ChatworkMentions::kindFor(ChatworkRooms::NEW_PROJECT, $project->office), self::body($project, $extraDays, $lastDate, $via, $who)));
+        // ⚠ メンションは「追加案件」のときだけ（2026-12-17 小沼さん）。通常案件は知らせだけ送り、だれも呼ばない。
+        $body = self::body($project, $extraDays, $lastDate, $via, $who);
+        $text = self::shouldMention($project)
+            ? ChatworkMentions::prefix(ChatworkMentions::kindFor(ChatworkRooms::NEW_PROJECT, $project->office), $body)
+            : $body;
+        $client->postMessage($room, $text);
+    }
+
+    /** メンションを付けるか＝区分が「追加案件」のときだけ（2026-12-17 小沼さん）。 */
+    public static function shouldMention(Project $project): bool
+    {
+        return trim((string) $project->category) === '追加案件';
     }
 
     /** 開催日が今日より前なら送らない（日付が空＝未定の案件は送る）。 */

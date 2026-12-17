@@ -609,7 +609,9 @@ class AssignBoardController extends Controller
             $office,
             true
         )
-            ->notCancelled()->needsAssign()   // キャンセルになった案件は並べない（2026-08-26）
+            ->notCancelled()   // キャンセルになった案件は並べない（2026-08-26）
+            // 「アサイン不要」でも、もう人（D・SD・アサイン）が入っている案件・ヘルプや巻き取りで受け取った案件は並べる（2026-12-17 小沼さん）。
+            ->needsAssignOrStaffed($office)
             // ⚠ 2026-10-09：並べる期間（基準日〜BOARD_DAYS日先）だけをDBから読む（過去の取込で何千件にもなるため）。
             //   下の filter と同じ範囲＝表示は変わらない。
             ->whereNotNull('start_date')

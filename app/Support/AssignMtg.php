@@ -84,6 +84,34 @@ class AssignMtg
     }
 
     /**
+     * そのMTGで見る月（Y-m）＝MTGの月の2か月後（12/23のMTG → 2月。2026-12-17 小沼さん）。
+     * ⚠ 案件登録の画面（project_form の initAddtl）にも同じ決まりがある。変えるときは両方。
+     */
+    public static function coveredMonth(string $mtgDate): string
+    {
+        return Carbon::parse($mtgDate)->startOfMonth()->addMonthsNoOverflow(2)->format('Y-m');
+    }
+
+    /**
+     * 追加案件か（2026-12-17 小沼さん）。
+     *   ・基準のMTG日より後に登録 かつ 開催日がそのMTGで見た月まで → 追加案件
+     *   ・開催日がそれより先の月（次のMTGで見る）／未定 → 通常案件
+     *   ・MTG日より前の登録 → 通常案件（MTG当日の登録は「後」として扱う＝前からの画面の決まりのまま）
+     * 基準のMTG日が無いときは null（＝自動で決めない・手で選ぶ）。
+     */
+    public static function isExtra(?string $mtgDate, string $today, ?string $eventDate): ?bool
+    {
+        if (! $mtgDate) {
+            return null;
+        }
+        if ($today < $mtgDate || ! $eventDate) {
+            return false;
+        }
+
+        return substr($eventDate, 0, 7) <= self::coveredMonth($mtgDate);
+    }
+
+    /**
      * 拠点 → 基準日 の対応。
      * ⚠ 案件登録の画面は「登録拠点」を途中で変えられるので、拠点ごとの基準日をまとめて渡す
      *   （1つだけ渡すと、拠点を変えても追加案件の判定が変わらない）。

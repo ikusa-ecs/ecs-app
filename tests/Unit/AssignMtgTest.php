@@ -119,4 +119,25 @@ class AssignMtgTest extends TestCase
             AssignMtg::currentByOffice(['東京', '東北'], '2026-07-10')
         );
     }
+
+    /** MTGで見る月＝MTGの月の2か月後（2026-12-17 小沼さん）。年またぎも。 */
+    public function test_covered_month_is_two_months_later(): void
+    {
+        $this->assertSame('2027-02', AssignMtg::coveredMonth('2026-12-23'));
+        $this->assertSame('2027-01', AssignMtg::coveredMonth('2026-11-30'));
+        $this->assertSame('2026-12', AssignMtg::coveredMonth('2026-10-31'));
+    }
+
+    /** 12/23のMTGのあと＝1月・2月は追加案件、3月・未定は通常案件。MTGより前の登録は通常案件。 */
+    public function test_is_extra_by_event_month(): void
+    {
+        $mtg = '2026-12-23';
+        $this->assertTrue(AssignMtg::isExtra($mtg, '2026-12-24', '2027-01-15'));
+        $this->assertTrue(AssignMtg::isExtra($mtg, '2026-12-24', '2027-02-28'));
+        $this->assertTrue(AssignMtg::isExtra($mtg, '2026-12-23', '2026-12-30'), 'MTG当日の登録は後として扱う（前からの決まり）');
+        $this->assertFalse(AssignMtg::isExtra($mtg, '2026-12-24', '2027-03-01'), '3月は次のMTGで見る');
+        $this->assertFalse(AssignMtg::isExtra($mtg, '2026-12-24', null), '未定は通常案件');
+        $this->assertFalse(AssignMtg::isExtra($mtg, '2026-12-22', '2027-01-15'), 'MTGより前の登録');
+        $this->assertNull(AssignMtg::isExtra(null, '2026-12-24', '2027-01-15'), 'MTG日が無ければ自動で決めない');
+    }
 }
