@@ -1730,11 +1730,42 @@
         window.scrollTo(0, wy);
       });
   }
+  // 更新・開き直しでも、同じ月・同じ拠点なら見ていた位置（横・縦のスクロール）と絞り込みに戻す（2026-12-17 小沼さん「開いてた画面にもどってほしい」）。
+  // ⚠ ブラウザはページ全体の位置は覚えるが、表の枠（.sheet-scroll）の中の位置は覚えない＝自分で覚える。このタブの中だけ（sessionStorage）。
+  var ECS_SHEET_KEEP = 'ecsSheetKeep';
+  function ecsSheetViewKey() {
+    var m = document.querySelector('.month-sel'), o = document.querySelector('input[name="office"]');
+    return (m ? m.value : '') + '|' + (o ? o.value : '');
+  }
+  window.addEventListener('pagehide', function () {
+    try {
+      var box = document.querySelector('.sheet-scroll');
+      var q = document.getElementById('sheetSearch');
+      var sh = document.getElementById('sheetShort');
+      sessionStorage.setItem(ECS_SHEET_KEEP, JSON.stringify({
+        key: ecsSheetViewKey(), wy: window.scrollY,
+        sx: box ? box.scrollLeft : 0, sy: box ? box.scrollTop : 0,
+        q: q ? q.value : '', short: sh ? sh.checked : false
+      }));
+    } catch (e) {}
+  });
   (function ecsSheetRestore() {
-    var st = null;
+    var st = null, keep = null;
     try { st = JSON.parse(sessionStorage.getItem(ECS_SHEET_POS) || 'null'); sessionStorage.removeItem(ECS_SHEET_POS); } catch (e) {}
-    if (!st || st.url !== location.pathname + location.search) return;
-    var run = function () {
+    try { keep = JSON.parse(sessionStorage.getItem(ECS_SHEET_KEEP) || 'null'); sessionStorage.removeItem(ECS_SHEET_KEEP); } catch (e) {}
+    if (!st || st.url !== location.pathname + location.search) {
+      // 保存のあとの読み直しではない＝ふつうの更新・開き直し。同じ月・拠点のときだけ戻す（編集中の状態は戻さない）。
+      st = null;
+      if (keep) {
+        var useKeep = function () { if (keep.key === ecsSheetViewKey()) { st = keep; st.editing = []; return true; } return false; };
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', function () { if (useKeep()) run(); });
+        } else if (useKeep()) { run(); }
+      }
+      return;
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+    function run() {
       try {
         (st.editing || []).forEach(function (id) {
           var card = document.querySelector('.acard[data-project="' + id + '"]');
@@ -1754,8 +1785,7 @@
         if (box) { box.scrollLeft = st.sx || 0; box.scrollTop = st.sy || 0; }
         window.scrollTo(0, st.wy || 0);
       } catch (e) {}
-    };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+    }
   })();
   // ===== 長い備考を開く・たたむ（2026-11-27 小沼さん「備考が長い時開けられるようにしてほしい」） =====
   // 「▼開く」は、備考が枠（68px）におさまらない案件にだけ出す。1件でこけても他の案件は続ける。

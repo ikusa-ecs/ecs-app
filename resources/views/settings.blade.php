@@ -628,6 +628,43 @@
         </p>
       </div>
 
+      {{-- アサイン表GASのURL（拠点ごと・2026-12-17 小沼さん）。正本＝App\Support\SheetDiffCheck。
+           差分チェックの「表から読み直す」で、ECSがこのURLに「いま送って」と頼む（合言葉は受信箱と同じもの）。
+           ⚠ ふつうのフォームで送る。直せるのは管理者以上（上のイベントカレンダーと同じ門）。
+           ⚠ このコメントにBladeの命令名（＠から始まる語）を書かないこと。 --}}
+      <div class="panel settings-wrap" style="margin-top:20px;">
+        <div class="panel-head"><h2>アサイン表GASのURL（拠点ごと）</h2></div>
+        <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
+          <a href="/diff-check">差分チェック</a>の<b>「🔄 表から読み直す」</b>で呼ぶ、アサイン表のGAS（ウェブアプリ）のURLです。
+          <b>https://script.google.com/ で始まるURL</b>だけ保存できます。空にした拠点はボタンが押せなくなります。
+        </p>
+        @if (session('sheet_gas_status'))
+          <div class="muted" style="font-size:12.5px; margin:0 0 6px;"><b>{{ session('sheet_gas_status') }}</b></div>
+        @endif
+        <form method="POST" action="/settings/sheet-gas-urls">
+          @csrf
+          <table style="width:100%; border-collapse:collapse; font-size:13px;">
+            @foreach ($sheetGasUrls as $sgOffice => $sgUrl)
+              <tr>
+                <td style="padding:6px 8px 6px 0; white-space:nowrap; width:110px;"><b>{{ $sgOffice }}</b></td>
+                <td style="padding:6px 0;">
+                  <input type="text" name="urls[{{ $sgOffice }}]" value="{{ $sgUrl }}" maxlength="500"
+                         placeholder="（未設定）" {{ $canEditEventCalendars ? '' : 'readonly' }}
+                         style="width:100%; box-sizing:border-box; padding:6px 10px; border:1px solid var(--line);
+                                border-radius:8px; font-size:12px; font-family:inherit; background:var(--panel); color:var(--ink);">
+                </td>
+              </tr>
+            @endforeach
+          </table>
+          @if ($canEditEventCalendars)
+            <div style="padding:10px 0 2px;"><button type="submit" class="btn primary">GASのURLを保存</button></div>
+          @endif
+        </form>
+        @if (! $canEditEventCalendars)
+          <p class="muted" style="font-size:11.5px; margin:8px 0 0;">※ 直せるのは管理者・Administratorだけです。</p>
+        @endif
+      </div>
+
       {{-- 車・音響機材の台帳（2026-12-02 小沼さん）。正本＝App\Support\GearCalendars。
            機材1つ＝Googleのリソースカレンダー1つ。予約そのものはGoogleカレンダーが正（ECSは台帳だけ持つ）。
            ⚠ ふつうのフォームで送る。直せるのは管理者以上（上のイベントカレンダーと同じ門）。

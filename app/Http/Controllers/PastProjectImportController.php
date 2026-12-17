@@ -555,6 +555,15 @@ class PastProjectImportController extends Controller
      */
     public function preview(Request $request)
     {
+        return response()->json($this->previewData($request));
+    }
+
+    /**
+     * 下見の中身（画面へ返すJSONと同じ形の配列）。
+     * ⚠ 差分チェック（/diff-check・正本＝App\Support\SheetDiffCheck）もここを呼ぶ＝下見の決まりを2つにしない（2026-12-17）。
+     */
+    public function previewData(Request $request): array
+    {
         $request->validate([
             // 入れ方は3通り＝ファイルを選ぶ／貼り付ける／受信箱から（2026-09-10 で3つ目を追加）。
             'csv' => ['required_without_all:paste,sync', 'file', 'mimes:csv,txt'],
@@ -578,7 +587,7 @@ class PastProjectImportController extends Controller
 
         $read = $this->readCsv($request);
         if ($read['error'] !== null) {
-            return response()->json(['ok' => false, 'message' => $read['error']]);
+            return ['ok' => false, 'message' => $read['error']];
         }
 
         $people = PersonLookup::index();
@@ -729,7 +738,7 @@ class PastProjectImportController extends Controller
             ];
         }
 
-        return response()->json([
+        return [
             'ok' => true,
             'isMonthly' => $read['isMonthly'],
             'rows' => $rows,
@@ -737,7 +746,7 @@ class PastProjectImportController extends Controller
             'missing' => array_keys($missingNames),
             'ambiguous' => array_keys($ambiguousNames),
             'unknownRoles' => array_keys($unknownRoles),
-        ]);
+        ];
     }
 
     /**
@@ -1096,6 +1105,29 @@ class PastProjectImportController extends Controller
      */
     public function import(Request $request)
     {
+        $r = $this->runImport($request);
+        if ($r['error'] !== null) {
+            return redirect('/past-import')->with('import_error', $r['error']);
+        }
+
+        return redirect('/past-import')
+            ->with('status', $r['status'])
+            ->with('past_missing', $r['missing'])
+            // 台帳に無かったコンテンツ名（過去の取込のみ。足していないので必ず知らせる）。
+            ->with('past_new_contents', $r['newContents'])
+            ->with('past_ambiguous', $r['ambiguous'])
+            ->with('past_unknown_roles', $r['unknownRoles']);
+    }
+
+    /**
+     * 取込の本体。画面へ戻す前の結果を配列で返す（error＝読めなかったときの文・それ以外は null）。
+     * ⚠ 差分チェック（/diff-check・正本＝App\Support\SheetDiffCheck）もここを呼ぶ＝取込の門と検証を2つにしない（2026-12-17）。
+     *
+     * @return array{error: ?string, status: string, missing: list<string>, newContents: list<string>,
+     *               ambiguous: list<string>, unknownRoles: list<string>, created: int, updated: int, skipped: int, errors: list<string>}
+     */
+    public function runImport(Request $request): array
+    {
         $request->validate([
             // 入れ方は3通り＝ファイルを選ぶ／貼り付ける／受信箱から（2026-09-10 で3つ目を追加）。
             'csv' => ['required_without_all:paste,sync', 'file', 'mimes:csv,txt'],
@@ -1118,7 +1150,8 @@ class PastProjectImportController extends Controller
 
         $read = $this->readCsv($request);
         if ($read['error'] !== null) {
-            return redirect('/past-import')->with('import_error', $read['error']);
+            return ['error' => $read['error'], 'status' => '', 'missing' => [], 'newContents' => [], 'ambiguous' => [],
+                'unknownRoles' => [], 'created' => 0, 'updated' => 0, 'skipped' => 0, 'errors' => []];
         }
 
         $isMonthly = $read['isMonthly'];
@@ -1514,13 +1547,18 @@ class PastProjectImportController extends Controller
             ])->save();
         }
 
-        return redirect('/past-import')
-            ->with('status', $this->buildMessage($isMonthly, $created, $updated, $assignCount, $skipped, $errors, $unmapped, $mode, $shared, $cancelled, $estimated, $linked, $unlinked, $otherOffices, $office, $ecsMasterSkipped))
-            ->with('past_missing', array_keys($missingNames))
-            // 台帳に無かったコンテンツ名（過去の取込のみ。足していないので必ず知らせる）。
-            ->with('past_new_contents', array_keys($this->newContentNames))
-            ->with('past_ambiguous', array_keys($ambiguousNames))
-            ->with('past_unknown_roles', array_values(array_unique($unknownRoles)));
+        return [
+            'error' => null,
+            'status' => $this->buildMessage($isMonthly, $created, $updated, $assignCount, $skipped, $errors, $unmapped, $mode, $shared, $cancelled, $estimated, $linked, $unlinked, $otherOffices, $office, $ecsMasterSkipped),
+            'missing' => array_keys($missingNames),
+            'newContents' => array_keys($this->newContentNames),
+            'ambiguous' => array_keys($ambiguousNames),
+            'unknownRoles' => array_values(array_unique($unknownRoles)),
+            'created' => $created,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'errors' => $errors,
+        ];
     }
 
     /**

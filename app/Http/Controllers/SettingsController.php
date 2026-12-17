@@ -106,6 +106,8 @@ class SettingsController extends Controller
             // 常勤さんの出社先（通勤交通費・2026-12-15 小沼さん）。正本＝App\Support\CommuteFare。
             'commutePlaces' => collect(OfficeScope::options())->mapWithKeys(fn ($o) => [$o => implode("\n", \App\Support\CommuteFare::namesFor($o))])->all(),
             'eventCalendarArena' => EventCalendars::arena(),
+            // アサイン表GASのURL（拠点ごと・2026-12-17 小沼さん）。差分チェックの「表から読み直す」で呼ぶ。正本＝App\Support\SheetDiffCheck。
+            'sheetGasUrls' => collect(OfficeScope::options())->mapWithKeys(fn ($o) => [$o => \App\Support\SheetDiffCheck::gasUrl($o)])->all(),
             'canEditEventCalendars' => in_array(auth()->user()->permission ?? '', ['manager', 'admin'], true),
             // 車・音響機材の台帳（2026-12-02 小沼さん）。止めた機材も出す。直せるのは管理者以上（上と同じ門）。正本＝App\Support\GearCalendars。
             'gearCalendars' => \App\Support\GearCalendars::all(null, null, false),
@@ -131,6 +133,34 @@ class SettingsController extends Controller
         EventCalendars::saveArena((string) $request->input('arena', ''));
 
         return back()->with('event_calendars_status', 'イベントカレンダーの登録先を保存しました。');
+    }
+
+    /**
+     * アサイン表GASのURLを拠点ごとに保存する（POST /settings/sheet-gas-urls・2026-12-17 小沼さん）。
+     * 差分チェックの「表から読み直す」で、ECSがこのURLに「いま送って」と頼む。空にした拠点はボタンが押せなくなる。
+     * ⚠ 合言葉をのせて送る先なので、Googleのスクリプトの住所（https://script.google.com/）以外は保存しない。
+     */
+    public function saveSheetGasUrls(Request $request)
+    {
+        $in = $request->input('urls', []);
+        $in = is_array($in) ? $in : [];
+        $bad = [];
+        foreach (OfficeScope::options() as $office) {
+            if (! array_key_exists($office, $in)) {
+                continue;
+            }
+            $url = trim((string) $in[$office]);
+            if ($url !== '' && ! \App\Support\SheetDiffCheck::isGasUrl($url)) {
+                $bad[] = $office;
+
+                continue;
+            }
+            \App\Models\Setting::put(\App\Support\SheetDiffCheck::gasUrlKey($office), $url);
+        }
+
+        return back()->with('sheet_gas_status', $bad === []
+            ? 'アサイン表GASのURLを保存しました。'
+            : 'https://script.google.com/ で始まらないURLは保存しませんでした（'.implode('・', $bad).'）。');
     }
 
     /**
