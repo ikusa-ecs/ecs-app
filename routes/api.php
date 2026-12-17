@@ -11,4 +11,6 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->middleware(['api.client', 'throttle:60,1'])->group(function () {
     Route::get('/events', [EventController::class, 'index']);
     Route::get('/events/{id}', [EventController::class, 'show']);
+    // エントリーした人の名前（大阪アサイン表のGASが「エントリー枠」に書くため・2026-12-17）
+    Route::get('/entries', [\App\Http\Controllers\Api\EntryController::class, 'index']);
 });
