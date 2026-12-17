@@ -222,6 +222,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/projects/bulk-delete', [ProjectController::class, 'bulkDestroy'])->middleware('tier:admin');
     // 案件の編集履歴（先-1・2026-08-18）。誰がいつ何を何に変えたかを見るだけの画面。
     Route::get('/project-history', [ProjectHistoryController::class, 'index']);
+    // 人の情報の編集履歴（編集履歴の3つめのタブ・2026-12-17 小沼さん）。プロフィールの更新を1枚で見る。
+    Route::get('/person-history', [\App\Http\Controllers\PersonHistoryController::class, 'index']);
     Route::get('/project-import', function () {
         return view('project_import');
     });
