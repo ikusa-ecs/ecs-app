@@ -267,6 +267,13 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     // アサイン表の受信箱（毎朝届いた中身を見て、変わったところだけ反映する）。2026-09-10 baba要望。
     // ⚠ 取込と同じ「管理者以上」。届いた中身をECSへ反映する入口なので、見るだけの人には出さない。
     Route::get('/sheet-inbox', [SheetSyncController::class, 'inbox'])->middleware('tier:manager');
+    // 差分チェック（2026-12-17 小沼さん）。受信箱の差分を A〜F の表で見て、チェックしたものをその場で取り込む。
+    // ⚠ 取込と同じ「管理者以上」。正本＝App\Support\SheetDiffCheck（下見・取込は既存の取込をそのまま呼ぶ）。
+    Route::get('/diff-check', [\App\Http\Controllers\DiffCheckController::class, 'index'])->middleware('tier:manager');
+    Route::get('/diff-check/month', [\App\Http\Controllers\DiffCheckController::class, 'month'])->middleware('tier:manager');
+    Route::get('/diff-check/status', [\App\Http\Controllers\DiffCheckController::class, 'status'])->middleware('tier:manager');
+    Route::post('/diff-check/refresh', [\App\Http\Controllers\DiffCheckController::class, 'refresh'])->middleware(['tier:manager', 'throttle:10,1']);
+    Route::post('/diff-check/import', [\App\Http\Controllers\DiffCheckController::class, 'import'])->middleware('tier:manager');
 
     Route::get('/role-requirement-import', [RoleRequirementImportController::class, 'show'])->middleware('tier:manager');
     Route::post('/role-requirement-import/preview', [RoleRequirementImportController::class, 'preview'])->middleware('tier:manager');
@@ -590,6 +597,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/settings/event-calendars', [SettingsController::class, 'saveEventCalendars'])->middleware('tier:manager');
     // 常勤さんの出社先（拠点ごと・通勤交通費）。2026-12-15 小沼さん。正本＝App\Support\CommuteFare。
     Route::post('/settings/commute-places', [SettingsController::class, 'saveCommutePlaces'])->middleware('tier:manager');
+    // アサイン表GASのURL（拠点ごと・差分チェックの「表から読み直す」）。2026-12-17 小沼さん。正本＝App\Support\SheetDiffCheck。
+    Route::post('/settings/sheet-gas-urls', [SettingsController::class, 'saveSheetGasUrls'])->middleware('tier:manager');
     // 車・音響機材の台帳（2026-12-02 小沼さん）。直せるのは管理者以上（見るのは社員も）。正本＝App\Support\GearCalendars。
     Route::post('/settings/gear-calendars', [\App\Http\Controllers\GearController::class, 'saveSettings'])->middleware('tier:manager');
 

@@ -115,6 +115,9 @@
   @include('partials.office_switch', ['osNoAll' => true, 'osActive' => $office,
     'osNoAllNote' => '受け取ったシートは拠点ごとに別物です。取り違えないように1拠点ずつ表示します'])
 
+  {{-- 差分チェック（2026-12-17 小沼さん）。全部の月の差分を1枚の表で見て、チェックしたものをその場で取り込む。 --}}
+  <p style="margin:0 0 14px;"><a class="btn primary" href="/diff-check?office={{ urlencode($office) }}">📋 差分チェック（見やすい表）</a></p>
+
   @if (! $ready)
     <div class="sx-flash warn">
       <b>まだ届きません（合言葉が設定されていません）。</b><br>
