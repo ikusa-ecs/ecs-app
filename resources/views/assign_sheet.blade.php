@@ -227,6 +227,9 @@
   .mrow .nm .emp { font-size: 9.5px; color: #b8875a; margin-left: 3px; }
   .mrow .st { font-size: 9.5px; font-weight: 700; padding: 0 5px; border-radius: 999px; }
   .mrow .st.kari { background: #fff3e0; color: #d9822b; }
+  /* 押せる「仮」（押すと確定）。押せると分かるように指の形と下線。 */
+  .mrow .st.kari-btn { cursor: pointer; text-decoration: underline dotted; }
+  .mrow .st.kari-btn:hover { filter: brightness(.93); outline: 1px solid currentColor; }
   .mrow .mempty { color: #c9bdae; font-size: 11px; padding: 6px 9px; }
   /* メンバー行の担当/巡回（読み取り表示） */
   .mrow .m-tag { font-size: 9.5px; color: #8a7a66; margin-left: 4px; white-space: nowrap; }
@@ -588,7 +591,7 @@
   <span style="font-size:10.5px; line-height:1.4; color:var(--muted);">コンテンツ・種別・顧客・人の名前・「新人」で探せます</span>
   </span>
 
-  <label class="chk"><input type="checkbox" id="sheetShort" onchange="ecsSheetFilter()"> 人数が足りない案件だけ（{{ $shortCount }}）</label>
+  <label class="chk"><input type="checkbox" id="sheetShort" onchange="ecsSheetFilter()"> 人数が足りない案件だけ（<span id="sheetShortN">{{ $shortCount }}</span>）</label>
 
   <span class="spacer"></span>
   <span class="count"><b id="sheetShown">{{ count($cards) }}</b> / {{ count($cards) }} 件</span>
@@ -968,7 +971,11 @@
                 @if ($mHelp)<span class="m-help">{{ $m['office'] }}ヘルプ</span>@endif
                 {{-- 本人メモがあれば 💬。カーソルを乗せると読める（2026-11-25 FB No.31）。 --}}
                 @if (! empty($m['entryNote']))<span class="m-enote" title="本人メモ：{{ $m['entryNote'] }}">メモ</span>@endif
-                @if ($m['status'] === '仮')<span class="st kari">仮</span>@endif
+                {{-- 「仮」を押すと確定にする（2026-12-17 小沼さん「仮をクリックしたら確定みたいな感じ」）。
+                     アサインの行が無い補ったDの行（mirrorOnly）は保存できないので押せない札のまま。 --}}
+                @if ($m['status'] === '仮')
+                  @if ($mSwap)<span class="st kari kari-btn" role="button" tabindex="0" title="押すと「確定」にします" onclick="ecsSheetConfirmKari(this)">仮</span>@else<span class="st kari">仮</span>@endif
+                @endif
                 </span>
                 {{-- 編集モードでは名前も直せる（2026-10-05 baba要望「名前を入れたら変更できない」）。
                      別の社員を選ぶ＝入れ替え（役割・担当・巡回・備考は引き継ぐ）／「外す」＝この人を外す。
@@ -1220,6 +1227,29 @@
       .then(function (r) { return r.json(); })
       .then(function (res) { finish(); if (!(res && res.ok)) alert('保存に失敗しました。' + (res && res.message ? '\n' + res.message : '')); })
       .catch(function () { finish(); alert('通信エラーで保存できませんでした。'); });
+  }
+
+  // 「仮」を押す＝その人を確定にする（2026-12-17 小沼さん）。
+  // ⚠ status だけ送る（役割は空で送ると今の役割のまま・担当/巡回/備考/兼任は送らないので消えない＝サーバー側の決まり）。
+  function ecsSheetConfirmKari(badge) {
+    var row = badge.closest('.mrow');
+    if (!row || badge.getAttribute('data-busy')) return;
+    var nm = row.querySelector('.nm-dep');
+    if (!confirm((nm ? nm.textContent.trim() + ' さんを' : 'この人を') + '「確定」にします。よろしいですか？')) return;
+    badge.setAttribute('data-busy', '1');
+    fetch(window.ECS_QUICK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF, 'Accept': 'application/json' },
+      body: JSON.stringify({ project_id: row.getAttribute('data-project'), staff_id: row.getAttribute('data-staff'), action: 'assign', status: '確定' })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        badge.removeAttribute('data-busy');
+        if (!(res && res.ok)) { alert('確定にできませんでした。' + (res && res.message ? '\n' + res.message : '')); return; }
+        row.setAttribute('data-status', '確定');   // このあと役割などを直しても仮に戻さないため
+        badge.remove();
+      })
+      .catch(function () { badge.removeAttribute('data-busy'); alert('通信エラーで確定にできませんでした。'); });
   }
 
   // まだ人が決まっていない「枠」を保存する（2026-09-28 baba要望）。
@@ -1620,7 +1650,44 @@
         short: sh ? sh.checked : false
       }));
     } catch (e) {}
-    location.reload();
+    // ⚠ ページをまるごと読み直すと、一度いちばん上に戻ってから元の位置へ飛ぶので画面が大きく揺れる
+    //   （2026-12-17 小沼さん「保存したら画面がぐわんぐわんうごく」）。
+    //   → 裏で同じページを取ってきて、カードの並び（#sheetRow）だけ差し替える。スクロールの箱はそのまま＝位置が動かない。
+    //   うまくいかないときだけ、今までどおり読み直す（下の location.reload）。
+    ecsSheetSoftReload().catch(function () { location.reload(); });
+  }
+  function ecsSheetSoftReload() {
+    return fetch(location.href, { headers: { 'Accept': 'text/html' }, credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var fresh = doc.getElementById('sheetRow');
+        var cur = document.getElementById('sheetRow');
+        if (!fresh || !cur) throw new Error('no sheetRow');
+        var st = null;
+        try { st = JSON.parse(sessionStorage.getItem(ECS_SHEET_POS) || 'null'); sessionStorage.removeItem(ECS_SHEET_POS); } catch (e) {}
+        var box = document.querySelector('.sheet-scroll');
+        var sx = box ? box.scrollLeft : 0, sy = box ? box.scrollTop : 0, wy = window.scrollY;
+        cur.innerHTML = fresh.innerHTML;
+        // 上の「人数が足りない案件だけ（◯）」の数も新しくする。
+        var n1 = doc.getElementById('sheetShortN'), n2 = document.getElementById('sheetShortN');
+        if (n1 && n2) n2.textContent = n1.textContent;
+        // 入れ替え候補（この案件の希望者が上）も新しくする。
+        var m = html.match(/window\.ECS_SHEET_PICK = ([\s\S]*?);<\/script>/);
+        if (m) { try { window.ECS_SHEET_PICK = JSON.parse(m[1]); } catch (e) {} }
+        // 編集中だったカードは編集のまま・絞り込みもそのまま。
+        try {
+          ((st && st.editing) || []).forEach(function (id) {
+            var card = document.querySelector('.acard[data-project="' + id + '"]');
+            var btn = card && card.querySelector('[onclick*="ecsSheetToggleEdit"]');
+            if (btn && !card.classList.contains('editing')) ecsSheetToggleEdit(btn);
+          });
+        } catch (e) {}
+        try { ecsSheetFilter(); } catch (e) {}
+        try { ecsSheetNoteMoreInit(); } catch (e) {}
+        if (box) { box.scrollLeft = sx; box.scrollTop = sy; }
+        window.scrollTo(0, wy);
+      });
   }
   (function ecsSheetRestore() {
     var st = null;

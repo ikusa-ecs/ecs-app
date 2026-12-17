@@ -118,6 +118,7 @@
     html[data-theme="dark"] .wl-empty { background: var(--warn-soft); border-color: #5c4a20; color: var(--warn-ink); }
   </style>
   @endverbatim
+@include('partials.keep_scroll_js')
 </head>
 <body>
   <div class="wl-wrap">
@@ -245,7 +246,9 @@
   function rateOf(p){ return p.wish ? Math.round(p.assigned / p.wish * 100) : 0; }
   function rateClass(r){ return r >= 70 ? 'hi' : (r >= 40 ? 'mid' : 'low'); }
 
-  function render(){
+  // 描き直しても画面の位置を動かさない（2026-12-17 小沼さん「入力したら画面がぐわんぐわん」・共通の部品 ecsKeepScroll は layouts/app）。
+  function render(){ return window.ecsKeepScroll(renderNow); }
+  function renderNow(){
     const fLv   = document.getElementById('fLv').value;
     const fPos  = document.getElementById('fPos').value;
     const fSort = document.getElementById('fSort').value;

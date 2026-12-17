@@ -2625,7 +2625,12 @@
   const body  = document.getElementById('boardBody');
   const empty = document.getElementById('boardEmpty');
 
-  function render(){
+  // 描き直しても画面の位置を動かさない（2026-12-17 小沼さん「入力したら画面がぐわんぐわん」）。
+  // ⚠ 下の renderBoard は一度ボードを空にしてから作り直す＝その一瞬ページが短くなり、スクロールが上へ引っぱられていた。
+  //   空にする前の高さを「最低の高さ」として残し、描き終わったら元の位置へ戻す。
+  //   共通の部品 ecsKeepScroll（layouts/app）。
+  function render(){ return window.ecsKeepScroll(renderBoard, body); }
+  function renderBoard(){
     const sf   = document.getElementById('stateFilter').value;
     const mine = document.getElementById('mineOnly').checked;
 

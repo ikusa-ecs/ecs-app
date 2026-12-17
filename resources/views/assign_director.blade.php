@@ -961,7 +961,9 @@
     });
   })();
 
-  function render(){
+  // 描き直しても画面の位置を動かさない（2026-12-17 小沼さん「入力したら画面がぐわんぐわん」・共通の部品 ecsKeepScroll は layouts/app）。
+  function render(){ return window.ecsKeepScroll(renderNow); }
+  function renderNow(){
     const showAll = document.getElementById('showAllEmp').checked;
 
     const first = new Date(TARGET.y, TARGET.m, 1);
@@ -1396,7 +1398,8 @@
     // 合計の多い順 → D計の多い順（偏りを見る表なので、まず合計）。
     return Object.values(map).sort((a, b) => (b.total - a.total) || (b.d - a.d));
   }
-  function renderAgg(){
+  function renderAgg(){ return window.ecsKeepScroll(renderAggNow); }
+  function renderAggNow(){
     const rows = computeAgg();
     const maxD = Math.max(1, ...rows.map(r => r.d));
     const body = document.getElementById('aggBody');
