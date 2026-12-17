@@ -924,11 +924,11 @@
           </div>
         @endif
         {{-- 社員の試し見（2026-12-17 小沼さん「案件ちゃんと出てるかな・エントリーボタン押せるかな」）。
-             出る案件は自拠点のスタッフと同じ。エントリーは押せるが保存しない（正本＝StaffPortalController::employeeTrial）。 --}}
+             出る案件は自拠点のスタッフと同じ。エントリーは試しの印（is_trial）を付けて保存（正本＝StaffPortalController::employeeTrial・Application）。 --}}
         @if (!empty($employeeTrial))
           <div class="notice" style="background:var(--warn-soft, #fff7e0);border-color:var(--warn, #e0a800);">
             🧪 <b>社員の試し見です。</b>{{ $myOffice !== '' ? $myOffice.'の' : '' }}スタッフと同じ案件が出ています。
-            エントリーは押して試せますが、<b>保存はされません</b>（エントリー一覧にも入りません）。
+            エントリーは押して試せます。<b>試しとして保存</b>されるので、開き直しても残り、取り消しもできます。<b>エントリー一覧・候補・件数には出ません</b>。
           </div>
         @endif
         {{-- お知らせ文は DB（settings.staff_notice）から。担当が公開ボードで保存すると全スタッフに反映される。

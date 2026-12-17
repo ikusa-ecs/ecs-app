@@ -21,7 +21,27 @@ class Application extends Model
     {
         return [
             'applied_at' => 'datetime',
+            'is_trial' => 'boolean',
         ];
+    }
+
+    /** 試しのエントリーを外す絞り込みの名前。 */
+    public const TRIAL_SCOPE = 'notTrial';
+
+    /**
+     * 社員の試し見のエントリー（is_trial）は、ふだんはどこにも出さない（2026-12-17 小沼さん）。
+     * エントリー一覧・候補・件数・CSV など、この表を読むところ全部に効く＝画面ごとに書き忘れない。
+     * スタッフ画面で本人の分を読むときだけ withTrials() で外す。
+     */
+    protected static function booted(): void
+    {
+        static::addGlobalScope(self::TRIAL_SCOPE, fn ($q) => $q->where($q->qualifyColumn('is_trial'), false));
+    }
+
+    /** 試しのエントリーも含めて読む（スタッフ画面の本人の分だけ）。 */
+    public static function withTrials()
+    {
+        return static::withoutGlobalScope(self::TRIAL_SCOPE);
     }
 
     /** スタッフ。people を参照。 */

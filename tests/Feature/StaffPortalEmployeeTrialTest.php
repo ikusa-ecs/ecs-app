@@ -43,16 +43,32 @@ class StaffPortalEmployeeTrialTest extends TestCase
             ->assertSee('スタッフ画面（試し見）');
     }
 
-    public function test_employee_entry_is_not_saved(): void
+    /** 社員のエントリーは試しの印つきで保存＝スタッフ画面では残る・ほかの画面（モデル経由）には出ない・取り消せる。 */
+    public function test_employee_entry_is_saved_as_trial(): void
     {
         $emp = $this->person(['id' => 'E-501', 'role' => 'employee', 'permission' => 'manager']);
         $this->project();
 
         $this->actingAsPerson($emp)->postJson('/staff-portal/entry', ['project_id' => 'P-TRY'])
-            ->assertOk()->assertJson(['ok' => true, 'saved' => false]);
-        $this->actingAsPerson($emp)->postJson('/staff-portal/entry-series', ['project_id' => 'P-TRY'])
-            ->assertOk()->assertJson(['ok' => true, 'saved' => false]);
+            ->assertOk()->assertJson(['ok' => true, 'saved' => true]);
 
+        $row = DB::table('applications')->where('staff_id', 'E-501')->first();
+        $this->assertNotNull($row);
+        $this->assertSame(1, (int) $row->is_trial);
+        $this->assertSame(0, \App\Models\Application::where('staff_id', 'E-501')->count());   // ほかの画面には出ない
+        $this->assertSame(1, \App\Models\Application::withTrials()->where('staff_id', 'E-501')->count());
+
+        // 開き直してもエントリー済みのまま（画面に渡す募集の一覧で applied）。
+        $html = $this->actingAsPerson($emp)->get('/staff-portal')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/"id":"P-TRY"[^}]*"applied":true/', $html);
+
+        // エントリー一覧にも出ない。
+        $admin = $this->person(['id' => 'E-900', 'role' => 'employee', 'permission' => 'admin']);
+        $this->actingAsPerson($admin)->get('/entries/export.csv?office=all')->assertOk()->assertDontSee('E-501');
+
+        // 取り消せる。
+        $this->actingAsPerson($emp)->postJson('/staff-portal/entry', ['project_id' => 'P-TRY', 'action' => 'cancel'])
+            ->assertOk()->assertJson(['saved' => true]);
         $this->assertSame(0, DB::table('applications')->where('staff_id', 'E-501')->count());
     }
 
