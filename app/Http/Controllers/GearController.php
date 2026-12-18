@@ -416,6 +416,13 @@ class GearController extends Controller
             if (! $gear || ! is_array($row)) {
                 continue;
             }
+            // ほかの拠点の行は直さない（Administratorだけ全部）。拠点の付け替えも Administrator だけ。
+            if (! GearCalendars::canEditRow($gear, Auth::user())) {
+                continue;
+            }
+            if (optional(Auth::user())->permission !== 'admin') {
+                $row['office'] = $gear->office;
+            }
             try {
                 GearCalendars::save($row + ['active' => false], $gear);   // チェックが外れていると送られてこない＝止める
                 if (array_key_exists('repair_status', $row)) {   // 故障中・修理中と期間（12/3）

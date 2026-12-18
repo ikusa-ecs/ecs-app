@@ -695,35 +695,35 @@
             @foreach ($gearCalendars as $gc)
               <tr>
                 <td style="padding:4px 6px 4px 0;">
-                  <select name="rows[{{ $gc->id }}][office]" {{ $canEditEventCalendars ? '' : 'disabled' }} style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px;">
+                  <select name="rows[{{ $gc->id }}][office]" {{ $canEditEventCalendars && optional(auth()->user())->permission === 'admin' ? '' : 'disabled' }} title="拠点を付け替えられるのは Administrator だけです" style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px;">
                     @foreach (array_unique(array_merge($gearOffices, [$gc->office])) as $go)
                       <option value="{{ $go }}" {{ $go === $gc->office ? 'selected' : '' }}>{{ $go }}</option>
                     @endforeach
                   </select>
                 </td>
                 <td style="padding:4px 6px;">
-                  <select name="rows[{{ $gc->id }}][kind]" {{ $canEditEventCalendars ? '' : 'disabled' }} style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px;">
+                  <select name="rows[{{ $gc->id }}][kind]" {{ $canEditEventCalendars && \App\Support\GearCalendars::canEditRow($gc, auth()->user()) ? '' : 'disabled' }} style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px;">
                     @foreach ($gearKinds as $gk => $gkLabel)
                       <option value="{{ $gk }}" {{ $gk === $gc->kind ? 'selected' : '' }}>{{ $gkLabel }}</option>
                     @endforeach
                   </select>
                 </td>
-                <td style="padding:4px 6px;"><input type="text" name="rows[{{ $gc->id }}][label]" value="{{ $gc->label }}" maxlength="255" {{ $canEditEventCalendars ? '' : 'readonly' }} style="width:100%; min-width:150px; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
-                <td style="padding:4px 6px;"><input type="text" name="rows[{{ $gc->id }}][option_label]" value="{{ $gc->option_label }}" maxlength="255" placeholder="（候補に出さない）" {{ $canEditEventCalendars ? '' : 'readonly' }} style="width:100%; min-width:110px; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
-                <td style="padding:4px 6px;"><input type="text" name="rows[{{ $gc->id }}][calendar_id]" value="{{ $gc->calendar_id }}" maxlength="255" {{ $canEditEventCalendars ? '' : 'readonly' }} style="width:100%; min-width:220px; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit; font-size:11.5px;"></td>
-                <td style="padding:4px 6px;"><input type="number" name="rows[{{ $gc->id }}][sort]" value="{{ $gc->sort }}" {{ $canEditEventCalendars ? '' : 'readonly' }} style="width:60px; padding:5px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink);"></td>
-                <td style="padding:4px 6px; text-align:center;"><input type="checkbox" name="rows[{{ $gc->id }}][active]" value="1" {{ $gc->active ? 'checked' : '' }} {{ $canEditEventCalendars ? '' : 'disabled' }}></td>
+                <td style="padding:4px 6px;"><input type="text" name="rows[{{ $gc->id }}][label]" value="{{ $gc->label }}" maxlength="255" {{ $canEditEventCalendars && \App\Support\GearCalendars::canEditRow($gc, auth()->user()) ? '' : 'readonly' }} style="width:100%; min-width:150px; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
+                <td style="padding:4px 6px;"><input type="text" name="rows[{{ $gc->id }}][option_label]" value="{{ $gc->option_label }}" maxlength="255" placeholder="（候補に出さない）" {{ $canEditEventCalendars && \App\Support\GearCalendars::canEditRow($gc, auth()->user()) ? '' : 'readonly' }} style="width:100%; min-width:110px; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
+                <td style="padding:4px 6px;"><input type="text" name="rows[{{ $gc->id }}][calendar_id]" value="{{ $gc->calendar_id }}" maxlength="255" {{ $canEditEventCalendars && \App\Support\GearCalendars::canEditRow($gc, auth()->user()) ? '' : 'readonly' }} style="width:100%; min-width:220px; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit; font-size:11.5px;"></td>
+                <td style="padding:4px 6px;"><input type="number" name="rows[{{ $gc->id }}][sort]" value="{{ $gc->sort }}" {{ $canEditEventCalendars && \App\Support\GearCalendars::canEditRow($gc, auth()->user()) ? '' : 'readonly' }} style="width:60px; padding:5px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink);"></td>
+                <td style="padding:4px 6px; text-align:center;"><input type="checkbox" name="rows[{{ $gc->id }}][active]" value="1" {{ $gc->active ? 'checked' : '' }} {{ $canEditEventCalendars && \App\Support\GearCalendars::canEditRow($gc, auth()->user()) ? '' : 'disabled' }}></td>
                 {{-- 故障中・修理中と期間（空＝決めない＝ずっと）。期間の日は空き一覧でグレー・押さえられない（12/3） --}}
                 <td style="padding:4px 6px;">
-                  <select name="rows[{{ $gc->id }}][repair_status]" {{ $canEditEventCalendars ? '' : 'disabled' }} style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:4px;">
+                  <select name="rows[{{ $gc->id }}][repair_status]" {{ $canEditEventCalendars && \App\Support\GearCalendars::canEditRow($gc, auth()->user()) ? '' : 'disabled' }} style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:4px;">
                     <option value="">使える</option>
                     @foreach ($gearRepairStatuses as $rs)
                       <option value="{{ $rs }}" {{ $gc->repair_status === $rs ? 'selected' : '' }}>🔧{{ $rs }}</option>
                     @endforeach
                   </select>
                 </td>
-                <td style="padding:4px 6px;"><input type="date" name="rows[{{ $gc->id }}][repair_from]" value="{{ $gc->repair_from?->format('Y-m-d') }}" {{ $canEditEventCalendars ? '' : 'readonly' }} style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:4px;"></td>
-                <td style="padding:4px 6px;"><input type="date" name="rows[{{ $gc->id }}][repair_until]" value="{{ $gc->repair_until?->format('Y-m-d') }}" {{ $canEditEventCalendars ? '' : 'readonly' }} style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:4px;"></td>
+                <td style="padding:4px 6px;"><input type="date" name="rows[{{ $gc->id }}][repair_from]" value="{{ $gc->repair_from?->format('Y-m-d') }}" {{ $canEditEventCalendars && \App\Support\GearCalendars::canEditRow($gc, auth()->user()) ? '' : 'readonly' }} style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:4px;"></td>
+                <td style="padding:4px 6px;"><input type="date" name="rows[{{ $gc->id }}][repair_until]" value="{{ $gc->repair_until?->format('Y-m-d') }}" {{ $canEditEventCalendars && \App\Support\GearCalendars::canEditRow($gc, auth()->user()) ? '' : 'readonly' }} style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:4px;"></td>
               </tr>
             @endforeach
             @if ($canEditEventCalendars)

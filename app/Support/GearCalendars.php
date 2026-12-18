@@ -158,6 +158,23 @@ final class GearCalendars
             ->get();
     }
 
+    /**
+     * 今ある行を直せるか。Administrator＝全部。管理者＝自分の拠点の行だけ（拠点も変えられない）。
+     * ⚠ 2026-12-18 大阪の方が東京の14行を大阪の機材に書き換えてしまい、東京の空き一覧が空になった。
+     */
+    public static function canEditRow(GearCalendar $gear, ?Person $me): bool
+    {
+        if (! $me) {
+            return false;
+        }
+        if ($me->permission === 'admin') {
+            return true;
+        }
+
+        return $me->permission === 'manager'
+            && $gear->office === (trim((string) $me->office) ?: OfficeScope::DEFAULT_OFFICE);
+    }
+
     /** 台帳を1行足す／直す（設定画面から）。カレンダーIDは URL ごと貼られても中身だけ取り出す。 */
     public static function save(array $row, ?GearCalendar $gear = null): GearCalendar
     {

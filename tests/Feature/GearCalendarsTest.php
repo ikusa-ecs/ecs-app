@@ -276,6 +276,49 @@ class GearCalendarsTest extends TestCase
         $this->assertSame('名古屋', $this->gear('c_ngy@resource.calendar.google.com')->office);
     }
 
+    public function test_ほかの拠点の行は直せない・拠点の付け替えはAdministratorだけ(): void
+    {
+        $gid = $this->gear(self::SANWA1)->id;
+        $osaka = PersonFactory::new()->create(['permission' => 'manager', 'office' => '大阪', 'must_onboard' => false]);
+        $this->actingAsPerson($osaka)->post('/settings/gear-calendars', [
+            'rows' => [$gid => ['label' => 'Yamaha（新）', 'calendar_id' => self::SANWA1, 'office' => '大阪', 'kind' => 'audio', 'active' => '1']],
+        ])->assertRedirect();
+        $g = $this->gear(self::SANWA1);
+        $this->assertSame(['東京', '【1号】東京サンワ'], [$g->office, $g->label]);
+
+        // 東京の管理者：ラベルは直せるが、拠点は付け替えられない
+        $tokyo = PersonFactory::new()->create(['permission' => 'manager', 'office' => '東京', 'must_onboard' => false]);
+        $this->actingAsPerson($tokyo)->post('/settings/gear-calendars', [
+            'rows' => [$gid => ['label' => '【1号】東京サンワ改', 'calendar_id' => self::SANWA1, 'office' => '大阪', 'kind' => 'audio', 'active' => '1']],
+        ]);
+        $g = $this->gear(self::SANWA1);
+        $this->assertSame(['東京', '【1号】東京サンワ改'], [$g->office, $g->label]);
+
+        // Administrator は付け替えられる
+        $admin = PersonFactory::new()->create(['permission' => 'admin', 'office' => '東京', 'must_onboard' => false]);
+        $this->actingAsPerson($admin)->post('/settings/gear-calendars', [
+            'rows' => [$gid => ['label' => '【1号】東京サンワ', 'calendar_id' => self::SANWA1, 'office' => '名古屋', 'kind' => 'audio', 'active' => '1']],
+        ]);
+        $this->assertSame('名古屋', $this->gear(self::SANWA1)->office);
+    }
+
+    public function test_書き換えられた東京の行を元に戻す(): void
+    {
+        $car1 = 'c_188c0ojkjdssogcnkbgc56t5dbpv0@resource.calendar.google.com';
+        GearCalendar::where('calendar_id', self::SANWA1)->update(['office' => '大阪', 'kind' => 'vehicle', 'label' => 'イクサカー1号', 'option_label' => 'イクサカー']);
+        GearCalendar::where('calendar_id', $car1)->update(['office' => '大阪', 'kind' => 'audio', 'label' => 'Yamaha（旧）', 'option_label' => '音響']);
+        $own = GearCalendar::create(['office' => '大阪', 'kind' => 'vehicle', 'label' => '大阪IKUSAカー', 'calendar_id' => 'c_osaka@resource.calendar.google.com', 'sort' => 5, 'active' => true]);
+
+        (require database_path('migrations/2026_12_18_000001_restore_tokyo_gear_calendars.php'))->up();
+
+        $g = $this->gear(self::SANWA1);
+        $this->assertSame(['東京', 'audio', '【1号】東京サンワ', 'SANWA'], [$g->office, $g->kind, $g->label, $g->option_label]);
+        $c = $this->gear($car1);
+        $this->assertSame(['東京', 'vehicle', '【1号】東京IKUSAカー'], [$c->office, $c->kind, $c->label]);
+        $this->assertSame('大阪IKUSAカー', $own->fresh()->label);
+        $this->assertSame('大阪', $own->fresh()->office);
+    }
+
     public function test_足す行は5つ・まとめて保存・空の行は飛ばす・拠点は自分の拠点(): void
     {
         $mgr = PersonFactory::new()->create(['permission' => 'manager', 'office' => '大阪', 'must_onboard' => false]);
