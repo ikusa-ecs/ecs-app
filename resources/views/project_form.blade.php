@@ -1546,6 +1546,14 @@ if (location.hash === '#drive-folder') {
     if (arena) {
       const venue = document.getElementById('venue');
       if (venue && !venue.value) venue.value = 'ARENA';
+      // 音響はアリーナのものを使う＝音響機材が空なら「会場音響」にチェック（2026-12-18 小沼さん）。
+      // 選んであるときは触らない。チェックの欄がまだ無いとき（最初の表示）は送る値だけ入れる＝あとで作る欄がそれを見てチェックする。
+      const audio = document.getElementById('audioSel');
+      if (audio && !audio.value) {
+        audio.value = '会場音響';
+        const cb = document.querySelector('#audioPick input[type="checkbox"][value="会場音響"]');
+        if (cb) cb.checked = true;
+      }
     }
     if (typeof refreshNeedById === 'function') refreshNeedById('venue'); // M-2 色更新
   }

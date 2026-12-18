@@ -81,6 +81,15 @@ class Project extends Model
             $project->city = $parts['city'] !== '' ? $parts['city'] : null;
         });
 
+        // ARENA場所貸しは音響をアリーナのものを使う＝はじめから「会場音響」（2026-12-18 小沼さん）。
+        // ⚠ 作るときだけ・音響が空のときだけ（あとで手で直したものは上書きしない）。
+        // ⚠ 案件登録・Salesforce受信箱・CSV取込など入口がいくつもあるので、ここ1か所で入れる。画面側も同じ（project_form の onFormatChange）。
+        static::creating(function (Project $project) {
+            if (str_contains((string) $project->format, 'ARENA') && trim((string) $project->audio_equipment) === '') {
+                $project->audio_equipment = '会場音響';
+            }
+        });
+
         static::created(fn (Project $project) => ProjectHistoryRecorder::recordCreated($project));
         static::updated(fn (Project $project) => ProjectHistoryRecorder::recordUpdated($project));
         // 開催日を変えたら、アサインの日付も一緒に移す（2026-10-09）。中身は AssignmentDateFollow。
