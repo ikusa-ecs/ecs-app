@@ -67,6 +67,9 @@ final class GearCalendars
     /** 月の一覧で、機材のカレンダーを読んだ結果をとっておく秒数（同じ月を何度も開いてもGoogleを待たせない）。 */
     public const CACHE_SECONDS = 300;
 
+    /** 押さえた／外したあと、一覧の読み取りをとっておかない秒数（機材カレンダーに載るまでのすき間・2026-12-18）。 */
+    public const FRESH_SECONDS = 120;
+
     /** 返事の状態 => 画面の言葉。 */
     public const STATUS_TEXT = [
         'accepted' => '✅ 押さえ済み',
@@ -625,6 +628,10 @@ final class GearCalendars
         $token = GoogleCalendarSync::tokenFor($me);
         $out['held'] = self::heldOn($token, $records, $gears);
         $heldIds = array_column($out['held'], 'gear_id');
+        // 押さえている機材の、一覧のとっておきを捨てる（一覧が古いまま「⚠ まだ」でも、ここを開けば次は正しく出る・2026-12-18 水内さん）
+        foreach ($gears->whereIn('id', $heldIds) as $g) {
+            self::forgetMonth($g, $project);
+        }
         // ① カレンダー → ECS：載っている号機で欄を書き換える（断られたものは除く・0台や同じ値なら何もしない）。
         // synced＝画面の「移動・車両」「音響機材」のチェックも同じ値に入れ替えるため（保存し直したときに古い値で戻さないように）。
         try {
@@ -793,8 +800,9 @@ final class GearCalendars
         }
         if (! $already) {
             self::history($project, null, $gear->label);
-            self::forgetMonth($gear, $project);
         }
+        // もう入っていても捨てる（一覧が古いまま「⚠ まだ」と出ていても、ここで押せば直る・2026-12-18 水内さん）
+        self::forgetMonth($gear, $project);
         $st = self::statusOn($token, $url, $mail);
 
         return ['ok' => true, 'status' => $st, 'statusText' => self::STATUS_TEXT[$st] ?? $st, 'already' => $already];
@@ -861,6 +869,68 @@ final class GearCalendars
         }
 
         return ['ok' => true, 'removed' => $removed];
+    }
+
+    /**
+     * 外した号を案件の欄から消す（空き一覧の「外す」＝取り消し・2026-12-18 小沼さん「おさえたけどやっぱりわからないから戻そう」）。
+     *  例「IKUSAカー1号・3号」から1号 →「IKUSAカー3号」／「IKUSAカー1号」から1号 →「IKUSAカー」（種類は残す＝要るかどうかは変えない）
+     *  ／「電車+IKUSAカー1号」→「電車+IKUSAカー」。号の無い1台だけの機材（CUBE）はそのまま。
+     * 書いたら新しい値、何も変えなければ null。①と同じく保存のフックを通さない（②で押さえ直さない）。履歴は残す。
+     */
+    public static function dropFromField(Project $project, GearCalendar $gear): ?string
+    {
+        $kind = $gear->kind;
+        $field = self::FIELDS[$kind] ?? null;
+        $opt = trim((string) $gear->option_label);
+        $n = self::numberOf($gear);
+        if (! $field || $opt === '' || $n === null) {
+            return null;
+        }
+        $old = (string) $project->getAttribute($field);
+        $tokens = [];
+        foreach (explode('+', $old) as $t) {
+            $t = trim($t);
+            if ($t === '') {
+                continue;
+            }
+            $parts = [];   // [名前, 号 or null]
+            $cur = '';
+            foreach (array_map('trim', explode('・', $t)) as $p) {
+                if (preg_match('/^(.*?)\s*([0-9０-９]+)\s*号$/u', $p, $m)) {
+                    $cur = trim($m[1]) !== '' ? trim($m[1]) : $cur;
+                    $parts[] = [$cur, (int) mb_convert_kana($m[2], 'n')];
+                } else {
+                    $cur = $p;
+                    $parts[] = [$p, null];
+                }
+            }
+            $had = (bool) array_filter($parts, fn ($x) => $x[0] === $opt);
+            $parts = array_values(array_filter($parts, fn ($x) => ! ($x[0] === $opt && $x[1] === $n)));
+            if ($had && ! array_filter($parts, fn ($x) => $x[0] === $opt)) {
+                $parts[] = [$opt, null];   // 号が全部なくなった＝種類だけ残す
+            }
+            $text = [];
+            $prev = null;
+            foreach ($parts as [$name, $num]) {
+                $text[] = $num === null ? $name : (($prev === $name ? '' : $name).$num.'号');
+                $prev = $name;
+            }
+            $tokens[] = implode('・', $text);
+        }
+        $new = implode('+', array_values(array_unique($tokens)));
+        if ($new === $old) {
+            return null;
+        }
+        Project::whereKey($project->getKey())->update([$field => $new]);
+        $project->setAttribute($field, $new);
+        $project->syncOriginalAttribute($field);
+        try {
+            ProjectHistoryRecorder::recordFromCalendar($project, $field, $old, $new);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return $new;
     }
 
     /**
@@ -1032,7 +1102,12 @@ final class GearCalendars
                 $items = Cache::get($key);
                 if (! is_array($items)) {
                     $items = self::fetch($token, $g->calendar_id, $from, $to);
-                    Cache::put($key, $items, self::CACHE_SECONDS);   // ⚠ 失敗はとっておかない
+                    // ⚠ 失敗はとっておかない。押さえた／外したすぐあと（FRESH_SECONDS）もとっておかない＝
+                    //   Googleの機材カレンダーに載るまで数秒かかるので、そのすき間に読んだ古い結果を5分使い回さないため
+                    //   （2026-12-18 水内さん「押さえたのに一覧ではまだ、空きを見て押さえるを押すともう押さえている」）。
+                    if (! Cache::has($key.':fresh')) {
+                        Cache::put($key, $items, self::CACHE_SECONDS);
+                    }
                 }
                 foreach ($items as $item) {
                     try {
@@ -1399,10 +1474,17 @@ final class GearCalendars
      */
     private static function forgetMonth(GearCalendar $gear, Project $project): void
     {
+        if (! $project->start_date) {
+            return;
+        }
         $base = Carbon::parse($project->start_date->format('Y-m-01'), self::TZ);
-        Cache::forget(self::monthKey($gear->calendar_id, $base->format('Y-m')));
+        $keys = [self::monthKey($gear->calendar_id, $base->format('Y-m'))];
         foreach ([$base->copy()->subMonthNoOverflow(), $base, $base->copy()->addMonthNoOverflow()] as $m) {
-            Cache::forget(self::monthKey($gear->calendar_id, $m->format('Y-m'), self::VIEW_PAD));
+            $keys[] = self::monthKey($gear->calendar_id, $m->format('Y-m'), self::VIEW_PAD);
+        }
+        foreach ($keys as $key) {
+            Cache::forget($key);
+            Cache::put($key.':fresh', true, self::FRESH_SECONDS);   // しばらくは読んでもとっておかない（month() 参照）
         }
     }
 

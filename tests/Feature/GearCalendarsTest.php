@@ -613,6 +613,71 @@ class GearCalendarsTest extends TestCase
         $this->assertFalse($rows->has($help->id));   // 2026-12-18 小沼さん「拠点のヘルプは表示しなくていい」
     }
 
+    public function test_外した号を欄から消す(): void
+    {
+        $car1 = $this->gear(self::CAR1);
+        $cases = [
+            'IKUSAカー1号' => 'IKUSAカー',
+            'IKUSAカー1号・3号' => 'IKUSAカー3号',
+            'IKUSAカー3号・1号' => 'IKUSAカー3号',
+            '電車+IKUSAカー1号' => '電車+IKUSAカー',
+            'IKUSAカー3号' => null,   // 1号が無い＝変えない
+            '電車' => null,
+        ];
+        foreach ($cases as $in => $want) {
+            $p = $this->project(['transport' => $in], null);
+            $this->assertSame($want, GearCalendars::dropFromField($p, $car1), $in);
+            $this->assertSame($want ?? $in, $p->fresh()->transport, $in);
+        }
+    }
+
+    public function test_空き一覧の外すは欄の号も消す_案件編集の外すは欄に触らない(): void
+    {
+        $me = $this->me();
+        $car1 = $this->gear(self::CAR1);
+        foreach ([[true, 'IKUSAカー'], [false, 'IKUSAカー1号']] as [$fix, $want]) {
+            $p = $this->project(['transport' => 'IKUSAカー1号'], 'E'.($fix ? 'F' : 'N'));
+            $this->g['att']['E'.($fix ? 'F' : 'N')] = [['email' => self::CAR1, 'resource' => true, 'responseStatus' => 'accepted']];
+            $res = $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/release', ['gear_id' => $car1->id, 'kind' => 'vehicle'] + ($fix ? ['fix_field' => 1] : []))
+                ->assertOk()->assertJson(['removed' => 1]);
+            $this->assertSame($want, $p->fresh()->transport);
+            $this->assertSame($fix ? 'IKUSAカー' : null, $res->json('synced.value'));
+        }
+    }
+
+    public function test_押さえたあとは一覧の古い読み取りを使わない_最後に変えた日と人も出る(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['transport' => 'IKUSAカー1号', 'audio_equipment' => '会場音響'], 'E1');
+        $car1 = $this->gear(self::CAR1);
+        $chip = fn () => collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->original->getData()['projectRows'])
+            ->keyBy('id')[$p->id];
+        // 1回目：まだカレンダーに載っていない（＝機材カレンダーに載る前のすき間）→「まだ」で、ふつうならとっておかれる
+        $this->assertSame('todo', $chip()['vehicle'][0]['cls']);
+        // 載った（Googleの機材カレンダーに出た）。箱（空きを見て押さえる）を開くと、とっておきを捨てる
+        $this->g['att']['E1'] = [['email' => self::CAR1, 'resource' => true, 'responseStatus' => 'accepted']];
+        $this->g['list'][self::CAR1] = [$this->ev('E1', '自分の案件', self::CAR1)];
+        $this->assertSame('todo', $chip()['vehicle'][0]['cls'], 'とっておいた古い読み取り（5分）');
+        $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id.'?kind=vehicle')->assertOk();
+        $this->assertSame('ok', $chip()['vehicle'][0]['cls'], '箱を開いたあとは読み直す');
+
+        // 押さえた／外したすぐあとは、読んでもとっておかない（載るまでのすき間の古い結果を使い回さない）
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $car1->id, 'kind' => 'vehicle'])->assertOk();
+        $key = GearCalendars::monthKey(self::CAR1, '2027-01', GearCalendars::VIEW_PAD);
+        $chip();
+        $this->assertFalse(\Illuminate\Support\Facades\Cache::has($key));
+
+        // 最後に変えた日と人（編集履歴から）
+        \App\Models\ProjectHistory::create(['project_id' => $p->id, 'project_name' => 'x', 'action' => 'updated', 'field' => 'transport',
+            'old_value' => 'IKUSAカー', 'new_value' => 'IKUSAカー1号', 'person_id' => $me->id, 'person_name' => '水内']);
+        \App\Models\ProjectHistory::create(['project_id' => $p->id, 'project_name' => 'x', 'action' => 'updated', 'field' => null,
+            'field_label' => '押さえた機材（カレンダー）', 'old_value' => null, 'new_value' => '【1号】東京サンワ', 'person_id' => $me->id, 'person_name' => '八重']);
+        $r = $chip();
+        $this->assertStringEndsWith(' 水内', $r['edited']['vehicle']['text']);
+        $this->assertStringEndsWith(' 八重', $r['edited']['audio']['text']);
+        $this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertSee('gp-edited', false)->assertSee('水内');
+    }
+
     public function test_カレンダーとつながっていない案件は押さえ忘れにせず未登録として分ける(): void
     {
         $me = $this->me();

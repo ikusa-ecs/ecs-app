@@ -152,6 +152,7 @@ class GearController extends Controller
             $assigned = \App\Models\Assignment::real()->whereIn('project_id', $ids)->where('status', '!=', 'キャンセル')
                 ->get(['project_id'])->countBy('project_id')->all();
             $dispatched = \App\Support\DispatchRows::liveCountsFor($ids);
+            $lastEdit = self::lastEdits($ids);
             foreach ($projects as $p) {
                 if ($p->start_date && $p->start_date->format('Y-m-d') < $today) {
                     continue;
@@ -178,6 +179,7 @@ class GearController extends Controller
                     // 未記入でなくても「✏ 変える」で選び直せる（12/3 小沼さん「⚠ まだ SANWA から音響を変えるのに案件編集に行かないといけない」）。
                     $row['choices'][$kind] = \App\Support\OfficeOptions::get(GearCalendars::officeOf($p), GearCalendars::FIELDS[$kind]);
                     $row['blank'][$kind] = $row[$kind][0]['cls'] === 'blank';
+                    $row['edited'][$kind] = $lastEdit[(string) $p->id][$kind] ?? null;   // 最後に変えた日と人（12/18 小沼さん）
                     // 「⚠ まだ」があれば、この表から押さえられる（12/3 小沼さん「車を押さえるのも空き一覧のページで」）。中身は案件編集と同じ /gear/project/{id}
                     $row['canHold'][$kind] = collect($row[$kind])->contains(fn ($c) => $c['cls'] === 'todo');
                     $open = $open || collect($row[$kind])->contains(fn ($c) => in_array($c['cls'], ['todo', 'unlinked', 'blank', 'unknown'], true));
@@ -335,6 +337,43 @@ class GearController extends Controller
         return $this->change($request, $id, false);
     }
 
+    /**
+     * 案件ごと・種類ごとの「最後に変えた日と人」（空き一覧の音響・車のマスに小さく出す・2026-12-18 小沼さん
+     * 「音響機材とくるまを編集した日と名前を小さくでいいから表示するようにしてほしい」）。
+     * 見るのは案件の編集履歴：欄（audio_equipment／transport）の変更と、押さえた／外した機材の1行（どちらの種類かは台帳の表示名で見分ける）。
+     *
+     * @param  list<string>  $ids
+     * @return array<string, array<string, array{text:string, title:string}>>
+     */
+    public static function lastEdits(array $ids): array
+    {
+        if (! $ids) {
+            return [];
+        }
+        $fieldKind = array_flip(GearCalendars::FIELDS);
+        $labelKind = GearCalendar::query()->pluck('kind', 'label')->all();
+        $out = [];
+        $rows = \App\Models\ProjectHistory::whereIn('project_id', $ids)
+            ->where(fn ($q) => $q->whereIn('field', array_values(GearCalendars::FIELDS))->orWhere('field_label', '押さえた機材（カレンダー）'))
+            ->orderByDesc('id')->limit(5000)
+            ->get(['project_id', 'field', 'old_value', 'new_value', 'person_name', 'created_at']);
+        foreach ($rows as $h) {
+            $kind = $h->field ? ($fieldKind[$h->field] ?? null) : ($labelKind[(string) ($h->new_value ?: $h->old_value)] ?? null);
+            $pid = (string) $h->project_id;
+            if (! $kind || isset($out[$pid][$kind]) || ! $h->created_at) {
+                continue;   // 新しい順なので、はじめに見つけた1行が最後の変更
+            }
+            $who = trim((string) $h->person_name) ?: '—';
+            $at = $h->created_at->copy()->timezone('Asia/Tokyo');
+            $out[$pid][$kind] = [
+                'text' => $at->format('n/j').' '.$who,
+                'title' => '最後に変えた：'.$at->format('Y/n/j H:i').' '.$who.'（'.trim((string) $h->old_value).' → '.trim((string) $h->new_value).'）',
+            ];
+        }
+
+        return $out;
+    }
+
     private function change(Request $request, string $id, bool $hold)
     {
         $project = Project::find($id);
@@ -357,6 +396,11 @@ class GearController extends Controller
         }
         try {
             $res = $hold ? GearCalendars::hold(Auth::user(), $project, $gear) : GearCalendars::release(Auth::user(), $project, $gear);
+            // 空き一覧の「外す」（取り消し）は、案件の欄からその号も消す（残すと次に開いたとき「⚠ まだ ○号」になる・2026-12-18 小沼さん）。
+            // ⚠ 案件編集の箱からは送らない（画面の入力欄が古いまま保存されて押さえ直すのを防ぐため・あちらは synced で入れ替える）。
+            if (! $hold && $request->boolean('fix_field') && ($new = GearCalendars::dropFromField($project, $gear)) !== null) {
+                $res['synced'] = ['field' => GearCalendars::FIELDS[$gear->kind] ?? '', 'value' => $new];
+            }
         } catch (\Throwable $e) {
             report($e);
 

@@ -197,6 +197,8 @@
                 @foreach (['audio', 'vehicle'] as $k)
                   <td class="gk-{{ $k }}">
                     @foreach ($r[$k] as $c)<span class="gp-chip {{ $c['cls'] }}" title="{{ $c['title'] }}">{{ $c['text'] }}</span>@endforeach
+                    {{-- 最後に変えた日と人（12/18 小沼さん）。くわしくは案件の編集履歴 --}}
+                    @if (! empty($r['edited'][$k]))<div class="gp-sub gp-edited" title="{{ $r['edited'][$k]['title'] }}">✎ {{ $r['edited'][$k]['text'] }}</div>@endif
                     {{-- 未記入なら、ここで選んで決める（12/3）。選択肢は案件編集と同じ。複数を組み合わせるときは案件編集で。 --}}
                     {{-- 決まっている欄も「✏ 変える」で選び直せる（12/3）。押さえ済みの号機はカレンダーから外す（ここで変えても招待は外れない） --}}
                     @if ($r['choices'][$k] && ! $r['blank'][$k])
@@ -282,7 +284,8 @@
                         (c.gears || []).forEach(function (g) {
                           try {
                             var st;
-                            if (g.held) st = '<span class="free">✅ 押さえ中</span>';
+                            // 押さえ中は「外す」で取り消せる（2026-12-18 小沼さん「おさえたけどやっぱりわからないから戻そう」）
+                            if (g.held) st = '<span class="free">✅ 押さえ中</span>' + (j.canTouch ? ' <button type="button" class="btn gp-release" data-gear="' + esc(g.gear_id) + '" data-label="' + esc(g.label) + '" style="padding:1px 8px; font-size:11px;">外す</button>' : '');
                             else if (g.error) st = '<span class="busy">⚠ ' + esc(g.error) + '</span>';
                             else if (g.free) st = '<span class="free">○ 空き</span>';
                             else st = '<span class="busy">× ' + esc((g.busy || []).join('／')) + '</span>';
@@ -294,9 +297,22 @@
                       } catch (e) { /* 同上 */ }
                     });
                     if (!j.canTouch) h += '<div class="gp-sub">※ 押さえるのは、この案件を直せる人だけです。</div>';
+                    // もう押さえているのに表が「⚠ まだ」のまま＝表が古い。読み直せば直る（2026-12-18 水内さん）
+                    if (/押さえ中/.test(h)) h += '<div class="gp-sub" style="margin-top:4px;">✅ 押さえ中のものがあります。表が「まだ」のままなら <button type="button" class="btn gp-reload" style="padding:1px 8px; font-size:11px;">↻ 表を読み直す</button></div>';
                     var any = /data-gear=/.test(h);
                     if (any) h += '<div style="margin-top:4px;"><button type="button" class="btn primary gp-go" disabled>チェックした号機を押さえる</button></div>';
                     box.innerHTML = h || '押さえる候補がありません';
+                    var rl = box.querySelector('.gp-reload');
+                    if (rl) rl.addEventListener('click', function () { location.reload(); });
+                    box.querySelectorAll('.gp-release').forEach(function (x) {
+                      x.addEventListener('click', function () {
+                        if (!confirm('「' + x.dataset.label + '」をこの案件から外しますか？（カレンダーの招待を外し、案件の欄からもその号を消します）')) return;
+                        x.disabled = true; x.textContent = '外し中…';
+                        post('/gear/project/' + encodeURIComponent(id) + '/release', { gear_id: Number(x.dataset.gear), kind: kind, fix_field: 1 })
+                          .then(function (r) { if (!(r && r.ok)) alert((r && r.message) || '外せませんでした'); location.reload(); })
+                          .catch(function () { alert('外せませんでした（通信）'); location.reload(); });
+                      });
+                    });
                     var go = box.querySelector('.gp-go');
                     if (!go) return;
                     var checks = Array.prototype.slice.call(box.querySelectorAll('input[data-gear]'));
