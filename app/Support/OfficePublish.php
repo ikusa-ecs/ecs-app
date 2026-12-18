@@ -27,7 +27,14 @@ final class OfficePublish
             return true;
         }
 
-        return in_array($office, self::currentList($p), true);
+        // 東京と東北はひとまとまり（OfficeScope::INCLUDES・2026-12-18）＝どちらかで公開していれば公開中。
+        return array_intersect(self::group($office), self::currentList($p)) !== [];
+    }
+
+    /** 公開をいっしょに切りかえる拠点（例：東京・東北はどちらで押しても両方）。 */
+    private static function group(string $office): array
+    {
+        return OfficeScope::members(OfficeScope::groupOf($office));
     }
 
     /**
@@ -37,17 +44,18 @@ final class OfficePublish
     public static function set(Project $p, string $office, bool $on): bool
     {
         $list = self::currentList($p);
-        $has = in_array($office, $list, true);
+        $group = self::group($office);
+        $has = array_intersect($group, $list) !== [];   // isPublishedFor と同じ答え
         // ⚠ 「拠点の一覧」と「公開のスイッチ」がずれているとき（取り込みでスイッチだけ切れた等）は、
         //   一覧が合っていても「もう公開済み」と返さない（2026-10-26 0483：押しても何も起きず、日別ボードは非公開のまま）。
         if ($has === $on && is_array($p->published_offices) && (bool) $p->staff_published === $on) {
             return false;
         }
         if ($on && ! $has) {
-            $list[] = $office;
+            $list = array_merge($list, $group);
         }
         if (! $on) {
-            $list = array_values(array_filter($list, fn ($o) => $o !== $office));
+            $list = array_values(array_filter($list, fn ($o) => ! in_array($o, $group, true)));
         }
         $before = [(bool) $p->staff_published, $p->published_offices];
         $p->published_offices = array_values(array_unique($list));
@@ -90,6 +98,10 @@ final class OfficePublish
     {
         return $query->where('staff_published', true)
             ->where(fn ($q) => $q->where(fn ($legacy) => OfficeScope::hideTakenOver($legacy->whereNull('published_offices'), $office, true))
-                ->orWhereJsonContains('published_offices', $office));
+                ->orWhere(function ($j) use ($office) {
+                    foreach (self::group($office) as $o) {
+                        $j->orWhereJsonContains('published_offices', $o);
+                    }
+                }));
     }
 }

@@ -490,7 +490,7 @@ class StatsController extends Controller
                 // 準アクティブのべ用＝その拠点のスタッフの出勤だけ（他拠点から来た人は外す・2026-12-04 小沼さん
                 // 「東京で出した数だから、他拠点から出してもらった人はマイナス」）。拠点が分からない人は数える。
                 $otherOffice = $scopeOffice !== '' && isset($people[$sid])
-                    && (string) ($people[$sid]->office ?? '') !== '' && (string) $people[$sid]->office !== $scopeOffice;
+                    && (string) ($people[$sid]->office ?? '') !== '' && ! OfficeScope::covers($scopeOffice, $people[$sid]->office);
                 if (! $otherOffice) {
                     $attendanceStaffOwn += $n;
                 }
@@ -724,7 +724,7 @@ class StatsController extends Controller
             if (! $person || $scale === null || isset($seen[$key])) {
                 continue;
             }
-            if ($scopeOffice !== '' && (string) $person->office !== $scopeOffice) {
+            if ($scopeOffice !== '' && ! OfficeScope::covers($scopeOffice, $person->office)) {
                 continue;
             }
             $seen[$key] = true;

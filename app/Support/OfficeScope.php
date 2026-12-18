@@ -37,6 +37,44 @@ class OfficeScope
      */
     public const ALL = 'all';
 
+    /**
+     * その拠点で見るときに、一緒に混ぜて見せる拠点（2026-12-18 小沼さん決定）。
+     *
+     * 東北は支部がなく、東京の一部。東北のスタッフさんがいるので名札（office＝東北）は残しているだけ。
+     * → **「東京」でしぼったら、東北の案件・東北の人も一緒に出す**（アサイン表・案件一覧・ボード・名簿など）。
+     *   「東北」でしぼれば、今まで通り東北だけ。データは書きかえない（戻すときはここを空にするだけ）。
+     * ⚠ 集計（拠点ごとに数える画面）はここを通さない＝東京と東北は別の行のまま。
+     */
+    public const INCLUDES = ['東京' => ['東北']];
+
+    /** その拠点でしぼるときに含める拠点名（自分＋INCLUDES）。例：東京 → [東京, 東北]。 */
+    public static function members(string $office): array
+    {
+        return array_values(array_unique(array_merge([$office], self::INCLUDES[$office] ?? [])));
+    }
+
+    /** その拠点がまとめて見られる親の拠点（例：東北 → 東京）。どこにも含まれなければ自分。空は東京。 */
+    public static function groupOf(?string $office): string
+    {
+        $office = trim((string) $office) ?: self::DEFAULT_OFFICE;
+        foreach (self::INCLUDES as $parent => $kids) {
+            if (in_array($office, $kids, true)) {
+                return $parent;
+            }
+        }
+
+        return $office;
+    }
+
+    /** 拠点 $view の画面に、拠点 $b のもの（案件・人）を出すか。空は東京あつかい。 */
+    public static function covers(?string $view, ?string $owner): bool
+    {
+        $view = trim((string) $view) ?: self::DEFAULT_OFFICE;
+        $owner = trim((string) $owner) ?: self::DEFAULT_OFFICE;
+
+        return in_array($owner, self::members($view), true);
+    }
+
     /** 管理者以上か（＝全拠点を見られる・スイッチを出す対象か）。 */
     public static function canSeeAll(): bool
     {
@@ -145,11 +183,11 @@ class OfficeScope
     public static function applyToProjects($query, ?string $office)
     {
         return $query->when($office, fn ($q) => $q->where(function ($qq) use ($office) {
-            $qq->where('office', $office);
+            $qq->whereIn('office', self::members($office));
             if ($office === self::DEFAULT_OFFICE) {
                 $qq->orWhereNull('office')->orWhere('office', '');
             }
-            $qq->orWhereHas('shares', fn ($s) => $s->where('office', $office));
+            $qq->orWhereHas('shares', fn ($s) => $s->whereIn('office', self::members($office)));
         }));
     }
 
@@ -174,13 +212,13 @@ class OfficeScope
         }
 
         // 拠点が空の案件は東京あつかい（名簿・案件・applyToProjects と同じ決まり）。
-        $owner = trim((string) ($project->office ?? '')) ?: self::DEFAULT_OFFICE;
-        if ($owner === $scope) {
+        // 東京で見ているときは東北の案件も東京の案件（INCLUDES）。
+        if (self::covers($scope, $project->office)) {
             return true;
         }
 
         // その拠点に共有（ヘルプ／巻き取り）されている案件も、その拠点のボードに出る。
-        return $project->shares()->where('office', $scope)->exists();
+        return $project->shares()->whereIn('office', self::members($scope))->exists();
     }
 
     /**
@@ -200,14 +238,14 @@ class OfficeScope
             // ① 自分の拠点で登録して、どこにも巻き取られていない案件
             $qq->where(function ($own) use ($office) {
                 $own->where(function ($o) use ($office) {
-                    $o->where('office', $office);
+                    $o->whereIn('office', self::members($office));
                     if ($office === self::DEFAULT_OFFICE) {
                         $o->orWhereNull('office')->orWhere('office', '');
                     }
-                })->whereDoesntHave('shares', fn ($s) => $s->where('kind', '巻き取り')->where('office', '!=', $office));
+                })->whereDoesntHave('shares', fn ($s) => $s->where('kind', '巻き取り')->whereNotIn('office', self::members($office)));
             });
             // ② 自分の拠点が巻き取った案件
-            $qq->orWhereHas('shares', fn ($s) => $s->where('kind', '巻き取り')->where('office', $office));
+            $qq->orWhereHas('shares', fn ($s) => $s->where('kind', '巻き取り')->whereIn('office', self::members($office)));
         }));
     }
 
@@ -236,12 +274,15 @@ class OfficeScope
         return $query->when($office, fn ($q) => $q->whereDoesntHave(
             'shares',
             function ($s) use ($office, $showWhenOriginHelps) {
-                $s->where('kind', '巻き取り')->where('office', '!=', $office);
+                $s->where('kind', '巻き取り')->whereNotIn('office', self::members($office));
                 // 「登録した拠点からも人を出す」印（2026-09-30 baba要望）が付いていて、いま見ているのが
                 // 登録した拠点なら、外さない（＝日別ボードに出す）。⚠ 拠点が空の案件は東京あつかい。
                 if ($showWhenOriginHelps) {
                     $s->where(fn ($w) => $w->where('origin_helps', false)->orWhereNull('origin_helps')
-                        ->orWhereRaw("COALESCE(NULLIF(projects.office, ''), ?) <> ?", [self::DEFAULT_OFFICE, $office]));
+                        ->orWhereRaw(
+                            "COALESCE(NULLIF(projects.office, ''), ?) NOT IN (".implode(',', array_fill(0, count(self::members($office)), '?')).')',
+                            array_merge([self::DEFAULT_OFFICE], self::members($office))
+                        ));
                 }
             }
         ));
@@ -262,7 +303,7 @@ class OfficeScope
     public static function applyToPeople($query, ?string $office, array $keepIds = [])
     {
         return $query->when($office, fn ($q) => $q->where(function ($qq) use ($office, $keepIds) {
-            $qq->where('office', $office);
+            $qq->whereIn('office', self::members($office));
             if ($office === self::DEFAULT_OFFICE) {
                 $qq->orWhereNull('office')->orWhere('office', '');
             }
@@ -286,8 +327,7 @@ class OfficeScope
         if (! $person) {
             return false;
         }
-        $mine = (string) ($person->office ?? '');
-
-        return $mine === $office || ($mine === '' && $office === self::DEFAULT_OFFICE);
+        // 東京で見ているときは東北の人も東京の人（INCLUDES）。空の人は東京あつかい。
+        return self::covers($office, $person->office);
     }
 }

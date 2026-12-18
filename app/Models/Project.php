@@ -147,7 +147,7 @@ class Project extends Model
     {
         return $query->where(function ($q) use ($office) {
             $q->where('no_assign', false)->orWhereNull('no_assign')
-                ->orWhereHas('shares', fn ($s) => $office ? $s->where('office', $office) : $s)
+                ->orWhereHas('shares', fn ($s) => $office ? $s->whereIn('office', \App\Support\OfficeScope::members($office)) : $s)
                 ->orWhereNotNull('director_id')
                 ->orWhereNotNull('sd_id')
                 ->orWhereIn('id', Assignment::query()->select('project_id')->where('status', '!=', 'キャンセル'));

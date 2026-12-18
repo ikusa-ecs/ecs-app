@@ -50,13 +50,13 @@ class ProjectAccess
         }
 
         $mine = trim((string) ($me->office ?? '')) ?: OfficeScope::DEFAULT_OFFICE;
-        $owner = trim((string) ($project->office ?? '')) ?: OfficeScope::DEFAULT_OFFICE;
-        if ($owner === $mine) {
+        // 東京の人は東北の案件も自拠点の案件（OfficeScope::INCLUDES・2026-12-18）。
+        if (OfficeScope::covers($mine, $project->office)) {
             return true;
         }
 
         // 自分の拠点に共有（ヘルプ・巻き取り）されている案件も直してよい。
-        return $project->shares()->where('office', $mine)->exists();
+        return $project->shares()->whereIn('office', OfficeScope::members($mine))->exists();
     }
 
     /**

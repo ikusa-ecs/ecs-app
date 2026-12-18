@@ -43,7 +43,8 @@ class TohokuToTokyoStaffTest extends TestCase
     public function test_組は1か所にまとまっていて東京から東北だけ(): void
     {
         $this->assertSame(['東北' => ['東京']], StaffOfficeReach::REACH);
-        $this->assertSame(['東北'], StaffOfficeReach::sourcesFor('東京'));
+        // 2026-12-18〜 東北は東京の内（OfficeScope::INCLUDES）＝自拠点として見えるので、広げる先には数えない。
+        $this->assertSame([], StaffOfficeReach::sourcesFor('東京'));
         $this->assertSame([], StaffOfficeReach::sourcesFor('東北'), '逆向き（東京の案件を東北に）は広げない');
         $this->assertSame([], StaffOfficeReach::sourcesFor('札幌'));
         $this->assertSame([], StaffOfficeReach::sourcesFor(null));
@@ -101,7 +102,8 @@ class TohokuToTokyoStaffTest extends TestCase
         $this->assertContains($tohokuProject->id, $this->recruitIds($tohoku), '東北のスタッフには今までどおり出る');
         $this->assertNotContains($tohokuProject->id, $this->recruitIds($sapporo), '札幌には広げない');
         $this->assertNotContains($sapporoProject->id, $this->recruitIds($tokyo), '札幌の案件は東京に出さない');
-        $this->assertNotContains($tokyoSharedToTohoku->id, $this->recruitIds($tokyo), '東北でだけ公開した東京の案件は今までどおり出さない');
+        // 2026-12-18〜 東京と東北の公開はひとまとまり（OfficePublish）＝東北で公開した東京の案件も東京のスタッフに出る。
+        $this->assertContains($tokyoSharedToTohoku->id, $this->recruitIds($tokyo), '東京・東北はひとまとまりで公開');
     }
 
     public function test_東京のスタッフは東北の案件にエントリーを保存できる(): void
@@ -207,12 +209,12 @@ class TohokuToTokyoStaffTest extends TestCase
         ProjectFactory::new()->published()->create([
             'office' => '東北', 'start_date' => $day->format('Y-m-d'), 'published_offices' => ['東北'], 'yomi' => '確定',
         ]);
-        // 公開前の東北の案件は東京のスタッフの件数に入れない（画面に出ていないので）。
+        // 2026-12-18〜 東北は東京の内＝公開前の東北の案件も東京の案件と同じく数える（自拠点は未公開も数える決まり）。
         ProjectFactory::new()->create(['office' => '東北', 'start_date' => $day->format('Y-m-d'), 'yomi' => '確定']);
         ProjectFactory::new()->create(['office' => '東京', 'start_date' => $day->format('Y-m-d'), 'yomi' => '確定']);
 
         $counts = $this->actingAsPerson($tokyo)->get('/staff-portal?period='.$period)->assertOk()->original->getData()['dayEventCounts'];
-        $this->assertSame(2, $counts[(int) $day->day] ?? 0, '東京1件＋東北で公開中の東北1件');
+        $this->assertSame(3, $counts[(int) $day->day] ?? 0, '東京1件＋東北2件（二重に数えない）');
 
         // 締切は東北の一斉締切を出す（東北の担当が決めるため）。
         Setting::put(OfficeSettings::key(OfficeSettings::DEADLINE, '東北'), Carbon::today()->addDays(10)->format('Y-m-d'));

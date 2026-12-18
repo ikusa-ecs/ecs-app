@@ -174,6 +174,8 @@ final class ContentOverlap
     public static function compute(Collection $projects, int $days, ?string $scope, string $ym, Collection $master, array $officeOrder = []): array
     {
         $gap = max(0, $days - 1);
+        // 東北は東京の一部（OfficeScope::INCLUDES・2026-12-18）＝かぶりも東京とまとめて見る（同じ物品・同じスタッフを使うため）。
+        $scope = $scope === null ? null : OfficeScope::groupOf($scope);
         $nameToId = [];
         foreach ($master as $id => $name) {
             $nameToId[self::normName((string) $name)] ??= (string) $id;
@@ -189,7 +191,7 @@ final class ContentOverlap
                     continue;
                 }
                 $date = Carbon::parse($p->start_date)->startOfDay();
-                $office = self::operatingOffice($p);
+                $office = OfficeScope::groupOf(self::operatingOffice($p));
                 $keys = self::keysOf($p, $master, $nameToId);
                 $allNames = array_column($keys, 'name');
                 $allKeys = array_column($keys, 'key');

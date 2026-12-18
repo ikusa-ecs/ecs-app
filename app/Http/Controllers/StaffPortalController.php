@@ -872,7 +872,7 @@ class StaffPortalController extends Controller
         $bulkDeadline = OfficeSettings::get(OfficeSettings::DEADLINE, $office);
         // よその拠点から広げて見せている案件（東京のスタッフに出す東北の案件）は、その拠点の一斉締切（正本＝StaffOfficeReach）。
         $reachDeadlines = [];
-        foreach (StaffOfficeReach::sourcesFor($office) as $src) {
+        foreach (StaffOfficeReach::deadlineSourcesFor($office) as $src) {
             $reachDeadlines[$src] = OfficeSettings::get(OfficeSettings::DEADLINE, $src);
         }
 

@@ -46,7 +46,8 @@ final class StaffOfficeReach
         $out = [];
         foreach (self::REACH as $source => $viewers) {
             // 自分の拠点の案件は、もともとの決まり（OfficePublish）で見えるので足さない。
-            if ($source !== $staffOffice && in_array($staffOffice, $viewers, true)) {
+            // 東京で見るとき東北はもう自拠点の内（OfficeScope::INCLUDES・2026-12-18）＝二重に足さない。
+            if (! in_array($source, OfficeScope::members($staffOffice), true) && in_array($staffOffice, $viewers, true)) {
                 $out[] = $source;
             }
         }
@@ -93,10 +94,28 @@ final class StaffOfficeReach
         });
     }
 
+    /** 締切を「案件の拠点」の一斉締切にする拠点（REACH そのまま。例：東京 → [東北]）。sourcesFor と違い東京の内の東北も入れる。 */
+    public static function deadlineSourcesFor(?string $staffOffice): array
+    {
+        $staffOffice = trim((string) $staffOffice);
+        $out = [];
+        foreach (self::REACH as $source => $viewers) {
+            if ($staffOffice !== '' && $source !== $staffOffice && in_array($staffOffice, $viewers, true)) {
+                $out[] = $source;
+            }
+        }
+
+        return $out;
+    }
+
     /** その案件は、そのスタッフの拠点にとって「よその拠点から広げて見せている」案件か（締切の拠点を選ぶのに使う）。 */
     public static function isReachedProject(Project $p, ?string $staffOffice): bool
     {
-        return in_array(self::owner($p), self::sourcesFor($staffOffice), true);
+        // ⚠ sourcesFor は「東京の内の東北」を外すので使わない（締切は今までどおり東北の一斉締切＝2026-12-18）。
+        $owner = self::owner($p);
+        $staffOffice = trim((string) $staffOffice);
+
+        return $staffOffice !== '' && $owner !== $staffOffice && in_array($staffOffice, self::REACH[$owner] ?? [], true);
     }
 
     /**
