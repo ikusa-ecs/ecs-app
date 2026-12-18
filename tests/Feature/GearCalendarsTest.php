@@ -598,6 +598,21 @@ class GearCalendarsTest extends TestCase
         $this->actingAsPerson($s)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => 1])->assertRedirect();
     }
 
+    public function test_拠点をしぼると自拠点と巻き取った案件だけ_ヘルプの他拠点の案件は出さない(): void
+    {
+        $me = $this->me();   // 東京
+        $own = $this->project(['client' => '東京の会社'], null);
+        $taken = $this->project(['office' => '名古屋', 'client' => '巻き取った会社'], null);
+        \App\Models\ProjectShare::create(['project_id' => $taken->id, 'office' => '東京', 'kind' => '巻き取り']);
+        $help = $this->project(['office' => '名古屋', 'client' => 'ヘルプの会社'], null);
+        \App\Models\ProjectShare::create(['project_id' => $help->id, 'office' => '東京', 'kind' => 'ヘルプ']);
+
+        $rows = collect($this->actingAsPerson($me)->get('/gear?ym=2027-01')->assertOk()->original->getData()['projectRows'])->keyBy('id');
+        $this->assertTrue($rows->has($own->id));
+        $this->assertTrue($rows->has($taken->id));
+        $this->assertFalse($rows->has($help->id));   // 2026-12-18 小沼さん「拠点のヘルプは表示しなくていい」
+    }
+
     public function test_カレンダーとつながっていない案件は押さえ忘れにせず未登録として分ける(): void
     {
         $me = $this->me();

@@ -84,7 +84,13 @@ class GearController extends Controller
             if ($configured && $linked && $error === '') {
                 try {
                     $month = GearCalendars::month(GoogleCalendarSync::tokenFor($me), $ym, $office, $kind, GearCalendars::VIEW_PAD);   // 前後3日も表に出す（12/3）
-                    $projects ??= DirectorCalendarInvite::projectsOf($ym, $office);
+                    // 拠点をしぼったときは「自拠点の案件」と「自拠点が巻き取った案件」だけ（ヘルプで関わるだけの他拠点の案件は出さない・
+                    // 2026-12-18 小沼さん「車と音響の空きも拠点のヘルプは表示しなくていい。自拠点と巻き取りのみで」）。
+                    // 判定は ContentOverlap::operatingOffice（巻き取りがあれば巻き取った拠点・無ければ登録した拠点）。
+                    $projects ??= DirectorCalendarInvite::projectsOf($ym, $office)
+                        ->loadMissing('shares:id,project_id,office,kind')
+                        ->filter(fn ($p) => $office === null || \App\Support\ContentOverlap::operatingOffice($p) === $office)
+                        ->values();
                     // ① カレンダー → ECS：載っている号機で、その月の案件の移動・音響を書き戻す（いま読んだ結果を使う＝Googleは余分に呼ばない）。
                     // 食い違い・印・案件ごとの表より先に＝書いた値で判定する（空欄でも載っていれば「未記入」でなくなる）。
                     GearCalendars::writeBackMonth($month, $projects, $kind);
