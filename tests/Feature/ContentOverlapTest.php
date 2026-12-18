@@ -158,21 +158,38 @@ class ContentOverlapTest extends TestCase
         $this->assertSame([], $this->sections($this->emp(), '&span=1'));
     }
 
-    public function test_他拠点とも_自拠点が1件でも他拠点に同じコンテンツがあれば出る(): void
+    public function test_他拠点とも_全拠点で見たときだけ出る_拠点をしぼると自拠点だけ(): void
     {
         $this->mk('東京の会社', '2027-03-14');
         $this->mk('名古屋の会社', '2027-03-16', ['CT-900'], ['office' => '名古屋']);
 
-        $s = $this->sections($this->emp('東京'));
-        $this->assertCount(1, $s);
+        // 全拠点：東京のカードに名古屋の案件が「他拠点とも」で並ぶ。
+        $s = $this->sections($this->emp('東京', 'manager'), '&office=all');
         $this->assertSame('東京', $s[0]['office']);
         $g = $s[0]['groups'][0];
         $this->assertFalse($g['inner']);
         $this->assertTrue($g['cross']);
         $this->assertSame([true, false], array_column($g['items'], 'own'));
-
-        $this->actingAsPerson($this->emp('東京'))->get('/content-overlap?month='.self::YM)
+        $this->actingAsPerson($this->emp('東京', 'manager'))->get('/content-overlap?office=all&month='.self::YM)
             ->assertSee('他拠点とも')->assertSee('名古屋の会社');
+
+        // 拠点をしぼる（一般社員＝自拠点・管理者が東京を選ぶ）：他拠点とのかぶりだけのまとまりは出ない（2026-12-18 小沼さん）。
+        $this->assertSame([], $this->sections($this->emp('東京')));
+        $this->assertSame([], $this->sections($this->emp('東京', 'manager'), '&office=東京'));
+        $this->actingAsPerson($this->emp('東京'))->get('/content-overlap?month='.self::YM)
+            ->assertDontSee('名古屋の会社');
+    }
+
+    public function test_拠点をしぼると_拠点内のかぶりに他拠点の案件は混ぜない(): void
+    {
+        $this->mk('東京1社', '2027-03-14');
+        $this->mk('東京2社', '2027-03-15');
+        $this->mk('名古屋の会社', '2027-03-16', ['CT-900'], ['office' => '名古屋']);
+
+        $g = $this->sections($this->emp('東京'))[0]['groups'][0];
+        $this->assertTrue($g['inner']);
+        $this->assertFalse($g['cross']);
+        $this->assertSame([true, true], array_column($g['items'], 'own'));
     }
 
     public function test_全拠点では拠点ごとにまとめる_巻き取りは巻き取った拠点で数える(): void
@@ -323,18 +340,17 @@ class ContentOverlapTest extends TestCase
         // 管理者はどれでも。
         $this->saveNote($this->emp('大阪', 'manager'), $nagoya->id, ['note' => '管理者のメモ', 'status' => '要調整'])->assertOk();
 
-        // 東京の一般社員の画面：名古屋の案件のメモは見えるが、入力欄は出ない（東京の案件にだけ出る）。
+        // 東京の一般社員の画面：拠点をしぼっているので名古屋の案件（とそのメモ）は出ない（2026-12-18）。
         $html = $this->actingAsPerson($this->emp('東京'))->get('/content-overlap?month='.self::YM)->assertOk()->getContent();
+        $this->assertStringNotContainsString('管理者のメモ', $html);
+
+        // 管理者が全拠点で見る：名古屋の案件のメモが見え、管理者は書けるので入力欄も出る。
+        $html = $this->actingAsPerson($this->emp('東京', 'manager'))->get('/content-overlap?office=all&month='.self::YM)->assertOk()->getContent();
         $this->assertStringContainsString('管理者のメモ', $html);
         preg_match_all('/<li[^>]*data-co-pid="([^"]+)"[^>]*>(.*?)<\/li>/s', $html, $m, PREG_SET_ORDER);
         $this->assertNotEmpty($m);
         foreach ($m as $li) {
-            if ($li[1] === (string) $nagoya->id) {
-                $this->assertStringNotContainsString('data-co-f=', $li[2]);   // 他拠点＝入力欄なし
-                $this->assertStringContainsString('管理者のメモ', $li[2]);
-            } else {
-                $this->assertStringContainsString('data-co-f="note"', $li[2]);   // 自拠点＝入力欄あり
-            }
+            $this->assertStringContainsString('data-co-f="note"', $li[2]);
         }
     }
 

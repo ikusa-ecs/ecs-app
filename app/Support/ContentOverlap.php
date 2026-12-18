@@ -25,6 +25,7 @@ use Illuminate\Support\Collection;
  *    （同じキットを続けて使うだけなので）。かぶりは「ちがうイベントが2つ以上」のときだけ。
  *  ・拠点は「運営する拠点」＝巻き取りがあれば巻き取った拠点、無ければ登録した拠点（空は東京）。
  *    拠点内＝その拠点の案件どうしでかぶり／他拠点とも＝ほかの拠点の案件とも幅以内で重なる。
+ *    ⚠ 拠点をしぼったときは「拠点内」だけ出す。「他拠点とも」は全拠点で見たときだけ（2026-12-18 小沼さん）。
  *
  * 【物品のかぶり（別のコンテンツ）】2026-12-14 小沼さん
  *  ・ちがうコンテンツでも、物品マスタ（GoodsMaster）でしぼった物品が1つ以上同じなら、その2つのコンテンツの組で同じように見る
@@ -279,7 +280,9 @@ final class ContentOverlap
                     }
                 }
                 // 他拠点とも：ほかの拠点の案件で、自拠点のどれかと幅以内のかぶりになるもの（同じイベントは除く）。
-                $others = array_values(array_filter($comp, function ($i) use ($office, $own, $ownRoots, $near) {
+                // ⚠ 拠点をしぼって見ているときは出さない＝自拠点のかぶりだけ。他拠点とのかぶりは「全拠点」で見る
+                //   （2026-12-18 小沼さん「拠点ごとのやつは自拠点だけ表示する。全拠点を押したら全拠点の物品かぶりが出る」）。
+                $others = $scope !== null ? [] : array_values(array_filter($comp, function ($i) use ($office, $own, $ownRoots, $near) {
                     if ($i['office'] === $office || in_array($i['root'], $ownRoots, true)) {
                         return false;
                     }
