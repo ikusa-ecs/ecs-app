@@ -267,6 +267,34 @@ class DiffCheckTest extends TestCase
         $this->actingAsPerson($me)->getJson('/diff-check/month?office='.urlencode('大阪').'&sync='.$tokyo->id)->assertNotFound();
     }
 
+    public function test_別の案件かもの行は取り込まない_画面にも印を出す(): void
+    {
+        $me = $this->person('manager');
+        $jan = $this->sync('東京', '2027-01');
+        $idBad = ['idMismatch' => '⚠ シートの100行目のID「P-1」は別の案件'] + $this->pvRow(0, '2027-01-20', 'A');
+        $similar = ['dup' => ['kind' => 'similar']] + $this->pvRow(1, '2027-01-21', 'B');
+        $ok = $this->pvRow(2, '2027-01-22', 'C');
+        $fake = $this->fakeService([$jan->id => [$idBad, $similar, $ok]]);
+
+        $this->assertSame(['表のIDと違う案件につながった'], SheetDiffCheck::blocks($idBad));
+        $this->assertSame(['似た案件がECSにある'], SheetDiffCheck::blocks($similar));
+        $this->assertSame([], SheetDiffCheck::blocks($ok));
+
+        $stamp = SheetDiffCheck::stampOf($jan);
+        $picks = [
+            ['sync' => $jan->id, 'index' => 0, 'date' => '2027-01-20', 'name' => 'A（C）', 'stamp' => $stamp, 'all' => true],
+            ['sync' => $jan->id, 'index' => 1, 'date' => '2027-01-21', 'name' => 'B（C）', 'stamp' => $stamp, 'all' => false, 'fields' => ['運営人数']],
+            ['sync' => $jan->id, 'index' => 2, 'date' => '2027-01-22', 'name' => 'C（C）', 'stamp' => $stamp, 'all' => true],
+        ];
+        $this->actingAsPerson($me)->post('/diff-check/import', ['office' => '東京', 'picks' => json_encode($picks)])
+            ->assertRedirect()->assertSessionHas('diff_errors');
+
+        $this->assertCount(1, $fake->imports);
+        $this->assertSame([0 => ['skip' => true], 1 => ['skip' => true]], array_intersect_key($fake->imports[0]['edits'], [0 => 1, 1 => 1]),
+            '別の案件かもの行（IDちがい・似た案件）は、まるごとでも項目だけでも入れない');
+        $this->assertArrayNotHasKey(2, array_filter($fake->imports[0]['edits'], fn ($e) => ! empty($e['skip'])), 'ふつうの行は入る');
+    }
+
     public function test_表が届き直したり行がずれたら取り込まない(): void
     {
         $me = $this->person('manager');

@@ -33,6 +33,7 @@
   .dc-g-C { border-left-color: var(--info-ink, #2c6ca0) !important; }
   .dc-g-D, .dc-g-F, .dc-g-E { border-left-color: var(--muted) !important; }
   .dc-note { display: block; font-size: 11px; color: var(--warn, #d97706); font-weight: 400; }
+  .dc-note.dc-block { color: var(--danger, #dc2626); font-weight: 700; }
   .dc-empty { font-size: 13px; color: var(--muted); padding: 10px 2px; }
   .dc-foot { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); padding: 10px 0 4px; margin-top: 10px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 </style>
@@ -225,17 +226,21 @@
     if (text !== undefined && text !== null) el.textContent = text;
     return el;
   }
-  function box(attrs, checked) {
+  // locked＝「⚠ 別の案件かも」の行（IDが別の案件を指す・似た案件がECSにある）。チェックできない＝取り込めない（12/18 小沼さん）。
+  function box(attrs, checked, locked) {
     var c = document.createElement('input');
     c.type = 'checkbox';
     Object.keys(attrs).forEach(function (k) { c.setAttribute(k, attrs[k]); });
-    c.checked = !!checked;
+    c.checked = locked ? false : !!checked;
+    if (locked) { c.disabled = true; c.title = '別の案件かもしれないので取り込めません。アサイン表の日付・案件名を直してください'; }
     c.addEventListener('change', count);
     return c;
   }
+  function isLocked(it) { return !!(it.block && it.block.length); }
   function nameCell(it) {
     var el = td(it.name);
     if (it.bell) { var b = document.createElement('span'); b.className = 'dc-note'; b.textContent = '🔔 前に外したあと変わった'; el.appendChild(b); }
+    if (it.block && it.block.length) { var k = document.createElement('span'); k.className = 'dc-note dc-block'; k.textContent = '⚠ 別の案件かも（取り込めません）：' + it.block.join('・') + '。アサイン表の日付・案件名を直すと、次から正しく出ます'; el.appendChild(k); }
     if (it.doubt && it.doubt.length) { var n = document.createElement('span'); n.className = 'dc-note'; n.textContent = '⚠ ' + it.doubt.join('・'); el.appendChild(n); }
     return el;
   }
@@ -268,7 +273,7 @@
           tr.appendChild(td('', 'dc-chk'));
           var c1 = td('', 'dc-chk');
           var k1 = key + ':all';
-          c1.appendChild(box({ 'data-k': k1, 'data-key': key, 'data-all': '1' }, k1 in was ? was[k1] : false));   // 12/18 小沼さん：Aもはじめはチェックしない（ECSのほうが正しいこと＝人数など がある）
+          c1.appendChild(box({ 'data-k': k1, 'data-key': key, 'data-all': '1' }, k1 in was ? was[k1] : false, isLocked(it)));   // 12/18 小沼さん：Aもはじめはチェックしない（ECSのほうが正しいこと＝人数など がある）
           tr.appendChild(c1);
           body.appendChild(tr);
           return;
@@ -284,12 +289,12 @@
             tr.appendChild(td(l.text));
             var c = td('', 'dc-chk');
             var kf = key + ':f:' + l.label;
-            c.appendChild(box({ 'data-k': kf, 'data-key': key, 'data-field': l.label }, !!was[kf]));
+            c.appendChild(box({ 'data-k': kf, 'data-key': key, 'data-field': l.label }, !!was[kf], isLocked(it)));
             tr.appendChild(c);
             var ca = td('', 'dc-chk');
             if (i === 0) {
               var ka = key + ':all';
-              ca.appendChild(box({ 'data-k': ka, 'data-key': key, 'data-all': '1' }, !!was[ka]));
+              ca.appendChild(box({ 'data-k': ka, 'data-key': key, 'data-all': '1' }, !!was[ka], isLocked(it)));
             }
             tr.appendChild(ca);
             body.appendChild(tr);

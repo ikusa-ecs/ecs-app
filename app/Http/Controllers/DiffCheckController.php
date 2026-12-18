@@ -82,6 +82,7 @@ class DiffCheckController extends Controller
                     'lines' => SheetDiffCheck::linesOf($item),
                     'errors' => $item['errors'],
                     'doubt' => $item['doubt'],
+                    'block' => $item['block'] ?? [],
                     'bell' => $item['bell'],
                 ];
             }
@@ -223,6 +224,12 @@ class DiffCheckController extends Controller
                 // 下見の行と、画面でチェックした行が同じ案件か（日付と案件名）。
                 if ($item === null || $item['date'] !== $pick['date'] || $item['name'] !== $pick['name']) {
                     $errors[] = $label.'：'.$pick['date'].' '.$pick['name'].' は表の中身が変わったので取り込みませんでした。読み直してください。';
+
+                    continue;
+                }
+                // 「⚠ 別の案件かも」の行は、画面でチェックできなくても、ここでも止める（別の案件を上書きしないため・12/18）。
+                if (($item['block'] ?? []) !== []) {
+                    $errors[] = $label.'：'.$pick['date'].' '.$pick['name'].' は別の案件かもしれないので取り込みませんでした（'.implode('・', $item['block']).'）。アサイン表の日付・案件名を直してください。';
 
                     continue;
                 }

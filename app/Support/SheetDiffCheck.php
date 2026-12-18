@@ -141,6 +141,7 @@ class SheetDiffCheck
                 'bell' => false,
                 'ecsMaster' => false,
                 'doubt' => self::doubts($r),
+                'block' => self::blocks($r),
                 'errors' => [],
             ];
             if (! empty($r['errors'])) {
@@ -195,6 +196,26 @@ class SheetDiffCheck
         }
 
         return $items;
+    }
+
+    /**
+     * 「⚠ 別の案件かも」＝取り込めない印（2026-12-18 小沼さん）。
+     * 表のIDが別の案件を指している・似た案件がECSにある行は、取り込むと別の案件を上書きすることがある。
+     * 画面ではチェックできず、取り込み（DiffCheckController::import）でも止める。直すのはアサイン表のほう。
+     *
+     * @return list<string>  理由（空＝取り込める）
+     */
+    public static function blocks(array $r): array
+    {
+        $why = [];
+        if (! empty($r['idMismatch'])) {
+            $why[] = '表のIDと違う案件につながった';
+        }
+        if ((string) ($r['dup']['kind'] ?? '') === 'similar') {
+            $why[] = '似た案件がECSにある';
+        }
+
+        return $why;
     }
 
     /**
