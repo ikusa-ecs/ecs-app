@@ -425,12 +425,21 @@ class GearController extends Controller
                 $errors[] = $gear->label.'：'.$e->getMessage();
             }
         }
-        $new = (array) $request->input('new', []);
-        if (trim((string) ($new['label'] ?? '')) !== '' || trim((string) ($new['calendar_id'] ?? '')) !== '') {
+        // 足す行：画面は空き行を5つ出す（news[0..4]・2026-12-18 大阪「全て入りきらず」）。
+        // 古い形 new[...]（1行だけ）も受け付ける。名前もカレンダーIDも空の行は飛ばす。
+        $news = array_values((array) $request->input('news', []));
+        if ($request->has('new')) {
+            $news[] = (array) $request->input('new');
+        }
+        foreach ($news as $i => $new) {
+            $new = (array) $new;
+            if (trim((string) ($new['label'] ?? '')) === '' && trim((string) ($new['calendar_id'] ?? '')) === '') {
+                continue;
+            }
             try {
                 GearCalendars::save($new + ['active' => true]);
             } catch (\Throwable $e) {
-                $errors[] = '新しい機材：'.$e->getMessage();
+                $errors[] = '新しい機材'.($i + 1).'：'.$e->getMessage();
             }
         }
 

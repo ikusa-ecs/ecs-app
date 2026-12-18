@@ -727,27 +727,30 @@
               </tr>
             @endforeach
             @if ($canEditEventCalendars)
+              {{-- 足す行は5つ（空の行は保存しない・2026-12-18 大阪「全て入りきらず」）。拠点は開いた人の拠点を先に選んでおく --}}
+              @for ($ni = 0; $ni < 5; $ni++)
               <tr>
                 <td style="padding:8px 6px 4px 0;">
-                  <select name="new[office]" style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px;">
+                  <select name="news[{{ $ni }}][office]" style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px;">
                     @foreach ($gearOffices as $go)
-                      <option value="{{ $go }}">{{ $go }}</option>
+                      <option value="{{ $go }}" {{ $go === (string) (auth()->user()->office ?? '') ? 'selected' : '' }}>{{ $go }}</option>
                     @endforeach
                   </select>
                 </td>
                 <td style="padding:8px 6px 4px;">
-                  <select name="new[kind]" style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px;">
+                  <select name="news[{{ $ni }}][kind]" style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px;">
                     @foreach ($gearKinds as $gk => $gkLabel)
                       <option value="{{ $gk }}">{{ $gkLabel }}</option>
                     @endforeach
                   </select>
                 </td>
-                <td style="padding:8px 6px 4px;"><input type="text" name="new[label]" maxlength="255" placeholder="＋ 足す機材の名前" style="width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
-                <td style="padding:8px 6px 4px;"><input type="text" name="new[option_label]" maxlength="255" placeholder="例 サンワ" style="width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
-                <td style="padding:8px 6px 4px;"><input type="text" name="new[calendar_id]" maxlength="255" placeholder="c_xxxx@resource.calendar.google.com" style="width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit; font-size:11.5px;"></td>
-                <td style="padding:8px 6px 4px;"><input type="number" name="new[sort]" value="{{ (int) ($gearCalendars->max('sort') ?? 0) + 10 }}" style="width:60px; padding:5px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink);"></td>
+                <td style="padding:8px 6px 4px;"><input type="text" name="news[{{ $ni }}][label]" maxlength="255" placeholder="＋ 足す機材の名前（{{ $ni + 1 }}）" style="width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
+                <td style="padding:8px 6px 4px;"><input type="text" name="news[{{ $ni }}][option_label]" maxlength="255" placeholder="例 サンワ" style="width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit;"></td>
+                <td style="padding:8px 6px 4px;"><input type="text" name="news[{{ $ni }}][calendar_id]" maxlength="255" placeholder="c_xxxx@resource.calendar.google.com" style="width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-family:inherit; font-size:11.5px;"></td>
+                <td style="padding:8px 6px 4px;"><input type="number" name="news[{{ $ni }}][sort]" value="{{ (int) ($gearCalendars->max('sort') ?? 0) + 10 * ($ni + 1) }}" style="width:60px; padding:5px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink);"></td>
                 <td></td>
               </tr>
+              @endfor
             @endif
           </table>
           </div>

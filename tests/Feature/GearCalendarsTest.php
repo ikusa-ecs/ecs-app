@@ -276,6 +276,26 @@ class GearCalendarsTest extends TestCase
         $this->assertSame('名古屋', $this->gear('c_ngy@resource.calendar.google.com')->office);
     }
 
+    public function test_足す行は5つ・まとめて保存・空の行は飛ばす・拠点は自分の拠点(): void
+    {
+        $mgr = PersonFactory::new()->create(['permission' => 'manager', 'office' => '大阪', 'must_onboard' => false]);
+        $html = $this->actingAsPerson($mgr)->get('/settings')->assertOk()->getContent();
+        $this->assertStringContainsString('name="news[4][label]"', $html);
+        $this->assertStringNotContainsString('name="news[5][label]"', $html);
+        $this->assertMatchesRegularExpression('/name="news\[0\]\[office\]".*?<option value="大阪" selected/s', $html);
+
+        $before = GearCalendar::count();
+        $this->actingAsPerson($mgr)->post('/settings/gear-calendars', [
+            'news' => [
+                ['label' => '大阪カー1', 'calendar_id' => 'c_osk1@resource.calendar.google.com', 'office' => '大阪', 'kind' => 'vehicle', 'sort' => 10],
+                ['label' => '', 'calendar_id' => '', 'office' => '大阪', 'kind' => 'audio', 'sort' => 20],
+                ['label' => '大阪音響1', 'calendar_id' => 'c_osk2@resource.calendar.google.com', 'office' => '大阪', 'kind' => 'audio', 'sort' => 30],
+            ],
+        ])->assertRedirect()->assertSessionHas('gear_calendars_status', '機材の台帳を保存しました。');
+        $this->assertSame($before + 2, GearCalendar::count());
+        $this->assertSame('大阪', $this->gear('c_osk2@resource.calendar.google.com')->office);
+    }
+
     // ===== 車両（IKUSAカー・2026-12-02） =====
 
     private const CAR1 = 'c_188c0ojkjdssogcnkbgc56t5dbpv0@resource.calendar.google.com';
