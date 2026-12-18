@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Assignment;
+use App\Support\OfficeScope;
 use App\Support\TrialStaff;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -39,6 +41,23 @@ class StaffTrialController extends Controller
         ['google_calendar_events', 'person_id', null],
         ['google_calendar_links', 'person_id', null],
     ];
+
+    /**
+     * お試しで見る拠点を選ぶ（2026-12-18 小沼さん「東京の画面しか見れない」）。
+     * 選んだ拠点はこのログインのあいだ覚える。空・知らない拠点＝自分の拠点に戻す。
+     * お試しスタッフ本人の拠点は、次にスタッフ画面を開いたとき（門＝ActAsTrialStaff）に入れ替わる。
+     */
+    public function office(Request $request): RedirectResponse
+    {
+        $office = trim((string) $request->input('office', ''));
+        if ($office !== '' && in_array($office, OfficeScope::options(), true)) {
+            $request->session()->put(TrialStaff::SESSION_OFFICE, $office);
+        } else {
+            $request->session()->forget(TrialStaff::SESSION_OFFICE);
+        }
+
+        return redirect('/staff-portal');
+    }
 
     public function reset(): RedirectResponse
     {

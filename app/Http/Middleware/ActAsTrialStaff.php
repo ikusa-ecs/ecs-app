@@ -24,7 +24,7 @@ class ActAsTrialStaff
     {
         $me = Auth::user();
         if ($me && $me->role === 'employee' && TrialStaff::available()) {
-            $trial = TrialStaff::ensure($me->office);
+            $trial = TrialStaff::ensure(TrialStaff::officeFor($me->office));   // 知らせの欄で選んだ拠点があればそちら（2026-12-18）
             Auth::setUser($trial);
             $request->attributes->set('trial_by', $me);   // 押した社員（画面の上の知らせ用）
         }

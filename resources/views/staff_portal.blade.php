@@ -931,6 +931,18 @@
             {{ $myOffice !== '' ? $myOffice.'の' : '' }}スタッフと同じ案件が出ます。エントリー・確定・請求書まで、本物と同じように試せます。
             人数や集計には数えず、チャットワークなど外への知らせも送りません。<br>
             <span style="font-size:12px;">社員の画面に戻るときは、このタブを閉じてください。お試しスタッフは1人だけなので、ほかの社員が同時に試すと混ざります。</span>
+            {{-- ほかの拠点で試す（2026-12-18 小沼さん「東京の画面しか見れない」）。選んだ拠点はこのログインのあいだ覚える。 --}}
+            <form method="POST" action="/staff-trial/office" style="margin-top:6px;">
+              @csrf
+              <label style="font-size:13px;">見る拠点：
+                <select name="office" onchange="this.form.submit()">
+                  @foreach (\App\Support\OfficeScope::options() as $o)
+                    <option value="{{ $o }}" @selected($o === $myOffice)>{{ $o }}{{ $o === ($trialBy->office ?? '') ? '（自分の拠点）' : '' }}</option>
+                  @endforeach
+                </select>
+              </label>
+              <span style="font-size:12px;">選ぶと、その拠点のスタッフと同じ案件に切り替わります。</span>
+            </form>
             <form method="POST" action="/staff-trial/reset" style="margin-top:6px;"
                   onsubmit="return confirm('お試しスタッフのエントリー・アサイン・稼働希望・請求書などを、ぜんぶ消します。よいですか？');">
               @csrf

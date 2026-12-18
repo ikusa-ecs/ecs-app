@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\Schema;
  *   人数・集計・外への送信（チャットワーク・ドライブ・カレンダー）からは isTrial() で外す。
  *
  * 拠点：押した社員の拠点に合わせる（その拠点のスタッフと同じ案件が出るように）。1人だけなので、2人が同時に試すと混ざる（了承ずみ）。
+ *   ほかの拠点で試したいときは、お試しの知らせの「拠点」欄で選べる（2026-12-18 小沼さん「東京の画面しか見れない」）。
+ *   選んだ拠点はそのログインのあいだ覚える（セッション SESSION_OFFICE）。選んでいなければ自分の拠点。
  * ⚠ ID の数字部分が無いので、スタッフ番号の自動の振り方（数字の最大＋1）には影響しない。
  */
 final class TrialStaff
@@ -25,6 +27,22 @@ final class TrialStaff
     public const ID = 'S-TRIAL';
 
     public const NAME = '🧪お試しスタッフ';
+
+    /** お試しで見る拠点を覚えておくセッションのキー（空＝自分の拠点）。 */
+    public const SESSION_OFFICE = 'trial_staff_office';
+
+    /**
+     * お試しで使う拠点。知らせの欄で選んだ拠点（いまも使われている拠点のときだけ）、無ければ押した社員の拠点。
+     */
+    public static function officeFor(?string $myOffice): ?string
+    {
+        $picked = (string) session(self::SESSION_OFFICE, '');
+        if ($picked !== '' && in_array($picked, OfficeScope::options(), true)) {
+            return $picked;
+        }
+
+        return $myOffice;
+    }
 
     /** その人（または people.id）がお試しスタッフか。 */
     public static function isTrial(mixed $person): bool

@@ -185,6 +185,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
 
     // 🧪お試しスタッフの記録をぜんぶ消す（スタッフ画面の上の「🧹」ボタン・2026-12-17 小沼さん）。社員以上だけ。正本＝App\Support\TrialStaff
     Route::post('/staff-trial/reset', [\App\Http\Controllers\StaffTrialController::class, 'reset']);
+    // 🧪お試しで見る拠点を選ぶ（知らせの「拠点」欄・2026-12-18 小沼さん「東京の画面しか見れない」）。空＝自分の拠点に戻す。
+    Route::post('/staff-trial/office', [\App\Http\Controllers\StaffTrialController::class, 'office']);
 
     // 社員側の画面（Blade化済み）
     // ダッシュボードは DB（projects テーブル）から読む。KPI・危険日カレンダーが本物の案件で動く。
