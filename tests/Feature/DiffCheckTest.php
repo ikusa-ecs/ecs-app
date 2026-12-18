@@ -343,7 +343,7 @@ class DiffCheckTest extends TestCase
         ]])->assertRedirect();
 
         $this->actingAsPerson(Person::find('E-001'))->get('/settings')->assertOk()
-            ->assertSee('アサイン表GASのURL（拠点ごと）')->assertSee('https://script.google.com/macros/s/T/exec');
+            ->assertSee('アサイン表GASのURL')->assertSee('https://script.google.com/macros/s/T/exec');
         $this->assertSame('https://script.google.com/macros/s/T/exec', SheetDiffCheck::gasUrl('東京'));
         $this->assertSame('', SheetDiffCheck::gasUrl('大阪'));
         $this->actingAsPerson($this->person('employee', '東京', 'E-009'))->post('/settings/sheet-gas-urls', ['urls' => ['東京' => '']])

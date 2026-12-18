@@ -43,7 +43,7 @@
   <p class="dc-lead">
     受信箱に届いた<b>アサイン表</b>と<b>ECS</b>の違いを、区分ごとに並べています（スプレッドシートの差分タブと同じ並び）。<br>
     <b>取り込みたい行にチェック</b>を入れて、いちばん下の「チェックしたものを取り込む」を押すとECSに入ります。取り込んだ行は、次に開いたときには消えます。<br>
-    A＝そのまま入れてよさそう（はじめからチェック済み）／B＝人が見る／C＝ECSにまだ無い／D＝日程が読めない（表を直す）／F＝ECSが正の日なので取り込めない／🔕＝前回も外した。
+    A＝そのまま入れてよさそう（チェックしたときだけ入る。ECSのほうが正しいこともあるので、見てから）／B＝人が見る／C＝ECSにまだ無い／D＝日程が読めない（表を直す）／F＝ECSが正の日なので取り込めない／🔕＝前回も外した。
   </p>
 
   {{-- 拠点の切替。受け取ったシートは拠点ごとに別物＝混ぜると取り違えるので「全拠点」は出さない。 --}}
@@ -263,12 +263,12 @@
           tr.appendChild(td(groupLabels.A, kindCls));
           tr.appendChild(td(it.date, 'dc-date'));
           tr.appendChild(nameCell(it));
-          tr.appendChild(td('（まるごと入る）'));
+          tr.appendChild(td('（チェックするとまるごと入る）'));
           tr.appendChild(td(it.lines.map(function (l) { return l.label + (l.text ? ' ' + l.text : ''); }).join(' ／ ')));
           tr.appendChild(td('', 'dc-chk'));
           var c1 = td('', 'dc-chk');
           var k1 = key + ':all';
-          c1.appendChild(box({ 'data-k': k1, 'data-key': key, 'data-all': '1' }, k1 in was ? was[k1] : true));
+          c1.appendChild(box({ 'data-k': k1, 'data-key': key, 'data-all': '1' }, k1 in was ? was[k1] : false));   // 12/18 小沼さん：Aもはじめはチェックしない（ECSのほうが正しいこと＝人数など がある）
           tr.appendChild(c1);
           body.appendChild(tr);
           return;
