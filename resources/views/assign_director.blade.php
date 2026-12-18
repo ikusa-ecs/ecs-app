@@ -397,6 +397,17 @@
     /* 前半・後半・計・Dを名前の横に（2026-10-17 baba「前後半と合計の数字は名前の横に」） */
     table.dist .cnt { font-size: 10.5px; color: var(--muted); font-weight: 400; margin-left: 4px; }
     table.dist .cnt b { color: var(--ink); }
+    /* しましま＋マウスの乗った行を色づけ（2026-12-18 小沼さん「一人ひとりの行がわかりにくい」）。
+       背景色ではなく内側の影で重ねる＝薄い列（前後の月）・今日の色を消さないため。 */
+    table.dist tbody tr:nth-child(even) td { box-shadow: inset 0 0 0 9999px rgba(0,0,0,.05); }
+    table.dist tbody tr:hover td { box-shadow: inset 0 0 0 9999px rgba(234,179,8,.22); }
+    table.dist tbody tr:hover td.nm { font-weight: 700; }
+    table.dist tbody td.nm { cursor: pointer; }
+    table.dist tbody tr.sel td { box-shadow: inset 0 0 0 9999px rgba(37,99,235,.20); border-top: 2px solid #2563eb; border-bottom: 2px solid #2563eb; }
+    table.dist tbody tr.sel td.nm { font-weight: 700; }
+    html[data-theme="dark"] table.dist tbody tr:nth-child(even) td { box-shadow: inset 0 0 0 9999px rgba(255,255,255,.06); }
+    html[data-theme="dark"] table.dist tbody tr:hover td { box-shadow: inset 0 0 0 9999px rgba(234,179,8,.25); }
+    html[data-theme="dark"] table.dist tbody tr.sel td { box-shadow: inset 0 0 0 9999px rgba(96,165,250,.28); border-top-color: #60a5fa; border-bottom-color: #60a5fa; }
     /* 担当バランス集計（右パネル） */
     html[data-theme="dark"] .agg-tbl tr.agg-total td { background: var(--surface-2); }
     html[data-theme="dark"] .agg-panel .live { color: var(--ok-ink); }
@@ -1060,6 +1071,16 @@
   // イベプラの社員 × いま見ている月の日付。この画面の案件（D・SD・FC＝押すとその場で変わる）と、
   // ほかの役割（EMP_BUSY＝OP・MCなど）、お休み（出勤可能日の×・希望休）を1マスずつ出す。
   // ⚠ render() のたびに作り直す＝担当を決める・外す・月を移るとすぐ反映される。
+  // 名前を押した人の行に色をつける（2026-12-18 小沼さん「選択したひとの行がいろかわるとか」）。もう一度押すと消える。
+  // 作り直し（render）のあとも同じ人に色が残るよう、IDを覚えておく。
+  let DIST_SEL = null;
+  document.addEventListener('click', ev => {
+    const nm = ev.target.closest && ev.target.closest('#distBox tbody td.nm');
+    const tr = nm && nm.closest('tr[data-emp]');
+    if (!tr) return;
+    DIST_SEL = (DIST_SEL === tr.dataset.emp) ? null : tr.dataset.emp;
+    document.querySelectorAll('#distBox tbody tr').forEach(r => r.classList.toggle('sel', r.dataset.emp === DIST_SEL));
+  });
   function renderDist(){
     const box = document.getElementById('distBox');
     if (!box) return;
@@ -1140,10 +1161,10 @@
         row += `<td${cls ? ` class="${cls}"` : ''}>${mark}</td>`;
       });
       // 前半・後半・計・Dは名前の横（2026-10-17 baba）。右端だと横にスクロールしないと見えないため。
-      body += `<tr class="dep-${e.deptCode || 'plan'}"><td class="nm"><b class="e-nm">${escHtml(e.surname || e.name)}</b>`
+      body += `<tr class="dep-${e.deptCode || 'plan'}${String(e.id) === DIST_SEL ? ' sel' : ''}" data-emp="${escAttrText(String(e.id))}"><td class="nm"><b class="e-nm">${escHtml(e.surname || e.name)}</b>`
         + `<span class="cnt">前${first}・後${second}・計<b>${first + second}</b>・D<b>${dN}</b></span></td>` + row + '</tr>';
     });
-    box.innerHTML = '<table class="dist">' + head + body + '</table>';
+    box.innerHTML = '<table class="dist"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
   }
 
   // ===== 担当ピッカー（社員名クリック→その日の案件を選んで D/SD 確定）=====
