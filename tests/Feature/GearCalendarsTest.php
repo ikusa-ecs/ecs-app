@@ -319,6 +319,18 @@ class GearCalendarsTest extends TestCase
         $this->assertSame('大阪', $own->fresh()->office);
     }
 
+    public function test_設定画面は選んだ拠点の行だけ出す・ほかの拠点の行は隠す(): void
+    {
+        $mgr = PersonFactory::new()->create(['permission' => 'manager', 'office' => '東京', 'must_onboard' => false]);
+        $html = $this->actingAsPerson($mgr)->get('/settings?office=大阪')->assertOk()->getContent();
+        // 東京の機材の行は隠れている（保存のときは今までどおり送られる＝消えない）
+        $this->assertMatchesRegularExpression('/<tr data-set-office="東京"\s+hidden/', $html);
+        $this->assertMatchesRegularExpression('/<tr data-set-office="大阪"\s*>/', $html);
+        $this->assertStringContainsString('全拠点共通', $html);
+        // 足す行の拠点は選んだ拠点
+        $this->assertMatchesRegularExpression('/name="news\[0\]\[office\]".*?<option value="大阪" selected/s', $html);
+    }
+
     public function test_足す行は5つ・まとめて保存・空の行は飛ばす・拠点は自分の拠点(): void
     {
         $mgr = PersonFactory::new()->create(['permission' => 'manager', 'office' => '大阪', 'must_onboard' => false]);

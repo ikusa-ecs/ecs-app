@@ -165,6 +165,9 @@
     .settings-wrap.can-fold > .panel-head { cursor: pointer; user-select: none; }
     .settings-wrap.can-fold > .panel-head h2::before { content: '▾'; display: inline-block; width: 1.2em; color: var(--muted); }
     .settings-wrap.can-fold.is-collapsed > .panel-head h2::before { content: '▸'; }
+    /* 見出しの横の札：この拠点の設定か、全拠点共通か（2026-12-18 小沼さん「設定は拠点ごとに画面が切り替わるように」） */
+    .set-scope { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; vertical-align: middle; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
+    .set-scope.is-office { background: var(--accent-soft, #fdf0e6); border-color: var(--accent, #a15c2e); color: var(--accent, #a15c2e); }
     .settings-wrap.can-fold > .panel-head:hover h2 { text-decoration: underline; }
     .fold-bar { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; font-size: 12.5px; color: var(--muted); }
     .fold-bar button { padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-size: 12.5px; cursor: pointer; }
@@ -182,7 +185,7 @@
         <div class="set-row" style="border-bottom:none;">
           <div>
             <span class="set-label">どの拠点の設定を編集しますか</span>
-            <span class="set-note">アサインMTG日と「その拠点だけの危険日」は拠点ごとです。切り替えると、その拠点の内容に入れ替わります。</span>
+            <span class="set-note">切り替えると、画面がその拠点の設定に入れ替わります（MTG日・危険日・チャットワークのメンション・イベントカレンダー・出社先・アサイン表GAS・機材の台帳）。見出しに「全拠点共通」と付いている欄は、どの拠点を選んでも同じです。</span>
           </div>
           <div class="set-control">
             <select id="setOffice" onchange="onSetOfficeChange()"
@@ -234,7 +237,7 @@
 
       <!-- ①-2 危険日（手動指定） -->
       <div class="panel settings-wrap" style="margin-top:20px;">
-        <div class="panel-head"><h2>危険日（手動指定）</h2></div>
+        <div class="panel-head"><h2>危険日（手動指定）<span class="set-scope is-office"><span class="js-set-office"></span>の設定</span></h2></div>
         <p class="muted" style="font-size:12.5px; margin:0 0 8px;">
           ダッシュボードの危険日カレンダーは自動でも判定しますが、<strong>「大型が1件でも人手的に危険」「全拠点を合わせると危険」</strong>など自動で拾えない日は、ここで手動で足せます。足した日はカレンダーで赤くなります。
         </p>
@@ -295,7 +298,7 @@
 
       <!-- ①-3 スタッフ画面の便利リンク集 -->
       <div class="panel settings-wrap" style="margin-top:20px;">
-        <div class="panel-head"><h2>スタッフ画面のリンク集</h2></div>
+        <div class="panel-head"><h2>スタッフ画面のリンク集<span class="set-scope">全拠点共通</span></h2></div>
         <p class="muted" style="font-size:12.5px; margin:0 0 8px;">
           スタッフNotion・アンケートフォームなど、<strong>スタッフによく開いてもらいたい外部ページ</strong>をここに登録します。
           登録するとスタッフ画面の「設定」タブに一覧で出て、1タップで開けます。URLが変わったらここを直すだけでOKです。
@@ -328,7 +331,7 @@
            ⚠ 選択肢も既定値も App\Support\ChatworkRooms が正本。ここに部屋番号を書かない。
            ⚠ この欄は「そのまま出す区間」の外に置くこと（中に入れると差し込みの記号がそのまま出る）。 --}}
       <div class="panel settings-wrap" style="margin-top:20px;">
-        <div class="panel-head"><h2>チャットワークの送り先</h2></div>
+        <div class="panel-head"><h2>チャットワークの送り先<span class="set-scope">送り先は全拠点共通</span><span class="set-scope is-office">メンションは<span class="js-set-office"></span>の分</span></h2></div>
         <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
           知らせごとに、<b>送る部屋</b>と<b>メンションする人</b>を分けられます。<b>部屋を空のままにすると「共通」の部屋へ送ります。</b><br>
           部屋の番号は、チャットワークでその部屋を開いたときのURLの <b>rid</b> のうしろの数字です
@@ -384,7 +387,7 @@
               @endif
               @foreach ($__mentRows as [$__mk, $__mlabel, $__chosen])
               @php($__missing = \App\Support\ChatworkMentions::missingIdNames($__mk))
-              <div class="cw-ment">
+              <div class="cw-ment" @if (str_contains($__mk, '@') && ! str_ends_with($__mk, '@'.$settingsOffice)) hidden @endif>
                 <div class="cw-ment-h">{{ $__mlabel }}<span class="cw-ment-n">{{ $__chosen ? count($__chosen).'名' : '選んでいません' }}</span></div>
                 {{-- 2026-11-16 小沼さん「全員が並んでいて使いにくい。名前を入力して増やす形に」。
                      選んだ人だけを札で並べ、名前を入力して足す。保存で送る中身（mentions[知らせ][]＝名簿のID）は今までと同じ。
@@ -465,7 +468,7 @@
            ⚠ この欄は「そのまま出す区間」の外に置くこと（中に入れると差し込みの記号がそのまま出る）。
            ⚠ このコメントにBladeの命令名（＠から始まる語）を書かないこと。書くと、そこから先が画面に出なくなる。 --}}
       <div class="panel settings-wrap" style="margin-top:20px;">
-        <div class="panel-head"><h2>LINEの概要に付ける定型文</h2></div>
+        <div class="panel-head"><h2>LINEの概要に付ける定型文<span class="set-scope">全拠点共通</span></h2></div>
         <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
           <b>アサインボード（日別）の「📱 LINE」</b>で出る概要文の、いちばん下に付く文章です。
           動画チェックのフォルダ・レクチャー要否のスプレッドシート・レクチャーフォームなど、
@@ -500,7 +503,7 @@
            ⚠ この欄は「そのまま出す区間」の外に置くこと。
            ⚠ このコメントにBladeの命令名（＠から始まる語）を書かないこと。 --}}
       <div class="panel settings-wrap" style="margin-top:20px;">
-        <div class="panel-head"><h2>危険日をカレンダーに入れるときの文面</h2></div>
+        <div class="panel-head"><h2>危険日をカレンダーに入れるときの文面<span class="set-scope">全拠点共通</span></h2></div>
         <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
           危険日ができたら、<b>イベプラのGoogleカレンダーに予定を入れて先に枠を押さえます</b>
           （{{ $dangerCalStart }}〜{{ $dangerCalEnd }}・土日も入れます）。そのときの<b>タイトルと説明</b>をここで決めます。<br>
@@ -541,7 +544,7 @@
            ⚠ この欄は「そのまま出す区間」の外に置くこと。
            ⚠ このコメントにBladeの命令名（＠から始まる語）を書かないこと。 --}}
       <div class="panel settings-wrap" style="margin-top:20px;">
-        <div class="panel-head"><h2>案件を登録するイベントカレンダー</h2></div>
+        <div class="panel-head"><h2>案件を登録するイベントカレンダー<span class="set-scope is-office"><span class="js-set-office"></span>の設定</span></h2></div>
         <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
           マイページの「営業担当の案件」などにある<b>「📅 カレンダーに登録」</b>で、案件を入れる先のGoogleカレンダーです。
           入れる先は<b>案件を受けた拠点（案件の登録拠点）</b>のカレンダーです。<b>空の拠点は、ボタンが押せません</b>（「この拠点のカレンダーが未設定です」と出ます）。<br>
@@ -556,7 +559,7 @@
           @csrf
           <table style="width:100%; border-collapse:collapse; font-size:13px;">
             @foreach ($eventCalendars as $ecOffice => $ecId)
-              <tr>
+              <tr data-set-office="{{ $ecOffice }}" @if ($ecOffice !== $settingsOffice) hidden @endif>
                 <td style="padding:6px 8px 6px 0; white-space:nowrap; width:110px;"><b>{{ $ecOffice }}</b></td>
                 <td style="padding:6px 0;">
                   <input type="text" name="calendars[{{ $ecOffice }}]" value="{{ $ecId }}" maxlength="255"
@@ -597,7 +600,7 @@
            ⚠ ふつうのフォームで送る。直せるのは管理者以上（上のイベントカレンダーと同じ門）。
            ⚠ このコメントにBladeの命令名（＠から始まる語）を書かないこと。 --}}
       <div class="panel settings-wrap" style="margin-top:20px;">
-        <div class="panel-head"><h2>常勤さんの出社先（通勤交通費）</h2></div>
+        <div class="panel-head"><h2>常勤さんの出社先（通勤交通費）<span class="set-scope is-office"><span class="js-set-office"></span>の設定</span></h2></div>
         <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
           スタッフの請求書の<b>「📋 出勤簿から入れる」</b>で、常勤さんが日ごとに選ぶ出社先です。<b>1行に1つ</b>書いてください（最大{{ \App\Support\CommuteFare::MAX_PLACES }}つ）。
           どの拠点でも「在宅」と「その他（区間と金額を書く）」は必ず出ます。<b>空にすると、はじめの値</b>（東京＝Arena・One-Ikebukuro／ほかの拠点＝事務所）に戻ります。
@@ -606,7 +609,7 @@
           @csrf
           <table style="width:100%; border-collapse:collapse; font-size:13px;">
             @foreach ($commutePlaces as $cpOffice => $cpNames)
-              <tr>
+              <tr data-set-office="{{ $cpOffice }}" @if ($cpOffice !== $settingsOffice) hidden @endif>
                 <td style="padding:6px 8px 6px 0; white-space:nowrap; width:110px; vertical-align:top;"><b>{{ $cpOffice }}</b></td>
                 <td style="padding:6px 0;">
                   <textarea name="places[{{ $cpOffice }}]" rows="2" {{ $canEditEventCalendars ? '' : 'readonly' }}
@@ -633,7 +636,7 @@
            ⚠ ふつうのフォームで送る。直せるのは管理者以上（上のイベントカレンダーと同じ門）。
            ⚠ このコメントにBladeの命令名（＠から始まる語）を書かないこと。 --}}
       <div class="panel settings-wrap" style="margin-top:20px;">
-        <div class="panel-head"><h2>アサイン表GASのURL（拠点ごと）</h2></div>
+        <div class="panel-head"><h2>アサイン表GASのURL<span class="set-scope is-office"><span class="js-set-office"></span>の設定</span></h2></div>
         <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
           <a href="/diff-check">差分チェック</a>の<b>「🔄 表から読み直す」</b>で呼ぶ、アサイン表のGAS（ウェブアプリ）のURLです。
           <b>https://script.google.com/ で始まるURL</b>だけ保存できます。空にした拠点はボタンが押せなくなります。
@@ -645,7 +648,7 @@
           @csrf
           <table style="width:100%; border-collapse:collapse; font-size:13px;">
             @foreach ($sheetGasUrls as $sgOffice => $sgUrl)
-              <tr>
+              <tr data-set-office="{{ $sgOffice }}" @if ($sgOffice !== $settingsOffice) hidden @endif>
                 <td style="padding:6px 8px 6px 0; white-space:nowrap; width:110px;"><b>{{ $sgOffice }}</b></td>
                 <td style="padding:6px 0;">
                   <input type="text" name="urls[{{ $sgOffice }}]" value="{{ $sgUrl }}" maxlength="500"
@@ -671,7 +674,7 @@
            ⚠ この欄は「そのまま出す区間」の外に置くこと。
            ⚠ このコメントにBladeの命令名（＠から始まる語）を書かないこと。 --}}
       <div class="panel settings-wrap" style="margin-top:20px;">
-        <div class="panel-head"><h2>車・音響機材のカレンダー（台帳）</h2></div>
+        <div class="panel-head"><h2>車・音響機材のカレンダー（台帳）<span class="set-scope is-office"><span class="js-set-office"></span>の設定</span></h2></div>
         <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
           案件編集の<b>「押さえている機材（カレンダーより）」</b>と<a href="/gear">機材の空き一覧</a>で使う、機材ごとのGoogleリソースカレンダーです。<br>
           <b>案件の選択肢と結ぶ名前</b>＝案件の音響機材の選択肢（例 サンワ）。同じ名前の機材が、その案件の「押さえる候補」に出ます。<b>空</b>の機材は候補に出ません（空き一覧には出ます）。<br>
@@ -693,7 +696,7 @@
               <th style="padding:4px 6px;">故障・修理</th><th style="padding:4px 6px;">いつから</th><th style="padding:4px 6px;">いつまで</th>
             </tr>
             @foreach ($gearCalendars as $gc)
-              <tr>
+              <tr data-set-office="{{ $gc->office }}" @if ($gc->office !== $settingsOffice) hidden @endif>
                 <td style="padding:4px 6px 4px 0;">
                   <select name="rows[{{ $gc->id }}][office]" {{ $canEditEventCalendars && optional(auth()->user())->permission === 'admin' ? '' : 'disabled' }} title="拠点を付け替えられるのは Administrator だけです" style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px;">
                     @foreach (array_unique(array_merge($gearOffices, [$gc->office])) as $go)
@@ -733,7 +736,7 @@
                 <td style="padding:8px 6px 4px 0;">
                   <select name="news[{{ $ni }}][office]" style="background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px;">
                     @foreach ($gearOffices as $go)
-                      <option value="{{ $go }}" {{ $go === (string) (auth()->user()->office ?? '') ? 'selected' : '' }}>{{ $go }}</option>
+                      <option value="{{ $go }}" {{ $go === $settingsOffice ? 'selected' : '' }}>{{ $go }}</option>
                     @endforeach
                   </select>
                 </td>
@@ -773,7 +776,7 @@
              「1つの画面に設定画面も集約して、常時表示にする」）。ここは行き先の案内だけ。
            ⚠ このコメントにBladeの命令名（＠から始まる語）を書かないこと。 --}}
       <div class="panel settings-wrap" style="margin-top:20px;">
-        <div class="panel-head"><h2>アクティブスタッフ増加計画</h2></div>
+        <div class="panel-head"><h2>アクティブスタッフ増加計画<span class="set-scope">全拠点共通</span></h2></div>
         <p class="muted" style="font-size:12.5px; margin:0;">
           <b>設定はこの画面から移りました。</b>階層・1回あたりの時間・タイミーの費用・
           <b>スタッフに見せるかどうか</b>は、<a href="/active-bonus">アクティブスタッフ増加計画</a> の画面の下にある
@@ -785,7 +788,7 @@
 
       <!-- ③ マスタ管理 -->
       <div class="panel settings-wrap" style="margin-top:20px;">
-        <div class="panel-head"><h2>マスタ管理</h2></div>
+        <div class="panel-head"><h2>マスタ管理<span class="set-scope">全拠点共通</span></h2></div>
         <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
           案件登録やアサインで使う「選択肢の元データ」をまとめて管理します。ここを直すと、全画面の選択肢に反映されます。
         </p>
@@ -994,6 +997,7 @@
       const el = document.getElementById(id);
       if (el) el.textContent = name;
     });
+    document.querySelectorAll('.js-set-office').forEach(function(el){ el.textContent = name; });
   }
   // 拠点を変えたら、その拠点の内容を読み直す（画面を開き直す＝作業中の未保存分と混ざらない）。
   function onSetOfficeChange(){

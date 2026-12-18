@@ -1,0 +1,25 @@
+// 共通設定：上の「どの拠点の設定を編集しますか」で選んだ拠点の画面に切り替わる（2026-12-18 小沼さん）。
+import { test, expect } from '@playwright/test';
+import { login, watch } from './helpers.mjs';
+
+test('共通設定：拠点を切り替えると、拠点ごとの欄がその拠点の行だけになる', async ({ page }) => {
+  await login(page, 'admin');
+  const problems = watch(page);
+  await page.goto('/settings?office=' + encodeURIComponent('大阪'));
+  // 見出しの札に拠点名が入る（JS）
+  await expect(page.locator('.js-set-office').first()).toHaveText('大阪');
+  // 拠点ごとの表は大阪の行だけ見える（見出しはたたまれているので、まず全部開く）
+  await page.getByRole('button', { name: 'すべて開く' }).click();
+  const visibleOffices = await page.locator('tr[data-set-office]:visible').evaluateAll((trs) => [...new Set(trs.map((t) => t.dataset.setOffice))]);
+  expect(visibleOffices).toEqual(['大阪']);
+  // 切り替え → 東京
+  await page.selectOption('#setOffice', '東京');
+  await page.waitForURL(/office=%E6%9D%B1%E4%BA%AC|office=東京/);
+  await expect(page.locator('.js-set-office').first()).toHaveText('東京');
+  await page.getByRole('button', { name: 'すべて開く' }).click();
+  const after = await page.locator('tr[data-set-office]:visible').evaluateAll((trs) => [...new Set(trs.map((t) => t.dataset.setOffice))]);
+  expect(after).toEqual(['東京']);
+  await page.locator('tr[data-set-office]:visible').last().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: '../../storage/e2e/settings-office-tokyo.png' });
+  expect(problems).toEqual([]);
+});
