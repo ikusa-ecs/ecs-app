@@ -1071,7 +1071,8 @@
                 <label>屋内 / 屋外</label>
                 <div class="radio-row">
                   <label><input type="radio" name="outdoor" value="屋内"> 屋内</label>
-                  <label><input type="radio" name="outdoor" value="屋外" checked> 屋外</label>
+                  <!-- はじめはどちらも選ばない（2026-12-18 小沼さん「最初から屋外についていると、選んだのか分からない」）。未選択のまま保存＝未設定（null）。 -->
+                  <label><input type="radio" name="outdoor" value="屋外"> 屋外</label>
                 </div>
               </div>
               <div class="form-row non-arena">
