@@ -225,4 +225,37 @@ class ProjectSeriesTest extends TestCase
         $this->assertSame(Carbon::today()->addDays(10)->format('Y-m-d'), $opt['ymd']);
         $res->assertSee('id="parentSearch"', false)->assertSee('function buildParentOptions', false);
     }
+
+    /** 編集で開いた案件に「連日イベント」で日程を足すと、その日の案件ができて結ばれる（2026-12-21 小沼さん・人が決まっていても）。 */
+    public function test_編集で日程を足すと案件ができる(): void
+    {
+        $me = $this->manager();
+        $d = Carbon::today()->addDays(30);
+        $p = ProjectFactory::new()->create(['id' => 'P-9001', 'start_date' => $d->format('Y-m-d'), 'office' => '東京', 'date_type' => '本番']);
+        $staff = PersonFactory::new()->create(['id' => 'S-901', 'office' => '東京']);
+        \App\Models\Assignment::create(['project_id' => 'P-9001', 'staff_id' => 'S-901', 'role' => 'S', 'date' => $d->format('Y-m-d'), 'status' => '確定']);
+
+        $post = fn (array $dates) => $this->actingAsPerson($me)->post('/project-form', [
+            'project_id' => 'P-9001',
+            'client' => 'テスト株式会社',
+            'content_names' => '謎解き',
+            'required_count' => '10',
+            'start_date' => $d->format('Y-m-d'),
+            'office' => '東京',
+            'ikusa_count' => '5',
+            'intent' => 'publish',
+            'has_series' => '1',
+            'series_dates' => $dates,
+        ]);
+        $post([$d->copy()->subDay()->format('Y-m-d'), $d->copy()->addDay()->format('Y-m-d')])->assertRedirect();
+
+        $rest = Project::where('parent_project_id', 'P-9001')->get();
+        $this->assertCount(2, $rest, '足した2日ぶんができていない');
+        $this->assertSame(0, \App\Models\Assignment::whereIn('project_id', $rest->pluck('id'))->count(), 'スタッフはコピーしない');
+        $this->assertSame(1, \App\Models\Assignment::where('project_id', 'P-9001')->count(), '元の案件の人はそのまま');
+
+        // 同じ日をもう一度足しても増えない。2日目を開いて足しても1日目に結ぶ。
+        $post([$d->copy()->addDay()->format('Y-m-d')]);
+        $this->assertSame(3, Project::count());
+    }
 }

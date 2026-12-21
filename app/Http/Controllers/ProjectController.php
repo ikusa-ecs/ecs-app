@@ -1013,6 +1013,23 @@ class ProjectController extends Controller
             } catch (\Throwable $e) {
                 report($e);
             }
+
+            // 編集で「連日イベント」に日程を足したときも、その日の案件を作って同じイベントに結ぶ（2026-12-21 小沼さん）。
+            // これまでは新規登録のときしか作らず、「保存しました」と出るのに日程が増えていなかった。
+            // ・本番の案件だけ（予備日・リハ日の案件は、その本番の画面で足す）。
+            // ・結ぶ先はまとまりの1日目（2日目を開いて足しても、同じイベントになる）。
+            // ・すでにまとまりにある日は作らない。スタッフはコピーしない（足した日は人を決めずに募集できる）。
+            if (($editing->date_type ?: '本番') === '本番') {
+                $rootId = (string) ($editing->parent_project_id ?: $id);
+                $created = [];
+                $extra = $this->createSeriesDays($request, $rootId, $attributes, $created);
+                if ($extra > 0) {
+                    $message .= " 連日イベントとして、ほかに {$extra} 日ぶんの案件を足しました（スタッフはまだ決まっていません）。";
+                    foreach ($created as $day) {
+                        \App\Support\NewProjectNotice::notify($day);
+                    }
+                }
+            }
         } else {
             // 新規作成。IDを発番し、登録直後は非公開（公開はボードで担当が行う）。
             $attributes['id'] = $id;
@@ -1881,7 +1898,7 @@ class ProjectController extends Controller
      * @param  array<string, mixed>  $attributes  1日目の中身
      * @return int 作った日数
      */
-    private function createSeriesDays(Request $request, string $firstId, array $attributes): int
+    private function createSeriesDays(Request $request, string $firstId, array $attributes, array &$created = []): int
     {
         if (! $request->has('has_series')) {
             return 0;
@@ -1889,6 +1906,10 @@ class ProjectController extends Controller
 
         $first = (string) ($attributes['start_date'] ?? '');
         $seen = [$first => true];
+        // 編集で足すとき：まとまりにすでにある日（1日目・ほかの日）は作らない。
+        foreach (Project::query()->where('id', $firstId)->orWhere('parent_project_id', $firstId)->pluck('start_date') as $d) {
+            $seen[substr((string) $d, 0, 10)] = true;
+        }
         $made = 0;
 
         $types = (array) $request->input('series_types', []);
@@ -1933,7 +1954,7 @@ class ProjectController extends Controller
             // 運営シートは日ごとに別物。コピーすると1日目のシートを見て作業してしまう。
             $day['ops_sheet_url'] = null;
 
-            Project::create($day);
+            $created[] = Project::create($day);
             $made++;
         }
 

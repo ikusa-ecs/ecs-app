@@ -33,6 +33,8 @@ class ScheduledJobsTest extends TestCase
         // 人数確定・収支未入力リマインド。平日10時・設定画面のスイッチが入っているときだけ（既定＝切）。2026-12-09 小沼さん。
         'count-deadline-reminder',
         'finance-reminder',
+        // 新しい案件の「今日のまとめ」。夕方18時・ECS連絡の部屋へ1通（メンションなし）。「新しい案件（全部）」の部屋を決めたときだけたまる・0件なら送らない。2026-12-21 小沼さん「まとめては連絡部屋」。
+        'new-project-digest',
     ];
 
     private function names(): array
