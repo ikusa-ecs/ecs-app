@@ -55,7 +55,7 @@ class SetupDayAndStayPreTest extends TestCase
             'has_sub' => '1',
             'date_type_sub' => '前日設営',
             'parent_project_id' => $parent->id,
-        ]))->assertRedirect('/projects');
+        ]))->assertRedirectContains('/project-form?project=');
 
         $p = Project::where('date_type', '前日設営')->first();
         $this->assertNotNull($p, '前日設営として保存されていない');
@@ -70,7 +70,7 @@ class SetupDayAndStayPreTest extends TestCase
         $this->actingAsPerson($me)->post('/project-form', $this->form([
             'has_sub' => '1',
             'date_type_sub' => 'でたらめな種別',
-        ]))->assertRedirect('/projects');
+        ]))->assertRedirectContains('/project-form?project=');
 
         $this->assertSame('本番', Project::first()->date_type);
     }
@@ -100,7 +100,7 @@ class SetupDayAndStayPreTest extends TestCase
         $this->actingAsPerson($me)->post('/project-form', $this->form([
             'lodging' => '前泊有',
             'stay_pre_meet_time' => '前日 18:00',
-        ]))->assertRedirect('/projects');
+        ]))->assertRedirectContains('/project-form?project=');
 
         $p = Project::first();
         $this->assertSame('前日 18:00', $p->stay_pre_meet_time);

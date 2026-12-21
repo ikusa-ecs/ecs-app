@@ -42,7 +42,7 @@ class IkusaCountTest extends TestCase
             'required_count' => '16',
             'ikusa_count'    => '10',
             'intent'         => 'publish',
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         $p = Project::firstOrFail();
         $this->assertSame(16, $p->required_count, '全体人数');
@@ -58,7 +58,7 @@ class IkusaCountTest extends TestCase
             'required_count' => '16',
             'ikusa_count'    => '4〜6',
             'intent'         => 'publish',
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         $p = Project::firstOrFail();
         $this->assertSame(6, $p->ikusa_count, '多いほう');

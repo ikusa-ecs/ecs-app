@@ -53,7 +53,7 @@ class ProjectSeriesTest extends TestCase
                 $d1->copy()->addDay()->format('Y-m-d'),
                 $d1->copy()->addDays(2)->format('Y-m-d'),
             ],
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         $this->assertSame(3, Project::count(), '3日ぶんの案件ができていない');
 
@@ -89,7 +89,7 @@ class ProjectSeriesTest extends TestCase
                 $d1->copy()->addDay()->format('Y-m-d'),
                 $d1->copy()->addDay()->format('Y-m-d'),  // 重複
             ],
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         $this->assertSame(2, Project::count(), '飛ばすべき日程まで作っている');
     }
@@ -190,7 +190,7 @@ class ProjectSeriesTest extends TestCase
             'series_start' => ['', '10:00', '13:00'],
             'series_end' => ['', '', '17:00'],
             'series_count' => ['', '', '3'],
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         $this->assertSame(4, Project::count());
         $first = Project::whereNull('parent_project_id')->first();

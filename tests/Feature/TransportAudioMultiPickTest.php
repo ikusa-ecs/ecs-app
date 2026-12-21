@@ -40,7 +40,7 @@ class TransportAudioMultiPickTest extends TestCase
             'audio_equipment' => 'CUBE+TOA',
             'ikusa_count'   => '5',
             'intent'          => 'publish',
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         $p = Project::firstOrFail();
         $this->assertSame('電車+IKUSAカー+レンタカー', $p->transport);
@@ -99,7 +99,7 @@ class TransportAudioMultiPickTest extends TestCase
             'transport'      => $long,
             'ikusa_count'   => '5',
             'intent'         => 'publish',
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         $this->assertSame($long, Project::firstOrFail()->transport);
     }

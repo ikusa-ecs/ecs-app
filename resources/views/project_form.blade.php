@@ -319,6 +319,10 @@
 <input type="hidden" name="intent" id="intentField">
 {{-- 編集モードのとき、対象の案件IDを一緒に送る（来ていれば store() は上書き更新する） --}}
 <input type="hidden" name="project_id" id="projectIdField" value="{{ $editProject['id'] ?? '' }}">
+{{-- 保存の知らせ（新しく登録した直後・「同じ内容で次の日程」のあと＝どちらもこの画面に戻る・2026-12-21）。 --}}
+@if (session('status'))
+<div class="mock-note" id="pfSavedNote" style="background:var(--ok-soft, #f0fdf4); border-color:var(--ok-line, #bbe7c8); color:var(--ok-ink, #166534);">✓ {{ session('status') }}</div>
+@endif
 @if(!empty($sfDraft))
 {{-- SFの受信箱の「✏ 編集」で開いたとき（2026-12-04 小沼さん・正本＝App\Support\SfInboxDraft）。
      「保存」しても案件は作らない。直した内容を受信箱の商談にとっておくだけ（受信箱は「取り込み待ち」のまま）。
@@ -388,6 +392,11 @@
         <span style="color:#dc2626; font-weight:700;">{{ session('drive_error') }}</span>
       @endif
     </div>
+  @endif
+  {{-- 「📅 カレンダーに登録」（2026-12-21 小沼さん）。マイページと同じ部品（partials/project_calendar_js）を下で読み込み、ここに出す。
+       登録できない理由（日付が無い・拠点のカレンダー未設定など）はボタンの代わりに一言で出る。 --}}
+  @if (!empty($projectCal))
+    <div style="margin-top:6px;" id="pfCalBox"></div>
   @endif
   {{-- 案件のキャンセル（2026-11-11 小沼さん要望）。ほかの画面から案件を開くとここに来るので、ここで完結させる。
        保存先は案件一覧の「✖ キャンセル」と同じ POST /projects/cancel（拠点チェック・編集履歴もそちらと同じ）。 --}}
@@ -2771,6 +2780,24 @@ if (location.hash === '#drive-folder') {
 {{-- 押さえている機材（カレンダーより）（2026-12-02 小沼さん）。正本＝App\Support\GearCalendars。
      画面を開くたびにGoogleを待たせないよう、表示したあとに別で読み込む。 --}}
 <script>window.ECS_CSRF = @json(csrf_token());</script>
+@if (!empty($projectCal))
+{{-- 「📅 カレンダーに登録」（2026-12-21 小沼さん）。部品はマイページと同じ。1件で失敗しても画面は止めない。 --}}
+<script>
+  window.ECS_GCAL = @json($projectCal['gcal']);
+  window.ECS_CAL_STATES = @json((object) $projectCal['states']);
+</script>
+@include('partials.project_calendar_js')
+<script>
+  (function () {
+    try {
+      var box = document.getElementById('pfCalBox');
+      if (!box || !window.ECSCal) return;
+      var html = window.ECSCal.cell(@json($projectCal['id']));
+      if (html) box.innerHTML = html; else box.style.display = 'none';
+    } catch (e) { /* ボタンが出せなくても編集はできる */ }
+  })();
+</script>
+@endif
 @verbatim
 <style>
   .gear-box { margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); padding: 8px 12px; font-size: 12.5px; color: var(--ink); }

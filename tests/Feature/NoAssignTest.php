@@ -27,7 +27,7 @@ class NoAssignTest extends TestCase
         $this->actingAsPerson($this->manager())->post('/project-form', [
             'content_names' => 'BBQ', 'start_date' => '2026-11-01',
             'required_count' => '0', 'ikusa_count' => '0', 'no_assign' => '1', 'intent' => 'publish',
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         $p = Project::firstOrFail();
         $this->assertTrue($p->no_assign);

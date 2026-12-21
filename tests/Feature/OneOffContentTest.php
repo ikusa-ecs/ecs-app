@@ -32,7 +32,7 @@ class OneOffContentTest extends TestCase
             'required_count'         => '8',
             'ikusa_count'   => '5',
             'intent'                 => 'publish',
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         // 台帳は増えない。
         $this->assertDatabaseMissing('contents', ['content_name' => 'オリジナル脱出ゲーム']);
@@ -55,7 +55,7 @@ class OneOffContentTest extends TestCase
             'required_count' => '8',
             'ikusa_count'   => '5',
             'intent'         => 'publish',
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         $this->assertDatabaseHas('contents', ['content_name' => '新定番ゲーム']);
 
@@ -75,7 +75,7 @@ class OneOffContentTest extends TestCase
             'required_count'       => '12',
             'ikusa_count'   => '5',
             'intent'               => 'publish',
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         $this->assertDatabaseMissing('contents', ['content_name' => 'その場かぎりの余興']);
 

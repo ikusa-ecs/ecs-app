@@ -39,7 +39,7 @@ class HeadcountRangeTest extends TestCase
             'required_count' => '6〜8',
             'ikusa_count'   => '5',
             'intent'         => 'publish',
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         $p = Project::firstOrFail();
         $this->assertSame(8, $p->required_count, '計算に使う数字は多いほう');
@@ -55,7 +55,7 @@ class HeadcountRangeTest extends TestCase
             'required_count' => '10',
             'ikusa_count'   => '5',
             'intent'         => 'publish',
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         $p = Project::firstOrFail();
         $this->assertSame(10, $p->required_count);

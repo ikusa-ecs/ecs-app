@@ -56,7 +56,7 @@ class ProjectShareFromFormTest extends TestCase
         $this->actingAsPerson($me)->post('/project-form', $this->payload([
             'share_office' => '福岡',
             'share_kind' => '巻き取り',
-        ]))->assertRedirect('/projects');
+        ]))->assertRedirectContains('/project-form?project=');
 
         $p = Project::first();
         $this->assertSame('東京', $p->office, '案件を取ってきた拠点は東京のまま（複製もしない）');
@@ -74,7 +74,7 @@ class ProjectShareFromFormTest extends TestCase
 
         $this->actingAsPerson($me)->post('/project-form', $this->payload([
             'share_office' => '名古屋', 'share_kind' => 'ヘルプ',
-        ]))->assertRedirect('/projects');
+        ]))->assertRedirectContains('/project-form?project=');
 
         $this->assertSame('ヘルプ', ProjectShare::first()->kind);
     }
@@ -199,7 +199,7 @@ class ProjectShareFromFormTest extends TestCase
             'share_multi' => '1',
             'share_offices' => ['福岡', '名古屋'],
             'share_kinds' => ['福岡' => '巻き取り', '名古屋' => 'ヘルプ', '大阪' => 'ヘルプ'],
-        ]))->assertRedirect('/projects');
+        ]))->assertRedirectContains('/project-form?project=');
 
         $got = ProjectShare::orderBy('office')->pluck('kind', 'office')->all();
         $this->assertSame(['名古屋' => 'ヘルプ', '福岡' => '巻き取り'], $got, 'チェックした2拠点だけ・拠点ごとの区分で残る');

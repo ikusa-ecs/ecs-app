@@ -25,8 +25,10 @@ test('新しい案件を登録 → 一覧に出る → 編集で開催日・人�
   await page.fill('#client', stamp + '株式会社');
   await page.fill('textarea[name="note"]', '通し試験 ' + stamp);
   await Promise.all([page.waitForNavigation(), page.click('button:has-text("確定")')]);
-  await expect(page, '登録のあと一覧に戻っていない（保存を断られた？）').toHaveURL(/\/projects/);
-  // 登録した案件のIDは「保存しました。（ID: P-…）」の知らせから読む（一覧は今月だけを出すので探さない）
+  // 新しく登録したら、その案件の編集画面に移る（2026-12-21・ドライブ／カレンダーをそのまま押せるように）
+  await expect(page, '登録のあと案件の編集画面に移っていない（保存を断られた？）').toHaveURL(/\/project-form\?project=/);
+  await expect(page.locator('#pfSavedNote'), '保存しましたの知らせが上に出ていない').toBeVisible();
+  // 登録した案件のIDは「保存しました。（ID: P-…）」の知らせから読む
   const saved = await page.locator('body').innerText();
   const m = saved.match(/を「募集中」で保存しました。（ID: ([^）]+)）/);
   const id = m ? m[1] : null;

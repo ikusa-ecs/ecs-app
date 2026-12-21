@@ -30,7 +30,7 @@ class ProjectStoreTest extends TestCase
             'intent'         => 'publish',   // 「募集中」で保存
         ]);
 
-        $res->assertRedirect('/projects');
+        $res->assertRedirectContains('/project-form?project=');
 
         $this->assertDatabaseHas('projects', [
             'project_name'   => '水合戦',
@@ -41,6 +41,50 @@ class ProjectStoreTest extends TestCase
         // 日付はDBの保存形式（date / datetime）に依存しないよう、先頭一致で確認する。
         $project = Project::where('project_name', '水合戦')->first();
         $this->assertStringStartsWith('2026-09-01', (string) $project->start_date);
+    }
+
+    /**
+     * 新しく登録したら、一覧ではなくその案件の編集画面へ行き、
+     * 「保存しました」の知らせと「📅 カレンダーに登録」の置き場所が出る（2026-12-21 小沼さん）。
+     * 上書き更新は今までどおり一覧へ戻る。
+     */
+    public function test_new_project_goes_to_its_edit_form_and_update_goes_back_to_list(): void
+    {
+        $employee = PersonFactory::new()->create();
+
+        $res = $this->actingAsPerson($employee)->post('/project-form', [
+            'content_names'  => '水合戦',
+            'start_date'     => '2026-09-01',
+            'required_count' => '10',
+            'intent'         => 'publish',
+        ]);
+        $project = Project::where('project_name', '水合戦')->firstOrFail();
+        $res->assertRedirect('/project-form?project='.$project->id);
+
+        $this->followRedirects($res)
+            ->assertOk()
+            ->assertSee('pfSavedNote', false)
+            ->assertSee('pfCalBox', false)
+            ->assertSee('ECSCal', false);
+
+        // 同じ案件を直して確定＝上書き更新は一覧へ戻る。
+        $this->actingAsPerson($employee)->post('/project-form', [
+            'project_id'     => $project->id,
+            'content_names'  => '水合戦',
+            'start_date'     => '2026-09-02',
+            'required_count' => '10',
+            'intent'         => 'publish',
+        ])->assertRedirect('/projects');
+    }
+
+    /** 新規登録の画面（まだ案件IDが無い）には「📅 カレンダーに登録」の置き場所を出さない。 */
+    public function test_blank_form_has_no_calendar_box(): void
+    {
+        $employee = PersonFactory::new()->create();
+
+        $this->actingAsPerson($employee)->get('/project-form')
+            ->assertOk()
+            ->assertDontSee('id="pfCalBox"', false);
     }
 
     /** IT-PROJ-02：project_id 付きで送ると新規作成でなく既存案件が上書き更新される。 */
@@ -158,7 +202,7 @@ class ProjectStoreTest extends TestCase
             'staff_leave_time' => '17:30',
             'ikusa_count'   => '5',
             'intent'           => 'publish',
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         $project = Project::where('project_name', '運動会')->first();
         $this->assertSame('08:30', $project->staff_meet_time);
@@ -183,7 +227,7 @@ class ProjectStoreTest extends TestCase
             'staff_leave_time' => '',
             'ikusa_count'   => '5',
             'intent'           => 'publish',
-        ])->assertRedirect('/projects');
+        ])->assertRedirectContains('/project-form?project=');
 
         $project = Project::where('project_name', '謎解き')->first();
         $this->assertNull($project->staff_meet_time);

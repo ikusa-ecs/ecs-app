@@ -630,6 +630,8 @@ class ProjectController extends Controller
             // ドライブのフォルダ（2026-12-04 小沼さん・正本＝App\Support\ProjectDriveFolder）。編集で開いたときだけ。
             //  url＝もう作ってある（連日イベントは根っこの案件のフォルダ）→「開く」だけ出す／canCreate＝押した人がドライブを許可ずみ。
             'driveFolder' => $this->driveFolderInfo(($editProject && ! $copyFrom) ? ($editProject['id'] ?? null) : null),
+            // 「📅 カレンダーに登録」（2026-12-21 小沼さん・マイページと同じ部品）。編集で開いたときだけ。
+            'projectCal' => $this->projectCalInfo(($editProject && ! $copyFrom) ? ($editProject['id'] ?? null) : null),
             'dayLoad' => $dayLoad,
             'histories' => $histories,
             'historyTotal' => $historyTotal,
@@ -675,6 +677,36 @@ class ProjectController extends Controller
             'canCreate' => \App\Support\GoogleCalendarSync::hasDrive($me instanceof Person ? $me : null),
             'allowed' => $me instanceof Person && \App\Http\Controllers\ProjectDriveFolderController::allowed($project, $me),
         ];
+    }
+
+    /**
+     * 編集画面の「📅 カレンダーに登録」に渡すもの（2026-12-21 小沼さん）。部品は partials/project_calendar_js（マイページと同じ）。
+     * 状態の正本＝ProjectEventCalendar::states。読めなくても画面は止めない（ボタンを出さないだけ）。
+     *
+     * @return array{id: string, states: array, gcal: array{configured: bool, linked: bool}}|null
+     */
+    private function projectCalInfo(?string $projectId): ?array
+    {
+        $project = $projectId ? Project::find($projectId) : null;
+        if (! $project) {
+            return null;
+        }
+        try {
+            $me = Auth::user();
+
+            return [
+                'id' => (string) $project->id,
+                'states' => \App\Support\ProjectEventCalendar::states([$project]),
+                'gcal' => [
+                    'configured' => \App\Support\GoogleCalendarSync::configured(),
+                    'linked' => $me ? \App\Models\GoogleCalendarLink::whereKey($me->id)->exists() : false,
+                ],
+            ];
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
     }
 
     /**
@@ -1014,6 +1046,14 @@ class ProjectController extends Controller
         if ($intent === 'next') {
             return redirect('/project-form?copy='.urlencode($id))
                 ->with('status', $message.' 続けて次の日程を登録できます（開催日を入れてください）。');
+        }
+
+        // 新しく登録したときは、一覧ではなくその案件の編集画面へ（2026-12-21 小沼さん）。
+        // 「📁 ドライブのフォルダを作る」「📅 カレンダーに登録」は案件IDができてからでないと押せないため、
+        // 保存した直後にそのまま押せるようにする。上書き更新は今までどおり一覧へ戻る。
+        if (! $editing) {
+            return redirect('/project-form?project='.urlencode($id))
+                ->with('status', $message.' 続けて、上の「📁 ドライブのフォルダを作る」「📅 カレンダーに登録」も押せます。');
         }
 
         return redirect('/projects')->with('status', $message);
