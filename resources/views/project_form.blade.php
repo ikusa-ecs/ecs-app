@@ -1409,7 +1409,7 @@ if (location.hash === '#drive-folder') {
 <script>window.ECS_ASSIGN_MTG_BY_OFFICE = @json($assignMtgByOffice ?? []);</script>
 {{-- 危険日（高負荷日）の判定に使う「開催日 → その日の案件たち」（DBの実案件）。
      以前は凍結モック /ecs/data/cases.js を読んでいたため、実データでは警告が出なかった。 --}}
-<script>window.ECS_DAY_LOAD = @json($dayLoad ?? null);</script>
+<script>window.ECS_DAY_LOAD = @json($dayLoad ?? null); window.ECS_OFFICE_INCLUDES = @json(\App\Support\OfficeScope::INCLUDES);</script>
 <script src="/ecs/data/cases.js"></script>
 @verbatim
 <script>
@@ -2040,8 +2040,19 @@ if (location.hash === '#drive-folder') {
   // ⚠ 見本の ECS_casesOnDate（/ecs/data/cases.js＝凍結モック）は、DBのデータが
   //   渡されていないときの保険としてだけ残す（本番では ECS_DAY_LOAD が入る）。
   //   編集中の案件はサーバー側で除いてあるので、自分を二重に数えることはない。
+  // 拠点のまとまり（東北→東京）。正本＝App\Support\OfficeScope::groupOf と同じ考え方。
+  function officeGroupOf(o) {
+    o = (o || '').trim() || '東京';
+    const inc = window.ECS_OFFICE_INCLUDES || {};
+    for (const parent in inc) { if ((inc[parent] || []).indexOf(o) >= 0) return parent; }
+    return o;
+  }
+  // ⚠ 数えるのは「登録する拠点」の案件だけ（2026-12-21 小沼さん。前は全国の案件を全部数えていて、名古屋などで厳しすぎた）。
   function casesOnDate(iso) {
-    if (window.ECS_DAY_LOAD) return (window.ECS_DAY_LOAD[iso] || []);
+    if (window.ECS_DAY_LOAD) {
+      const g = officeGroupOf((document.getElementById('officeSel') || {}).value);
+      return (window.ECS_DAY_LOAD[iso] || []).filter(function (it) { return !it.group || it.group === g; });
+    }
     return (typeof ECS_casesOnDate === 'function') ? ECS_casesOnDate(iso) : [];
   }
   // 開催日に「既存案件＋この案件」を並べて危険判定する。日付未定なら null
@@ -2061,7 +2072,7 @@ if (location.hash === '#drive-folder') {
     if (!res) { box.style.display = 'none'; return; }
     box.style.display = '';
     box.classList.toggle('warn', res.danger);
-    let html = '📅 この日は <b>' + res.count + '件</b>（既存' + res.existing + '件＋この案件）・必要スタッフ数の合計 <b>' + res.needSum + '名</b>';
+    let html = '📅 この日の' + officeGroupOf((document.getElementById('officeSel') || {}).value) + 'の案件は <b>' + res.count + '件</b>（既存' + res.existing + '件＋この案件）・必要スタッフ数の合計 <b>' + res.needSum + '名</b>';
     if (res.danger) {
       html = '⚠ <b>危険日（高負荷日）かもしれません</b><br>' + html
         + '<ul class="dh-reasons"><li>' + res.reasons.join('</li><li>') + '</li></ul>'
@@ -2257,7 +2268,7 @@ if (location.hash === '#drive-folder') {
   }
 
   // ===== M-7 危険日ヒントの更新タイミング（開催日・規模・実施形態・運営人数の変更時）=====
-  ['startDate', 'dateTbd', 'format', 'requiredCount'].forEach(function (id) {
+  ['startDate', 'dateTbd', 'format', 'requiredCount', 'officeSel'].forEach(function (id) {
     const el = document.getElementById(id);
     if (el) el.addEventListener('change', updateDangerHint);
   });

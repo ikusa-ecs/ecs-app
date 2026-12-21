@@ -112,4 +112,18 @@ class ProjectFormRequiredTest extends TestCase
         $this->assertCount(1, $load2[$date]);
         $this->assertSame($b->project_name, $load2[$date][0]['name']);
     }
+
+    /** 危険日は登録する拠点の案件だけで数える（2026-12-21 🐞 わたなべさん）。日ごとの負荷に拠点のまとまり（東北→東京）を付ける。 */
+    public function test_day_load_has_office_group(): void
+    {
+        $date = Carbon::today()->addDays(5)->format('Y-m-d');
+        ProjectFactory::new()->create(['start_date' => $date, 'office' => '名古屋']);
+        ProjectFactory::new()->create(['start_date' => $date, 'office' => '東北']);
+
+        $res = $this->actingAsPerson($this->emp())->get('/project-form')->assertOk();
+        $groups = collect($res->original->getData()['dayLoad'][$date])->pluck('group')->sort()->values()->all();
+        $this->assertSame(['名古屋', '東京'], $groups);
+        $res->assertSee('window.ECS_OFFICE_INCLUDES', false)
+            ->assertSee("return (window.ECS_DAY_LOAD[iso] || []).filter(", false);
+    }
 }

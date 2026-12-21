@@ -727,7 +727,7 @@ class ProjectController extends Controller
             ->whereDate('start_date', '>=', $today->format('Y-m-d'))
             ->where('status', '!=', '下書き')
             ->when($excludeId, fn ($q) => $q->where('id', '!=', $excludeId))
-            ->get(['id', 'project_name', 'start_date', 'scale', 'format', 'required_count', 'is_archived']);
+            ->get(['id', 'project_name', 'start_date', 'scale', 'format', 'required_count', 'is_archived', 'office']);
 
         $out = [];
         foreach ($rows as $p) {
@@ -741,6 +741,9 @@ class ProjectController extends Controller
                 'fmt' => $this->formatCode((string) ($p->format ?? '')),
                 'need' => (int) ($p->required_count ?? 0),
                 'name' => (string) $p->project_name,
+                // 拠点のまとまり（東北→東京）。画面で「登録する拠点の案件だけ」を数えるのに使う
+                // （2026-12-21 🐞 わたなべさん「全国のイベントで数えていて厳しすぎる」→小沼さん「登録する拠点だけで数える」）。
+                'group' => OfficeScope::groupOf((string) $p->office),
             ];
         }
 
