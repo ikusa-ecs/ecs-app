@@ -47,7 +47,7 @@ class AssignSheetHeadTagTest extends TestCase
             ->get('/assign-sheet?month='.Carbon::parse($date)->format('Y-m'))
             ->assertOk()->getContent();
 
-        $this->assertStringContainsString('<span class="htag lodging">🏨 前泊有</span>', $html);
+        $this->assertStringContainsString('<span class="htag lodging">前泊有</span>', $html);
         $this->assertStringContainsString('<span class="htag">無</span>', $html);
         $this->assertSame(1, substr_count($html, 'class="htag lodging"'));
     }
