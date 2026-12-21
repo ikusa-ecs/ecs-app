@@ -123,32 +123,32 @@ class StaffOnlyImportTest extends TestCase
         return Assignment::where('project_id', $id)->orderBy('staff_id')->pluck('role', 'staff_id')->all();
     }
 
-    public function test_今日の案件はスタッフを足すだけ_下見と取込が同じ(): void
+    public function test_今日の案件はスタッフを表から入れない_下見と取込が同じ(): void
     {
         [$me, $sync] = $this->setUpCase('P-2026-0500', '2026-12-21', '12月21日(月)', '202612');
 
         $row = $this->preview($me, $sync);
         $this->assertTrue($row['staffOnly']);
-        $this->assertSame('スタッフはECSが正（足すだけ）', $row['staffOnlyNote']);
+        $this->assertSame('スタッフはECSが正（表からは入れない）', $row['staffOnlyNote']);
         $this->assertSame([], $row['diff']['people']['remove'], '下見で外すと出ている');
         $this->assertSame([], $row['diff']['people']['role'], '下見で役割が変わると出ている');
         $this->assertSame([], $row['diff']['people']['swap'], '下見で入れ替えと出ている');
-        $this->assertCount(1, $row['diff']['people']['add']);
+        $this->assertSame([], $row['diff']['people']['add'], '下見で足すと出ている（2026-12-21 表からは入れない）');
 
         $this->import($me, $sync);
-        $this->assertSame(['S-001' => 'D', 'S-002' => 'MC', 'S-003' => 'D'], $this->roles('P-2026-0500'));
+        $this->assertSame(['S-001' => 'D', 'S-002' => 'MC'], $this->roles('P-2026-0500'));
         $this->assertSame('確定', Assignment::where('staff_id', 'S-001')->value('status'));
         // 案件の欄は今までどおり入る
         $this->assertSame('体育館', Project::find('P-2026-0500')->operation_place);
     }
 
-    public function test_1月31日の東北の案件も足すだけ(): void
+    public function test_1月31日の東北の案件も表から入れない(): void
     {
         [$me, $sync] = $this->setUpCase('P-2027-0099', '2027-01-31', '1月31日(日)', '202701', '東北');
 
         $this->assertTrue($this->preview($me, $sync)['staffOnly']);
         $this->import($me, $sync);
-        $this->assertSame(['S-001' => 'D', 'S-002' => 'MC', 'S-003' => 'D'], $this->roles('P-2027-0099'));
+        $this->assertSame(['S-001' => 'D', 'S-002' => 'MC'], $this->roles('P-2027-0099'));
     }
 
     public function test_昨日の案件は今までどおり表に合わせる(): void

@@ -652,9 +652,11 @@ class PastProjectImportController extends Controller
                     $kept = EcsMaster::fillBlanks($target, $kept);
                     $diffDate = optional($target->start_date)->format('Y-m-d') ?? $info['date'];
                 }
-                // 今日〜ECSが正の前の日は、スタッフはECSが正＝足すだけ（2026-12-21 小沼さん・正本＝EcsMaster::staffOnly。取込と同じ判定）。
-                $staffOnly = EcsMaster::staffOnly($office, (string) $info['date']);
-                $diff = SheetDiff::forCase($kept, $target, $assignments, $diffDate, $ecsFill || $staffOnly || ! empty($edit['addOnly']));
+                // 今日〜ECSが正の前の日で、ECSにある案件は、スタッフはECSが正＝表からは入れない
+                // （2026-12-21 小沼さん「取込側もスタッフは止めてECSを正に」・正本＝EcsMaster::staffOnly。取込と同じ判定）。
+                //   ECSにまだ無い案件（新しく作る）は、今までどおり表の人で作る。
+                $staffOnly = $target !== null && EcsMaster::staffOnly($office, (string) $info['date']);
+                $diff = SheetDiff::forCase($kept, $target, $staffOnly ? [] : $assignments, $diffDate, $ecsFill || $staffOnly || ! empty($edit['addOnly']));
                 // この取込でECSの案件がキャンセルになるか（2026-11-16）。すでにキャンセルの案件は出さない
                 // （毎朝「キャンセルになります」と出続けないように）。
                 $willCancel = ($kept['is_cancelled'] ?? false) === true && ! ($target && $target->is_cancelled);
@@ -686,7 +688,7 @@ class PastProjectImportController extends Controller
                 'ecsFill' => $ecsFill,
                 // 今日〜ECSが正の前の日（東京は1/31まで）＝スタッフはECSが正で、足すだけ（2026-12-21 小沼さん）。
                 'staffOnly' => $staffOnly,
-                'staffOnlyNote' => $staffOnly ? 'スタッフはECSが正（足すだけ）' : '',
+                'staffOnlyNote' => $staffOnly ? 'スタッフはECSが正（表からは入れない）' : '',
                 // 「この件は取り込まない」に印を付けたかどうか（確かめ直しても印が消えないように返す）。
                 // どの拠点か決められない案件は、人がチェックを入れる（takeOther）まで取り込まない。
                 'skip' => ! empty($edit['skip']) || ($ecsMaster && ! $ecsFill)
@@ -1370,6 +1372,12 @@ class PastProjectImportController extends Controller
                 if (! in_array('staff', $keep, true)) {
                     $assignments = [];
                 }
+            }
+            // 今日〜ECSが正の前の日で、ECSにある案件は、スタッフを表から入れない（2026-12-21 小沼さん
+            // 「取込側もスタッフは止めてECSを正に」・正本＝EcsMaster::staffOnly。下見と同じ判定）。
+            //   毎朝の自動取込もここを通る。ECSにまだ無い案件（新しく作る）は、今までどおり表の人で作る。
+            if ($existing !== null && EcsMaster::staffOnly($office, (string) $info['date'])) {
+                $assignments = [];
             }
             // 取り込んだ＝もう「外している」案件ではない（2026-10-21・正本＝SheetSkipMemory）。
             if ($existing !== null) {
