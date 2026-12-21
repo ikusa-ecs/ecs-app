@@ -264,6 +264,13 @@ final class ProjectDriveFolder
         ]);
         $folderId = (string) $res->json('id', '');
         if (! $res->successful() || $folderId === '') {
+            // 親フォルダが「見つからない／権限がない」＝ほとんどは、その人に親フォルダが共有されていないだけ（2026-12-21 エラーの見張り：
+            // 格付け・リモリンピックの親フォルダが個別共有で、平山さん・柳沢さんが入っていなかった）。どこを共有してもらえばよいかを出す。
+            if (in_array($res->status(), [403, 404], true)) {
+                return ['message' => 'ドライブのフォルダを作れませんでした。親フォルダ（データベースタブ「'.$row[self::COL_SERVICE].'」の運営ドライブ）を、あなたのGoogleでは開けません。'
+                    .'フォルダの持ち主か、すでに入っている人に「編集者」で共有してもらってください：'.self::folderUrl($parentId)] + $out;
+            }
+
             return ['message' => 'ドライブのフォルダを作れませんでした（'.self::errorText($res->status()).'）。'] + $out;
         }
         $url = (string) $res->json('webViewLink', '') ?: self::folderUrl($folderId);

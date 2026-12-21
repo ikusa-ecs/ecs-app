@@ -86,6 +86,8 @@
   .htag.fmt-sel { border: 0; color: inherit; font-family: inherit; line-height: 1.6; cursor: pointer; -webkit-appearance: none; appearance: none; }
   .htag.fmt-sel option { color: #222; background: #fff; }
   .htag.yomi { background: #fde68a; color: #7a4a00; }
+  /* 前泊・後泊＝白地に紺の字（頭の色が何色でも浮く・追加案件のピンクと分ける）。 */
+  .htag.lodging { background: #fff; color: #0b3d91; box-shadow: 0 0 0 1.5px #0b3d91 inset; }
   .htag.dtype { background: rgba(0,0,0,.30); }
 
   /* 項目行：ラベル＋値（詰める） */
@@ -822,7 +824,10 @@
             {{-- 巻き取り・ヨミも実施形態の横に出す（2026-11-12 小沼さん）。ヨミは「確定」以外のときだけ（確定が大半で、全部に出すと目立たなくなる）。 --}}
             @if (($c['takeoverTag'] ?? '') !== '')<span class="htag takeover" title="他拠点との巻き取り">{{ $c['takeoverTag'] }}</span>@endif
             @if (($c['yomi'] ?? '') !== '' && $c['yomi'] !== '確定')<span class="htag yomi" title="ヨミ（受注の見込み）">{{ $c['yomi'] }}</span>@endif
-            @if ($c['lodging'] !== '')<span class="htag">{{ $c['lodging'] }}</span>@endif
+            {{-- 前泊・後泊は見落とすと宿が無い＝目立つ色に（2026-12-21 🐞 くわえさん「前泊有が見えにくい」）。 --}}
+            {{-- 「無」はいままでどおり目立たせない（ほとんどの案件が「無」＝全部に色が付くと逆に見落とす）。 --}}
+            @if ($c['lodging'] === '無')<span class="htag">{{ $c['lodging'] }}</span>
+            @elseif ($c['lodging'] !== '')<span class="htag lodging">🏨 {{ $c['lodging'] }}</span>@endif
             @if ($c['need_i'] > 0)
               @if (! empty($c['countTentative']))
                 {{-- 運営人数が仮（未定）。緑・オレンジにしない＝決まった人数に見せない（2026-12-03 小沼さん）。 --}}

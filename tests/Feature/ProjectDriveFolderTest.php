@@ -221,6 +221,21 @@ class ProjectDriveFolderTest extends TestCase
         $this->assertSame('https://example.com/hand', $p->fresh()->ops_sheet_url);
     }
 
+    public function test_親フォルダを開けない人には_どこを共有してもらうかを出す(): void
+    {
+        // 2026-12-21 エラーの見張り：格付け・リモリンピックの親フォルダに共有されていない人が押して「見つかりません」だけ出ていた。
+        $me = $this->me();
+        $p = $this->project();
+        $this->g['rows'] = [$this->row()];
+        $this->g['folder'] = 404;
+        $this->fakeGoogle();
+
+        $this->actingAsPerson($me)->post("/project-drive-folder/{$p->id}/create")
+            ->assertSessionHas('drive_error', fn ($m) => str_contains($m, '親フォルダ（データベースタブ「捜査型謎解き」の運営ドライブ）')
+                && str_contains($m, '共有してもらってください：https://drive.google.com/drive/folders/PARENTabc1234567'));
+        $this->assertNull($p->fresh()->drive_folder_id);
+    }
+
     public function test_略称でも合う(): void
     {
         $me = $this->me();

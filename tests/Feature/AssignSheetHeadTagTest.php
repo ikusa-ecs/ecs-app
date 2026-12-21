@@ -34,4 +34,21 @@ class AssignSheetHeadTagTest extends TestCase
         $this->assertStringContainsString('<span class="htag extra">追加案件</span>', $html);
         $this->assertSame(1, substr_count($html, 'class="htag yomi"'), '確定のヨミまで札になっている');
     }
+
+    public function test_前泊は目立つ札・無はいままでどおり(): void
+    {
+        // 2026-12-21 🐞 くわえさん「アサイン表の前泊有が見えにくい」
+        $date = Carbon::today()->addDays(10)->format('Y-m-d');
+        $me = PersonFactory::new()->create(['permission' => 'manager', 'office' => '東京', 'must_onboard' => false]);
+        ProjectFactory::new()->create(['office' => '東京', 'start_date' => $date, 'lodging' => '前泊有']);
+        ProjectFactory::new()->create(['office' => '東京', 'start_date' => $date, 'lodging' => '無']);
+
+        $html = $this->actingAsPerson($me)
+            ->get('/assign-sheet?month='.Carbon::parse($date)->format('Y-m'))
+            ->assertOk()->getContent();
+
+        $this->assertStringContainsString('<span class="htag lodging">🏨 前泊有</span>', $html);
+        $this->assertStringContainsString('<span class="htag">無</span>', $html);
+        $this->assertSame(1, substr_count($html, 'class="htag lodging"'));
+    }
 }
