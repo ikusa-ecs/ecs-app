@@ -239,6 +239,8 @@
   function isLocked(it) { return !!(it.block && it.block.length); }
   function nameCell(it) {
     var el = td(it.name);
+    // ECSが正の日の「空欄だけ埋める」案件（2026-12-21 小沼さん）。ECSにある値は変えない・人は足すだけ。
+    if (it.ecsFill) { var f = document.createElement('span'); f.className = 'dc-note'; f.textContent = 'ECSが正：空欄だけ埋める（ECSの値は変えない・人は足すだけ）'; el.appendChild(f); }
     if (it.bell) { var b = document.createElement('span'); b.className = 'dc-note'; b.textContent = '🔔 前に外したあと変わった'; el.appendChild(b); }
     if (it.block && it.block.length) { var k = document.createElement('span'); k.className = 'dc-note dc-block'; k.textContent = '⚠ 別の案件かも（取り込めません）：' + it.block.join('・') + '。アサイン表の日付・案件名を直すと、次から正しく出ます'; el.appendChild(k); }
     if (it.doubt && it.doubt.length) { var n = document.createElement('span'); n.className = 'dc-note'; n.textContent = '⚠ ' + it.doubt.join('・'); el.appendChild(n); }

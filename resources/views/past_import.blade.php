@@ -284,6 +284,9 @@
       {{-- 表で直した内容（JSON）。CSVそのものはサーバーが読み直し、ここは「上書きする値」だけを送る
            ＝読み取りの決まりを画面側に増やさないため（2026-08-25）。 --}}
       <input type="hidden" name="edits" id="pjEdits" value="">
+      {{-- ECSが正の日は「空欄だけ埋める」（2026-12-21 小沼さん）。人がこの画面で押した取込だけ送る＝毎朝の自動取込は送らない。
+           下見（JSの送信）にも同じ印を付ける＝下見と取込を同じ判定にする。 --}}
+      <input type="hidden" name="fill_blanks" id="pjFillBlanks" value="1">
       {{-- 受信箱の番号（毎朝スプレッドシートから届いたもの）。ふだんの取込では空。
            ⚠ 下のJSは「そのまま出す」区画の中なので、画面の書き方（Blade）が展開されない。
               だから値をここに入れてJSから読む。⚠ このコメントに命令名を書かないこと（画面が500になる）。 --}}
@@ -431,6 +434,7 @@
     <div class="pj-actions">
       <button type="button" class="btn" id="pjRecheck" onclick="pjRecheck()">② 直した内容で確かめ直す</button>
       <button type="button" class="btn primary" id="pjBtn" onclick="pjSubmit()">③ この内容で取り込む</button>
+      <span id="pjBtnWhy" class="muted" style="font-size:12px; display:none;"></span>
       <span class="muted" style="font-size:12px;">
         ※ 案件は「確定・公開済み」で入り、アサインは「確定」で入ります。取り込み直しても二重になりません。
       </span>
@@ -493,6 +497,8 @@
     document.getElementById('pjWarn').innerHTML = '<div class="pj-flash err">' + pjEsc(message) + '</div>';
     pjClear();
     document.getElementById('pjBtn').disabled = true;
+    var why = document.getElementById('pjBtnWhy');
+    if (why) { why.style.display = 'none'; why.innerHTML = ''; }
   }
 
   // 変化なしの行を隠す（2026-10-28）。隠すだけで、取込のチェックや中身は変えない。
@@ -530,13 +536,20 @@
 
     var okCount = 0, ngCount = 0, skipCount = 0, peopleCount = 0, cxlCount = 0;
     var newCount = 0, chgCount = 0, sameCount = 0, othCount = 0, ambCount = 0, ecsmCount = 0;
+    var ecsFillCount = 0, ecsFillReady = 0;
     rows.forEach(function (r) {
       // 他の拠点の案件（2026-11-16）。取り込まないので、ECSとの違いにも数えない。
       // ⚠ 判定はサーバー（otherOffice・取込と同じ）。ここで判定し直さない。
       var oth = r.otherOffice ? r.otherOffice.kind : '';
       if (oth === 'other' && !r.cancelled) { othCount++; return; }
       // ECSが正の日の案件（2026-12-16・正本＝サーバーの EcsMaster）。取り込まないので、ECSとの違いにも数えない。
-      if (r.ecsMaster) { ecsmCount++; return; }
+      // ⚠ ECSにある案件は「空欄だけ埋める」（r.ecsFill・2026-12-21）＝ふつうの行と同じに数える
+      //   （サーバーの diff はもう「埋まる欄＋足す人」だけ。何も無ければ same＝はじめから外れる）。
+      if (r.ecsMaster && !r.ecsFill) { ecsmCount++; return; }
+      if (r.ecsFill) {
+        ecsFillCount++;
+        if (r.diff && r.diff.kind === 'changed') { ecsFillReady++; }
+      }
       if (oth === 'ambiguous' && r._skip) { ambCount++; }
       // ECSとの違いは、取り込む／取り込まないに関わらず数える（今の食い違いを知るため）。
       var kind = (r.diff && r.diff.kind) || 'new';
@@ -624,10 +637,19 @@
         + 'その拠点で登録するので、ここでは入れません（二重登録や、その拠点のアサインを消してしまうのを防ぐため）。</div>';
     }
     // ECSが正の日の案件（2026-12-16 小沼さん決定）。
+    var ecsmLabel = data.ecsMasterLabel || 'ECSが正の日';
     if (ecsmCount > 0) {
-      w += '<div class="pj-flash warn"><b>ECSが正の日（東京は2027年2月1日以降）の案件 ' + ecsmCount + '件は取り込みません。</b>'
+      w += '<div class="pj-flash warn"><b>ECSが正の日（' + pjEsc(ecsmLabel) + '）の案件 ' + ecsmCount + '件は取り込みません。</b>'
         + '<br>セールスもECSに案件を入れるようになったので、表の古い値でECSを上書きしないためです。中身はECSの画面で直してください。'
         + '表にだけある案件は、マイページから案件を登録してもらってください。</div>';
+    }
+    // ECSが正の日で、ECSにある案件＝「空欄だけ埋める」（2026-12-21 小沼さん決定）。
+    if (ecsFillCount > 0) {
+      w += '<div class="pj-flash"><b>ECSが正の日（' + pjEsc(ecsmLabel) + '）の案件 ' + ecsFillCount + '件は「空欄だけ埋める」で取り込めます。</b>'
+        + '<br>ECSの欄が空のところだけ表の値を入れます（ECSに入っている値は変えません・消しません）。'
+        + 'スタッフは、ECSにまだいない人だけ足します（外さない・役割も変えない）。'
+        + (ecsFillReady > 0 ? '' : '<br>いまは埋める欄も足す人もありません。')
+        + '</div>';
     }
     if (ambCount > 0) {
       w += '<div class="pj-flash warn"><b>どの拠点の案件か決められない ' + ambCount + '件があります。</b>'
@@ -640,7 +662,38 @@
     }
     document.getElementById('pjWarn').innerHTML = w;
 
+    // ⚠ 1行ずつ try/catch＝おかしな行が1つあっても、表ぜんたいが出なくなる（ボタンも押せなくなる）のを防ぐ（2026-12-21）。
     document.getElementById('pjBody').innerHTML = rows.map(function (r) {
+      try { return pjRowHtml(r); } catch (e) {
+        return '<tr class="row-ng"><td>' + pjEsc(r && r.label) + '</td><td colspan="9" class="pj-reason">この行を表示できませんでした（取込には影響しません）</td></tr>';
+      }
+    }).join('');
+
+    pjMarkEdited();
+    pjBulkSetup(rows);
+    pjApplyHideSame();
+
+    var result = document.getElementById('pjResult');
+    result.style.display = '';
+    document.getElementById('pjBtn').disabled = (okCount === 0);
+    // 押せないときは、すぐ横に理由を出す（2026-12-21 飯島さん「2月の『この内容で取り込む』が押せません」）。
+    var why = document.getElementById('pjBtnWhy');
+    if (why) {
+      var whyText = '';
+      if (okCount === 0 && (ecsmCount > 0 || ecsFillCount > 0)) {
+        whyText = pjEsc(ecsmLabel) + 'はECSが正です。ECSの欄が空のところと、まだいない人だけ取り込めます。'
+          + (ecsFillReady > 0 ? '取り込みたい行の「取込」にチェックを入れてください。' : 'いまは取り込むものがありません。');
+      } else if (okCount === 0 && rows.length > 0) {
+        whyText = '取り込む案件がありません（「取込」にチェックの入った行がありません）。';
+      }
+      why.innerHTML = whyText;
+      why.style.display = whyText ? '' : 'none';
+    }
+    pjAfterRender(result);
+  }
+
+  // 1行ぶんの表のHTML（pjRender から1行ずつ呼ぶ）。
+  function pjRowHtml(r) {
       var ok = !(r.errors && r.errors.length);
       var notes = (r.errors || []).slice();
       if (r.missing && r.missing.length) { notes.push('名簿に無い：' + r.missing.join('・')); }
@@ -650,7 +703,12 @@
       var oth = r.otherOffice ? r.otherOffice.kind : '';
       var othOut = oth === 'other' && !r.cancelled;
       // ECSが正の日の案件（2026-12-16）。他の拠点の案件と同じく、チェックできない。
-      var ecsmOut = !!r.ecsMaster;
+      // ⚠ ECSにある案件は「空欄だけ埋める」で取り込める（r.ecsFill・2026-12-21）＝チェックできる。
+      var ecsmOut = !!r.ecsMaster && !r.ecsFill;
+      if (r.ecsFill) {
+        notes.unshift('ECSが正：空欄だけ埋める（ECSに入っている値は変えません・人はまだいない人だけ足します）'
+          + ((r.diff && r.diff.kind) === 'same' ? '。いまは埋める欄も足す人もありません' : ''));
+      }
       if (ecsmOut) { notes.unshift('ECSが正の日の案件なので取り込みません（' + ((r.diff && r.diff.kind) === 'new' ? 'ECSに無い＝マイページから登録してもらう' : '中身はECSの画面で直す') + '）'); }
       if (r.otherOffice && !r.cancelled) { notes.unshift(r.otherOffice.note || ''); }
       // これからの案件：シートのキャンセルの印で、ECSの案件もキャンセルになる（2026-11-16）。
@@ -674,7 +732,7 @@
           + (ecsmOut ? ' disabled title="ECSが正の日の案件なので取り込みません"'
             : othOut ? ' disabled title="他の拠点の案件なので取り込みません"'
             : ' title="チェックを外すと、この案件は取り込みません"' + (r._skip ? '' : ' checked')) + '></td>'
-        + '<td>' + (ecsmOut ? 'ECSが正' : othOut ? '他の拠点' : (r._skip ? (oth === 'ambiguous' ? '要確認' : '—') : (r.cancelled ? 'キャンセル' : (ok ? 'OK' : 'エラー')))) + '</td>'
+        + '<td>' + (ecsmOut ? 'ECSが正' : othOut ? '他の拠点' : (r._skip ? (oth === 'ambiguous' ? '要確認' : '—') : (r.cancelled ? 'キャンセル' : (ok ? (r.ecsFill ? 'ECSが正：空欄だけ埋める' : 'OK') : 'エラー')))) + '</td>'
         + '<td>' + pjInput('date', r.date, 'date') + '</td>'
         + '<td>' + pjInput('name', r.name, 'text') + '</td>'
         + '<td>' + pjInput('client', r.client, 'text') + '</td>'
@@ -683,15 +741,10 @@
         + '<td>' + pjEsc(r.people) + ' 名</td>'
         + '<td class="' + (ok ? 'pj-miss' : 'pj-reason') + '">' + pjEsc(notes.join(' / ')) + '</td>'
         + '</tr>';
-    }).join('');
+  }
 
-    pjMarkEdited();
-    pjBulkSetup(rows);
-    pjApplyHideSame();
-
-    var result = document.getElementById('pjResult');
-    result.style.display = '';
-    document.getElementById('pjBtn').disabled = (okCount === 0);
+  // 表を描いたあとの位置合わせ（pjRender の最後）。
+  function pjAfterRender(result) {
     // 「② 確かめ直す」のときは、押した場所のまま（2026-10-09 baba「差分のところも上にもどらないようにしてほしい」）。
     // はじめて読んだときだけ、結果の表の頭まで動かす。
     result.style.minHeight = '';
@@ -1123,6 +1176,8 @@
     }
     fd.append('_token', token);
     fd.append('edits', editsJson || '');
+    // ECSが正の日は「空欄だけ埋める」で下見する（取込のフォームと同じ印・2026-12-21）。
+    fd.append('fill_blanks', '1');
     // 終わった案件か、これからの案件か（2026-11-16）。取込と同じ扱いで下見する
     //（送らないと下見だけ「終わった案件」扱いになり、キャンセルの印の案件が「取り込みません」と出ていた）。
     var modeEl = form.querySelector('input[name="mode"]:checked');

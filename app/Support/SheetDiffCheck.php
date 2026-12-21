@@ -80,6 +80,8 @@ class SheetDiffCheck
             'sync' => $sync->id,
             'mode' => self::modeFor($sync),
             'office' => (string) $sync->office,
+            // 人が画面で見る＝ECSが正の日も「空欄だけ埋める」で出す（2026-12-21 小沼さん・正本＝EcsMaster）。
+            EcsMaster::FILL_PARAM => '1',
         ]);
 
         return app(PastProjectImportController::class)->previewData($request);
@@ -98,6 +100,8 @@ class SheetDiffCheck
             'mode' => self::modeFor($sync),
             'office' => (string) $sync->office,
             'edits' => json_encode((object) $edits, JSON_UNESCAPED_UNICODE),
+            // 人がチェックして押した取込＝ECSが正の日は「空欄だけ埋める」（下見と同じ・2026-12-21）。
+            EcsMaster::FILL_PARAM => '1',
         ]);
 
         // ⚠ 取込は毎回あたらしい取込係で行う（前の月の「台帳に無い名前」などが混ざらないように）。
@@ -152,7 +156,8 @@ class SheetDiffCheck
             }
             $k = $r['diff']['kind'] ?? '';
             // ECSが正の日の案件（2026-12-16 小沼さん決定）。取り込まないので出さない。表にだけある案件だけ F に出す。
-            if (! empty($r['ecsMaster'])) {
+            // ⚠ ECSにある案件は「空欄だけ埋める」（ecsFill・2026-12-21）＝下の changed と同じに出す（埋まる欄・足す人だけ）。
+            if (! empty($r['ecsMaster']) && empty($r['ecsFill'])) {
                 if ($k === 'new') {
                     $items[] = ['kind' => 'new', 'ecsMaster' => true] + $base;
                 }
@@ -169,6 +174,8 @@ class SheetDiffCheck
             }
             $m = $r['skipMemo'] ?? [];
             $item = ['kind' => 'changed'] + $base;
+            // ECSが正の日の「空欄だけ埋める」案件（2026-12-21）。区分は必ず B（人が見てチェックしたときだけ入る）。
+            $item['ecsFill'] = ! empty($r['ecsFill']);
             $item['remembered'] = ! empty($m['remembered']);
             $item['bell'] = ! $item['remembered'] && ! empty($m['changedSince']);
             foreach ($r['diff']['changes'] ?? [] as $ch) {
@@ -301,6 +308,10 @@ class SheetDiffCheck
             return 'E';
         }
         $kind = $item['kind'] ?? '';
+        // ECSが正の日の「空欄だけ埋める」（2026-12-21 小沼さん）。A（そのまま入れてよさそう）にはしない＝人が見る。
+        if ($kind === 'changed' && ! empty($item['ecsFill'])) {
+            return 'B';
+        }
         if ($kind === 'new') {
             return 'C';
         }

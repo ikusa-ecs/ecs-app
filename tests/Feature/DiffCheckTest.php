@@ -147,6 +147,25 @@ class DiffCheckTest extends TestCase
         $this->assertSame([6, 5], array_column($groups['A'], 'index'), '区分の中は日付の早い順');
     }
 
+    /** ECSが正の日の「空欄だけ埋める」（2026-12-21）：Aにはせず必ずB。表にだけある案件は今までどおりF。 */
+    public function test_ECSが正の空欄だけ埋めるはB(): void
+    {
+        $rows = [
+            ['index' => 0, 'date' => '2027-02-10', 'name' => '水合戦', 'client' => 'あり', 'ecsMaster' => true, 'ecsFill' => true,
+                'diff' => ['kind' => 'changed', 'changes' => [['label' => '会場', 'was' => '', 'now' => '東京ドーム']], 'people' => []]],
+            ['index' => 1, 'date' => '2027-02-11', 'name' => '謎', 'client' => 'い', 'ecsMaster' => true, 'ecsFill' => true,
+                'diff' => ['kind' => 'same', 'changes' => [], 'people' => []]],
+            ['index' => 2, 'date' => '2027-02-12', 'name' => 'ジャンサバ', 'client' => 'なし', 'ecsMaster' => true, 'ecsFill' => false,
+                'diff' => ['kind' => 'new', 'changes' => [], 'people' => []]],
+        ];
+        $items = SheetDiffCheck::itemsFromPreview($rows, 1, '2027-02');
+        $this->assertSame([0, 2], array_column($items, 'index'), '変わらない（same）ものは出さない');
+        $groups = SheetDiffCheck::classify($items, self::TODAY, '東京');
+        $this->assertSame([0], array_column($groups['B'], 'index'), '前が空の項目だけでもAにしない');
+        $this->assertSame([], $groups['A']);
+        $this->assertSame([2], array_column($groups['F'], 'index'));
+    }
+
     public function test_大阪ではDを出さない(): void
     {
         $groups = SheetDiffCheck::classify([$this->item(['kind' => 'other', 'errors' => ['x']])], self::TODAY, '大阪');

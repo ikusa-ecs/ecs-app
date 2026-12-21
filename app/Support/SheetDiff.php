@@ -85,6 +85,12 @@ final class SheetDiff
     /** 氏名の控え（ID => 氏名）。同じ人を何度も引かないための覚え書き。 */
     private static array $names = [];
 
+    /** くらべる項目の一覧（ECSが正の日の「空欄だけ埋める」もこの項目だけを入れる・正本＝EcsMaster::fillBlanks・2026-12-21）。 */
+    public static function fields(): array
+    {
+        return self::FIELDS;
+    }
+
     /** 名前の覚え置きを空にする（テストのはじめに使う＝前のテストの名簿が残らないように・2026-12-16）。 */
     public static function forgetNames(): void
     {

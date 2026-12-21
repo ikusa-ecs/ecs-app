@@ -84,6 +84,8 @@ class DiffCheckController extends Controller
                     'doubt' => $item['doubt'],
                     'block' => $item['block'] ?? [],
                     'bell' => $item['bell'],
+                    // ECSが正の日の「空欄だけ埋める」案件（2026-12-21）。画面で札を出す。
+                    'ecsFill' => ! empty($item['ecsFill']),
                 ];
             }
         }

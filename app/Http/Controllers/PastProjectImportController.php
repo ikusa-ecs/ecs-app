@@ -584,6 +584,8 @@ class PastProjectImportController extends Controller
         // ⚠ 登録拠点そのものは差分にしない（シートに書かれていない＝画面で選ぶ値なので、
         //   混ぜると毎回「変わります」と出て本当の差分が埋もれる。正本＝SheetDiff）。
         $office = $this->targetOffice($request);
+        // ECSが正の日の「空欄だけ埋める」を頼まれたか（人が押した画面だけ・毎朝の自動取込は送らない・2026-12-21）。
+        $fillAsked = EcsMaster::fillRequested($request);
 
         $read = $this->readCsv($request);
         if ($read['error'] !== null) {
@@ -632,13 +634,24 @@ class PastProjectImportController extends Controller
             $diff = ['kind' => 'new', 'changes' => [], 'people' => ['add' => [], 'remove' => [], 'role' => []]];
             $memo = null;
             $willCancel = false;
+            // この日から先はECSが正（2026-12-16 小沼さん決定・正本＝EcsMaster。取込と同じ判定）。
+            $ecsMaster = ! $info['errors'] && EcsMaster::applies($office, (string) $info['date']);
+            // ECSが正の日でも、人が押した取込で、ECSにある案件なら「空欄だけ埋める」（2026-12-21 小沼さん決定）。
+            $ecsFill = false;
             if (! $info['errors']) {
                 $attrs = $this->projectAttributes($get, $info['name'], (string) $info['date'], $info['count'],
                     $info['client'], $info['meetTime'] ?? null, $office, $mode, $assignments !== [],
                     $this->countFor($get, $info['name'], $info['count']));
                 $target = SheetDiff::target($found, $edit);
                 $kept = $this->keepOnUpdate($target, $attrs, $info['name'], $get);
-                $diff = SheetDiff::forCase($kept, $target, $assignments, $info['date'], ! empty($edit['addOnly']));
+                $diffDate = $info['date'];
+                $ecsFill = $ecsMaster && $fillAsked && $target !== null;
+                if ($ecsFill) {
+                    // ⚠ 取込（runImport）と同じ絞り方・同じ日付＝下見と取込を食い違わせない。
+                    $kept = EcsMaster::fillBlanks($target, $kept);
+                    $diffDate = optional($target->start_date)->format('Y-m-d') ?? $info['date'];
+                }
+                $diff = SheetDiff::forCase($kept, $target, $assignments, $diffDate, $ecsFill || ! empty($edit['addOnly']));
                 // この取込でECSの案件がキャンセルになるか（2026-11-16）。すでにキャンセルの案件は出さない
                 // （毎朝「キャンセルになります」と出続けないように）。
                 $willCancel = ($kept['is_cancelled'] ?? false) === true && ! ($target && $target->is_cancelled);
@@ -659,17 +672,18 @@ class PastProjectImportController extends Controller
 
             // 他の拠点の案件か（2026-11-16 小沼さん決定・正本＝otherOffice。取込と同じ判定）。
             $other = self::otherOffice($get('持ち主の拠点'), $office);
-            // この日から先はECSが正＝表から何も入れない（2026-12-16 小沼さん決定・正本＝EcsMaster。取込と同じ判定）。
-            $ecsMaster = ! $info['errors'] && EcsMaster::applies($office, (string) $info['date']);
 
             $rows[] = [
                 // 何件目か＝画面で直した内容を、取り込みのときに同じ案件へ当てるための鍵。
                 'index' => $i,
-                // ECSが正の案件（true＝取り込まない。表にだけある案件は、セールスにマイページから登録してもらう）。
+                // ECSが正の案件（true＝表の値でECSを書き換えない。表にだけある案件は、セールスにマイページから登録してもらう）。
                 'ecsMaster' => $ecsMaster,
+                // ECSが正の案件で「空欄だけ埋める」で取り込める（ECSにある案件・人が押した取込だけ・2026-12-21）。
+                // diff はもう「埋まる欄＋足す人」だけ＝何も無ければ same。
+                'ecsFill' => $ecsFill,
                 // 「この件は取り込まない」に印を付けたかどうか（確かめ直しても印が消えないように返す）。
                 // どの拠点か決められない案件は、人がチェックを入れる（takeOther）まで取り込まない。
-                'skip' => ! empty($edit['skip']) || $ecsMaster
+                'skip' => ! empty($edit['skip']) || ($ecsMaster && ! $ecsFill)
                     || ($other !== null && $other['kind'] === 'ambiguous' && empty($edit['takeOther'])),
                 // 他の拠点の案件（other＝取り込まない／ambiguous＝人が見て選ぶ）。null＝今までどおり。
                 'otherOffice' => $other,
@@ -741,6 +755,8 @@ class PastProjectImportController extends Controller
         return [
             'ok' => true,
             'isMonthly' => $read['isMonthly'],
+            // 「ECSが正」の言い方（例「東京は2月1日以降」。その拠点に決まりが無ければ空）。画面のことわり書き用（2026-12-21）。
+            'ecsMasterLabel' => EcsMaster::label($office) === '' ? '' : $office.'は'.EcsMaster::label($office),
             'rows' => $rows,
             'unmapped' => $read['unmapped'],
             'missing' => array_keys($missingNames),
@@ -1147,6 +1163,8 @@ class PastProjectImportController extends Controller
         $office = $this->targetOffice($request);
         $mode = $this->targetMode($request);
         $edits = $this->editsFromRequest($request);
+        // ECSが正の日の「空欄だけ埋める」を頼まれたか（人が押した画面だけ・毎朝の自動取込は送らない・2026-12-21）。
+        $fillAsked = EcsMaster::fillRequested($request);
 
         $read = $this->readCsv($request);
         if ($read['error'] !== null) {
@@ -1244,9 +1262,12 @@ class PastProjectImportController extends Controller
                 continue;
             }
 
-            // この日から先はECSが正＝表から何も入れない（2026-12-16 小沼さん決定・正本＝EcsMaster。下見と同じ判定）。
+            // この日から先はECSが正（2026-12-16 小沼さん決定・正本＝EcsMaster。下見と同じ判定）。
+            // ⚠ 毎朝の自動取込（空欄だけ埋めるの印なし）は今までどおり何も入れない。
+            //   人が押した取込は、ECSにある案件だけ「空欄だけ埋める」（2026-12-21 小沼さん決定・下の $ecsFill）。
             // ⚠ 黙って捨てない。何件・どれを入れなかったかを結果に出す。
-            if (EcsMaster::applies($office, (string) $info['date'])) {
+            $ecsMaster = EcsMaster::applies($office, (string) $info['date']);
+            if ($ecsMaster && ! $fillAsked) {
                 $ecsMasterSkipped[] = $entry['label'].'（'.$info['date'].' '.$info['name'].'）';
 
                 continue;
@@ -1265,7 +1286,8 @@ class PastProjectImportController extends Controller
             // 運営人数（空欄なら「仮」で置く・2026-09-09 baba決定＝案件のCSV取込と同じにする）。
             // ⚠ 黙って入れない。どの案件に何名を、どう出したかを取込後のメッセージに出す。
             $head = $this->countFor($get, $name, $info['count']);
-            if ($head['tentative']) {
+            // ⚠ ECSが正の日は「仮」の人数を入れない（EcsMaster::fillBlanks が外す）ので、知らせにも出さない。
+            if ($head['tentative'] && ! $ecsMaster) {
                 $estimated[] = $entry['label']."（{$name}）：{$head['max']}名 ← {$head['reason']}";
             }
 
@@ -1286,8 +1308,21 @@ class PastProjectImportController extends Controller
             //   下見（差分の表示）と取込がここで食い違うと、「変化なし」と出した案件を
             //   別の案件に上書きする、という最悪の事故になる。
             $existing = SheetDiff::target($found, $edit);
+            // ECSが正の日で、ECSにまだ無い案件は作らない（今までどおり・マイページから登録してもらう・2026-12-21）。
+            if ($ecsMaster && $existing === null) {
+                $ecsMasterSkipped[] = $entry['label'].'（'.$date.' '.$name.'）';
+
+                continue;
+            }
             // 上書きのときに書き換えないもの（顧客名の書き方・台帳に無い名前のコンテンツ）を外す。
             $attrs = $this->keepOnUpdate($existing, $attrs, $name, $get);
+            // ECSが正の日＝「空欄だけ埋める」（2026-12-21 小沼さん決定・正本＝EcsMaster::fillBlanks。下見と同じ絞り方）。
+            //   ・ECSが空の欄だけ入れる／日付はECSのまま（アサインを別の日へ動かさない）／人は足すだけ（下の $addOnly）
+            $ecsFill = $ecsMaster;   // ここまで来た＝人が押した取込で、ECSにある案件
+            if ($ecsFill) {
+                $attrs = EcsMaster::fillBlanks($existing, $attrs);
+                $date = optional($existing->start_date)->format('Y-m-d') ?? $date;
+            }
             // 項目だけ入れる（2026-10-28）。チェックを付けた項目だけを、上書きする案件に入れる。
             // ⚠ 新しく作らない（一部の項目だけで案件を新規にすると、中身が欠けたまま残る）。
             // ⚠ 'staff' に印が無ければ、アサインには触らない（人はそのまま）。
@@ -1321,11 +1356,13 @@ class PastProjectImportController extends Controller
 
             // シートの「巻き取り／ヘルプ」の印（無ければ空文字）。
             $crossKind = $get('拠点間の関わり');
-            $crossPlan = $crossKind !== '' ? self::crossPlan($get('拠点間の元'), $get('拠点間の先'), $office, $shareOffice) : null;
+            // ⚠ ECSが正の日（空欄だけ埋める）は、拠点・巻き取りの記録も変えない（下見に出ない変更をしない・2026-12-21）。
+            $crossPlan = $crossKind !== '' && ! $ecsFill ? self::crossPlan($get('拠点間の元'), $get('拠点間の先'), $office, $shareOffice) : null;
 
             $isFuture = $mode === self::MODE_FUTURE;
             // 「人を足すだけ」＝消さない・今いる人の行は書き換えない（2026-12-16 小沼さん）。
-            $addOnly = ! empty($edit['addOnly']);
+            // ECSが正の日の「空欄だけ埋める」も、人は足すだけ（2026-12-21 小沼さん「ECSにいない人だけ足す」）。
+            $addOnly = ! empty($edit['addOnly']) || $ecsFill;
 
             // ECSの案件IDをアサイン表へ書き戻すための目印（2026-09-15 baba要望）。
             // 「どの列の案件が、ECSのどのIDになったか」をここで拾って、あとで受信箱に残す。
@@ -1333,7 +1370,7 @@ class PastProjectImportController extends Controller
             $sheetIdHere = $entry['sheetId'] ?? null;
 
             DB::transaction(function () use ($existing, $attrs, $date, $assignments, $assignStatus, $isFuture,
-                $crossKind, $crossPlan, $shareOffice, $office, $seriesCol, $sheetIdHere, $addOnly, &$idChanges, &$created, &$updated, &$assignCount, &$shared,
+                $crossKind, $crossPlan, $shareOffice, $office, $seriesCol, $sheetIdHere, $addOnly, $ecsFill, &$idChanges, &$created, &$updated, &$assignCount, &$shared,
                 &$idsByColumn, &$needParent) {
                 if ($existing) {
                     // ⚠ 公開の状態（staff_published）は、読み込み直しでは触らない（2026-08-28 baba報告）。
@@ -1388,7 +1425,8 @@ class PastProjectImportController extends Controller
 
                 // リハ・予備日・前日設営は、全部入れ終わってから本番に紐づける（下のまとめ処理）。
                 // ⚠ ここで探さない。リハが本番より先に並んでいると、その時点ではまだ本番が無い。
-                if (($project->date_type ?? '本番') !== '本番' && empty($project->parent_project_id)) {
+                // ⚠ ECSが正の日（空欄だけ埋める）は本番へのつなぎもしない（下見に出ない変更をしない・2026-12-21）。
+                if (! $ecsFill && ($project->date_type ?? '本番') !== '本番' && empty($project->parent_project_id)) {
                     $needParent[] = $project->id;
                 }
 
