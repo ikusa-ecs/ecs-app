@@ -623,6 +623,8 @@ class ProjectController extends Controller
 
         return view('project_form', [
             'editProject' => $editProject,
+            // SFの登録のあとの「カレンダーとフォルダの確認」から「✏ 直す」で来たとき、保存したら戻る先（2026-12-21 小沼さん）。
+            'returnTo' => \App\Support\SfCreateConfirm::safeReturn($request->query('return_to')),
             // SFの受信箱の「✏ 編集」で開いたときだけ中身が入る（2026-12-04）。画面の上の目印と、保存先へ渡す受信箱のID。
             'sfDraft' => $sfDraft,
             // SFから登録した案件なら、SFの商談の名前とURL（2026-11-20）。それ以外は null＝何も出さない。
@@ -1078,6 +1080,12 @@ class ProjectController extends Controller
         if (! $editing) {
             return redirect('/project-form?project='.urlencode($id))
                 ->with('status', $message.' 続けて、上の「📁 ドライブのフォルダを作る」「📅 カレンダーに登録」も押せます。');
+        }
+
+        // 「カレンダーとフォルダの確認」から直しに来たときは、その一覧に戻す（2026-12-21 小沼さん）。この一覧以外には戻さない。
+        $returnTo = \App\Support\SfCreateConfirm::safeReturn($request->input('return_to'));
+        if ($returnTo !== null) {
+            return redirect($returnTo)->with('status', $message.' 直した内容で、作る予定とフォルダを見直しました。');
         }
 
         return redirect('/projects')->with('status', $message);

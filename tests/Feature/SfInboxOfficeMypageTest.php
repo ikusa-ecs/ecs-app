@@ -174,9 +174,14 @@ class SfInboxOfficeMypageTest extends TestCase
         config(['services.google_calendar.client_id' => 'cid', 'services.google_calendar.client_secret' => 'sec']);
         $item = $this->item(1);
 
-        $this->actingAsPerson($this->owner())->post("/mypage/sf-inbox/{$item->id}/register", ['office' => '東京', 'with_calendar' => '1'])
-            ->assertRedirect('/mypage')->assertSessionHas('sf_status', fn ($m) => str_contains($m, 'Googleカレンダーと連携していません'));
+        // 2026-12-21〜 その場では作らず、確認の一覧へ。一覧で「連携していません」と出る
+        $owner = $this->owner();
+        $res = $this->actingAsPerson($owner)->post("/mypage/sf-inbox/{$item->id}/register", ['office' => '東京', 'with_calendar' => '1']);
         $this->assertSame(1, Project::count());
+        $p = Project::firstOrFail();
+        $res->assertRedirect(\App\Support\SfCreateConfirm::url([$p->id], true, false, 'mypage'));
+        $this->actingAsPerson($owner)->get(\App\Support\SfCreateConfirm::url([$p->id], true, false, 'mypage'))
+            ->assertOk()->assertSee('Googleカレンダーと連携していません');
     }
 
     public function test_チェックが無ければカレンダーには触らない(): void
@@ -207,9 +212,18 @@ class SfInboxOfficeMypageTest extends TestCase
         $item = $this->item(1);
 
         $this->actingAsPerson($owner)->get('/mypage')->assertSee('カレンダーにも入れる');
-        $this->actingAsPerson($owner)->post("/mypage/sf-inbox/{$item->id}/register", ['office' => '東京', 'with_calendar' => '1'])
-            ->assertSessionHas('sf_status', fn ($m) => str_contains($m, 'カレンダーにも入れました'));
+        // 2026-12-21〜 登録だけではまだ作らない → 一覧で予定名を見せる → 「OK・作成」で作る
+        $this->actingAsPerson($owner)->post("/mypage/sf-inbox/{$item->id}/register", ['office' => '東京', 'with_calendar' => '1']);
+        $this->assertFalse(\App\Models\ProjectCalendarEvent::exists());
+        $p = Project::firstOrFail();
+        $url = \App\Support\SfCreateConfirm::url([$p->id], true, false, 'mypage');
+        $this->actingAsPerson($owner)->get($url)->assertOk()
+            ->assertSee('拠点のイベントカレンダー（終日）')->assertSee('name="cal_ids[]"', false)->assertSee('✏ 直す');
+        $this->actingAsPerson($owner)->post('/sf-create-confirm/run', ['self' => $url, 'cal_ids' => [$p->id]])
+            ->assertRedirect($url)->assertSessionHas('done_lines', fn ($l) => str_contains(implode('', $l), 'カレンダーに入れました'));
         $this->assertTrue(\App\Models\ProjectCalendarEvent::where('google_event_id', 'ev1')->exists());
+        // 入れたあとは「登録ずみ」
+        $this->actingAsPerson($owner)->get($url)->assertSee('✅ カレンダー登録ずみ')->assertDontSee('name="cal_ids[]"', false);
     }
 
     public function test_本人でも拠点が分からない商談は拠点を選ぶまで登録しない(): void

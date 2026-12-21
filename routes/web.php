@@ -531,6 +531,9 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/mypage/sf-inbox/{id}/clear-edits', [\App\Http\Controllers\SfInboxController::class, 'clearEditsMine'])->whereNumber('id');
     Route::post('/mypage/sf-inbox/bulk-register', [\App\Http\Controllers\SfInboxController::class, 'bulkRegisterMine']);
     Route::post('/mypage/sf-inbox/bulk-skip', [\App\Http\Controllers\SfInboxController::class, 'bulkSkipMine']);
+    // SFの商談を登録したあと、カレンダーとフォルダを作る前の確認の一覧（2026-12-21 小沼さん）。正本 App\Support\SfCreateConfirm。
+    Route::get('/sf-create-confirm', [\App\Http\Controllers\SfCreateConfirmController::class, 'show']);
+    Route::post('/sf-create-confirm/run', [\App\Http\Controllers\SfCreateConfirmController::class, 'run']);
     // Googleカレンダーに直接登録（2026-11-02 baba決定）。正本＝App\Support\GoogleCalendarSync。
     Route::get('/google-calendar/connect', [\App\Http\Controllers\GoogleCalendarController::class, 'connect']);
     Route::get('/google-calendar/callback', [\App\Http\Controllers\GoogleCalendarController::class, 'callback']);

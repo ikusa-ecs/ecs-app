@@ -89,7 +89,7 @@
         <label style="font-size:12.5px;"><input type="checkbox" name="with_calendar" value="1" checked> 📅 カレンダーにも入れる</label>
       @endif
       @if ($googleCal['drive'] ?? false)
-        <label style="font-size:12.5px;"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る（場所と名前を確かめてから）</label>
+        <label style="font-size:12.5px;"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る</label><span style="font-size:11.5px;color:var(--muted);">（登録のあと、作る予定とフォルダを一覧で確かめてから作ります）</span>
       @endif
     </form>
   @endif
@@ -158,12 +158,12 @@
           {{-- 登録と同時にカレンダーにも予定を作る（はじめからチェック・外せば作らない＝2026-12-04 小沼さん）。
                Googleカレンダーと連携していない人には出さない（作れないため）。 --}}
           @if (($googleCal['configured'] ?? false) && ($googleCal['linked'] ?? false))
-            <label title="押した人のGoogle名義で、拠点のイベントカレンダーに予定を作ります"><input type="checkbox" name="with_calendar" value="1" checked> 📅 カレンダーにも入れる</label>
+            <label title="登録のあと、作る予定を一覧で見せます。「OK・作成」を押したら、押した人のGoogle名義で拠点のイベントカレンダーに作ります"><input type="checkbox" name="with_calendar" value="1" checked> 📅 カレンダーにも入れる</label>
           @endif
           {{-- 登録と同時にドライブのフォルダも作る（はじめからチェック・2026-12-04 小沼さん）。ドライブを許可した連携の人だけ。
                ドライブを足す前に連携した人には、連携し直す入口を出す（押すとGoogleの「許可」→ マイページに戻る）。 --}}
           @if ($googleCal['drive'] ?? false)
-            <label title="登録のあと「📁 フォルダを作る」を押すと、作る場所と名前を見せます。OKを押したら、押した人のGoogle名義で作ります（12/15〜）"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る（場所と名前を確かめてから）</label>
+            <label title="登録のあと、作る場所と名前を一覧で見せます。「OK・作成」を押したら、押した人のGoogle名義で作ります"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る</label><span style="font-size:11.5px;color:var(--muted);">（登録のあと、作る予定とフォルダを一覧で確かめてから作ります）</span>
           @elseif ($googleCal['configured'] ?? false)
             <a href="/google-calendar/connect?back={{ urlencode('/mypage') }}" style="font-size:12px;">📁 フォルダも作るには、Googleと連携し直してください</a>
           @endif

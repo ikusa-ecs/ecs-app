@@ -588,25 +588,33 @@ class ProjectDriveFolderTest extends TestCase
             ->assertSee('フォルダも作るには、Googleと連携し直してください');
     }
 
-    public function test_マイページ_登録ではフォルダを作らず_場所と名前を確かめる画面へ案内する(): void
+    public function test_マイページ_登録ではフォルダを作らず_確認の一覧で場所と名前を見せてからOKで作る(): void
     {
+        // 2026-12-21 小沼さん「一覧に並んで、あってるかを確認して、OKで作成にしたい」
         $owner = $this->sfOwner(true);
         $item = $this->sfItem();
         $this->g['rows'] = 'auto';
         $this->fakeGoogle();
 
-        $res = $this->actingAsPerson($owner)->post("/mypage/sf-inbox/{$item->id}/register", ['office' => '東京', 'with_folder' => '1'])
-            ->assertRedirect('/mypage');
+        $res = $this->actingAsPerson($owner)->post("/mypage/sf-inbox/{$item->id}/register", ['office' => '東京', 'with_folder' => '1']);
         $p = Project::firstOrFail();
-        $res->assertSessionHas('sf_status', fn ($m) => str_contains($m, 'フォルダはまだ作っていません'))
-            ->assertSessionHas('sf_folder_url', '/project-form?project='.urlencode($p->id).'#drive-folder');
+        $url = \App\Support\SfCreateConfirm::url([$p->id], false, true, 'mypage');
+        $res->assertRedirect($url);
         $this->assertSame([], $this->calls('folder'));
         $this->assertNull($p->drive_folder_id);
         $this->assertSame(SfInboxItem::REGISTERED, $item->fresh()->status);
 
-        // 知らせのリンクは「📁 フォルダを作る」（新しいタブではなく編集画面へ）
-        $this->actingAsPerson($owner)->withSession(['sf_status' => 'x', 'sf_folder_url' => '/project-form?project='.$p->id.'#drive-folder'])
-            ->get('/mypage')->assertSee('📁 フォルダを作る', false);
+        // 一覧：作る場所と名前が出る（まだ作らない）
+        $this->actingAsPerson($owner)->get($url)->assertOk()
+            ->assertSee('name="folder_ids[]"', false)->assertSee('✏ 直す')
+            ->assertSee('/project-form?project='.urlencode($p->id).'&return_to=', false);
+        $this->assertSame([], $this->calls('folder'));
+
+        // 「OK・作成」で作る
+        $this->actingAsPerson($owner)->post('/sf-create-confirm/run', ['self' => $url, 'folder_ids' => [$p->id]])
+            ->assertRedirect($url)->assertSessionHas('done_lines');
+        $this->assertCount(1, $this->calls('folder'));
+        $this->assertNotNull($p->fresh()->drive_folder_id);
     }
 
     public function test_受信箱_登録と一緒にフォルダも作れる_チェックがなければ作らない(): void

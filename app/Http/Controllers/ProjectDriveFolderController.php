@@ -64,7 +64,7 @@ class ProjectDriveFolderController extends Controller
      * 同じ案件・同じ理由は ErrorWatch が1行にまとめる（作る前の確認と作るボタンで2回出ても1行）。
      * 「ほかの人が作っている最中」は待てば済むので残さない。
      */
-    private static function noteFailure(Project $project, array $res): void
+    public static function noteFailure(Project $project, array $res): void
     {
         $msg = trim((string) ($res['message'] ?? ''));
         if (! empty($res['ok']) || $msg === '' || str_starts_with($msg, 'いま、ほかの人が')) {

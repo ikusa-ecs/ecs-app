@@ -313,6 +313,11 @@
 @endif
 <form id="projForm" method="POST" action="/project-form">
 @csrf
+@if (!empty($returnTo))
+  {{-- 「カレンダーとフォルダの確認」から来たとき：保存したらその一覧に戻る（2026-12-21） --}}
+  <input type="hidden" name="return_to" value="{{ $returnTo }}">
+  <div style="background:#eef6ff;border:1px solid #bcd6f5;color:#1d4e89;border-radius:10px;padding:9px 14px;font-size:13px;margin:0 0 12px;">📋 直して「保存」を押すと、<b>カレンダーとフォルダの確認</b>の一覧に戻ります。<a href="{{ $returnTo }}">直さずに戻る</a></div>
+@endif
 <input type="hidden" name="content_names" id="contentNamesField">
 {{-- 「この案件だけで使う」を選んだコンテンツ名。ここに入っている名前は台帳に登録しない。 --}}
 <input type="hidden" name="oneoff_content_names" id="oneoffNamesField">

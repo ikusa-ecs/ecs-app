@@ -9,8 +9,7 @@ use App\Models\SfInboxItem;
 use App\Models\SfProduct;
 use App\Support\GoogleCalendarSync;
 use App\Support\OfficeScope;
-use App\Support\ProjectDriveFolder;
-use App\Support\ProjectEventCalendar;
+use App\Support\SfCreateConfirm;
 use App\Support\SfInboxOwner;
 use App\Support\SfInboxRegister;
 use App\Support\SfOffice;
@@ -146,26 +145,21 @@ class SfInboxController extends Controller
         $item = SfInboxItem::findOrFail($id);
         $r = SfInboxRegister::register($item, $request->input('office'), Auth::id());
 
-        // マイページと同じく、チェックがあれば押した人の名義でカレンダー・フォルダも作る（2026-12-04 小沼さん）。
-        // ⚠ どちらも失敗しても案件の登録は取り消さない（知らせに一文足すだけ）。
-        $folderUrl = null;
-        if ($r['ok'] && ! empty($r['project_id'])) {
-            if ($request->boolean('with_calendar')) {
-                $r['message'] .= self::calendarAfterRegister((string) $r['project_id']);
-            }
-            if ($request->boolean('with_folder')) {
-                $r['message'] .= self::folderAfterRegister((string) $r['project_id'], $folderUrl);
-            }
+        // マイページと同じく、カレンダー・フォルダにチェックがあれば、作る前の確認の一覧へ（2026-12-21 小沼さん・正本 SfCreateConfirm）。
+        if ($to = self::confirmUrl($request, $r['ok'] ? [(string) ($r['project_id'] ?? '')] : [], 'inbox')) {
+            return redirect($to)->with('status', $r['message']);
         }
 
-        return redirect(self::backUrl($request))->with($r['ok'] ? 'status' : 'error', $r['message'])
-            ->with('folder_url', $folderUrl);
+        return redirect(self::backUrl($request))->with($r['ok'] ? 'status' : 'error', $r['message']);
     }
 
     /** 選んだ商談をまとめて「案件として登録」（受信箱・管理者以上・2026-12-04 小沼さん）。 */
     public function bulkRegister(Request $request)
     {
         $r = self::bulk($request, false);
+        if ($to = self::confirmUrl($request, $r['project_ids'], 'inbox')) {
+            return redirect($to)->with('status', $r['message']);
+        }
 
         return redirect(self::backUrl($request))->with($r['ok'] ? 'status' : 'error', $r['message']);
     }
@@ -174,6 +168,9 @@ class SfInboxController extends Controller
     public function bulkRegisterMine(Request $request)
     {
         $r = self::bulk($request, true);
+        if ($to = self::confirmUrl($request, $r['project_ids'], 'mypage')) {
+            return redirect($to)->with('status', $r['message']);
+        }
 
         return redirect('/mypage')->with($r['ok'] ? 'sf_status' : 'sf_error', $r['message']);
     }
@@ -184,24 +181,25 @@ class SfInboxController extends Controller
      *   ・拠点：カードで選んでいた拠点（office[ID]）。送られて来なければ、マイページは本人の拠点、受信箱は直し・SFの拠点。
      *     それでも決まらない（要確認の）商談は登録しないで理由を出す（推測で東京などに入れない）。
      *   ・マイページからは本人あての商談だけ（他人の商談が混ざっていたら、その件は断る）。
-     *   ・カレンダー・フォルダは、チェックがあれば1件ずつ作る（1件のときと同じ）。
+     *   ・カレンダー・フォルダは、ここでは作らない。チェックがあれば、呼ぶ側が確認の一覧へ送る（2026-12-21・SfCreateConfirm）。
      *
-     * @return array{ok: bool, message: string}
+     * @return array{ok: bool, message: string, project_ids: list<string>}
      */
     private static function bulk(Request $request, bool $mine): array
     {
         $me = Auth::user();
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
         if ($ids === []) {
-            return ['ok' => false, 'message' => '登録する商談を選んでください（カードの左のチェック）。'];
+            return ['ok' => false, 'message' => '登録する商談を選んでください（カードの左のチェック）。', 'project_ids' => []];
         }
         if (count($ids) > 50) {
-            return ['ok' => false, 'message' => '一度に登録できるのは50件までです。'];
+            return ['ok' => false, 'message' => '一度に登録できるのは50件までです。', 'project_ids' => []];
         }
         $offices = (array) $request->input('office', []);
         $myOffice = $me instanceof Person ? trim((string) $me->office) : '';
         $done = [];
         $failed = [];
+        $projectIds = [];
         foreach ($ids as $id) {
             $item = SfInboxItem::find($id);
             $label = '商談ID '.$id;
@@ -229,17 +227,10 @@ class SfInboxController extends Controller
 
                     continue;
                 }
-                $extra = '';
                 if (! empty($r['project_id'])) {
-                    $url = null;
-                    if ($request->boolean('with_calendar')) {
-                        $extra .= self::calendarAfterRegister((string) $r['project_id']);
-                    }
-                    if ($request->boolean('with_folder')) {
-                        $extra .= self::folderAfterRegister((string) $r['project_id'], $url);
-                    }
+                    $projectIds[] = (string) $r['project_id'];
                 }
-                $done[] = $label.'（'.($r['project_id'] ?? '').'）'.$extra;
+                $done[] = $label.'（'.($r['project_id'] ?? '').'）';
             } catch (\Throwable $e) {
                 report($e);
                 $failed[] = $label.'：うまく登録できませんでした（'.$e->getMessage().'）';
@@ -255,7 +246,7 @@ class SfInboxController extends Controller
             $msg .= ' 【できなかった】'.implode('／', $failed);
         }
 
-        return ['ok' => $done !== [], 'message' => $msg];
+        return ['ok' => $done !== [], 'message' => $msg, 'project_ids' => $projectIds];
     }
 
     /** 選んだ商談をまとめて「見送り」（受信箱・管理者以上・2026-12-04 小沼さん）。 */
@@ -382,81 +373,33 @@ class SfInboxController extends Controller
         // 営業担当には必ず本人が入るように、メールで名前が決まらないときは押した本人の名前を渡す（2026-11-20 小沼さん）。
         $r = SfInboxRegister::register($item, $request->input('office'), Auth::id(), (string) (Auth::user()->name ?? ''));
 
-        // 「📅 カレンダーにも入れる」にチェックがあれば、続けてカレンダーにも予定を作る（2026-12-04 小沼さん）。
-        if ($r['ok'] && $request->boolean('with_calendar') && ! empty($r['project_id'])) {
-            $r['message'] .= self::calendarAfterRegister((string) $r['project_id']);
-        }
-        // 「📁 ドライブのフォルダも作る」にチェックがあれば、続けてフォルダも作る（2026-12-04 小沼さん）。
-        $folderUrl = null;
-        if ($r['ok'] && $request->boolean('with_folder') && ! empty($r['project_id'])) {
-            $r['message'] .= self::folderAfterRegister((string) $r['project_id'], $folderUrl);
+        // 「📅 カレンダーにも入れる」「📁 ドライブのフォルダも作る」にチェックがあれば、その場では作らずに
+        // 作る前の確認の一覧へ（2026-12-21 小沼さん・正本 SfCreateConfirm）。
+        if ($to = self::confirmUrl($request, $r['ok'] ? [(string) ($r['project_id'] ?? '')] : [], 'mypage')) {
+            return redirect($to)->with('status', $r['message']);
         }
 
         // 登録できたら、知らせの横に「編集画面を開く」を出せるように案件のIDも渡す（2026-11-20 小沼さん）。
         return redirect('/mypage')->with($r['ok'] ? 'sf_status' : 'sf_error', $r['message'])
             ->with('sf_project_id', $r['ok'] ? ($r['project_id'] ?? null) : null)
-            ->with('sf_folder_url', $folderUrl)
             // うまくいかなかったときは、その商談のカードを開いた状態で出す（マイページのカードは最初は閉じているため）。
             ->with('sf_open_item', $r['ok'] ? null : $item->id);
     }
 
     /**
-     * 登録した直後の、ドライブのフォルダの案内（2026-12-04→12-15 小沼さん）。知らせの後ろに足す一文を返す。中身の正本＝ProjectDriveFolder。
-     * ⚠ ここでは作らない（12/15〜）。作るのは、編集画面で「この場所に、この名前で作ります」を見て「OK」を押したときだけ。
-     * $url には、編集画面の確認の窓を開くURL（#drive-folder）を入れる。もうフォルダがあれば、そのフォルダのURL。
+     * 登録できた案件で「📅 カレンダーにも入れる」「📁 ドライブのフォルダも作る」にチェックがあれば、確認の一覧のURL（無ければ null）。
+     * その場では作らず、一覧で作る予定とフォルダを見てから「OK・作成」で作る（2026-12-21 小沼さん・正本 SfCreateConfirm）。
      */
-    private static function folderAfterRegister(string $projectId, ?string &$url = null): string
+    private static function confirmUrl(Request $request, array $projectIds, string $from): ?string
     {
-        $me = Auth::user();
-        $project = Project::find($projectId);
-        if (! $me instanceof Person || ! $project) {
-            return '';
-        }
-        $have = ProjectDriveFolder::url($project);
-        if ($have) {
-            $url = $have;
-
-            return ' この案件のドライブのフォルダはもうあります。';
-        }
-        if (! GoogleCalendarSync::hasDrive($me)) {
-            return ' フォルダはまだ作っていません：Googleと連携し直すと、案件の編集画面の「📁 ドライブのフォルダを作る」から作れます。';
-        }
-        $url = '/project-form?project='.urlencode((string) $project->id).'#drive-folder';
-
-        return ' 📁 ドライブのフォルダはまだ作っていません。「📁 フォルダを作る」を押すと、場所と名前を見せてから作ります。';
-    }
-
-    /**
-     * 登録した直後にカレンダーにも予定を作る（2026-12-04 小沼さん）。知らせの後ろに足す一文を返す。
-     * ⚠ 失敗しても案件の登録は取り消さない（案件はもうできている）＝あとからマイページの📅で入れ直せる、と伝えるだけ。
-     * ⚠ 同じ日に企業名が同じ予定がもうある（手で作ってあった）ときは、勝手に作らない＝二重にしないため。本人に📅で選んでもらう。
-     */
-    private static function calendarAfterRegister(string $projectId): string
-    {
-        $me = Auth::user();
-        $project = Project::find($projectId);
-        if (! $me instanceof Person || ! $project) {
-            return '';
-        }
-        $later = '（マイページの「営業担当の案件」の📅から入れ直せます）';
-        if (! GoogleCalendarSync::configured() || ! GoogleCalendarLink::whereKey($me->id)->exists()) {
-            return ' カレンダーには入れていません：Googleカレンダーと連携していません'.$later;
-        }
-        try {
-            $res = ProjectEventCalendar::register($me, $project);
-        } catch (\Throwable $e) {
-            report($e);
-
-            return ' カレンダーには入れられませんでした：'.$e->getMessage().$later;
-        }
-        if (! empty($res['ask'])) {
-            return ' カレンダーに同じ日・同じ企業名の予定がもうあったので、新しくは作っていません。つなぐか新しく作るかを📅から選んでください'.$later;
-        }
-        if (($res['failed'] ?? 0) > 0) {
-            return ' カレンダーに入れきれなかった分があります：'.implode('／', $res['errors'] ?? []).$later;
+        $projectIds = array_values(array_filter($projectIds, fn ($id) => $id !== ''));
+        $cal = $request->boolean('with_calendar');
+        $folder = $request->boolean('with_folder');
+        if ($projectIds === [] || (! $cal && ! $folder)) {
+            return null;
         }
 
-        return ' 📅 カレンダーにも入れました。';
+        return SfCreateConfirm::url($projectIds, $cal, $folder, $from);
     }
 
     /** マイページから「見送り」（本人あての商談だけ・2026-11-20）。 */

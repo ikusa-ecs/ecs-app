@@ -132,7 +132,7 @@
         <label><input type="checkbox" name="with_calendar" value="1" checked> 📅 カレンダーにも入れる</label>
       @endif
       @if ($gcal['drive'] ?? false)
-        <label><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る（場所と名前を確かめてから）</label>
+        <label><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る</label><span style="font-size:11.5px;color:var(--muted);">（登録のあと、作る予定とフォルダを一覧で確かめてから作ります）</span>
       @endif
       <span class="si-sub">各カードの左のチェックで選びます。拠点は各カードで選んでいる拠点です（拠点が要確認の商談はできません）。</span>
     </form>
@@ -236,10 +236,10 @@
             {{-- 登録と同時に、押した人の名義でカレンダー・ドライブのフォルダも作る（はじめからチェック・2026-12-04 小沼さん）。
                  連携していない人には📅を、ドライブを許可していない人には📁を出さない（作れないため）。 --}}
             @if ($gcal['calendar'] ?? false)
-              <label title="押した人のGoogle名義で、拠点のイベントカレンダーに予定を作ります"><input type="checkbox" name="with_calendar" value="1" checked> 📅 カレンダーにも入れる</label>
+              <label title="登録のあと、作る予定を一覧で見せます。「OK・作成」を押したら、押した人のGoogle名義で拠点のイベントカレンダーに作ります"><input type="checkbox" name="with_calendar" value="1" checked> 📅 カレンダーにも入れる</label>
             @endif
             @if ($gcal['drive'] ?? false)
-              <label title="登録のあと「📁 フォルダを作る」を押すと、作る場所と名前を見せます。OKを押したら、押した人のGoogle名義で作ります（12/15〜）"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る（場所と名前を確かめてから）</label>
+              <label title="登録のあと、作る場所と名前を一覧で見せます。「OK・作成」を押したら、押した人のGoogle名義で作ります"><input type="checkbox" name="with_folder" value="1" checked> 📁 ドライブのフォルダも作る</label><span style="font-size:11.5px;color:var(--muted);">（登録のあと、作る予定とフォルダを一覧で確かめてから作ります）</span>
             @elseif ($gcal['configured'] ?? false)
               <a class="si-dim" href="/google-calendar/connect?back={{ urlencode('/sf-inbox') }}">📁 フォルダも作るには、Googleと連携し直してください</a>
             @endif
