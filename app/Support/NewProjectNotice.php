@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Content;
 use App\Models\Project;
+use App\Models\Setting;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  *
  * 新しく案件が登録されたら、チャットワークの「新しい案件」の部屋に1通送る。
  * 小沼さんの決め：**全部知らせる・メンションは「追加案件」のときだけ**（2026-12-17）。
- * 「新しい案件（全部）」の部屋を決めたら：いつもの部屋＝追加案件だけ／全部の部屋＝全部（メンションなし）（2026-12-21）。
+ * 「新しい案件（全部）」の部屋を決めたら：いつもの部屋＝追加案件だけ＋夕方18時に通常案件のまとめ1通／全部の部屋＝全部を1件ずつ（メンションなし）（2026-12-21）。
  *
  * 送るとき：人が1件ずつ登録したとき＝案件登録（複製・「同じ内容で次の日程」も含む）と、Salesforce受信箱からの登録。
  * 送らないとき：
@@ -70,6 +71,9 @@ final class NewProjectNotice
         // 全部の部屋があるときは、いつもの部屋には「追加案件」だけ送る（ほかの人は追加案件だけ見えればよい）。
         if ($room !== '' && ($allRoom === '' || self::shouldMention($project))) {
             $client->postMessage($room, $text);
+        } elseif ($room !== '') {
+            // 通常案件は、いつもの部屋には夕方18時の「今日のまとめ」で1回だけ出す（2026-12-21 小沼さん「まとめては連絡部屋」）。
+            self::queueDigest($project, $extraDays, $lastDate);
         }
         // 全部の部屋には、通常案件も追加案件も送る。だれも呼ばない（見張り用）。
         if ($allRoom !== '') {
@@ -125,6 +129,57 @@ final class NewProjectNotice
         $lines[] = url('/project-form?project='.urlencode((string) $project->id));
 
         return '[info][title]🆕 新しい案件が登録されました（'.$office.'）[/title]'.implode("\n", $lines).'[/info]';
+    }
+
+    /** まとめ待ちの案件を覚えておく settings のキー（JSONの並び）。 */
+    public const DIGEST_KEY = 'new_project_digest';
+
+    /** 通常案件を「今日のまとめ」に入れる。 */
+    private static function queueDigest(Project $project, int $extraDays, ?string $lastDate): void
+    {
+        $list = json_decode((string) Setting::get(self::DIGEST_KEY, '[]'), true) ?: [];
+        $list[] = ['id' => (string) $project->id, 'extra' => $extraDays, 'last' => $lastDate];
+        Setting::put(self::DIGEST_KEY, json_encode($list, JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * 夕方18時：その日に登録された通常案件を、いつもの「新しい案件」の部屋へ1通にまとめて送る（2026-12-21 小沼さん）。
+     * 0件なら送らない。消えた案件・キャンセルになった案件は入れない。送れなかったら次の回にもう一度。
+     *
+     * @return int まとめに入れた件数（送れなかったら0）
+     */
+    public static function sendDigest(): int
+    {
+        $list = json_decode((string) Setting::get(self::DIGEST_KEY, '[]'), true) ?: [];
+        if ($list === []) {
+            return 0;
+        }
+        $room = ChatworkRooms::for(ChatworkRooms::NEW_PROJECT);
+        $client = new ChatworkClient;
+        if ($room === '' || ! $client->hasToken()) {
+            return 0;
+        }
+        $master = Content::query()->pluck('content_name', 'id');
+        $projects = Project::query()->whereIn('id', array_column($list, 'id'))->get()->keyBy('id');
+        $lines = [];
+        foreach ($list as $item) {
+            $p = $projects->get($item['id']);
+            if ($p === null || (bool) ($p->is_cancelled ?? false)) {
+                continue;
+            }
+            $content = ProjectContentName::of($p, $master, '');
+            $lines[] = '・'.(trim((string) $p->office) ?: '拠点未設定').'　'
+                .self::dateText($p->start_date, (int) ($item['extra'] ?? 0), $item['last'] ?? null).'　'
+                .((string) $p->project_name ?: ($content !== '' ? $content : '（案件名未入力）'))
+                .(trim((string) $p->client) !== '' ? '　'.ClientName::withSama(ProjectFieldLabels::display('client', $p->client)) : '')
+                ."\n　".url('/project-form?project='.urlencode((string) $p->id));
+        }
+        if ($lines !== []) {
+            $client->postMessage($room, '[info][title]🗓 今日登録された案件（通常案件 '.count($lines).'件）[/title]'.implode("\n", $lines).'[/info]');
+        }
+        Setting::put(self::DIGEST_KEY, '[]');
+
+        return count($lines);
     }
 
     /** 2026/12/20（日）／連日なら 2026/12/20（日）〜12/22（火）（3日間）／空なら「未定」。 */

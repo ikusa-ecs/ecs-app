@@ -96,6 +96,10 @@ Artisan::command('paper-stock:alert', function () {
 Schedule::call(fn () => PaperStockAlert::run())
     ->weekdays()->at('09:00')->timezone('Asia/Tokyo')->name('paper-stock-alert');
 
+// 新しい案件の「今日のまとめ」（2026-12-21 小沼さん）。「新しい案件（全部）」の部屋を決めたときだけ、通常案件がたまる。0件なら送らない。正本＝NewProjectNotice::sendDigest
+Schedule::call(fn () => \App\Support\NewProjectNotice::sendDigest())
+    ->dailyAt('18:00')->timezone('Asia/Tokyo')->name('new-project-digest');
+
 // ──────────────────────────────────────────────────────────────────────
 // SFの商談を読んで受信箱に入れる（2026-11-20 MTG決定＝ECSが5〜10分おきに自動で読みに行く）。正本＝App\Support\SfPull。
 // ⚠ 受信箱に入れるだけ＝案件は作らない。鍵（SF_URL ほか）が入るまでは何もしないで終わる。

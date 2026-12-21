@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\SfInboxItem;
 use App\Support\ChatworkMentions;
 use App\Support\ChatworkRooms;
+use App\Support\NewProjectNotice;
 use App\Support\SfInboxRegister;
 use App\Support\SfInboxSample;
 use Database\Factories\PersonFactory;
@@ -143,6 +144,38 @@ class NewProjectNoticeTest extends TestCase
         foreach ($to('777') as $r) {
             $this->assertStringNotContainsString('[To:', $r['body'], '全部の部屋はだれも呼ばない');
         }
+    }
+
+    /** 通常案件は夕方のまとめでいつもの部屋へ1通。0件なら送らない・送ったら空になる（2026-12-21 小沼さん）。 */
+    public function test_digest_sends_normal_projects_to_main_room(): void
+    {
+        ChatworkRooms::save([ChatworkRooms::NEW_PROJECT => '999', ChatworkRooms::NEW_PROJECT_ALL => '777']);
+        $this->register(now('Asia/Tokyo')->addDays(10)->toDateString(), '水合戦', '通常案件');
+        $this->register(now('Asia/Tokyo')->addDays(11)->toDateString(), 'チャンバラ合戦', '追加案件');
+        $this->register(now('Asia/Tokyo')->addDays(12)->toDateString(), '謎解き', '通常案件');
+        $before = count($this->sent());
+
+        $this->assertSame(2, NewProjectNotice::sendDigest());
+        $sent = $this->sent();
+        $this->assertCount($before + 1, $sent);
+        $last = end($sent);
+        $this->assertStringContainsString('/rooms/999/', $last->url());
+        $this->assertStringContainsString('通常案件 2件', $last['body']);
+        $this->assertStringContainsString('水合戦', $last['body']);
+        $this->assertStringNotContainsString('チャンバラ合戦', $last['body'], '追加案件はもう届いているので入れない');
+        $this->assertStringNotContainsString('[To:', $last['body']);
+
+        $this->assertSame(0, NewProjectNotice::sendDigest(), '送ったら空');
+        $this->assertCount($before + 1, $this->sent());
+    }
+
+    /** 全部の部屋を決めていなければ、まとめはたまらない（今までどおり1件ずつ）。 */
+    public function test_no_digest_without_all_room(): void
+    {
+        ChatworkRooms::save([ChatworkRooms::NEW_PROJECT => '999']);
+        $this->register(now('Asia/Tokyo')->addDays(10)->toDateString(), '水合戦', '通常案件');
+        $this->assertSame(0, NewProjectNotice::sendDigest());
+        $this->assertCount(1, $this->sent());
     }
 
     /** 全部の部屋だけ決めて、いつもの部屋が空でも、全部の部屋には届く。同じ番号なら1通だけ。 */
