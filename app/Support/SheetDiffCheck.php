@@ -176,6 +176,8 @@ class SheetDiffCheck
             $item = ['kind' => 'changed'] + $base;
             // ECSが正の日の「空欄だけ埋める」案件（2026-12-21）。区分は必ず B（人が見てチェックしたときだけ入る）。
             $item['ecsFill'] = ! empty($r['ecsFill']);
+            // 今日〜ECSが正の前の日＝スタッフはECSが正（足すだけ・2026-12-21）。
+            $item['staffOnly'] = ! empty($r['staffOnly']);
             $item['remembered'] = ! empty($m['remembered']);
             $item['bell'] = ! $item['remembered'] && ! empty($m['changedSince']);
             foreach ($r['diff']['changes'] ?? [] as $ch) {

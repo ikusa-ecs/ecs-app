@@ -122,6 +122,25 @@ final class EcsMaster
         return $date >= $from;
     }
 
+    /**
+     * 「今日から、ECSが正の日の前の日まで」（東京は 今日〜1/31）か＝スタッフはECSが正の日（2026-12-21 小沼さん）。
+     *   ・ECSで保存したら、表の空いているマスだけ埋めて、スタッフはECSのとおりに書く（SheetWriteBack の blanks）
+     *   ・表→ECSの取込では、スタッフは「足すだけ」（ECSのアサインを消さない・役割も備考も変えない）。案件の欄は今までどおり入る
+     *     （小沼さん「アサインはECSですでにしてるからECSを正としてほしい」「足すだけにする」）
+     * ⚠ 書き戻し・下見・取込はみなここを見る（範囲がずれないように1か所）。拠点は東北も東京として見る（OfficeScope::groupOf）。
+     * 今日＝日本時間。今日より前・ECSが正の日から先・ECSが正の日が無い拠点は false。
+     */
+    public static function staffOnly(?string $office, ?string $date): bool
+    {
+        $group = OfficeScope::groupOf($office);
+        $from = self::from($group);
+        if ($from === null || ! is_string($date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            return false;
+        }
+
+        return $date < $from && $date >= \Illuminate\Support\Carbon::now('Asia/Tokyo')->format('Y-m-d');
+    }
+
     /** 画面・知らせに出す言い方（例「2月1日以降」）。 */
     public static function label(string $office): string
     {

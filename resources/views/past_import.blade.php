@@ -536,7 +536,7 @@
 
     var okCount = 0, ngCount = 0, skipCount = 0, peopleCount = 0, cxlCount = 0;
     var newCount = 0, chgCount = 0, sameCount = 0, othCount = 0, ambCount = 0, ecsmCount = 0;
-    var ecsFillCount = 0, ecsFillReady = 0;
+    var ecsFillCount = 0, ecsFillReady = 0, staffOnlyCount = 0;
     rows.forEach(function (r) {
       // 他の拠点の案件（2026-11-16）。取り込まないので、ECSとの違いにも数えない。
       // ⚠ 判定はサーバー（otherOffice・取込と同じ）。ここで判定し直さない。
@@ -546,6 +546,7 @@
       // ⚠ ECSにある案件は「空欄だけ埋める」（r.ecsFill・2026-12-21）＝ふつうの行と同じに数える
       //   （サーバーの diff はもう「埋まる欄＋足す人」だけ。何も無ければ same＝はじめから外れる）。
       if (r.ecsMaster && !r.ecsFill) { ecsmCount++; return; }
+      if (r.staffOnly && !r._skip) { staffOnlyCount++; }   // 今日〜ECSが正の前の日（2026-12-21）
       if (r.ecsFill) {
         ecsFillCount++;
         if (r.diff && r.diff.kind === 'changed') { ecsFillReady++; }
@@ -650,6 +651,11 @@
         + 'スタッフは、ECSにまだいない人だけ足します（外さない・役割も変えない）。'
         + (ecsFillReady > 0 ? '' : '<br>いまは埋める欄も足す人もありません。')
         + '</div>';
+    }
+    // 今日〜ECSが正の前の日（2026-12-21 小沼さん「足すだけにする」）。案件の欄は今までどおり入る。
+    if (staffOnlyCount > 0) {
+      w += '<div class="pj-flash"><b>スタッフはECSが正（足すだけ）の案件 ' + staffOnlyCount + '件</b>'
+        + '<br>今日からECSが正の日の前までの案件は、表にいてECSにまだいない人だけ足します（ECSの人は外さない・役割も変えない）。</div>';
     }
     if (ambCount > 0) {
       w += '<div class="pj-flash warn"><b>どの拠点の案件か決められない ' + ambCount + '件があります。</b>'

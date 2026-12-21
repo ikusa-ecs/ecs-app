@@ -25,7 +25,9 @@ use Illuminate\Support\Facades\Log;
  *      無ければ空き箱に「ECSから作成」で書く＝朝チェックの「ECSにだけある案件」と同じ書き方）。
  *
  * 【送らないもの】
- *   ・東京（EcsMaster に日付がある拠点）の「ECSが正」の日より前の案件・ほかの拠点の案件
+ *   ・今日より前の案件・ほかの拠点（EcsMaster に日付が無い大阪・名古屋など）の案件
+ *     ⚠ 今日から「ECSが正」の前の日まで（東京は1/31まで）は「表の空いているマスだけ埋める」（blanks）で送る
+ *       （2026-12-21 小沼さん）。頼みの名前も別（ACTION_BLANKS）＝古いGASが上書きしないように。
  *   ・キャンセルの案件（朝チェックの ecs-only・ecs-to-sheet と同じ＝キャンセルは表に書かない。
  *     表のキャンセルの印は人が付ける）・他の拠点に巻き取られた案件
  *   ・拠点のGASのURL（設定 sheet_gas_url:東京）か合言葉（ECS_SHEET_SYNC_TOKEN）が無いとき
@@ -49,8 +51,21 @@ class SheetWriteBack
         'location', 'note', 'office', 'is_cancelled',
     ];
 
-    /** GASへ頼むときの頼みの名前（GAS側の doPost と合わせる）。 */
+    /** GASへ頼むときの頼みの名前（GAS側の doPost と合わせる）。ECSが正の日（2月以降）＝表をECSの値で書き直す。 */
     public const ACTION = 'writeProjects';
+
+    /**
+     * 今日から「ECSが正」の前の日まで（12/21〜1/31）の案件＝表の空いているマスだけ埋める頼み（2026-12-21 小沼さん
+     * 「今日以降のやつでアサイン表は空白でECSに入ってるものは入れられる？」）。スタッフはECSが正（2月以降と同じ）。
+     * ⚠ わざと別の頼みの名前にしている：まだ古いGAS（mode を知らない）は writeProjects なら表を上書きしてしまうが、
+     *   この名前なら「知らない頼みです」で断る（ECSはログに残すだけ）＝1月までの表の値を上書きする事故が起きない。
+     */
+    public const ACTION_BLANKS = 'writeProjectsBlanks';
+
+    /** 1件ごとの書き方（GASは mode が無ければ ecs とみなす）。 */
+    public const MODE_ECS = 'ecs';
+
+    public const MODE_BLANKS = 'blanks';
 
     /** 返事を待つ秒数（GASはすぐ「受け付けた」と返す作り）。 */
     public const TIMEOUT = 10;
@@ -129,16 +144,19 @@ class SheetWriteBack
             return;
         }
         try {
-            $byOffice = [];
+            $byOffice = [];   // 拠点 => 書き方 => 案件
             foreach (Project::whereIn('id', $ids)->get() as $p) {
-                $office = self::officeFor($p);
-                if ($office === null) {
+                $target = self::targetFor($p);
+                if ($target === null) {
                     continue;
                 }
-                $byOffice[$office][] = self::itemFor($p, $office);
+                [$office, $mode] = $target;
+                $byOffice[$office][$mode][] = self::itemFor($p, $office) + ['mode' => $mode];
             }
-            foreach ($byOffice as $office => $items) {
-                $this->send($office, $items);
+            foreach ($byOffice as $office => $modes) {
+                foreach ($modes as $mode => $items) {
+                    $this->send($office, $items, $mode === self::MODE_BLANKS ? self::ACTION_BLANKS : self::ACTION);
+                }
             }
         } catch (\Throwable $e) {
             Log::warning('sheet write-back failed', ['ids' => $ids, 'error' => $e->getMessage()]);
@@ -153,18 +171,37 @@ class SheetWriteBack
      */
     public static function officeFor(Project $p): ?string
     {
+        return self::targetFor($p)[0] ?? null;
+    }
+
+    /**
+     * [表に書く拠点, 書き方]（書かない案件は null）。
+     *   ・ECSが正の日（東京は2/1）から先 … ecs（表をECSの値で書き直す）
+     *   ・今日（日本時間・送るとき）から、その前の日まで … blanks（表の空いているマスだけ埋める・スタッフはECSが正）
+     *   ・今日より前・キャンセル・巻き取られた案件・ECSが正の日が無い拠点（大阪・名古屋など） … 書かない
+     */
+    public static function targetFor(Project $p): ?array
+    {
         if ($p->is_cancelled) {
             return null;
         }
         $office = OfficeScope::groupOf($p->office);
         $date = optional($p->start_date)->format('Y-m-d');
-        if (! EcsMaster::applies($office, $date)) {
+        $from = EcsMaster::from($office);
+        if ($from === null || $date === null) {
+            return null;
+        }
+        if (EcsMaster::applies($office, $date)) {
+            $mode = self::MODE_ECS;
+        } elseif (EcsMaster::staffOnly($office, $date)) {   // 今日〜ECSが正の前の日（取込の「スタッフは足すだけ」と同じ範囲）
+            $mode = self::MODE_BLANKS;
+        } else {
             return null;
         }
         // 他の拠点に巻き取られた案件は、相手の拠点が運営する＝この拠点の表に書く案件ではない。
         $takenOver = $p->shares()->where('kind', '巻き取り')->whereNotIn('office', OfficeScope::members($office))->exists();
 
-        return $takenOver ? null : $office;
+        return $takenOver ? null : [$office, $mode];
     }
 
     /** GASへ送る1件ぶん。 */
@@ -226,7 +263,7 @@ class SheetWriteBack
     }
 
     /** 拠点のGASへ1回で送る。 */
-    private function send(string $office, array $items): void
+    private function send(string $office, array $items, string $action = self::ACTION): void
     {
         $url = SheetDiffCheck::gasUrl($office);
         if ($url === '' || ! SheetDiffCheck::isGasUrl($url)) {
@@ -236,7 +273,7 @@ class SheetWriteBack
         try {
             $res = Http::timeout(self::TIMEOUT)->asJson()->post($url, [
                 'token' => (string) config('ecs.sheet_sync_token'),
-                'action' => self::ACTION,
+                'action' => $action,
                 'office' => $office,
                 'items' => $items,
             ]);

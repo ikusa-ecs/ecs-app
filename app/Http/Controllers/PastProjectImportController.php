@@ -633,6 +633,7 @@ class PastProjectImportController extends Controller
             //   画面用にここで作り直さない（作り直すと「変化なし」と出たのに書き換わる事故になる）。
             $diff = ['kind' => 'new', 'changes' => [], 'people' => ['add' => [], 'remove' => [], 'role' => []]];
             $memo = null;
+            $staffOnly = false;
             $willCancel = false;
             // この日から先はECSが正（2026-12-16 小沼さん決定・正本＝EcsMaster。取込と同じ判定）。
             $ecsMaster = ! $info['errors'] && EcsMaster::applies($office, (string) $info['date']);
@@ -651,7 +652,9 @@ class PastProjectImportController extends Controller
                     $kept = EcsMaster::fillBlanks($target, $kept);
                     $diffDate = optional($target->start_date)->format('Y-m-d') ?? $info['date'];
                 }
-                $diff = SheetDiff::forCase($kept, $target, $assignments, $diffDate, $ecsFill || ! empty($edit['addOnly']));
+                // 今日〜ECSが正の前の日は、スタッフはECSが正＝足すだけ（2026-12-21 小沼さん・正本＝EcsMaster::staffOnly。取込と同じ判定）。
+                $staffOnly = EcsMaster::staffOnly($office, (string) $info['date']);
+                $diff = SheetDiff::forCase($kept, $target, $assignments, $diffDate, $ecsFill || $staffOnly || ! empty($edit['addOnly']));
                 // この取込でECSの案件がキャンセルになるか（2026-11-16）。すでにキャンセルの案件は出さない
                 // （毎朝「キャンセルになります」と出続けないように）。
                 $willCancel = ($kept['is_cancelled'] ?? false) === true && ! ($target && $target->is_cancelled);
@@ -681,6 +684,9 @@ class PastProjectImportController extends Controller
                 // ECSが正の案件で「空欄だけ埋める」で取り込める（ECSにある案件・人が押した取込だけ・2026-12-21）。
                 // diff はもう「埋まる欄＋足す人」だけ＝何も無ければ same。
                 'ecsFill' => $ecsFill,
+                // 今日〜ECSが正の前の日（東京は1/31まで）＝スタッフはECSが正で、足すだけ（2026-12-21 小沼さん）。
+                'staffOnly' => $staffOnly,
+                'staffOnlyNote' => $staffOnly ? 'スタッフはECSが正（足すだけ）' : '',
                 // 「この件は取り込まない」に印を付けたかどうか（確かめ直しても印が消えないように返す）。
                 // どの拠点か決められない案件は、人がチェックを入れる（takeOther）まで取り込まない。
                 'skip' => ! empty($edit['skip']) || ($ecsMaster && ! $ecsFill)
@@ -1381,7 +1387,9 @@ class PastProjectImportController extends Controller
             $isFuture = $mode === self::MODE_FUTURE;
             // 「人を足すだけ」＝消さない・今いる人の行は書き換えない（2026-12-16 小沼さん）。
             // ECSが正の日の「空欄だけ埋める」も、人は足すだけ（2026-12-21 小沼さん「ECSにいない人だけ足す」）。
-            $addOnly = ! empty($edit['addOnly']) || $ecsFill;
+            // 今日〜ECSが正の前の日も、人は足すだけ（2026-12-21 小沼さん「足すだけにする」・正本＝EcsMaster::staffOnly。下見と同じ判定）。
+            //   毎朝の自動取込もここを通る＝表への書き込みが遅れた・古い表を取り込んだときに、ECSのアサインが消えない。
+            $addOnly = ! empty($edit['addOnly']) || $ecsFill || EcsMaster::staffOnly($office, (string) $info['date']);
 
             // ECSの案件IDをアサイン表へ書き戻すための目印（2026-09-15 baba要望）。
             // 「どの列の案件が、ECSのどのIDになったか」をここで拾って、あとで受信箱に残す。

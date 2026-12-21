@@ -34,6 +34,14 @@ class SheetWriteBackTest extends TestCase
     {
         parent::setUp();
         config(['ecs.sheet_write_back' => true]);
+        // 「今日」を決め打ち（今日から1/31までは空欄うめ・2/1からはECSが正）。
+        \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2026-12-21 10:00', 'Asia/Tokyo'));
+    }
+
+    protected function tearDown(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow();
+        parent::tearDown();
     }
 
     /** 合言葉とURLを入れて、見張りを動かす（案件を作ったあとに呼ぶ＝作ったときの分は送らない）。 */
@@ -101,9 +109,9 @@ class SheetWriteBackTest extends TestCase
         Http::assertSent(fn (HttpRequest $r) => ($r['items'][0]['fields']['運営人数'] ?? null) === '');
     }
 
-    public function test_1月の案件やほかの拠点やキャンセルは送らない(): void
+    public function test_昨日の案件やほかの拠点やキャンセルは送らない(): void
     {
-        $jan = $this->project(['id' => 'P-2027-0001', 'start_date' => '2027-01-31']);
+        $jan = $this->project(['id' => 'P-2027-0001', 'start_date' => '2026-12-20']);
         $osaka = $this->project(['id' => 'P-2027-0002', 'office' => '大阪']);
         $nagoya = $this->project(['id' => 'P-2027-0003', 'office' => '名古屋']);
         $cancel = $this->project(['id' => 'P-2027-0004']);
@@ -180,7 +188,7 @@ class SheetWriteBackTest extends TestCase
     public function test_東北の2月以降の案件も東京の表へ送る(): void
     {
         $tohoku = $this->project(['id' => 'P-2027-0201', 'office' => '東北']);
-        $tohokuJan = $this->project(['id' => 'P-2027-0202', 'office' => '東北', 'start_date' => '2027-01-20']);
+        $tohokuJan = $this->project(['id' => 'P-2027-0202', 'office' => '東北', 'start_date' => '2026-12-01']);   // 過去
         $this->turnOn();
         Http::fake([self::GAS => Http::response(['ok' => true])]);
 
@@ -191,6 +199,32 @@ class SheetWriteBackTest extends TestCase
         Http::assertSentCount(1);
         Http::assertSent(fn (HttpRequest $r) => $r->url() === self::GAS && $r['office'] === '東京'
             && array_column($r['items'], 'id') === ['P-2027-0201']);
+    }
+
+    /** 境目：昨日＝送らない・今日＝空欄うめ・1/31＝空欄うめ・2/1＝ECSが正。空欄うめは別の頼みの名前で別に送る。 */
+    public function test_今日から1月までは空欄うめで別の頼みとして送る(): void
+    {
+        $y = $this->project(['id' => 'P-2026-0901', 'start_date' => '2026-12-20']);
+        $t = $this->project(['id' => 'P-2026-0902', 'start_date' => '2026-12-21']);
+        $j = $this->project(['id' => 'P-2027-0031', 'start_date' => '2027-01-31', 'office' => '東北']);
+        $f = $this->project(['id' => 'P-2027-0201', 'start_date' => '2027-02-01']);
+        $c = $this->project(['id' => 'P-2027-0032', 'start_date' => '2027-01-10']);
+        $this->turnOn();
+        Http::fake([self::GAS => Http::response(['ok' => true])]);
+
+        foreach ([$y, $t, $j, $f] as $p) {
+            $p->update(['note' => 'a']);
+        }
+        $c->update(['is_cancelled' => true]);
+        $this->endOfRequest();
+
+        Http::assertSentCount(2);
+        Http::assertSent(fn (HttpRequest $r) => $r['action'] === SheetWriteBack::ACTION_BLANKS && $r['office'] === '東京'
+            && array_column($r['items'], 'id') === ['P-2026-0902', 'P-2027-0031']
+            && array_unique(array_column($r['items'], 'mode')) === ['blanks']
+            && $r['items'][0]['tab'] === '202612');
+        Http::assertSent(fn (HttpRequest $r) => $r['action'] === SheetWriteBack::ACTION
+            && array_column($r['items'], 'id') === ['P-2027-0201'] && $r['items'][0]['mode'] === 'ecs');
     }
 
     /** 表の備考から外す印（取込・下見・差分・空欄うめの共通の入口 noteWithMarks が使う）。 */
