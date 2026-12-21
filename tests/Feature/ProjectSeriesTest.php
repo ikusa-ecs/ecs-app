@@ -231,7 +231,7 @@ class ProjectSeriesTest extends TestCase
     {
         $me = $this->manager();
         $d = Carbon::today()->addDays(30);
-        $p = ProjectFactory::new()->create(['id' => 'P-9001', 'start_date' => $d->format('Y-m-d'), 'office' => '東京', 'date_type' => '本番']);
+        $p = ProjectFactory::new()->create(['id' => 'P-9001', 'start_date' => $d->format('Y-m-d'), 'office' => '東京', 'date_type' => '本番', 'status' => '確定', 'stay_pre_meet_time' => '18:00']);
         $staff = PersonFactory::new()->create(['id' => 'S-901', 'office' => '東京']);
         \App\Models\Assignment::create(['project_id' => 'P-9001', 'staff_id' => 'S-901', 'role' => 'S', 'date' => $d->format('Y-m-d'), 'status' => '確定']);
 
@@ -253,6 +253,12 @@ class ProjectSeriesTest extends TestCase
         $this->assertCount(2, $rest, '足した2日ぶんができていない');
         $this->assertSame(0, \App\Models\Assignment::whereIn('project_id', $rest->pluck('id'))->count(), 'スタッフはコピーしない');
         $this->assertSame(1, \App\Models\Assignment::where('project_id', 'P-9001')->count(), '元の案件の人はそのまま');
+        $this->assertTrue($rest->every(fn (Project $x) => $x->status === '未着手'), '元の案件の「確定」を写さない');
+        $this->assertSame('確定', $p->fresh()->status);
+
+        // 前泊の集合時間が編集画面に渡る（開き直しても消えない）。
+        $p->fresh()->update(['stay_pre_meet_time' => '18:00']);
+        $this->actingAsPerson($me)->get('/project-form?project=P-9001')->assertOk()->assertSee('"stay_pre_meet_time":"18:00"', false);
 
         // 同じ日をもう一度足しても増えない。2日目を開いて足しても1日目に結ぶ。
         $post([$d->copy()->addDay()->format('Y-m-d')]);

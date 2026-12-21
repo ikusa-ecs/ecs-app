@@ -461,6 +461,8 @@ class ProjectController extends Controller
                     'location' => $p->location,
                     'is_outdoor' => $p->is_outdoor,   // true=屋外 / false=屋内 / null=未設定
                     'lodging' => $p->lodging,
+                    // 前泊の集合時間。渡していなかったので、開き直すと空になり、もう一度保存すると消えていた（2026-12-21 見直しで発見）。
+                    'stay_pre_meet_time' => $p->stay_pre_meet_time,
                     // 3択（自動/数える/数えない）は画面のラジオに合わせて文字で渡す。
                     'count_as_event' => $p->count_as_event === null ? 'auto' : ($p->count_as_event ? 'yes' : 'no'),
                     'assembly_type' => $p->assembly_type,
@@ -1025,7 +1027,9 @@ class ProjectController extends Controller
             if (($editing->date_type ?: '本番') === '本番') {
                 $rootId = (string) ($editing->parent_project_id ?: $id);
                 $created = [];
-                $extra = $this->createSeriesDays($request, $rootId, $attributes, $created);
+                // 状態は元の案件から写さない（「確定」が写ると、足した日がアサインの必要な案件に出てこない）。
+                $dayAttrs = ['status' => $publish ? '未着手' : '下書き'] + $attributes;
+                $extra = $this->createSeriesDays($request, $rootId, $dayAttrs, $created);
                 if ($extra > 0) {
                     $message .= " 連日イベントとして、ほかに {$extra} 日ぶんの案件を足しました（スタッフはまだ決まっていません）。";
                     foreach ($created as $day) {
