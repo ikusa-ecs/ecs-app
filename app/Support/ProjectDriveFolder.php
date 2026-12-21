@@ -415,7 +415,7 @@ final class ProjectDriveFolder
     }
 
     /**
-     * 案件のコンテンツに合う行。コンテンツを並び順に見て、名前＝「サービス」か、略称（コンテンツ台帳）＝「略称」の最初の行。
+     * 案件のコンテンツに合う行。コンテンツを並び順に見て、マスタで決めた行（drive_service）→ 無ければ名前＝「サービス」か略称＝「略称」の最初の行（rowFor）。
      *
      * @param  list<array<string, string>>  $rows
      * @return array<string, string>|null
@@ -424,16 +424,56 @@ final class ProjectDriveFolder
     {
         $names = ProjectContentName::names($project);
         $shorts = ContentShortName::map($names);
+        $services = self::serviceMap($names);
         foreach ($names as $n) {
-            $short = trim((string) ($shorts[$n] ?? ''));
-            foreach ($rows as $r) {
-                if ($r[self::COL_SERVICE] === trim($n) || ($short !== '' && ($r[self::COL_SHORT] ?? '') === $short)) {
-                    return $r;
-                }
+            $n = trim((string) $n);
+            $row = self::rowFor($n, (string) ($shorts[$n] ?? ''), (string) ($services[$n] ?? ''), $rows);
+            if ($row) {
+                return $row;
             }
         }
 
         return null;
+    }
+
+    /**
+     * コンテンツ1つ → 表の行。マスタで「表のこの行」と決めてあれば（drive_service）その行だけを見る（2026-12-21 小沼さん）。
+     * 決めていなければ今までどおり＝名前＝「サービス」か、略称＝「略称」の最初の行。
+     */
+    public static function rowFor(string $name, string $short, string $service, array $rows): ?array
+    {
+        $name = trim($name);
+        $short = trim($short);
+        $service = trim($service);
+        if ($service !== '') {
+            foreach ($rows as $r) {
+                if (($r[self::COL_SERVICE] ?? '') === $service) {
+                    return $r;
+                }
+            }
+
+            return null;
+        }
+        foreach ($rows as $r) {
+            if (($r[self::COL_SERVICE] ?? '') === $name || ($short !== '' && ($r[self::COL_SHORT] ?? '') === $short)) {
+                return $r;
+            }
+        }
+
+        return null;
+    }
+
+    /** コンテンツ名 → マスタで決めた表の行の名前（drive_service）。決めていないものは入らない。 */
+    public static function serviceMap(array $names): array
+    {
+        $names = array_values(array_filter(array_map(fn ($n) => trim((string) $n), $names), fn ($n) => $n !== ''));
+        if ($names === [] || ! \Illuminate\Support\Facades\Schema::hasColumn('contents', 'drive_service')) {
+            return [];
+        }
+
+        return \App\Models\Content::whereIn('content_name', $names)
+            ->whereNotNull('drive_service')->where('drive_service', '!=', '')
+            ->pluck('drive_service', 'content_name')->all();
     }
 
     /** ファイルのURL（/d/{ID}/ か ?id={ID}）からIDを取り出す。 */

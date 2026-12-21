@@ -233,6 +233,59 @@ class ProjectDriveFolderTest extends TestCase
         $this->assertSame('270129_捜査型（表での名前）_OFS様_八重', $this->calls('folder')[0][1]);
     }
 
+    /**
+     * マスタで「表のこの行」と決めておけば、名前も略称もちがう行でも作れる（2026-12-21 小沼さん・79個つながっていなかった）。
+     * 決めた行が表に無ければ作らない（名前でたまたま合う別の行には行かない）。
+     */
+    public function test_マスタで表の行を決めておけば名前がちがっても作れる(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        Content::whereKey('CT-9001')->update(['drive_service' => 'リアル探偵_捜査（表の名前）']);
+        $this->g['rows'] = [$this->row('捜査型謎解き', 'ちがう'), $this->row('リアル探偵_捜査（表の名前）', '探偵')];
+        $this->fakeGoogle();
+
+        $res = ProjectDriveFolder::create($me, $p);
+        $this->assertTrue($res['ok']);
+        $this->assertSame('270129_リアル探偵_捜査（表の名前）_OFS様_八重', $this->calls('folder')[0][1], '名前が同じ行より、決めた行が先');
+
+        $rows = [['サービス' => '捜査型謎解き', '略称' => '捜査']];
+        $this->assertNull(ProjectDriveFolder::rowFor('捜査型謎解き', '捜査', '表に無い行', $rows), '決めた行が無ければ、名前で合う行にも行かない');
+        $this->assertSame('捜査型謎解き', ProjectDriveFolder::rowFor('捜査型謎解き', '', '', $rows)['サービス'] ?? null, '決めていなければ今までどおり');
+    }
+
+    public function test_つなぎの画面_表を読んで状態を出し_管理者が保存できる_社員は保存できない(): void
+    {
+        $me = $this->me(true, ['permission' => 'manager']);
+        $this->project();
+        Content::firstOrCreate(['id' => 'CT-9002'], ['content_name' => '消えた資料', 'short_name' => 'リア探', 'is_physical' => false, 'active' => true]);
+        $this->g['rows'] = [$this->row(), $this->row('リアル探偵_消えた資料', '探偵')];
+        $this->fakeGoogle();
+
+        $this->actingAsPerson($me)->get('/masters/drive-map')->assertOk()
+            ->assertSee('✖ つながらない')->assertSee('✅ 捜査型謎解き')
+            ->assertSee('<option value="リアル探偵_消えた資料"', false);
+
+        $this->actingAsPerson($me)->post('/masters/drive-map', ['rows' => ['CT-9002' => 'リアル探偵_消えた資料', 'CT-9001' => '']])
+            ->assertRedirect('/masters/drive-map');
+        $this->assertSame('リアル探偵_消えた資料', Content::find('CT-9002')->drive_service);
+        $this->assertNull(Content::find('CT-9001')->drive_service);
+        $this->actingAsPerson($me)->get('/masters/drive-map')->assertSee('✅ リアル探偵_消えた資料');
+
+        $emp = PersonFactory::new()->create(['name' => '社員', 'office' => '東京', 'permission' => 'employee', 'must_onboard' => false]);
+        $this->actingAsPerson($emp)->post('/masters/drive-map', ['rows' => ['CT-9002' => '']])->assertForbidden();
+        $this->assertSame('リアル探偵_消えた資料', Content::find('CT-9002')->drive_service);
+    }
+
+    public function test_つなぎの画面_ドライブ連携していなければ表を読まずに案内を出す(): void
+    {
+        $me = $this->me(false, ['permission' => 'manager']);
+        $this->project();
+        Http::fake();
+        $this->actingAsPerson($me)->get('/masters/drive-map')->assertOk()->assertSee('Googleと連携してください');
+        Http::assertNothingSent();
+    }
+
     public function test_表に無いコンテンツは作らない(): void
     {
         $me = $this->me();

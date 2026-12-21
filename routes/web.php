@@ -616,6 +616,9 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
 
     // マスタ管理（コンテンツ・拠点＝追加/編集/削除、ポジション＝表示のみ）。
     Route::get('/masters', [MasterController::class, 'index']);
+    // コンテンツ → ドライブのフォルダを作るときの「コンテンツの表」の行（2026-12-21 小沼さん）。直せるのは管理者以上。正本＝ProjectDriveFolder::rowFor
+    Route::get('/masters/drive-map', [\App\Http\Controllers\DriveMapController::class, 'index']);
+    Route::post('/masters/drive-map', [\App\Http\Controllers\DriveMapController::class, 'save'])->middleware('tier:manager');
     Route::post('/masters/contents', [MasterController::class, 'contentStore']);            // 新規追加
     Route::post('/masters/contents/bulk', [MasterController::class, 'contentBulkStore']);    // まとめて保存
     Route::get('/masters/contents/{id}/requirements', [MasterController::class, 'contentReqs']);    // 必要人数（規模×役割）
