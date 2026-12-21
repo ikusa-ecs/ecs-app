@@ -147,6 +147,39 @@ class ProjectEventCalendarTest extends TestCase
         }
     }
 
+    /**
+     * マイページの「営業担当の案件」の「📁 ドライブ」（2026-12-21 小沼さん）。
+     * まだ＝url が null（画面は「📁 フォルダを作る」＝編集画面の確認の窓へ）／作ってあれば開くURL。
+     * 自分が1人目の営業担当でない案件・過ぎた案件は出さない。
+     */
+    public function test_マイページの営業担当の案件にドライブの状態が出る(): void
+    {
+        $me = $this->me();
+        $todo = $this->project();
+        $done = ProjectFactory::new()->create([
+            'office' => '東京', 'start_date' => Carbon::today()->addDays(12)->format('Y-m-d'), 'sales_owners' => ['八重'],
+            'drive_folder_id' => 'F123', 'drive_folder_url' => 'https://drive.google.com/drive/folders/F123',
+        ]);
+        $other = ProjectFactory::new()->create([
+            'office' => '東京', 'start_date' => Carbon::today()->addDays(12)->format('Y-m-d'), 'sales_owners' => ['南', '八重'],
+        ]);
+        $past = ProjectFactory::new()->create([
+            'office' => '東京', 'start_date' => Carbon::today()->subDays(3)->format('Y-m-d'), 'sales_owners' => ['八重'],
+        ]);
+
+        $res = $this->actingAsPerson($me)->get('/mypage')->assertOk();
+        $drive = $res->original->getData()['driveStates'];
+        $this->assertSame(['url' => null], $drive[$todo->id]);
+        $this->assertSame('https://drive.google.com/drive/folders/F123', $drive[$done->id]['url']);
+        $this->assertArrayNotHasKey($other->id, $drive, '2人目の営業担当には出さない（カレンダーと同じ）');
+        $this->assertArrayNotHasKey($past->id, $drive);
+        $res->assertSee('ECS_DRIVE_STATES', false)->assertSee('salDriveCell', false)->assertSee('#drive-folder', false);
+
+        // Googleの設定が無いときは出さない（作れないので）
+        config(['services.google_calendar.client_id' => '']);
+        $this->assertSame([], $this->actingAsPerson($me)->get('/mypage')->original->getData()['driveStates']);
+    }
+
     // ===== 登録 =====
 
     public function test_ふつうの案件は終日1本・2回目は上書き・消されていたら作り直す(): void

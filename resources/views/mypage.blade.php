@@ -66,6 +66,10 @@
       font-family: inherit; white-space: nowrap;
     }
     .fin-btn:hover { background: #fdf0e2; }
+    /* 営業担当の案件の「📁 ドライブ」（2026-12-21）。開く＝緑の文字・作る＝📅カレンダーに登録と同じ形のボタン */
+    .pdrv-link { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 700; color: var(--ok-ink, #166534); white-space: nowrap; }
+    .pdrv-make { display: inline-block; margin-top: 4px; padding: 3px 9px; border: 1px solid #15803d; border-radius: 7px;
+      background: var(--panel, #fff); color: #15803d; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
     .cal-btn {
       background: var(--surface-3); color: var(--brand-dark); border: 1px solid var(--line);
       border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
@@ -897,6 +901,8 @@
   window.ECS_CASES = window.ECS_CASES_DB || [];
   // 「営業担当の案件」の「📅 カレンダーに登録」の状態（2026-12-01 小沼さん・FB No.33）。案件ID => {state, reason, label}
   window.ECS_CAL_STATES = @json((object) ($calStates ?? []));
+  // 「営業担当の案件」の「📁 ドライブ」（2026-12-21 小沼さん）。案件ID => {url}（null＝まだ作っていない）。無い案件は出さない。
+  window.ECS_DRIVE_STATES = @json((object) ($driveStates ?? []));
 </script>
 @include('partials.project_calendar_js')
 @verbatim
@@ -1041,8 +1047,22 @@
       '<td>' + (c.meet || '—') + '〜' + (c.leave || '—') + '</td>' +
       '<td>' + (c.placeShort || '—') + '</td>' +
       '<td>' + statusBadge(c.status) + '</td>' +
-      '<td><button class="fin-btn" onclick="goFinance(\'' + c.id + '\')">💰 収支入力</button>' + salCalCell(c) + '</td>' +
+      '<td><button class="fin-btn" onclick="goFinance(\'' + c.id + '\')">💰 収支入力</button>' + salCalCell(c) + salDriveCell(c) + '</td>' +
     '</tr>';
+  }
+  // 「📁 ドライブ」（2026-12-21 小沼さん）。作ってあれば開く・まだなら「作る」＝編集画面の確認の窓（#drive-folder）で場所と名前を見てから作る。
+  // ⚠ 1件で失敗しても表全体を止めない（ボタンが出ないだけ）。
+  function salDriveCell(c) {
+    try {
+      var st = (window.ECS_DRIVE_STATES || {})[c.id];
+      if (c.archived || !st) return '';
+      if (st.url) {
+        return '<br><a class="pdrv-link" href="' + String(st.url).replace(/"/g, '&quot;') + '" target="_blank" rel="noopener noreferrer" title="この案件のドライブのフォルダを開きます">📁 ドライブを開く</a>';
+      }
+      return '<br><a class="pdrv-make" href="/project-form?project=' + encodeURIComponent(c.id) + '#drive-folder" title="編集画面で、作る場所と名前を確かめてから作ります">📁 フォルダを作る</a>';
+    } catch (e) {
+      return '';
+    }
   }
   // 「📅 カレンダーに登録」（拠点のイベントカレンダー・2026-12-01 小沼さん）。これからの案件だけ。
   // ⚠ 1件で失敗しても表全体を止めない（ボタンが出ないだけ）。

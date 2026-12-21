@@ -47,6 +47,9 @@ class MyPageController extends Controller
 
         $sfOffices = OfficeScope::options() ?: SfOffice::ECS_OFFICES;
 
+        // 自分が営業担当（1人目）の、今日から先の案件。カレンダーとドライブで同じものを見る（1回だけ読む）。
+        $mySales = $this->mySalesProjects($me, $today);
+
         return view('mypage', [
             'me' => PersonalCases::meInfo($me),
             'cases' => PersonalCases::cases($today, $me),
@@ -78,7 +81,10 @@ class MyPageController extends Controller
             'myGoods' => MyGoodsCases::for($me, $today),
             // 「営業担当の案件」の「📅 カレンダーに登録」の状態（2026-12-01 小沼さん・FB No.33）。案件ID => {state, reason, label}。
             // ⚠ 状態の作り方の正本＝App\Support\ProjectEventCalendar。ここでは今日から先の自分の営業案件だけを渡す。
-            'calStates' => $this->calStates($me, $today),
+            'calStates' => $this->calStates($mySales),
+            // 「営業担当の案件」の「📁 ドライブ」（2026-12-21 小沼さん）。案件ID => {url}（url が null＝まだ作っていない）。
+            // ⚠ フォルダの正本＝App\Support\ProjectDriveFolder（連日イベントは1日目のフォルダ）。作るのは編集画面の確認の窓で。
+            'driveStates' => $this->driveStates($mySales),
             'sfOffices' => $sfOffices,
             // 登録フォームの拠点のはじめの値＝押す本人の拠点（2026-11-20 小沼さん）。SFの担当拠点は表に参考として出すだけ。
             // 本人の拠点が選択肢に無い／空なら null＝「選んでください」＋必須（推測で東京などに入れない）。
@@ -112,24 +118,68 @@ class MyPageController extends Controller
      * 自分が営業担当（1人目）の、今日から先の案件のカレンダー登録の状態。
      * ⚠ 失敗してもマイページ全体は止めない（ボタンが出ないだけ）。
      */
-    private function calStates($me, Carbon $today): array
+    private function calStates(\Illuminate\Support\Collection $mySales): array
     {
-        if (! $me || trim((string) $me->name) === '') {
+        if ($mySales->isEmpty()) {
             return [];
         }
         try {
-            $name = trim((string) $me->name);
-            $projects = Project::whereDate('start_date', '>=', $today->format('Y-m-d'))
-                ->whereNotNull('sales_owners')
-                // ⚠ 名前はJSONの中にあるので、SQLの LIKE では探さない（日本語の書き方・エスケープがDBで違うため）。PHPで見る。
-                ->get()
-                ->filter(fn (Project $p) => trim((string) ((is_array($p->sales_owners) ? $p->sales_owners : [])[0] ?? '')) === $name);
-
-            return ProjectEventCalendar::states($projects);
+            return ProjectEventCalendar::states($mySales);
         } catch (\Throwable $e) {
             report($e);
 
             return [];
+        }
+    }
+
+    /**
+     * 自分が営業担当（1人目）の、今日から先の案件のドライブのフォルダ（2026-12-21 小沼さん）。案件ID => ['url' => ?string]。
+     * ⚠ 失敗してもマイページ全体は止めない（ボタンが出ないだけ）。1件の失敗も、その行だけ出さない。
+     */
+    private function driveStates(\Illuminate\Support\Collection $mySales): array
+    {
+        if ($mySales->isEmpty() || ! \App\Support\GoogleCalendarSync::configured()) {
+            return [];
+        }
+        try {
+            $out = [];
+            foreach ($mySales as $p) {
+                try {
+                    $out[$p->id] = ['url' => \App\Support\ProjectDriveFolder::url($p)];
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
+
+            return $out;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return [];
+        }
+    }
+
+    /**
+     * 自分が営業担当（1人目）の、今日から先の案件。カレンダーとドライブで同じものを見る。
+     * ⚠ 読めなくてもマイページ全体は止めない（空＝ボタンが出ないだけ）。
+     */
+    private function mySalesProjects($me, Carbon $today): \Illuminate\Support\Collection
+    {
+        if (! $me || trim((string) $me->name) === '') {
+            return collect();
+        }
+        $name = trim((string) $me->name);
+        try {
+            return Project::whereDate('start_date', '>=', $today->format('Y-m-d'))
+                ->whereNotNull('sales_owners')
+                // ⚠ 名前はJSONの中にあるので、SQLの LIKE では探さない（日本語の書き方・エスケープがDBで違うため）。PHPで見る。
+                ->get()
+                ->filter(fn (Project $p) => trim((string) ((is_array($p->sales_owners) ? $p->sales_owners : [])[0] ?? '')) === $name)
+                ->values();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return collect();
         }
     }
 
