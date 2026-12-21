@@ -121,6 +121,7 @@
     <a href="#office-options">拠点ごとの選択肢</a>
     <a href="#positions">ポジション（役割）</a>
     <a href="/masters/drive-map">📁 ドライブの表とのつなぎ</a>
+    <a href="/masters/drive-link">🔗 すでにあるフォルダをつなぐ</a>
     <a href="/settings">← 設定に戻る</a>
   </div>
 

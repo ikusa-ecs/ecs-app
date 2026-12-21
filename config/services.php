@@ -55,6 +55,11 @@ return [
         'sheet_id' => env('DRIVE_FOLDER_SHEET_ID', '1FajgrYWj0F6duk0DAmymiZL_GONotEH8_JXKKHqwpww'),
         'tab' => env('DRIVE_FOLDER_SHEET_TAB', 'データベース'),
         'range' => env('DRIVE_FOLDER_SHEET_RANGE', 'B1:L'),
+        // すでにある案件のフォルダを探す場所（表示名 => フォルダID）。正本＝App\Support\DriveFolderLink（2026-12-21 小沼さん）
+        'search_parents' => [
+            '★大型・周年事業' => '1v1iIiWMJUxAPTQFYLi0t06TpLU9R4hEQ',
+            '★周遊謎各種' => '1-cd8nCICGcCOLSq6smSgS-aQ9TFE-kwG',
+        ],
     ],
 
     // Salesforce（SF）の商談を読む（2026-11-20）。鍵はコードに書かず .env に置く。正本＝App\Support\SfClient / SfPull。
