@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Person;
 use App\Models\Project;
+use App\Support\ErrorWatch;
 use App\Support\ProjectAccess;
 use App\Support\ProjectDriveFolder;
 use Illuminate\Support\Facades\Auth;
@@ -25,7 +26,10 @@ class ProjectDriveFolderController extends Controller
         $me = Auth::user();
         abort_unless($me instanceof Person && self::allowed($project, $me), 403, 'この案件のフォルダは作れません（ほかの拠点の案件です）');
         try {
-            return response()->json(ProjectDriveFolder::preview($me, $project));
+            $res = ProjectDriveFolder::preview($me, $project);
+            self::noteFailure($project, $res);
+
+            return response()->json($res);
         } catch (\Throwable $e) {
             report($e);
 
@@ -49,7 +53,26 @@ class ProjectDriveFolderController extends Controller
             return redirect($back)->with('drive_error', 'フォルダは作れませんでした：'.$e->getMessage());
         }
 
+        self::noteFailure($project, $res);
+
         return redirect($back)->with($res['ok'] ? 'drive_status' : 'drive_error', $res['message']);
+    }
+
+    /**
+     * 作れなかった（表にコンテンツが無い・開催日が無い など）ときは、エラー報告に残してチャットワークにも知らせる
+     * （2026-12-21 小沼さん。平山さんの 2/13 格付けバトルで、画面の赤い字だけで終わって気づけなかった）。
+     * 同じ案件・同じ理由は ErrorWatch が1行にまとめる（作る前の確認と作るボタンで2回出ても1行）。
+     * 「ほかの人が作っている最中」は待てば済むので残さない。
+     */
+    private static function noteFailure(Project $project, array $res): void
+    {
+        $msg = trim((string) ($res['message'] ?? ''));
+        if (! empty($res['ok']) || $msg === '' || str_starts_with($msg, 'いま、ほかの人が')) {
+            return;
+        }
+        $what = trim(implode('・', array_filter([\App\Support\ProjectContentName::of($project), (string) $project->client])));
+        ErrorWatch::record('drive', '案件 '.$project->id.($what !== '' ? '（'.$what.'）' : '').'：'.$msg,
+            null, url('/project-form?project='.urlencode((string) $project->id)), 'drive|'.$project->id.'|'.$msg);
     }
 
     /**

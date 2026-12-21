@@ -43,6 +43,9 @@ class ProjectDriveFolderTest extends TestCase
             if (str_contains($url, 'oauth2.googleapis.com/token')) {
                 return Http::response(['access_token' => 'AT']);
             }
+            if (str_contains($url, 'api.chatwork.com')) {
+                return Http::response(['message_id' => '1']);
+            }
             if (preg_match('#sheets\.googleapis\.com/v4/spreadsheets/(C\d+)#', $url)) {
                 return $this->fakeOpsSheet($r);
             }
@@ -237,10 +240,25 @@ class ProjectDriveFolderTest extends TestCase
         $this->g['rows'] = [$this->row('ちがうコンテンツ', 'ちがう')];
         $this->fakeGoogle();
 
+        config(['services.chatwork.token' => 'dummy']);
+        \App\Support\ChatworkRooms::save([\App\Support\ChatworkRooms::ERROR_WATCH => '555']);
+
+        // 作る前の確認で断られる → エラー報告に残し、チャットワークにも知らせる（2026-12-21 小沼さん）
+        $this->actingAsPerson($me)->getJson("/project-drive-folder/{$p->id}/preview")->assertJson(['ok' => false]);
         $this->actingAsPerson($me)->post("/project-drive-folder/{$p->id}/create")
             ->assertSessionHas('drive_error', fn ($m) => str_contains($m, 'データベースタブにこのコンテンツが無いので、フォルダは作れません'));
         $this->assertSame([], $this->calls('folder'));
         $this->assertNull($p->fresh()->drive_folder_id);
+
+        $rows = \App\Models\ErrorReport::where('kind', 'drive')->get();
+        $this->assertCount(1, $rows, '同じ案件・同じ理由は1行にまとめる');
+        $this->assertSame(2, (int) $rows[0]->count);
+        $this->assertStringContainsString($p->id, $rows[0]->message);
+        $this->assertStringContainsString('データベースタブにこのコンテンツが無い', $rows[0]->message);
+        $this->assertNotNull($rows[0]->notified_at, 'チャットワークに知らせた');
+        $sent = collect(Http::recorded())->map(fn ($x) => $x[0])->filter(fn ($r) => str_contains($r->url(), 'api.chatwork.com'))->values();
+        $this->assertCount(1, $sent, '知らせは1回だけ（2回目はまとめる）');
+        $this->assertStringContainsString('ドライブのフォルダを作れなかった', urldecode($sent[0]->body()));
     }
 
     public function test_もうフォルダがあれば作らない(): void
@@ -355,6 +373,7 @@ class ProjectDriveFolderTest extends TestCase
         $this->assertSame([], $this->calls('photo'));
         $this->assertSame([], $this->calls('copy'));
         $this->assertNull($p->fresh()->drive_folder_id);
+        $this->assertSame(0, \App\Models\ErrorReport::count(), '作れるときはエラー報告に残さない');
     }
 
     public function test_作る前の下調べ_もうあればそう返す_ほかの拠点は403(): void
