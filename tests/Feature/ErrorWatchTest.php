@@ -104,6 +104,33 @@ class ErrorWatchTest extends TestCase
         $this->assertCount(1, $this->sent());
     }
 
+    /**
+     * アカウント発行の「同じ名前の人がもう名簿にいる」（duplicate_name）は、わざと止めて確かめてもらうもの。
+     * 一覧には残すが、チャットワークには送らない（2026-12-21 小沼さん）。ほかの欄がまざって断られたら今までどおり送る。
+     */
+    public function test_duplicate_name_is_listed_but_not_sent_to_chatwork(): void
+    {
+        $admin = PersonFactory::new()->create(['permission' => 'admin', 'office' => '東京']);
+        PersonFactory::new()->create([
+            'id' => 'S-200', 'name' => '重複 太郎', 'role' => 'staff', 'permission' => 'staff', 'office' => '大阪',
+        ]);
+
+        $this->actingAsPerson($admin)->from('/account-new')->post('/account-new', [
+            'role' => 'staff', 'name' => '重複太郎', 'email' => 'dup@example.com', 'office' => '東京', 'permission' => 'staff',
+        ])->assertSessionHasErrors(['duplicate_name']);
+
+        $row = ErrorReport::where('kind', 'rejected')->first();
+        $this->assertNotNull($row, '一覧には残る');
+        $this->assertStringContainsString('すでに大阪のスタッフとして名簿にいます', $row->message);
+        $this->assertNull($row->notified_at);
+        $this->assertCount(0, $this->sent(), 'チャットワークには送らない');
+
+        // 決め：止めるのが正しい動きの欄だけ。ほかの欄がまざれば送る。
+        $this->assertTrue(\App\Http\Middleware\RecordRejectedSaves::onlyQuiet(['duplicate_name']));
+        $this->assertFalse(\App\Http\Middleware\RecordRejectedSaves::onlyQuiet(['duplicate_name', 'email']));
+        $this->assertFalse(\App\Http\Middleware\RecordRejectedSaves::onlyQuiet([]));
+    }
+
     public function test_login_typo_is_not_reported(): void
     {
         $this->from('/')->post('/login', ['email' => 'nobody@example.com', 'password' => 'x']);

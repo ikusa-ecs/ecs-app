@@ -36,8 +36,9 @@ final class ErrorWatch
      *
      * @param  string  $kind  js / server / rejected / report
      * @param  string  $key  同じものかを見分ける文字（エラーの場所など）。空なら message を使う。
+     * @param  bool  $notify  false＝一覧には残すが、チャットワークには送らない（わざと止めた断り・2026-12-21）
      */
-    public static function record(string $kind, string $message, ?string $detail = null, ?string $url = null, string $key = '', ?string $userAgent = null): ?ErrorReport
+    public static function record(string $kind, string $message, ?string $detail = null, ?string $url = null, string $key = '', ?string $userAgent = null, bool $notify = true): ?ErrorReport
     {
         // 見張りの中でエラーが起きて、また見張りが呼ばれる…の繰り返しを防ぐ。
         if (self::$busy) {
@@ -77,7 +78,7 @@ final class ErrorWatch
                 ]);
             }
 
-            if ($row->notified_at === null || $row->notified_at->lt(now()->subMinutes(self::NOTIFY_INTERVAL_MIN))) {
+            if ($notify && ($row->notified_at === null || $row->notified_at->lt(now()->subMinutes(self::NOTIFY_INTERVAL_MIN)))) {
                 if (self::notify($row)) {
                     $row->notified_at = now();
                     $row->save();
