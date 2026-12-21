@@ -196,7 +196,7 @@ class SfLostCancelTest extends TestCase
         $body = (string) ($sent[0]->data()['body'] ?? '');
         $this->assertStringContainsString('失注になったので、案件をキャンセルにしました', $body);
         $this->assertStringContainsString('失注テスト太郎', $body);
-        $this->assertStringContainsString('お断りの連絡', $body);
+        $this->assertStringContainsString('スタッフへ失注もしくは延期になった連絡をお願いします', $body);
         $this->assertStringContainsString('/project-form?project='.$project->id, $body);
         $this->assertTrue((bool) $project->fresh()->is_cancelled);
     }

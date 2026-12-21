@@ -94,7 +94,7 @@ final class SfLostCancel
         }
         $names = self::staffNames($ids);
         $lines[] = $names !== []
-            ? 'アサインしていたスタッフ（'.count($names).'人）：'.implode('、', $names)."\nアサイン担当の方は、スタッフへのお断りの連絡をお願いします。"
+            ? 'アサインしていたスタッフ（'.count($names).'人）：'.implode('、', $names)."\nアサイン担当の方は、スタッフへ失注もしくは延期になった連絡をお願いします。"
             : 'アサインしていたスタッフ：いません';
         $lines[] = url('/project-form?project='.urlencode((string) $root->id));
 
@@ -132,7 +132,7 @@ final class SfLostCancel
         // 押さえていたスタッフ（外した人＝アサインのキャンセルは数えない）
         $names = self::staffNames($ids);
         if ($names !== []) {
-            $lines[] = 'アサインしていたスタッフ（'.count($names).'人）：'.implode('、', $names).'。アサイン担当さんにキャンセルを伝えて、お断りの連絡をしてもらってください。';
+            $lines[] = 'アサインしていたスタッフ（'.count($names).'人）：'.implode('、', $names).'。アサイン担当さんにキャンセルを伝えて、スタッフへ失注もしくは延期になった連絡をしてもらってください。';
         }
         foreach ($out['errors'] as $e) {
             $lines[] = '⚠ '.$e;
