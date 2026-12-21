@@ -124,6 +124,12 @@ class AssignmentHistory
     {
         $before = self::$before;
         self::discard();
+        // アサインが変わった案件を、アサイン表を書き直す係にも知らせる（まとめて消す処理もここで拾える・2026-12-21）。
+        try {
+            app(SheetWriteBack::class)->touchMany(array_keys($before));
+        } catch (\Throwable $e) {
+            // 表の書き直しは補助。履歴は止めない。
+        }
         if (! $before || ! ProjectHistoryRecorder::available()) {
             return;
         }

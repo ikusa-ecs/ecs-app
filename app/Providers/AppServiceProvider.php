@@ -14,7 +14,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // 案件を保存したらアサイン表を書き直してもらう係。1回の操作（リクエスト）につき1つ＝同じ案件はまとめて1回送る。
+        $this->app->singleton(\App\Support\SheetWriteBack::class);
     }
 
     /**
@@ -27,6 +28,11 @@ class AppServiceProvider extends ServiceProvider
         Auth::provider('person', function ($app, array $config) {
             return new PersonUserProvider($app['hash'], $config['model']);
         });
+
+        // 東京の「ECSが正」の日（2月以降）の案件を保存したら、すぐアサイン表のその箱を書き直してもらう
+        // （2026-12-21 小沼さん「ECSでの更新は自動でアサイン表に転記してほしい」）。正本＝App\Support\SheetWriteBack。
+        // ⚠ app/Models/Project.php には書かない（見張りはここで付ける）。
+        \App\Support\SheetWriteBack::register();
 
         // ⚠ @json を差し替える（2026-08-31・本番でスタッフ画面が丸ごと止まった対策）。
         //   もとの @json は、文字コードが壊れたデータが1件でもあると**何も出さない**ので、

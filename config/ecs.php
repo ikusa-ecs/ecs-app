@@ -68,4 +68,11 @@ return [
     */
     'sheet_sync_token' => env('ECS_SHEET_SYNC_TOKEN'),
 
+    /*
+    | ECSで案件を保存したら、アサイン表（東京の2月以降＝ECSが正）のその箱をすぐ書き直してもらうか（2026-12-21 小沼さん）。
+    | 正本＝App\Support\SheetWriteBack。急いで止めたいときは .env に ECS_SHEET_WRITE_BACK=false。
+    | ⚠ テストでは phpunit.xml で false（本物のGASを呼ばない）。確かめるテストだけ true にする。
+    */
+    'sheet_write_back' => env('ECS_SHEET_WRITE_BACK', true),
+
 ];

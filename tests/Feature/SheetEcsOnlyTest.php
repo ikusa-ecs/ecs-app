@@ -230,6 +230,32 @@ class SheetEcsOnlyTest extends TestCase
         $this->assertSame(1, Project::where('project_name', 'ジャンサバ')->count(), '同じ案件が増えた');
     }
 
+    /**
+     * 表の備考の「【ECSにいない人】…」の行（ECSで外した人をGASが備考に移したもの・2026-12-21 小沼さん）は、
+     * 下見で差分に出ない・取り込んでもECSの備考に入らない。
+     */
+    public function test_ECSにいない人の行は差分に出ず備考にも入らない(): void
+    {
+        $me = $this->manager();
+        $this->project(['id' => 'P-2027-0016', 'project_name' => 'ジャンサバ', 'client' => 'てすと',
+            'end_time' => '23:00', 'note' => '駐車場あり']);
+        $f = \App\Http\Controllers\PastProjectImportController::sheetFieldsFor(Project::find('P-2027-0016'));
+        $sync = $this->send($this->sheet([
+            ['日程' => $f['日程'], 'コンテンツ' => $f['コンテンツ'], '顧客' => $f['顧客名(代理店名)'], '集合' => $f['集合'],
+                '解散' => $f['解散'], '拘束' => $f['拘束'], '運営人数' => $f['運営人数'], 'id' => 'P-2027-0016',
+                '備考' => $f['備考']."\n【ECSにいない人】山田 太郎・佐藤 花子"],
+        ]));
+
+        $rows = $this->actingAsPerson($me)->postJson('/past-import/preview', ['sync' => $sync->id, 'mode' => 'これから'])
+            ->assertOk()->json('rows');
+        $row = collect($rows)->firstWhere('name', 'ジャンサバ');
+        $this->assertNotNull($row);
+        $this->assertSame('same', $row['diff']['kind'], json_encode($row['diff'], JSON_UNESCAPED_UNICODE));
+
+        $this->actingAsPerson($me)->post('/past-import', ['sync' => $sync->id, 'mode' => 'これから'])->assertRedirect('/past-import');
+        $this->assertSame('駐車場あり', Project::find('P-2027-0016')->note);
+    }
+
     /** 一般社員は開けない（下見と同じ門＝管理者以上）。 */
     public function test_一般社員は開けない(): void
     {

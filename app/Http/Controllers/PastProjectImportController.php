@@ -1002,9 +1002,12 @@ class PastProjectImportController extends Controller
      *   ・リハ・前日設営・予備日は、コンテンツ名に印を付ける（取込は日程種別をコンテンツ名の印から読む）。
      *   ・備考の先頭は必ず「ECSから作成」。取込はこの印を外してから比べる（stripEcsMark）。
      *
+     * ⚠ 案件を保存したときにすぐ表を書き直す係（App\Support\SheetWriteBack）もここを使う＝public static
+     *   （2026-12-21 小沼さん「ECSでの更新は自動でアサイン表に転記してほしい」）。書く値の決まりを2か所に持たない。
+     *
      * @return array<string, string>
      */
-    private function sheetFieldsFor(Project $p): array
+    public static function sheetFieldsFor(Project $p): array
     {
         $name = (string) $p->project_name;
         $kind = (string) ($p->date_type ?? '本番');
@@ -1109,9 +1112,25 @@ class PastProjectImportController extends Controller
      */
     public const ECS_MADE_MARK = 'ECSから作成';
 
-    /** 備考の先頭の「ECSから作成」（と直後の「／」）を外す。印が無ければそのまま。 */
+    /**
+     * ECSで外した人を、表の備考に残すときの印（2026-12-21 小沼さん「スタッフは備考に移動にしよう」）。
+     * ECSで案件を保存すると、GASが表の箱を書き直す（App\Support\SheetWriteBack）。そのとき、表にいて
+     * ECSにいない人は名前の欄から消して、備考の終わりに「【ECSにいない人】山田 太郎・佐藤 花子」の1行で残す。
+     * ⚠ 取込・差分では外してから比べる（stripEcsMark）。外さないと、ECSの備考にこの行が入ってしまう。
+     */
+    public const NOT_IN_ECS_MARK = '【ECSにいない人】';
+
+    /**
+     * 表の備考から、ECSが書いた印を外す。印が無ければそのまま。
+     *   ・先頭の「ECSから作成」（と直後の「／」）
+     *   ・「【ECSにいない人】…」の行（どこにあっても・その行の終わりまで）（2026-12-21）
+     * ⚠ 取込・下見・差分・空欄うめはみな noteWithMarks を通る＝ここ1か所で外す。
+     */
     public static function stripEcsMark(string $note): string
     {
+        $note = (string) preg_replace('/[ \t\x{3000}]*'.preg_quote(self::NOT_IN_ECS_MARK, '/').'[^\r\n]*(\r?\n)?/u', '', $note);
+        $note = rtrim($note);
+
         return (string) preg_replace('/^\s*'.preg_quote(self::ECS_MADE_MARK, '/').'\s*[／\/]?\s*/u', '', $note);
     }
 
