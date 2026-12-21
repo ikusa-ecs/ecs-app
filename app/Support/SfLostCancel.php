@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\Http;
  *  ② ドライブのフォルダをゴミ箱へ移す（作った人の Google 名義）。完全には消さない＝30日はゴミ箱から戻せる。
  *
  *  ③ カレンダーの予定は消さず、名前の頭に【キャンセル】を付ける（2026-12-15 小沼さん「消すかどうかは人が決める」）。
+ *  ④ ECS連絡用のチャットワーク部屋（共通の部屋）にも知らせる（2026-12-21 小沼さん。スタッフへのお断りは
+ *     アサイン担当がするので、営業さんの伝え忘れの保険）。送れなくても①〜③は取り消さない。
  * ⚠ ②が失敗しても①は取り消さない（キャンセルが本題）。失敗は結果の文に残す。
  * ⚠ 動くのは「失注に変わったとき」の1回だけ（SfPull が前のフェーズと比べる）。
  *   人があとでキャンセルを外しても、夜の全件読みでまたキャンセルにはしない。
@@ -62,7 +64,57 @@ final class SfLostCancel
 
         $out['note'] = self::note($root, $projects->pluck('id')->all(), $out);
 
+        // ④ チャットワーク（ECS連絡用の部屋）
+        self::sendChatwork($root, $projects->pluck('id')->all(), $out);
+
         return $out;
+    }
+
+    /** 押さえていたスタッフの名前（外した人＝アサインのキャンセルは数えない）。 */
+    private static function staffNames(array $ids): array
+    {
+        return Assignment::whereIn('project_id', $ids)->where(fn ($q) => $q->where('status', '!=', 'キャンセル')->orWhereNull('status'))
+            ->with('staff:id,name')->get()->map(fn ($a) => (string) optional($a->staff)->name)->filter()->unique()->values()->all();
+    }
+
+    /** チャットワークに送る文（ECS連絡用の部屋）。 */
+    public static function chatworkBody(Project $root, array $ids): string
+    {
+        $office = trim((string) $root->office) ?: '拠点未設定';
+        $lines = [];
+        $lines[] = '開催日：'.($root->start_date ?: '未定').(count($ids) > 1 ? '（連日'.count($ids).'日ぶん）' : '');
+        $lines[] = '案件名：'.((string) $root->project_name ?: '（未入力）');
+        $client = ClientName::withSama(ProjectFieldLabels::display('client', $root->client));
+        if ($client !== '（空）') {
+            $lines[] = 'クライアント：'.$client;
+        }
+        $sales = ProjectFieldLabels::display('sales_owners', $root->sales_owners);
+        if ($sales !== '（空）') {
+            $lines[] = '営業担当：'.$sales;
+        }
+        $names = self::staffNames($ids);
+        $lines[] = $names !== []
+            ? 'アサインしていたスタッフ（'.count($names).'人）：'.implode('、', $names)."\nアサイン担当の方は、スタッフへのお断りの連絡をお願いします。"
+            : 'アサインしていたスタッフ：いません';
+        $lines[] = url('/project-form?project='.urlencode((string) $root->id));
+
+        return '[info][title]🔴 Salesforceで失注になったので、案件をキャンセルにしました（'.$office.'）[/title]'.implode("\n", $lines).'[/info]';
+    }
+
+    /** ECS連絡用の部屋へ送る。部屋・トークンが無ければ送らない。失敗は errors に残す。 */
+    private static function sendChatwork(Project $root, array $ids, array &$out): void
+    {
+        $room = ChatworkRooms::for(ChatworkRooms::COMMON);
+        $client = new ChatworkClient;
+        if ($room === '' || ! $client->hasToken()) {
+            return;
+        }
+        try {
+            $client->postMessage($room, ChatworkMentions::prefix(ChatworkRooms::COMMON, self::chatworkBody($root, $ids)));
+        } catch (\Throwable $e) {
+            report($e);
+            $out['errors'][] = 'チャットワークに知らせを送れませんでした';
+        }
     }
 
     /** マイページに出す文（何をしたか・人がすること）。 */
@@ -78,10 +130,9 @@ final class SfLostCancel
             $lines[] = 'カレンダーの予定（'.$out['calendar'].'件）の名前の頭に「'.self::CAL_MARK.'」を付けました。予定を消すかどうかは、見て決めてください。';
         }
         // 押さえていたスタッフ（外した人＝アサインのキャンセルは数えない）
-        $names = Assignment::whereIn('project_id', $ids)->where(fn ($q) => $q->where('status', '!=', 'キャンセル')->orWhereNull('status'))
-            ->with('staff:id,name')->get()->map(fn ($a) => (string) optional($a->staff)->name)->filter()->unique()->values()->all();
+        $names = self::staffNames($ids);
         if ($names !== []) {
-            $lines[] = 'アサインしていたスタッフ（'.count($names).'人）：'.implode('、', $names).'。お断りの連絡をお願いします。';
+            $lines[] = 'アサインしていたスタッフ（'.count($names).'人）：'.implode('、', $names).'。アサイン担当さんにキャンセルを伝えて、お断りの連絡をしてもらってください。';
         }
         foreach ($out['errors'] as $e) {
             $lines[] = '⚠ '.$e;

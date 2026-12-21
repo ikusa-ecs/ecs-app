@@ -175,4 +175,52 @@ class SfLostCancelTest extends TestCase
         $this->actingAsPerson($other)->post("/mypage/sf-inbox/{$item->id}/seen-lost")->assertForbidden();
         $this->assertNull($item->fresh()->lost_seen_at);
     }
+
+    /** 2026-12-21 小沼さん：スタッフへのお断りはアサイン担当がするので、ECS連絡用の部屋にも知らせる。 */
+    public function test_失注のときECS連絡用のチャットワーク部屋にも知らせる(): void
+    {
+        $project = $this->registered();
+        $staff = PersonFactory::new()->create(['name' => '失注テスト太郎']);
+        \App\Models\Assignment::create([
+            'project_id' => $project->id, 'staff_id' => $staff->id, 'role' => 'OP',
+            'date' => $project->start_date, 'status' => '確定',
+        ]);
+        config(['services.chatwork.token' => 'dummy', 'services.chatwork.room' => '111']);
+
+        $this->pull('失注', ['api.chatwork.com/*' => Http::response(['message_id' => '1'], 200)]);
+
+        $sent = collect(Http::recorded())->map(fn ($r) => $r[0])
+            ->filter(fn ($req) => str_contains($req->url(), 'api.chatwork.com'))->values();
+        $this->assertCount(1, $sent);
+        $this->assertStringContainsString('/rooms/111/messages', $sent[0]->url());
+        $body = (string) ($sent[0]->data()['body'] ?? '');
+        $this->assertStringContainsString('失注になったので、案件をキャンセルにしました', $body);
+        $this->assertStringContainsString('失注テスト太郎', $body);
+        $this->assertStringContainsString('お断りの連絡', $body);
+        $this->assertStringContainsString('/project-form?project='.$project->id, $body);
+        $this->assertTrue((bool) $project->fresh()->is_cancelled);
+    }
+
+    public function test_チャットワークのトークンが無ければ送らず_キャンセルはする(): void
+    {
+        $project = $this->registered();
+        config(['services.chatwork.token' => '', 'services.chatwork.room' => '111']);
+
+        $this->pull('失注', ['api.chatwork.com/*' => Http::response(['message_id' => '1'], 200)]);
+
+        $this->assertTrue((bool) $project->fresh()->is_cancelled);
+        $this->assertFalse(collect(Http::recorded())->contains(fn ($r) => str_contains($r[0]->url(), 'api.chatwork.com')));
+    }
+
+    public function test_チャットワークに送れなくても_キャンセルとマイページの知らせは残る(): void
+    {
+        $project = $this->registered();
+        config(['services.chatwork.token' => 'dummy', 'services.chatwork.room' => '111']);
+
+        $this->pull('失注', ['api.chatwork.com/*' => Http::response('ng', 500)]);
+
+        $this->assertTrue((bool) $project->fresh()->is_cancelled);
+        $item = SfInboxItem::where('sf_opportunity_id', self::ID)->first();
+        $this->assertNotNull($item->lost_at);
+    }
 }
