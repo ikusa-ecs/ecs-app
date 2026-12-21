@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
  *
  * 新しく案件が登録されたら、チャットワークの「新しい案件」の部屋に1通送る。
  * 小沼さんの決め：**全部知らせる・メンションは「追加案件」のときだけ**（2026-12-17）。
+ * 「新しい案件（全部）」の部屋を決めたら：いつもの部屋＝追加案件だけ／全部の部屋＝全部（メンションなし）（2026-12-21）。
  *
  * 送るとき：人が1件ずつ登録したとき＝案件登録（複製・「同じ内容で次の日程」も含む）と、Salesforce受信箱からの登録。
  * 送らないとき：
@@ -50,8 +51,13 @@ final class NewProjectNotice
             return;
         }
         $room = ChatworkRooms::for(ChatworkRooms::NEW_PROJECT);
+        // 「全部」の部屋（2026-12-21 小沼さん）。同じ番号なら2通にしない＝無いのと同じ。
+        $allRoom = ChatworkRooms::for(ChatworkRooms::NEW_PROJECT_ALL);
+        if ($allRoom === $room) {
+            $allRoom = '';
+        }
         $client = new ChatworkClient;
-        if ($room === '' || ! $client->hasToken()) {
+        if (($room === '' && $allRoom === '') || ! $client->hasToken()) {
             return;
         }
         // 拠点の人が選ばれていればその拠点のアサイン担当に（2026-12-16 小沼さん）。空なら共通の人。
@@ -61,7 +67,14 @@ final class NewProjectNotice
         $text = self::shouldMention($project)
             ? ChatworkMentions::prefix(ChatworkMentions::kindFor(ChatworkRooms::NEW_PROJECT, $project->office), $body)
             : $body;
-        $client->postMessage($room, $text);
+        // 全部の部屋があるときは、いつもの部屋には「追加案件」だけ送る（ほかの人は追加案件だけ見えればよい）。
+        if ($room !== '' && ($allRoom === '' || self::shouldMention($project))) {
+            $client->postMessage($room, $text);
+        }
+        // 全部の部屋には、通常案件も追加案件も送る。だれも呼ばない（見張り用）。
+        if ($allRoom !== '') {
+            $client->postMessage($allRoom, $body);
+        }
     }
 
     /** メンションを付けるか＝区分が「追加案件」のときだけ（2026-12-17 小沼さん）。 */

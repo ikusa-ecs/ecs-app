@@ -377,7 +377,7 @@
               {{-- 拠点ごとにメンションを分ける知らせ（2026-12-16 小沼さん「拠点ごとにアサイン担当が違う」）。
                    共通の行のあとに拠点の行を並べる。拠点の行が空なら共通の人にメンション。
                    ⚠ 保存の名前は mentions[new_project@大阪][]。正本＝ChatworkMentions::kindFor --}}
-              @php($__mentRows = [[$__kind, 'メンションする人', $__chosen]])
+              @php($__mentRows = in_array($__kind, \App\Support\ChatworkRooms::NO_MENTION_KINDS, true) ? [] : [[$__kind, 'メンションする人', $__chosen]])
               @if (in_array($__kind, \App\Support\ChatworkMentions::OFFICE_SPLIT_KINDS, true))
                 @php($__mentRows[0][1] = 'メンションする人（共通：拠点の行が空のとき）')
                 @foreach (\App\Support\OfficeScope::options() as $__of)

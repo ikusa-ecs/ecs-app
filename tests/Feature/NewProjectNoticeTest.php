@@ -124,6 +124,40 @@ class NewProjectNoticeTest extends TestCase
         $this->assertSame([$osaka->id], ChatworkMentions::ids($key));
     }
 
+    /** 「全部」の部屋を決めたら：いつもの部屋＝追加案件だけ／全部の部屋＝全部・メンションなし（2026-12-21 小沼さん）。 */
+    public function test_all_room_gets_everything_and_main_room_only_extra(): void
+    {
+        ChatworkRooms::save([ChatworkRooms::NEW_PROJECT => '999', ChatworkRooms::NEW_PROJECT_ALL => '777']);
+        $tokyo = PersonFactory::new()->create(['name' => '東京 担当', 'chatwork_id' => '200']);
+        ChatworkMentions::save(ChatworkMentions::officeKey(ChatworkRooms::NEW_PROJECT, '東京'), [$tokyo->id]);
+
+        $this->register(now('Asia/Tokyo')->addDays(10)->toDateString(), '水合戦', '通常案件');
+        $this->register(now('Asia/Tokyo')->addDays(11)->toDateString(), 'チャンバラ合戦', '追加案件');
+
+        $sent = $this->sent();
+        $to = fn ($room) => array_values(array_filter($sent, fn ($r) => str_contains($r->url(), '/rooms/'.$room.'/')));
+        $this->assertCount(1, $to('999'), 'いつもの部屋は追加案件だけ');
+        $this->assertStringContainsString('チャンバラ合戦', $to('999')[0]['body']);
+        $this->assertStringContainsString('[To:200]', $to('999')[0]['body']);
+        $this->assertCount(2, $to('777'), '全部の部屋は通常案件も');
+        foreach ($to('777') as $r) {
+            $this->assertStringNotContainsString('[To:', $r['body'], '全部の部屋はだれも呼ばない');
+        }
+    }
+
+    /** 全部の部屋だけ決めて、いつもの部屋が空でも、全部の部屋には届く。同じ番号なら1通だけ。 */
+    public function test_all_room_alone_and_same_room(): void
+    {
+        ChatworkRooms::save([ChatworkRooms::NEW_PROJECT_ALL => '777']);
+        $this->register(now('Asia/Tokyo')->addDays(10)->toDateString(), '水合戦', '通常案件');
+        $this->assertCount(1, $this->sent());
+        $this->assertStringContainsString('/rooms/777/', $this->sent()[0]->url());
+
+        ChatworkRooms::save([ChatworkRooms::NEW_PROJECT => '777']);
+        $this->register(now('Asia/Tokyo')->addDays(11)->toDateString(), 'チャンバラ合戦', '通常案件');
+        $this->assertCount(2, $this->sent(), '同じ部屋なら2通にしない');
+    }
+
     public function test_nothing_is_sent_without_the_room(): void
     {
         // 共通の部屋（111）はあるが、「新しい案件」の部屋は決めていない → 送らない。
