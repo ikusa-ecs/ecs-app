@@ -424,8 +424,9 @@ class MasterController extends Controller
             );
         }
 
-        return redirect('/masters?office=' . urlencode($data['office']) . '#office-options')
-            ->with('status', $data['office'] . 'の選択肢を保存しました。');
+        // 2026-12-21 から画面は共通設定（上の拠点の切り替えで変わる）。保存したら共通設定のその拠点へ戻す。
+        return redirect('/settings?office=' . urlencode($data['office']) . '#office-options')
+            ->with('office_options_status', $data['office'] . 'の選択肢を保存しました。');
     }
 
     // ── 拠点（事務所）──────────────────────────────────────

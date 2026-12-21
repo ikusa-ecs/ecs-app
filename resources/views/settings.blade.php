@@ -668,6 +668,36 @@
         @endif
       </div>
 
+      {{-- 拠点ごとの選択肢（集合形式・音響機材・移動車両・運営場所）。正本＝App\Support\OfficeOptions。
+           2026-12-21 小沼さん「ほかのページみたいに拠点ごとの仕組みに」＝マスタ管理から移した。上の拠点の切り替えの拠点だけ出す。
+           保存先はこれまでと同じ /masters/office-options（保存したらここへ戻る）。直せるのは社員以上（これまでと同じ門）。
+           ⚠ このコメントにBladeの命令名（＠から始まる語）を書かないこと。 --}}
+      <div class="panel settings-wrap" id="office-options" style="margin-top:20px;">
+        <div class="panel-head"><h2>案件の選択肢（集合形式・音響機材・移動車両・運営場所）<span class="set-scope is-office"><span class="js-set-office"></span>の設定</span></h2></div>
+        <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
+          案件登録・案件編集のプルダウンに出るものです。<b>1行に1つ</b>書いてください。並べた順に出ます。<br>
+          <b>まだ設定していない拠点は、東京と同じ内容（既定）が出ます。</b>「運営場所」には、ほかの拠点への<b>「○○依頼」</b>が自動で足されます（書かなくてOK）。<br>
+          ⚠ 移動車両・音響機材は、下の<b>車・音響機材の台帳</b>の「案件の選択肢と結ぶ名前」と同じ書き方にすると、車・機材の空きの表とつながります（「+」は半角）。
+        </p>
+        @if (session('office_options_status'))
+          <div class="muted" style="font-size:12.5px; margin:0 0 6px;"><b>{{ session('office_options_status') }}</b></div>
+        @endif
+        <form method="POST" action="/masters/office-options">
+          @csrf
+          <input type="hidden" name="office" value="{{ $settingsOffice }}">
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px;">
+            @foreach (\App\Support\OfficeOptions::KINDS as $ooKind => $ooLabel)
+              <div>
+                <label style="display:block; font-size:13px; font-weight:700; margin-bottom:4px;">{{ $ooLabel }}</label>
+                <textarea name="kinds[{{ $ooKind }}]" rows="10"
+                          style="width:100%; box-sizing:border-box; font-family:inherit; font-size:13px; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--ink);">{{ \App\Support\OfficeOptions::text($settingsOffice, $ooKind) }}</textarea>
+              </div>
+            @endforeach
+          </div>
+          <div style="padding:10px 0 2px;"><button type="submit" class="btn primary"><span class="js-set-office"></span>の選択肢を保存</button></div>
+        </form>
+      </div>
+
       {{-- 車・音響機材の台帳（2026-12-02 小沼さん）。正本＝App\Support\GearCalendars。
            機材1つ＝Googleのリソースカレンダー1つ。予約そのものはGoogleカレンダーが正（ECSは台帳だけ持つ）。
            ⚠ ふつうのフォームで送る。直せるのは管理者以上（上のイベントカレンダーと同じ門）。

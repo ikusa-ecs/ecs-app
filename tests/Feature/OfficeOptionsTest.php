@@ -70,9 +70,39 @@ class OfficeOptionsTest extends TestCase
                     'operation_place' => '現地',
                 ],
             ])
-            ->assertRedirect('/masters?office=' . urlencode('名古屋') . '#office-options');
+            ->assertRedirect('/settings?office=' . urlencode('名古屋') . '#office-options');   // 12/21〜 画面は共通設定
 
         $this->assertSame(['会場現地', '駅'], OfficeOptions::get('名古屋', 'assembly_type'));
+    }
+
+    /** 共通設定に、上の拠点の切り替えで選んだ拠点の選択肢だけ出る（2026-12-21 小沼さん）。 */
+    public function test_settings_shows_options_of_selected_office(): void
+    {
+        $admin = PersonFactory::new()->create(['permission' => 'admin', 'office' => '東京']);
+        OfficeOptions::put('大阪', 'audio_equipment', "ALTO\nCUBE");
+
+        $this->actingAsPerson($admin)->get('/settings?office=' . urlencode('大阪'))
+            ->assertOk()
+            ->assertSee('id="office-options"', false)
+            ->assertSee('<input type="hidden" name="office" value="大阪">', false)
+            ->assertSee("ALTO\nCUBE</textarea>", false);
+
+        // 東京に切り替えたら東京（既定）の一覧。大阪の一覧は出ない。
+        $this->actingAsPerson($admin)->get('/settings?office=' . urlencode('東京'))
+            ->assertOk()
+            ->assertSee('<input type="hidden" name="office" value="東京">', false)
+            ->assertDontSee("ALTO\nCUBE</textarea>", false);
+    }
+
+    /** マスタ管理には、共通設定へ移ったことと入口だけ出る。 */
+    public function test_masters_points_to_settings(): void
+    {
+        $admin = PersonFactory::new()->create(['permission' => 'admin', 'office' => '東京']);
+
+        $this->actingAsPerson($admin)->get('/masters')
+            ->assertOk()
+            ->assertSee('共通設定で開く', false)
+            ->assertDontSee('action="/masters/office-options"', false);
     }
 
     /** 案件登録画面に、全拠点ぶんの選択肢が渡っている。 */
