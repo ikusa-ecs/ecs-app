@@ -52,6 +52,49 @@ class ProjectDriveFolderController extends Controller
         return redirect($back)->with($res['ok'] ? 'drive_status' : 'drive_error', $res['message']);
     }
 
+    /**
+     * GET /project-drive-folder/{id}/check … 覚えているフォルダが今もあるか（ゴミ箱・消えた）を返す（読むだけ・JSON・2026-12-21）。
+     * 編集画面が開いたあとに1回だけ呼ぶ（画面を開くたびにGoogleを待たせないため）。
+     */
+    public function check(string $id)
+    {
+        $project = Project::find($id);
+        abort_unless($project, 404, '案件が見つかりません');
+        $me = Auth::user();
+        abort_unless($me instanceof Person && self::allowed($project, $me), 403, 'この案件のフォルダは見られません');
+        try {
+            return response()->json(ProjectDriveFolder::check($me, $project));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['state' => 'unknown', 'url' => null]);
+        }
+    }
+
+    /**
+     * POST /project-drive-folder/{id}/forget … ゴミ箱に入った・消えたフォルダを忘れて、編集画面の「作る」の確認へ進む（2026-12-21）。
+     * ⚠ サーバーで調べ直して、ゴミ箱／見つからないときだけ忘れる（あるフォルダを忘れて2つ目を作らないため）。
+     */
+    public function forget(string $id)
+    {
+        $project = Project::find($id);
+        abort_unless($project, 404, '案件が見つかりません');
+        $me = Auth::user();
+        abort_unless($me instanceof Person && self::allowed($project, $me), 403, 'この案件のフォルダは作れません（ほかの拠点の案件です）');
+
+        $back = '/project-form?project='.urlencode((string) $project->id);
+        try {
+            $res = ProjectDriveFolder::forgetIfMissing($me, $project);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect($back)->with('drive_error', '作り直せませんでした：'.$e->getMessage());
+        }
+
+        // 忘れたら、そのまま「この場所に、この名前で作ります」の確認を出す（#drive-folder）
+        return $res['ok'] ? redirect($back.'#drive-folder') : redirect($back)->with('drive_error', $res['message']);
+    }
+
     /** 押してよい人か（営業担当か、その案件を直せる人）。画面のボタンを出すかどうかにも使う。 */
     public static function allowed(Project $project, Person $me): bool
     {

@@ -102,6 +102,58 @@ final class ProjectDriveFolder
     }
 
     /**
+     * 覚えているフォルダが、今もドライブにあるか（2026-12-21 小沼さん「ゴミ箱に入れたらどうなる」）。読むだけ。
+     *  ・none＝まだ作っていない／ok＝ある／trashed＝ゴミ箱の中／gone＝見つからない（完全に消えた か、この人に見る権限が無い）
+     *  ・unknown＝調べられなかった（Google連携なし・一時的なエラー）＝画面には何も出さない
+     * ⚠ ドライブは「見る権限が無い」ときも 404 を返すので、gone は「消えた」と決めつけない（画面の文で両方を伝える）。
+     *
+     * @return array{state:string, url:?string}
+     */
+    public static function check(Person $me, Project $project): array
+    {
+        $holder = self::holder($project);
+        $url = self::url($holder);
+        if (! $holder->drive_folder_id) {
+            return ['state' => 'none', 'url' => null];
+        }
+        try {
+            $token = GoogleCalendarSync::tokenFor($me);
+            $r = Http::withToken($token)->get(self::FILES_URL.'/'.rawurlencode((string) $holder->drive_folder_id),
+                ['supportsAllDrives' => 'true', 'fields' => 'id,trashed']);
+        } catch (\Throwable $e) {
+            return ['state' => 'unknown', 'url' => $url];
+        }
+        if ($r->status() === 404) {
+            return ['state' => 'gone', 'url' => $url];
+        }
+        if (! $r->successful()) {
+            return ['state' => 'unknown', 'url' => $url];
+        }
+
+        return ['state' => $r->json('trashed') ? 'trashed' : 'ok', 'url' => $url];
+    }
+
+    /**
+     * ゴミ箱に入った・消えたフォルダを忘れる（そのあと、ふつうの「作る」で新しく作れる）。2026-12-21 小沼さん。
+     * ⚠ 調べ直して trashed / gone のときだけ忘れる（あるフォルダを忘れて2つ目を作らないため）。運営シートURLは触らない。
+     *
+     * @return array{ok:bool, message:string}
+     */
+    public static function forgetIfMissing(Person $me, Project $project): array
+    {
+        $holder = self::holder($project);
+        $st = self::check($me, $project);
+        if (! in_array($st['state'], ['trashed', 'gone'], true)) {
+            return ['ok' => false, 'message' => $st['state'] === 'ok'
+                ? 'フォルダはドライブにあります（ゴミ箱の中ではありません）。作り直しはしません。'
+                : 'フォルダの状態を調べられませんでした。少し待ってからもう一度押してください。'];
+        }
+        $holder->update(['drive_folder_id' => null, 'drive_folder_url' => null, 'drive_folder_by' => null, 'drive_folder_at' => null]);
+
+        return ['ok' => true, 'message' => ''];
+    }
+
+    /**
      * 作る前に「どこに・どんな名前で作るか」だけを調べる（作らない・2026-12-15 小沼さん「OKを押してから作る」）。
      *
      * @return array{ok:bool, message:string, already?:bool, url?:?string, parent_name?:string, parent_url?:string, name?:string, photo?:string}

@@ -255,6 +255,91 @@ class ProjectDriveFolderTest extends TestCase
         $this->assertSame('OLD1234567890', $p->fresh()->drive_folder_id);
     }
 
+    /** にせのGoogle：フォルダ1つの状態だけ返す（trashed＝ゴミ箱／404＝見つからない）。途中で変えられるように、返事は $folderState から作る。 */
+    private array $folderState = [200, false];
+
+    private bool $folderFaked = false;
+
+    private function fakeFolder(int $status, bool $trashed = false): void
+    {
+        $this->folderState = [$status, $trashed];
+        if ($this->folderFaked) {
+            return;
+        }
+        $this->folderFaked = true;
+        Http::fake(function (HttpRequest $r) {
+            if (str_contains($r->url(), 'oauth2.googleapis.com/token')) {
+                return Http::response(['access_token' => 'AT']);
+            }
+            [$status, $trashed] = $this->folderState;
+
+            return $status === 200
+                ? Http::response(['id' => 'OLD1234567890', 'trashed' => $trashed])
+                : Http::response(['error' => ['code' => $status]], $status);
+        });
+    }
+
+    /**
+     * ゴミ箱に入った・消えたフォルダに気づいて作り直せる（2026-12-21 小沼さん「ドライブをごみ箱に入れた場合どうなる？」）。
+     * 調べるのは読むだけ。忘れるのはサーバーで調べ直して trashed / gone のときだけ＝あるフォルダは忘れない（2つ作らない）。
+     */
+    public function test_ゴミ箱のフォルダに気づいて_忘れてから作り直せる(): void
+    {
+        $me = $this->me();
+        $folder = ['drive_folder_id' => 'OLD1234567890', 'drive_folder_url' => 'https://drive.google.com/drive/folders/OLD1234567890',
+            'drive_folder_by' => 'E-1', 'drive_folder_at' => now()];
+        $p = $this->project($folder + ['ops_sheet_url' => 'https://docs.google.com/spreadsheets/d/OPS1']);
+
+        // ある＝何もしない
+        $this->fakeFolder(200, false);
+        $this->actingAsPerson($me)->getJson("/project-drive-folder/{$p->id}/check")->assertOk()->assertJson(['state' => 'ok']);
+        $this->actingAsPerson($me)->post("/project-drive-folder/{$p->id}/forget")
+            ->assertRedirect('/project-form?project='.$p->id)
+            ->assertSessionHas('drive_error', fn ($m) => str_contains($m, 'ドライブにあります'));
+        $this->assertSame('OLD1234567890', $p->fresh()->drive_folder_id, 'あるフォルダは忘れない');
+
+        // 調べられない（Googleのエラー）＝忘れない
+        $this->fakeFolder(500);
+        $this->actingAsPerson($me)->getJson("/project-drive-folder/{$p->id}/check")->assertJson(['state' => 'unknown']);
+        $this->actingAsPerson($me)->post("/project-drive-folder/{$p->id}/forget");
+        $this->assertSame('OLD1234567890', $p->fresh()->drive_folder_id);
+
+        // 見つからない（404）＝gone
+        $this->fakeFolder(404);
+        $this->actingAsPerson($me)->getJson("/project-drive-folder/{$p->id}/check")->assertJson(['state' => 'gone']);
+
+        // ゴミ箱＝忘れて、作る確認（#drive-folder）へ。運営シートURLは触らない
+        $this->fakeFolder(200, true);
+        $this->actingAsPerson($me)->getJson("/project-drive-folder/{$p->id}/check")->assertJson(['state' => 'trashed']);
+        $this->actingAsPerson($me)->post("/project-drive-folder/{$p->id}/forget")
+            ->assertRedirect('/project-form?project='.$p->id.'#drive-folder');
+        $fresh = $p->fresh();
+        $this->assertNull($fresh->drive_folder_id);
+        $this->assertNull($fresh->drive_folder_url);
+        $this->assertNull($fresh->drive_folder_at);
+        $this->assertSame('https://docs.google.com/spreadsheets/d/OPS1', $fresh->ops_sheet_url);
+
+        // ほかの拠点の案件で営業担当でもない人は、調べることも忘れることもできない
+        $other = $this->project($folder + ['office' => '大阪', 'sales_owners' => ['だれか']]);
+        $this->actingAsPerson($me)->getJson("/project-drive-folder/{$other->id}/check")->assertForbidden();
+        $this->actingAsPerson($me)->post("/project-drive-folder/{$other->id}/forget")->assertForbidden();
+    }
+
+    public function test_編集画面_フォルダがあれば状態を調べるしかけが入っている_無ければ入らない(): void
+    {
+        $me = $this->me();
+        $with = $this->project(['drive_folder_id' => 'OLD1234567890', 'drive_folder_url' => 'https://drive.google.com/drive/folders/OLD1234567890']);
+        Http::fake();
+        $this->actingAsPerson($me)->get('/project-form?project='.$with->id)->assertOk()
+            ->assertSee('id="pfDriveCheck"', false)->assertSee('id="driveForgetForm"', false)
+            ->assertSee(json_encode('/project-drive-folder/'.$with->id.'/check'), false);
+        Http::assertNothingSent();   // 画面を開くときはGoogleを待たせない（調べるのは開いたあと）
+
+        $without = $this->project();
+        $this->actingAsPerson($me)->get('/project-form?project='.$without->id)->assertOk()
+            ->assertDontSee('id="pfDriveCheck"', false)->assertDontSee('id="driveForgetForm"', false);
+    }
+
     public function test_作る前に場所と名前だけ見せる_作らない(): void
     {
         $me = $this->me();

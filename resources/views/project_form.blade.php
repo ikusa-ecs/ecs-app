@@ -375,6 +375,11 @@
     <div style="margin-top:8px; display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
       @if (!empty($driveFolder['url']))
         <a href="{{ $driveFolder['url'] }}" target="_blank" rel="noopener noreferrer" style="display:inline-block; padding:6px 14px; border:2px solid #15803d; border-radius:8px; background:#fff; color:#15803d; font-weight:700; text-decoration:none;">📁 ドライブのフォルダを開く</a>
+        {{-- ゴミ箱に入った・消えたフォルダに気づく（2026-12-21 小沼さん）。開いたあとに1回だけ調べて、ここに出す（下の pfDriveCheck）。
+             ⚠ ここも projForm の中＝「作り直す」のフォームは外（driveForgetForm）に置き、ボタンは form= で送る。 --}}
+        @if (!empty($driveFolder['allowed']) && !empty($driveFolder['canCreate']))
+          <span id="pfDriveCheck" style="display:none;"></span>
+        @endif
       @elseif (!empty($driveFolder['allowed']) && !empty($driveFolder['canCreate']))
         {{-- ⚠ ここは案件フォーム（projForm）の中。<form> を入れ子にすると、ブラウザは内側の </form> で
              案件フォームまで閉じてしまい、これより下の欄（開催日・運営人数など）が「確定」で送られなくなる
@@ -1217,6 +1222,38 @@
       </div>
 @endverbatim
 </form>
+{{-- ゴミ箱に入った・消えたフォルダを忘れて作り直す（2026-12-21 小沼さん）。⚠ 案件フォームの外に置く。
+     開いたあとに GET /project-drive-folder/{id}/check を1回だけ呼び、trashed / gone のときだけ「📁 作り直す」を出す。
+     押すと POST …/forget（サーバーで調べ直してから忘れる）→ 編集画面の「この場所に、この名前で作ります」の確認へ。 --}}
+@if (!empty($driveFolder) && !empty($driveFolder['url']) && !empty($driveFolder['allowed']) && !empty($driveFolder['canCreate']))
+<form id="driveForgetForm" method="POST" action="/project-drive-folder/{{ urlencode($driveFolder['id']) }}/forget" style="display:none;">
+  @csrf
+</form>
+<script>
+(function () {
+  var box = document.getElementById('pfDriveCheck');
+  if (!box || !window.fetch) return;
+  fetch(@json('/project-drive-folder/'.urlencode($driveFolder['id']).'/check'), {headers: {'Accept': 'application/json'}})
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      var msg = j && j.state === 'trashed' ? '⚠ このフォルダはゴミ箱に入っています。'
+        : (j && j.state === 'gone' ? '⚠ このフォルダが見つかりません（完全に消えたか、あなたに見る権限がありません）。' : '');
+      if (!msg) return;   // ある・調べられない＝何も出さない
+      box.innerHTML = '<span style="color:#dc2626; font-weight:700;"></span> '
+        + '<button type="submit" form="driveForgetForm" class="btn" style="padding:4px 12px; border:2px solid #15803d; color:#15803d; font-weight:700;">📁 作り直す</button>';
+      box.firstChild.textContent = msg;
+      box.style.display = '';
+      var f = document.getElementById('driveForgetForm');
+      if (f) f.onsubmit = function () {
+        return confirm('新しいフォルダを作ります（ゴミ箱の古いフォルダはそのまま残ります）。\n'
+          + (j.state === 'gone' ? '見る権限が無いだけのときは、作らずに作った人に聞いてください。\n' : 'ゴミ箱から戻すだけなら、ドライブで「復元」してください。\n')
+          + '\nこのあと、作る場所と名前を確かめる画面が出ます。進めますか？');
+      };
+    })
+    .catch(function () { /* 調べられなくても編集はできる */ });
+})();
+</script>
+@endif
 {{-- 「📁 ドライブのフォルダを作る」の送り先。⚠ 案件フォームの中に入れない（入れ子で案件フォームが途中で切れる）。 --}}
 @if (!empty($driveFolder) && empty($driveFolder['url']) && !empty($driveFolder['allowed']) && !empty($driveFolder['canCreate']))
 <form id="driveFolderForm" method="POST" action="/project-drive-folder/{{ urlencode($driveFolder['id']) }}/create" style="display:none;" onsubmit="return ecsDriveFolderAsk(this);">

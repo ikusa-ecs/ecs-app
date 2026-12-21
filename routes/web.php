@@ -544,6 +544,9 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     // 案件のドライブのフォルダを作る（2026-12-04 小沼さん・もとはGAS）。正本＝App\Support\ProjectDriveFolder。押した人の鍵（上の連携と同じ）で作る。
     Route::get('/project-drive-folder/{id}/preview', [\App\Http\Controllers\ProjectDriveFolderController::class, 'preview']);
     Route::post('/project-drive-folder/{id}/create', [\App\Http\Controllers\ProjectDriveFolderController::class, 'create']);
+    // ゴミ箱に入った・消えたフォルダに気づいて作り直す（2026-12-21 小沼さん）。check＝読むだけ／forget＝調べ直してから忘れる
+    Route::get('/project-drive-folder/{id}/check', [\App\Http\Controllers\ProjectDriveFolderController::class, 'check']);
+    Route::post('/project-drive-folder/{id}/forget', [\App\Http\Controllers\ProjectDriveFolderController::class, 'forget']);
     Route::get('/calendar-unregistered', [\App\Http\Controllers\ProjectCalendarController::class, 'unregistered']);
     // 「まとめてつなぐ」＝手作りの予定がちょうど1件見つかった案件だけ、まとめてつなぐ（2026-12-01 小沼さん）。
     Route::post('/calendar-unregistered/link-all', [\App\Http\Controllers\ProjectCalendarController::class, 'linkAll']);
