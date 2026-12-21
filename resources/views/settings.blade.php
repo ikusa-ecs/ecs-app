@@ -168,6 +168,24 @@
     /* 見出しの横の札：この拠点の設定か、全拠点共通か（2026-12-18 小沼さん「設定は拠点ごとに画面が切り替わるように」） */
     .set-scope { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; vertical-align: middle; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
     .set-scope.is-office { background: var(--accent-soft, #fdf0e6); border-color: var(--accent, #a15c2e); color: var(--accent, #a15c2e); }
+
+    /* ［全拠点共通］［東京］［大阪］…のボタン（2026-12-21 小沼さん・集計ダッシュボードと同じ形）。 */
+    .set-scope-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+    .set-scope-btns a { padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; font-weight: 600;
+                        color: var(--ink); background: var(--panel); text-decoration: none; }
+    .set-scope-btns a:hover { border-color: var(--accent, #a15c2e); }
+    .set-scope-btns a.active { background: var(--accent, #a15c2e); border-color: var(--accent, #a15c2e); color: #fff; }
+    .set-scope-btns a.all { margin-right: 6px; }
+
+    /* どちらの欄かは見出しの札で決める：札が「拠点」だけ＝拠点の欄／「全拠点共通」だけ＝共通の欄／両方＝両方に出す（中を data-set-part で分ける）。
+       ⚠ 見出しに札の無い欄は両方に出る。欄を足したら見出しに札を付けること。MTG日は見出しに拠点名（#mtgOfficeName）があるので拠点の欄。 */
+    html[data-set-mode="common"] .settings-wrap:has(> .panel-head h2 > .set-scope.is-office):not(:has(> .panel-head h2 > .set-scope:not(.is-office))),
+    html[data-set-mode="common"] .settings-wrap:has(#mtgOfficeName),
+    html[data-set-mode="common"] [data-set-part="office"],
+    html[data-set-mode="common"] h2 > .set-scope.is-office,
+    html[data-set-mode="office"] .settings-wrap:has(> .panel-head h2 > .set-scope:not(.is-office)):not(:has(> .panel-head h2 > .set-scope.is-office)),
+    html[data-set-mode="office"] [data-set-part="common"],
+    html[data-set-mode="office"] h2 > .set-scope:not(.is-office) { display: none !important; }
     .settings-wrap.can-fold > .panel-head:hover h2 { text-decoration: underline; }
     .fold-bar { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; font-size: 12.5px; color: var(--muted); }
     .fold-bar button { padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-size: 12.5px; cursor: pointer; }
@@ -182,15 +200,20 @@
       <!-- 拠点の切り替え。MTG日と「その拠点だけの危険日」は拠点ごとに持つので、
            どの拠点の設定を触っているかを必ず出す（選択肢は拠点マスタから作る）。 -->
       <div class="panel settings-wrap" style="margin-bottom:16px;">
-        <div class="set-row" style="border-bottom:none;">
-          <div>
-            <span class="set-label">どの拠点の設定を編集しますか</span>
-            <span class="set-note">切り替えると、画面がその拠点の設定に入れ替わります（MTG日・危険日・チャットワークのメンション・イベントカレンダー・出社先・アサイン表GAS・機材の台帳）。見出しに「全拠点共通」と付いている欄は、どの拠点を選んでも同じです。</span>
+        <!-- 2026-12-21 小沼さん「集計ダッシュボードみたいに、全拠点共通・各拠点のボタンで押したら変わる」。
+             ［全拠点共通］＝全拠点共通の欄だけ／［拠点］＝その拠点の欄だけを出す（どちらの欄かは見出しの札で決まる＝CSS）。
+             ボタンはJSで拠点マスタから作る（buildSetOffice）。下の select は今の拠点を持つためだけに残す（見えない）。 -->
+        <script>
+          document.documentElement.setAttribute('data-set-mode',
+            new URLSearchParams(location.search).get('scope') === 'common' ? 'common' : 'office');
+        </script>
+        <div class="set-row" style="border-bottom:none; display:block;">
+          <div style="margin-bottom:8px;">
+            <span class="set-label">どの設定を編集しますか</span>
+            <span class="set-note">ボタンを押すと、画面が入れ替わります。<b>［全拠点共通］</b>＝どの拠点にも効く設定（リンク集・LINEの定型文・チャットワークの部屋 など）。<b>［拠点の名前］</b>＝その拠点だけの設定（MTG日・危険日・メンション・イベントカレンダー・出社先・アサイン表GAS・案件の選択肢・機材の台帳）。</span>
           </div>
-          <div class="set-control">
-            <select id="setOffice" onchange="onSetOfficeChange()"
-                    style="padding:8px 10px; border:1px solid #d1d5db; border-radius:8px; font-size:14px;"></select>
-          </div>
+          <div id="setOfficeBtns" class="set-scope-btns"></div>
+          <select id="setOffice" hidden></select>
         </div>
       </div>
 
@@ -207,7 +230,7 @@
           毎月のアサインMTGの日を、先の月ぶんもまとめて登録できます。システムは自動で
           <strong>「今日までで一番新しいMTG日」</strong>を基準に使い、その日より後に登録された案件のうち、<strong>開催日がそのMTGで見た月まで</strong>のものを「追加案件」として扱います（毎月手で直す必要はありません）。<br>
           <strong>MTGで見る月は、MTGの月の2か月後</strong>です（12/23のMTGなら2月まで＝そのあと登録した1月・2月の案件が追加案件。3月の案件と開催日が未定の案件は、次のMTGで見るので通常案件）。<br>
-          <strong>MTGの日は拠点ごとに登録します。</strong>上の「どの拠点の設定を編集しますか」で切り替えてください。
+          <strong>MTGの日は拠点ごとに登録します。</strong>上の拠点のボタン（［東京］［大阪］…）で切り替えてください。
           案件登録の「追加案件」の自動判定は、その案件の<strong>登録拠点</strong>のMTG日で行います。
         </p>
 
@@ -237,11 +260,13 @@
 
       <!-- ①-2 危険日（手動指定） -->
       <div class="panel settings-wrap" style="margin-top:20px;">
-        <div class="panel-head"><h2>危険日（手動指定）<span class="set-scope is-office"><span class="js-set-office"></span>の設定</span></h2></div>
+        <div class="panel-head"><h2>危険日（手動指定）<span class="set-scope is-office"><span class="js-set-office"></span>の設定</span><span class="set-scope">全拠点の危険日</span></h2></div>
         <p class="muted" style="font-size:12.5px; margin:0 0 8px;">
           ダッシュボードの危険日カレンダーは自動でも判定しますが、<strong>「大型が1件でも人手的に危険」「全拠点を合わせると危険」</strong>など自動で拾えない日は、ここで手動で足せます。足した日はカレンダーで赤くなります。
         </p>
 
+        <!-- ［拠点］のときは①だけ、［全拠点共通］のときは②だけ（2026-12-21） -->
+        <div data-set-part="office">
         <div class="danger-current">大型案件の開催日（これから）— 押すと危険日に追加できます</div>
         <div id="bigList" class="big-list"><!-- JSで大型案件日を描画 --></div>
 
@@ -265,7 +290,9 @@
           <button class="btn primary" onclick="saveDangerDates()">この拠点の危険日を保存する</button>
           <span class="saved-msg" id="dangerSaved">✓ 保存しました</span>
         </div>
+        </div>
 
+        <div data-set-part="common">
         <div style="font-size:12.5px; font-weight:700; color:var(--ink); margin:22px 0 4px;">
           ② 全拠点の危険日（どの拠点の画面にも出ます）
         </div>
@@ -288,6 +315,7 @@
         <div class="save-bar">
           <button class="btn primary" onclick="saveDangerAllDates()">全拠点の危険日を保存する</button>
           <span class="saved-msg" id="dangerAllSaved">✓ 保存しました</span>
+        </div>
         </div>
         <p class="muted" style="font-size:11.5px; margin:12px 0 0;">
           ※「追加」だけでは保存されません。最後に保存ボタンを押してください。保存するとダッシュボードのカレンダーに反映されます。<br>
@@ -357,13 +385,15 @@
           @foreach (\App\Support\ChatworkRooms::KINDS as $__kind => $__info)
             @php($__chosen = \App\Support\ChatworkMentions::ids($__kind))
             @php($__missing = \App\Support\ChatworkMentions::missingIdNames($__kind))
-            <div class="set-row" style="display:block;">
+            {{-- ［全拠点共通］＝部屋と共通のメンション／［拠点］＝拠点ごとのメンションの行だけ（2026-12-21）。
+                 見えない欄も今までどおり一緒に送られる＝どちらで保存しても、もう片方の値は変わらない。 --}}
+            <div class="set-row" style="display:block;" @if (! in_array($__kind, \App\Support\ChatworkMentions::OFFICE_SPLIT_KINDS, true)) data-set-part="common" @endif>
               <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:16px;">
                 <div>
                   <span class="set-label">{{ $__info[0] }}</span>
                   <span class="set-note">{{ $__info[1] }}</span>
                 </div>
-                <div class="set-control">
+                <div class="set-control" data-set-part="common">
                   <input type="text" name="rooms[{{ $__kind }}]" inputmode="numeric"
                          value="{{ \App\Support\ChatworkRooms::stored($__kind) }}"
                          placeholder="{{ \App\Support\ChatworkRooms::for($__kind) ?: '未設定' }}"
@@ -387,7 +417,7 @@
               @endif
               @foreach ($__mentRows as [$__mk, $__mlabel, $__chosen])
               @php($__missing = \App\Support\ChatworkMentions::missingIdNames($__mk))
-              <div class="cw-ment" @if (str_contains($__mk, '@') && ! str_ends_with($__mk, '@'.$settingsOffice)) hidden @endif>
+              <div class="cw-ment" data-set-part="{{ str_contains($__mk, '@') ? 'office' : 'common' }}" @if (str_contains($__mk, '@') && ! str_ends_with($__mk, '@'.$settingsOffice)) hidden @endif>
                 <div class="cw-ment-h">{{ $__mlabel }}<span class="cw-ment-n">{{ $__chosen ? count($__chosen).'名' : '選んでいません' }}</span></div>
                 {{-- 2026-11-16 小沼さん「全員が並んでいて使いにくい。名前を入力して増やす形に」。
                      選んだ人だけを札で並べ、名前を入力して足す。保存で送る中身（mentions[知らせ][]＝名簿のID）は今までと同じ。
@@ -414,7 +444,7 @@
 
           {{-- 毎朝の「届きました」にメンションを付けるか。既定＝付けない。
                ⚠ 毎日鳴らすと見なくなって、本命の「届いていません」に気づけなくなるため。 --}}
-          <div class="set-row">
+          <div class="set-row" data-set-part="common">
             <div>
               <span class="set-label">毎朝の「届きました」にもメンションする</span>
               <span class="set-note">アサイン表の知らせは2通あります。<b>①毎朝の「届きました」</b>と<b>②届かなかった日の警告</b>です。
@@ -430,7 +460,7 @@
 
           {{-- 人数確定・収支未入力を平日10時に自動で送るか（2026-12-09 小沼さん・既定＝切）。正本＝AutoReminders。
                ⚠ 営業さん・Dを部屋に招待し終えてから入れる。 --}}
-          <div class="set-row">
+          <div class="set-row" data-set-part="common">
             <div>
               <span class="set-label">人数確定・収支未入力のリマインドを自動で送る（平日10時）</span>
               <span class="set-note">切っているあいだは、それぞれの画面でボタンを押したときだけ送ります。
@@ -1021,6 +1051,16 @@
       return '<option value="' + setEsc(o) + '"' + (o === mine ? ' selected' : '') + '>'
            + setEsc(o) + '</option>';
     }).join('');
+    // ［全拠点共通］［東京］［大阪］…のボタン（2026-12-21 小沼さん）。押すと画面を開き直す＝未保存分と混ざらない。
+    const btns = document.getElementById('setOfficeBtns');
+    if (btns) {
+      const common = document.documentElement.getAttribute('data-set-mode') === 'common';
+      btns.innerHTML = '<a class="all' + (common ? ' active' : '') + '" href="/settings?scope=common">全拠点共通</a>'
+        + (window.ECS_OFFICES || []).map(function(o){
+            return '<a class="' + (!common && o === mine ? 'active' : '') + '" href="/settings?office='
+                 + encodeURIComponent(o) + '">' + setEsc(o) + '</a>';
+          }).join('');
+    }
     // 見出しにも拠点名を出す（どの拠点を触っているか取り違えないように）。
     const name = settingsOffice() || '—';
     ['mtgOfficeName', 'dangerOfficeName'].forEach(function(id){
