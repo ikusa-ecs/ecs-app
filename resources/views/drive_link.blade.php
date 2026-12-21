@@ -26,14 +26,14 @@
 <div class="dl-wrap">
   <p class="dl-intro">
     ドライブに<b>もうある案件のフォルダ</b>を探して、ECSの案件につなぎます。つないでおくと「📁 フォルダを作る」で同じフォルダが2つできません。<br>
-    探す場所＝★大型・周年事業／★周遊謎各種／コンテンツの運営ドライブ。<b>日付と企業名</b>が合うものを出しています。合っているものだけ選んで「つなぐ」を押してください。<br>
+    探す場所＝<b>◯イベント運営フォルダ</b>の下ぜんぶ（★大型・★周遊・コンテンツごとのフォルダもふくむ）。<b>日付と企業名</b>が合うものを出しています。合っているものだけ選んで「つなぐ」を押してください。<br>
     <span class="dl-month">月だけ</span>＝フォルダ名に日にちが無く、月だけ合っているもの（日まで合うフォルダが1つだけのときは、はじめから選んであります）。
     <a href="/masters#contents">← マスタ管理に戻る</a>
   </p>
 
   @if (session('status'))<div class="dl-flash">{{ session('status') }}</div>@endif
   @if ($why !== '')<div class="dl-err">{{ $why }}</div>@endif
-  @if ($unread)<div class="dl-err">読めなかったフォルダ：{{ implode('・', $unread) }}（見る権限が無いかもしれません）</div>@endif
+  @if ($unread)<div class="dl-err">探せなかった月：{{ implode('・', $unread) }}（もう一度開き直してください）</div>@endif
 
   <form method="GET" action="/masters/drive-link" style="margin:0 0 10px;font-size:13px">
     <label>この月から先の案件：<input type="month" name="from" value="{{ $from->format('Y-m') }}"></label>

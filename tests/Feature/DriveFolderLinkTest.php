@@ -49,7 +49,7 @@ class DriveFolderLinkTest extends TestCase
     public function test_探して選んだものだけつなぐ_つながっている案件は出さない_社員は保存できない(): void
     {
         config(['services.google_calendar.client_id' => 'cid', 'services.google_calendar.client_secret' => 'sec',
-            'services.drive_folder.search_parents' => ['★大型・周年事業' => 'BIGparent1234']]);
+            ]);
         $me = PersonFactory::new()->create(['name' => '小沼', 'office' => '東京', 'permission' => 'manager', 'must_onboard' => false]);
         GoogleCalendarLink::create(['person_id' => $me->id, 'refresh_token' => 'RT',
             'scopes' => 'openid '.GoogleCalendarSync::SCOPE.' '.GoogleCalendarSync::SCOPE_DRIVE.' '.GoogleCalendarSync::SCOPE_SHEETS]);
@@ -62,24 +62,41 @@ class DriveFolderLinkTest extends TestCase
         $old = $mk('2026-12-10', 'NTTデータ');                    // 月より前は出さない
         $cxl = $mk('2027-02-19', 'NTTデータ', ['is_cancelled' => true]);
 
-        Http::fake(function (HttpRequest $r) {
+        // ROOT（◯イベント運営フォルダ）→ BIG（★大型）→ NTT など ／ ROOT → CAT → OPS（捜査型謎解き）→ KBC
+        // OUTSIDE の下のコピーと、案件フォルダの中のフォルダ（親の名前が日付）は出さない
+        $tree = ['BIGparent1234' => ['★大型・周年事業', 'ROOTfolder123'], 'CATfolder1234' => ['★リアル案件フォルダ', 'ROOTfolder123'],
+            'OPSparent1234' => ['捜査型謎解き', 'CATfolder1234'], 'OUTSIDE123456' => ['だれかのマイドライブ', '']];
+        $found = [
+            ['id' => 'NTTfolder12345', 'name' => '【受注】270219_株式会社NTTデータ様_運動会_浅沼', 'parents' => ['BIGparent1234']],
+            ['id' => 'NTTmonth12345', 'name' => '2702_NTTデータ様_下見', 'parents' => ['BIGparent1234']],
+            ['id' => 'KBCfolder12345', 'name' => '270210_捜査型謎解き_KBC様_梅津', 'parents' => ['OPSparent1234']],
+            ['id' => 'NTTcopy123456', 'name' => '270219_NTTデータ様_コピー', 'parents' => ['OUTSIDE123456']],
+            ['id' => 'NTTinside1234', 'name' => '270219_NTTデータ様_運営マニュアル', 'parents' => ['NTTfolder12345']],
+        ];
+        config(['services.drive_folder.search_root' => 'ROOTfolder123']);
+        Http::fake(function (HttpRequest $r) use ($tree, $found) {
             $url = rawurldecode($r->url());
             if (str_contains($url, 'oauth2.googleapis.com/token')) {
                 return Http::response(['access_token' => 'AT']);
             }
-            if (str_contains($url, 'sheets.googleapis.com')) {
-                return Http::response(['values' => [['サービス', '略称', '運営ドライブ'],
-                    ['捜査型謎解き', '捜査', 'https://drive.google.com/drive/folders/OPSparent1234']]]);
+            if (str_contains($url, "name contains '2702'")) {
+                return Http::response(['files' => $found]);
             }
-            if (str_contains($url, "'BIGparent1234' in parents")) {
-                return Http::response(['files' => [
-                    ['id' => 'NTTfolder12345', 'name' => '【受注】270219_株式会社NTTデータ様_運動会_浅沼'],
-                    ['id' => 'TOHOfolder1234', 'name' => '202702_東日本銀行従業員組合様_周年記念イベント_南'],
-                    ['id' => 'NTTmonth12345', 'name' => '2702_NTTデータ様_下見'],
-                ]]);
+            if (str_contains($url, "name contains '202702'")) {
+                return Http::response(['files' => [['id' => 'TOHOfolder1234', 'name' => '202702_東日本銀行従業員組合様_周年記念イベント_南', 'parents' => ['BIGparent1234']]]]);
             }
-            if (str_contains($url, "'OPSparent1234' in parents")) {
-                return Http::response(['files' => [['id' => 'KBCfolder12345', 'name' => '270210_捜査型謎解き_KBC様_梅津']]]);
+            if (str_contains($url, 'name contains')) {
+                return Http::response(['files' => []]);
+            }
+            if (preg_match('#/drive/v3/files/([^/?]+)#', $url, $m)) {
+                if (isset($tree[$m[1]])) {
+                    return Http::response(['id' => $m[1], 'name' => $tree[$m[1]][0], 'parents' => array_filter([$tree[$m[1]][1]])]);
+                }
+                foreach ($found as $f) {
+                    if ($f['id'] === $m[1]) {
+                        return Http::response($f);
+                    }
+                }
             }
 
             return Http::response([], 500);
@@ -87,7 +104,8 @@ class DriveFolderLinkTest extends TestCase
 
         $html = $this->actingAsPerson($me)->get('/masters/drive-link?from=2027-01')->assertOk()
             ->assertSee('【受注】270219_株式会社NTTデータ様_運動会_浅沼')->assertSee('270210_捜査型謎解き_KBC様_梅津')
-            ->assertSee('月だけ')->assertDontSee('202702_東日本銀行従業員組合様')->getContent();
+            ->assertSee('月だけ')->assertSee('（★大型・周年事業）')->assertSee('（捜査型謎解き）')
+            ->assertDontSee('202702_東日本銀行従業員組合様')->assertDontSee('NTTデータ様_コピー')->assertDontSee('NTTデータ様_運営マニュアル')->getContent();
         $this->assertStringNotContainsString('link['.$old->id.']', $html);
         $this->assertStringNotContainsString('link['.$cxl->id.']', $html);
         $this->assertSame(1, substr_count($html, 'value="NTTfolder12345" checked'), '日まで合う1件ははじめから選ぶ');

@@ -5,15 +5,14 @@ namespace App\Support;
 use App\Models\Person;
 use App\Models\Project;
 use Carbon\Carbon;
+use Illuminate\Http\Client\Pool;
 use Illuminate\Support\Facades\Http;
 
 /**
  * すでにドライブにある案件のフォルダを探して、ECSの案件につなぐ（2026-12-21 小沼さん「1月からの案件であるものはもうつないでほしい」）。
  * つなぐと、だれかが「📁 フォルダを作る」を押して同じ案件のフォルダが2つできるのを防げる。
  *
- * 探す場所：
- *  - ★大型・周年事業／★周遊謎各種（config services.drive_folder.search_parents）
- *  - 案件のコンテンツの「運営ドライブ」（コンテンツの表の行。前のGASが作ったフォルダがここにある）
+ * 探す場所：◯イベント運営フォルダ（config services.drive_folder.search_root）の下ぜんぶ。★大型・★周遊・コンテンツごとのフォルダも入っている。
  * 合わせ方：フォルダ名の頭の日付（270219・20270219・2702 など）＋企業名。最後は人がチェックして決める（自動ではつながない）。
  */
 class DriveFolderLink
@@ -87,41 +86,106 @@ class DriveFolderLink
     }
 
     /**
-     * 親フォルダの中のフォルダ（ごみ箱は除く）。読めなければ null。
+     * 名前が「yymm…」「20yymm…」で始まるフォルダを、ドライブ全体の検索で探す（その月の分だけ）。読めなければ null。
+     * ⚠ フォルダを1つずつたどると、◯イベント運営フォルダは3,000以上あって何分もかかる（2026-12-21 調べ）。検索なら月に2回で済む。
      *
-     * @return list<array{id:string, name:string}>|null
+     * @return list<array{id:string, name:string, parents:list<string>}>|null
      */
-    public static function children(string $token, string $parentId): ?array
+    public static function search(string $token, Carbon $month): ?array
     {
         $out = [];
-        $page = null;
-        do {
-            $res = Http::withToken($token)->get(self::FILES_URL, array_filter([
-                'q' => "'".$parentId."' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false",
-                'fields' => 'nextPageToken,files(id,name)', 'pageSize' => 1000,
-                'supportsAllDrives' => 'true', 'includeItemsFromAllDrives' => 'true', 'pageToken' => $page,
-            ]));
-            if (! $res->successful()) {
-                return $out === [] ? null : $out;
+        foreach ([$month->format('ym'), $month->format('Ym')] as $prefix) {
+            $page = null;
+            do {
+                $res = Http::withToken($token)->get(self::FILES_URL, array_filter([
+                    'q' => "mimeType='application/vnd.google-apps.folder' and trashed=false and name contains '".$prefix."'",
+                    'fields' => 'nextPageToken,files(id,name,parents)', 'pageSize' => 1000, 'corpora' => 'allDrives',
+                    'supportsAllDrives' => 'true', 'includeItemsFromAllDrives' => 'true', 'pageToken' => $page,
+                ]));
+                if (! $res->successful()) {
+                    return null;
+                }
+                foreach ((array) $res->json('files', []) as $f) {
+                    $when = self::dateOf((string) $f['name']);
+                    if ($when && $when['date']->format('Ym') === $month->format('Ym')) {
+                        $out[(string) $f['id']] = ['id' => (string) $f['id'], 'name' => (string) $f['name'], 'parents' => array_values((array) ($f['parents'] ?? []))];
+                    }
+                }
+                $page = $res->json('nextPageToken');
+            } while ($page);
+        }
+
+        return array_values($out);
+    }
+
+    /**
+     * 親をたどって、◯イベント運営フォルダ（config services.drive_folder.search_root）の下にあるものだけ残す。
+     * 案件フォルダの中のフォルダ（親の名前が日付で始まる＝「…_運営マニュアル」など）は外す。
+     *
+     * @param  array<string, array{name:string, parents:list<string>}>  $known  id => 名前と親（分かっている分。ここで足していく）
+     * @param  list<string>  $ids
+     * @return array<string, string>  残ったid => 親フォルダの名前
+     */
+    public static function underRoot(string $token, array &$known, array $ids): array
+    {
+        $root = (string) config('services.drive_folder.search_root');
+        $walk = function (string $id) use (&$known, $root) {   // 戻り値：true＝下にある／false＝無い／string＝まだ分からない親
+            for ($i = 0, $cur = $id; $i < 12; $i++) {
+                if ($cur === $root) {
+                    return true;
+                }
+                if (! isset($known[$cur])) {
+                    return $cur;
+                }
+                $cur = (string) ($known[$cur]['parents'][0] ?? '');
+                if ($cur === '') {
+                    return false;
+                }
             }
-            foreach ((array) $res->json('files', []) as $f) {
-                $out[] = ['id' => (string) $f['id'], 'name' => (string) $f['name']];
+
+            return false;
+        };
+        for ($round = 0; $round < 12; $round++) {
+            $need = [];
+            foreach ($ids as $id) {
+                $r = $walk($id);
+                if (is_string($r)) {
+                    $need[$r] = true;
+                }
             }
-            $page = $res->json('nextPageToken');
-        } while ($page);
+            if (! $need) {
+                break;
+            }
+            foreach (array_chunk(array_keys($need), 20) as $chunk) {
+                $res = Http::pool(fn (Pool $pool) => array_map(fn ($pid) => $pool->as($pid)->withToken($token)
+                    ->get(self::FILES_URL.'/'.rawurlencode($pid), ['fields' => 'id,name,parents', 'supportsAllDrives' => 'true']), $chunk));
+                foreach ($chunk as $pid) {
+                    $r = $res[$pid] ?? null;
+                    $ok = $r instanceof \Illuminate\Http\Client\Response && $r->successful();
+                    $known[$pid] = ['name' => $ok ? (string) $r->json('name') : '', 'parents' => $ok ? array_values((array) $r->json('parents', [])) : []];
+                }
+            }
+        }
+        $out = [];
+        foreach ($ids as $id) {
+            $parent = (string) ($known[$id]['parents'][0] ?? '');
+            $pname = (string) ($known[$parent]['name'] ?? '');
+            if ($walk($id) === true && ! self::dateOf($pname)) {
+                $out[$id] = $pname;
+            }
+        }
 
         return $out;
     }
 
     /**
-     * その月から先の、まだフォルダがつながっていない案件と、合いそうなフォルダ。
+     * その月から先の、まだフォルダがつながっていない案件と、合いそうなフォルダ（◯イベント運営フォルダの下だけ）。
      *
      * @return array{items:list<array>, unread:list<string>}
      */
     public static function candidates(Person $me, Carbon $fromMonth): array
     {
         $token = GoogleCalendarSync::tokenFor($me);
-        $rows = ProjectDriveFolder::table($token) ?? [];
 
         // 連日イベントは根っこの案件にだけフォルダを覚える。開催の期間＝まとまりの最初〜最後の日。
         $projects = Project::notCancelled()->whereNotNull('start_date')
@@ -130,60 +194,71 @@ class DriveFolderLink
         $groups = [];
         foreach ($projects as $p) {
             $h = ProjectDriveFolder::holder($p);
-            $key = (string) $h->id;
-            if (! isset($groups[$key])) {
-                $groups[$key] = ['holder' => $h, 'from' => Carbon::parse($h->start_date ?? $p->start_date), 'to' => Carbon::parse($h->start_date ?? $p->start_date)];
+            if ($h->drive_folder_id || trim((string) $h->client) === '') {
+                continue;
             }
+            $key = (string) $h->id;
             $d = Carbon::parse($p->start_date);
+            if (! isset($groups[$key])) {
+                $groups[$key] = ['holder' => $h, 'from' => $d, 'to' => $d];
+            }
             $groups[$key]['from'] = $d->lt($groups[$key]['from']) ? $d : $groups[$key]['from'];
             $groups[$key]['to'] = $d->gt($groups[$key]['to']) ? $d : $groups[$key]['to'];
         }
 
-        $parents = [];   // id => 表示名
-        foreach ((array) config('services.drive_folder.search_parents', []) as $label => $id) {
-            $parents[(string) $id] = (string) $label;
+        // 案件のある月だけ探す（連日イベントは最後の日の月まで）
+        $months = [];
+        foreach ($groups as $g) {
+            for ($m = $g['from']->copy()->startOfMonth(); $m->lte($g['to']); $m->addMonth()) {
+                $months[$m->format('Y-m')] = $m->copy();
+            }
         }
-        $perProject = [];
-        foreach ($groups as $key => $g) {
-            if ($g['holder']->drive_folder_id || trim((string) $g['holder']->client) === '') {
+        ksort($months);
+        $folders = [];
+        $unread = [];
+        $known = [];
+        foreach ($months as $ym => $m) {
+            $list = self::search($token, $m);
+            if ($list === null) {
+                $unread[] = $m->format('Y年n月');
+
                 continue;
             }
-            $row = $rows ? ProjectDriveFolder::match($g['holder'], $rows) : null;
-            $pid = $row ? ProjectDriveFolder::folderId((string) ($row[ProjectDriveFolder::COL_PARENT] ?? '')) : null;
-            if ($pid && ! isset($parents[$pid])) {
-                $parents[$pid] = (string) $row[ProjectDriveFolder::COL_SERVICE];
+            foreach ($list as $f) {
+                $folders[$f['id']] = $f;
+                $known[$f['id']] = ['name' => $f['name'], 'parents' => $f['parents']];
             }
-            $perProject[$key] = $pid;
         }
 
-        $folders = [];   // 親id => list
-        $unread = [];
-        foreach ($parents as $pid => $label) {
-            $list = self::children($token, $pid);
-            if ($list === null) {
-                $unread[] = $label;
-                $list = [];
-            }
-            $folders[$pid] = $list;
-        }
-
-        $items = [];
-        foreach ($perProject as $key => $ownParent) {
-            $g = $groups[$key];
-            $h = $g['holder'];
-            $hits = [];
-            foreach ($folders as $pid => $list) {
-                foreach ($list as $f) {
-                    $when = self::dateOf($f['name']);
-                    if ($when && self::dateMatches($when, $g['from'], $g['to']) && self::clientMatches((string) $h->client, $f['name'])) {
-                        $hits[$f['id']] = ['id' => $f['id'], 'name' => $f['name'], 'where' => $parents[$pid], 'day' => $when['day']];
-                    }
+        $matched = [];   // 案件key => [フォルダid => 日まで合うか]
+        foreach ($groups as $key => $g) {
+            foreach ($folders as $f) {
+                $when = self::dateOf($f['name']);
+                if ($when && self::dateMatches($when, $g['from'], $g['to']) && self::clientMatches((string) $g['holder']->client, $f['name'])) {
+                    $matched[$key][$f['id']] = $when['day'];
                 }
             }
-            if ($hits) {
-                $items[] = ['project' => $h, 'from' => $g['from'], 'to' => $g['to'], 'hits' => array_values($hits)];
+        }
+        $all = [];
+        foreach ($matched as $hits) {
+            $all += array_fill_keys(array_keys($hits), true);
+        }
+        $ok = $all ? self::underRoot($token, $known, array_keys($all)) : [];
+
+        $items = [];
+        foreach ($matched as $key => $hits) {
+            $list = [];
+            foreach ($hits as $id => $day) {
+                if (isset($ok[$id])) {
+                    $list[] = ['id' => $id, 'name' => $folders[$id]['name'], 'where' => $ok[$id], 'day' => $day];
+                }
+            }
+            if ($list) {
+                $g = $groups[$key];
+                $items[] = ['project' => $g['holder'], 'from' => $g['from'], 'to' => $g['to'], 'hits' => $list];
             }
         }
+        usort($items, fn ($a, $b) => $a['from'] <=> $b['from']);
 
         return ['items' => $items, 'unread' => $unread];
     }
