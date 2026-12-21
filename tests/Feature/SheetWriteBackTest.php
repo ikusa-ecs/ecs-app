@@ -109,6 +109,23 @@ class SheetWriteBackTest extends TestCase
         Http::assertSent(fn (HttpRequest $r) => ($r['items'][0]['fields']['運営人数'] ?? null) === '');
     }
 
+    /** 時刻でない「終日」は、その文字のまま集合・解散に入れて送る。拘束は計算しない（2026-12-21 小沼さん）。 */
+    public function test_終日はそのまま送る_拘束は空(): void
+    {
+        $p = $this->project(['start_time' => '10:00', 'end_time' => '17:00']);
+        $this->turnOn();
+        Http::fake([self::GAS => Http::response(['ok' => true])]);
+
+        $p->update(['start_time' => '終日', 'end_time' => '終日']);
+        $this->endOfRequest();
+
+        Http::assertSent(function (HttpRequest $r) {
+            $f = $r['items'][0]['fields'] ?? [];
+
+            return ($f['集合'] ?? null) === '終日' && ($f['解散'] ?? null) === '終日' && ($f['拘束'] ?? null) === '';
+        });
+    }
+
     public function test_昨日の案件やほかの拠点やキャンセルは送らない(): void
     {
         $jan = $this->project(['id' => 'P-2027-0001', 'start_date' => '2026-12-20']);

@@ -1024,11 +1024,20 @@ class PastProjectImportController extends Controller
             $name .= '('.$markOf[$kind].')';
         }
 
-        $start = ProjectImportColumns::normalizeTime((string) $p->start_time) ?: '';
-        $end = ProjectImportColumns::normalizeTime((string) $p->end_time) ?: '';
+        // 時刻でない言葉（「終日」「午前」「午後」など）は、その文字のまま書く（2026-12-21 小沼さん「終日も表にかいてほしい」）。
+        //   取込は表の「集合時間」を文字のまま読むので、書いたものを取り込んでも差分は出ない。
+        $timeOrWord = function ($v): string {
+            $raw = trim((string) $v);
+
+            return ProjectImportColumns::normalizeTime($raw) ?: $raw;
+        };
+        $start = $timeOrWord($p->start_time);
+        $end = $timeOrWord($p->end_time);
         // 拘束＝集合から解散まで（取込では読まない欄。表を見る人のため）。日をまたぐときは24時間足す。
+        // ⚠ 両方が時刻のときだけ計算する（「終日」などは計算できない）。
         $bound = '';
-        if ($start !== '' && $end !== '') {
+        $isClock = fn (string $s): bool => (bool) preg_match('/^\d{1,2}:\d{2}$/', $s);
+        if ($isClock($start) && $isClock($end)) {
             [$sh, $sm] = array_map('intval', explode(':', $start));
             [$eh, $em] = array_map('intval', explode(':', $end));
             $min = ($eh * 60 + $em) - ($sh * 60 + $sm);
