@@ -328,7 +328,7 @@ class SfIntegrationTest extends TestCase
         \Illuminate\Support\Facades\Cache::flush();
 
         // まだ読んでいない
-        $this->actingAsPerson($this->manager())->get('/sf-inbox')->assertOk()->assertSee('まだ一度も読んでいません');
+        $this->actingAsPerson($this->manager())->get('/sf-inbox')->assertOk()->assertSee('最後に読んだ時刻が、まだありません')->assertSee('5分ほどこの表示になることがあります');
 
         // 失敗したら、赤でその理由
         \Illuminate\Support\Facades\Http::fake([

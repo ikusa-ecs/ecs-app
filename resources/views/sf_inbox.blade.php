@@ -59,7 +59,7 @@
 
   {{-- 最後に自動で読んだときの結果（2026-12-01）。時刻が進んでいなければ、自動の読み取りが止まっている。 --}}
   @if ($lastRun === null)
-    <div class="si-flash warn">Salesforceからは、まだ一度も読んでいません（鍵が未設定か、自動の読み取りがまだ動いていません）。</div>
+    <div class="si-flash warn">Salesforceを最後に読んだ時刻が、まだありません。<b>ECSを更新（デプロイ）した直後は、5分ほどこの表示になることがあります。</b>届いている商談は消えていません。少し待ってから開き直してください。<br>10分以上たっても変わらないときは、自動の読み取りが止まっているか、鍵が未設定です。担当に知らせてください。</div>
   @elseif ($lastRun['status'] === 'ok')
     <div class="si-flash ok">最後に読んだ時刻：{{ $lastRun['at']->format('n/j H:i') }}　✅ {{ $lastRun['message'] }}</div>
   @else
