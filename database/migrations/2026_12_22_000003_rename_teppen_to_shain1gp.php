@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * コンテンツ「TEPPEN」（CT-208）を「社員-1グランプリ」に名前を変える（2026-12-22 小沼さん「TEPPENが社員-1グランプリに変わった」）。
- * 略称は「TEPPEN」にして、カレンダーの予定名などは今までどおり短く出す。
+ * 略称は「社員-1」（カレンダーの予定名などに出る）。
  * フォルダを作る場所＝コンテンツの表「社員-1グランプリ」の行（★リアル案件フォルダの中の社員-1グランプリ・12/22に作った）とつなぐ。
  * 案件は名前（projects.content_names）でコンテンツを覚えているので、「TEPPEN」の案件も新しい名前に書きかえる（名前が変わると台帳と合わなくなるため）。
  */
@@ -23,9 +23,7 @@ return new class extends Migration
             return;
         }
         $set = ['content_name' => self::NEW];
-        if (trim((string) ($c->short_name ?? '')) === '') {
-            $set['short_name'] = self::OLD;
-        }
+        $set['short_name'] = '社員-1';   // 略称（2026-12-22 小沼さん「略称は社員‐1にする」）
         if (Schema::hasColumn('contents', 'drive_service')) {
             $set['drive_service'] = self::NEW;
         }
