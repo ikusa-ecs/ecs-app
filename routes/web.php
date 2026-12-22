@@ -621,9 +621,9 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::get('/masters', [MasterController::class, 'index']);
     // コンテンツ → ドライブのフォルダを作るときの「コンテンツの表」の行（2026-12-21 小沼さん）。直せるのは管理者以上。正本＝ProjectDriveFolder::rowFor
     Route::get('/masters/drive-map', [\App\Http\Controllers\DriveMapController::class, 'index']);
-    Route::post('/masters/drive-map', [\App\Http\Controllers\DriveMapController::class, 'save'])->middleware('tier:manager');
+    Route::post('/masters/drive-map', [\App\Http\Controllers\DriveMapController::class, 'save']);   // 社員も保存できる（2026-12-22 小沼さん）
     Route::get('/masters/drive-link', [\App\Http\Controllers\DriveLinkController::class, 'index']);
-    Route::post('/masters/drive-link', [\App\Http\Controllers\DriveLinkController::class, 'save'])->middleware('tier:manager');
+    Route::post('/masters/drive-link', [\App\Http\Controllers\DriveLinkController::class, 'save']);   // 社員も保存できる（2026-12-22 小沼さん）
     Route::post('/masters/contents', [MasterController::class, 'contentStore']);            // 新規追加
     Route::post('/masters/contents/bulk', [MasterController::class, 'contentBulkStore']);    // まとめて保存
     Route::get('/masters/contents/{id}/requirements', [MasterController::class, 'contentReqs']);    // 必要人数（規模×役割）

@@ -46,7 +46,7 @@ class DriveFolderLinkTest extends TestCase
         $this->assertFalse(DriveFolderLink::clientMatches('タカラトミー', '270219_株式会社NTTデータ様_運動会'));
     }
 
-    public function test_探して選んだものだけつなぐ_つながっている案件は出さない_社員は保存できない(): void
+    public function test_探して選んだものだけつなぐ_つながっている案件は出さない_スタッフは保存できない(): void
     {
         config(['services.google_calendar.client_id' => 'cid', 'services.google_calendar.client_secret' => 'sec',
             ]);
@@ -111,10 +111,12 @@ class DriveFolderLinkTest extends TestCase
         $this->assertSame(1, substr_count($html, 'value="NTTfolder12345" checked'), '日まで合う1件ははじめから選ぶ');
 
         $emp = PersonFactory::new()->create(['name' => '社員', 'office' => '東京', 'permission' => 'employee', 'must_onboard' => false]);
-        $this->actingAsPerson($emp)->post('/masters/drive-link', ['link' => [$ntt->id => 'NTTfolder12345']])->assertForbidden();
+        // スタッフは保存できない（社員から上はできる・2026-12-22）
+        $staff = PersonFactory::new()->create(['name' => 'スタッフ', 'office' => '東京', 'permission' => 'staff', 'must_onboard' => false]);
+        $this->actingAsPerson($staff)->post('/masters/drive-link', ['link' => [$ntt->id => 'NTTfolder12345']]);
         $this->assertNull($ntt->fresh()->drive_folder_id);
 
-        $this->actingAsPerson($me)->post('/masters/drive-link', ['from' => '2027-01',
+        $this->actingAsPerson($emp)->post('/masters/drive-link', ['from' => '2027-01',
             'link' => [$ntt->id => 'NTTfolder12345', $kbc->id => '', $done->id => 'TOHOfolder1234']])
             ->assertRedirect('/masters/drive-link?from=2027-01')->assertSessionHas('status', '1件の案件にフォルダをつなぎました。');
         $this->assertSame('NTTfolder12345', $ntt->fresh()->drive_folder_id);

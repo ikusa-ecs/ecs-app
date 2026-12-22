@@ -269,7 +269,7 @@ class ProjectDriveFolderTest extends TestCase
         $this->assertSame('捜査型謎解き', ProjectDriveFolder::rowFor('捜査型謎解き', '', '', $rows)['サービス'] ?? null, '決めていなければ今までどおり');
     }
 
-    public function test_つなぎの画面_表を読んで状態を出し_管理者が保存できる_社員は保存できない(): void
+    public function test_つなぎの画面_表を読んで状態を出し_管理者も社員も保存できる(): void
     {
         $me = $this->me(true, ['permission' => 'manager']);
         $this->project();
@@ -288,8 +288,8 @@ class ProjectDriveFolderTest extends TestCase
         $this->actingAsPerson($me)->get('/masters/drive-map')->assertSee('✅ リアル探偵_消えた資料');
 
         $emp = PersonFactory::new()->create(['name' => '社員', 'office' => '東京', 'permission' => 'employee', 'must_onboard' => false]);
-        $this->actingAsPerson($emp)->post('/masters/drive-map', ['rows' => ['CT-9002' => '']])->assertForbidden();
-        $this->assertSame('リアル探偵_消えた資料', Content::find('CT-9002')->drive_service);
+        $this->actingAsPerson($emp)->post('/masters/drive-map', ['rows' => ['CT-9002' => '']])->assertRedirect('/masters/drive-map');
+        $this->assertNull(Content::find('CT-9002')->drive_service, '社員も保存できる（2026-12-22）');
     }
 
     public function test_つなぎの画面_ドライブ連携していなければ表を読まずに案内を出す(): void
