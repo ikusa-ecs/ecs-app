@@ -190,7 +190,8 @@ class DirectorSyncTest extends TestCase
         $director = PersonFactory::new()->create(['id' => 'E-D1']);
         $sd1 = PersonFactory::new()->create(['id' => 'E-S1']);
         $sd2 = PersonFactory::new()->create(['id' => 'E-S2']);
-        $project = ProjectFactory::new()->create(['start_date' => '2026-09-02']);
+        // ⚠ 日付を固定しない：D決めの画面は3か月より前の案件を出さない（RecentWindow）ので、固定だと時間がたつと落ちる。
+        $project = ProjectFactory::new()->create(['start_date' => now()->addDays(10)->format('Y-m-d')]);
 
         $this->actingAsPerson($manager)->post('/assign-director/save', [
             'dir' => [$project->id => $director->id],

@@ -24,11 +24,11 @@ class ProjectListSortOrderTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function open()
+    private function open(string $ym = '')
     {
         return $this->actingAsPerson(
             PersonFactory::new()->create(['permission' => 'manager', 'office' => '東京'])
-        )->get('/projects');
+        )->get('/projects'.($ym !== '' ? '?ym='.$ym : ''));
     }
 
     /** 登録日（added）がサーバーから画面へ渡っている。 */
@@ -85,7 +85,8 @@ class ProjectListSortOrderTest extends TestCase
         ]);
         Project::where('id', $p->id)->update(['created_at' => null]);
 
-        $this->open()->assertOk()->assertViewHas('cases', function ($cases) use ($p) {
+        // 一覧は1か月ずつなので、その案件の開催月を開く（月末だと10日後は来月になるため）。
+        $this->open($p->start_date->format('Y-m'))->assertOk()->assertViewHas('cases', function ($cases) use ($p) {
             $c = collect($cases)->firstWhere('id', $p->id);
 
             return $c && ($c['added'] ?? null) === 0;

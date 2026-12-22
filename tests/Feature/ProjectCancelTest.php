@@ -118,7 +118,8 @@ class ProjectCancelTest extends TestCase
         $me = $this->manager();
         $p = $this->project(['is_cancelled' => true]);
 
-        $cases = collect($this->actingAsPerson($me)->get('/projects')->assertOk()->viewData('cases'));
+        // 案件一覧は1か月ずつ見る（2026-10-28）ので、その案件の開催月を開く（月末だと10日後は来月になるため）。
+        $cases = collect($this->actingAsPerson($me)->get('/projects?ym='.$p->start_date->format('Y-m'))->assertOk()->viewData('cases'));
         $row = $cases->firstWhere('id', $p->id);
 
         $this->assertNotNull($row, '一覧のデータには含める');

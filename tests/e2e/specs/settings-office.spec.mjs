@@ -12,10 +12,12 @@ test('共通設定：拠点を切り替えると、拠点ごとの欄がその�
   await page.getByRole('button', { name: 'すべて開く' }).click();
   const visibleOffices = await page.locator('tr[data-set-office]:visible').evaluateAll((trs) => [...new Set(trs.map((t) => t.dataset.setOffice))]);
   expect(visibleOffices).toEqual(['大阪']);
-  // 切り替え → 東京
-  await page.selectOption('#setOffice', '東京');
+  // 切り替え → 東京（2026-12-21 から選択欄ではなくボタン）
+  await expect(page.locator('#setOfficeBtns a.active')).toHaveText('大阪');
+  await page.locator('#setOfficeBtns').getByRole('link', { name: '東京', exact: true }).click();
   await page.waitForURL(/office=%E6%9D%B1%E4%BA%AC|office=東京/);
   await expect(page.locator('.js-set-office').first()).toHaveText('東京');
+  await expect(page.locator('#setOfficeBtns a.active')).toHaveText('東京');
   await page.getByRole('button', { name: 'すべて開く' }).click();
   const after = await page.locator('tr[data-set-office]:visible').evaluateAll((trs) => [...new Set(trs.map((t) => t.dataset.setOffice))]);
   expect(after).toEqual(['東京']);

@@ -1057,8 +1057,8 @@
       const common = document.documentElement.getAttribute('data-set-mode') === 'common';
       btns.innerHTML = '<a class="all' + (common ? ' active' : '') + '" href="/settings?scope=common">全拠点共通</a>'
         + (window.ECS_OFFICES || []).map(function(o){
-            return '<a class="' + (!common && o === mine ? 'active' : '') + '" href="/settings?office='
-                 + encodeURIComponent(o) + '">' + setEsc(o) + '</a>';
+            return '<a class="' + (!common && o === mine ? 'active' : '') + '"'
+                 + ' href="/settings?office=' + encodeURIComponent(o) + '">' + setEsc(o) + '</a>';
           }).join('');
     }
     // 見出しにも拠点名を出す（どの拠点を触っているか取り違えないように）。
