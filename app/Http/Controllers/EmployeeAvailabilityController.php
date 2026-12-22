@@ -212,6 +212,12 @@ class EmployeeAvailabilityController extends Controller
             }
         }
 
+        // 月のメモだけでは置き場所が無い（メモは日の行に書く）。黙って捨てずに知らせる（2026-12-21 見直しで発見）。
+        $hasRow = $byDate !== [] || ShiftPreference::where('staff_id', $employeeId)->where('period', $period)->exists();
+        if (! $hasRow && trim((string) $memo) !== '') {
+            return response()->json(['ok' => false, 'message' => 'メモだけでは保存できません。1日以上〇×△を付けるか、日のメモを入れてから保存してください。']);
+        }
+
         $saved = 0;
         foreach ($byDate as $date => $values) {
             // ⚠ updateOrCreate(['date' => 'Y-m-d']) は使えない（2026-08-31 修正）。

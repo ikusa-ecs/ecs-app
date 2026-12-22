@@ -1006,6 +1006,7 @@ class ProjectController extends Controller
                 : redirect('/mypage#sf-item-'.$sfItem->id)->with('sf_status', $done)->with('sf_open_item', $sfItem->id);
         }
 
+        $seriesCreated = [];   // この保存で連日イベントとして作った日（他の拠点へのお願いも同じに付ける）
         if ($editing) {
             // 上書き更新。公開状態（staff_published）は触らず維持する。
             $gearOld = ['transport' => $editing->transport, 'audio_equipment' => $editing->audio_equipment];
@@ -1028,13 +1029,12 @@ class ProjectController extends Controller
             // ・すでにまとまりにある日は作らない。スタッフはコピーしない（足した日は人を決めずに募集できる）。
             if (($editing->date_type ?: '本番') === '本番') {
                 $rootId = (string) ($editing->parent_project_id ?: $id);
-                $created = [];
                 // 状態は元の案件から写さない（「確定」が写ると、足した日がアサインの必要な案件に出てこない）。
                 $dayAttrs = ['status' => $publish ? '未着手' : '下書き'] + $attributes;
-                $extra = $this->createSeriesDays($request, $rootId, $dayAttrs, $created);
+                $extra = $this->createSeriesDays($request, $rootId, $dayAttrs, $seriesCreated);
                 if ($extra > 0) {
                     $message .= " 連日イベントとして、ほかに {$extra} 日ぶんの案件を足しました（スタッフはまだ決まっていません）。";
-                    foreach ($created as $day) {
+                    foreach ($seriesCreated as $day) {
                         \App\Support\NewProjectNotice::notify($day);
                     }
                 }
@@ -1050,7 +1050,7 @@ class ProjectController extends Controller
             // 連日イベント＝2日目からの日程ぶんも、同じ内容で作って**同じイベントとして結ぶ**
             // （2026-09-15・FBシート No.16）。結び方は既存の parent_project_id と同じ
             // ＝まとまりの正本は App\Support\ProjectSeries。
-            $extra = $this->createSeriesDays($request, $id, $attributes);
+            $extra = $this->createSeriesDays($request, $id, $attributes, $seriesCreated);
             if ($extra > 0) {
                 $message .= " 連日イベントとして、ほかに {$extra} 日ぶんの案件も作りました（全".($extra + 1).'日）。';
             }
@@ -1062,6 +1062,10 @@ class ProjectController extends Controller
 
         // 他の拠点にお願いする（ヘルプ／巻き取り）。2026-08-28 baba要望。
         $shared = $this->saveShare($id, $attributes['office'] ?? null, $request);
+        // 連日イベントで作った日にも同じ印を付ける。これまでは保存した1日だけで、相手の拠点に2日目から出なかった（2026-12-21 見直しで発見）。
+        foreach ($seriesCreated as $day) {
+            $this->saveShare((string) $day->id, $attributes['office'] ?? null, $request);
+        }
         if ($shared !== '') {
             $message .= ' '.$shared;
         }

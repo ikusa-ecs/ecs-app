@@ -758,7 +758,7 @@
                   登録できなかった。ここで拠点と区分の両方を選べるようにする。
                ⚠ 案件は複製しない。projects.office はそのままで、project_shares に印だけ残す。
                選択肢はJSで入れる（@verbatim 区間のため）。 -->
-          <div class="form-row">
+          <div class="form-row" id="shareRow">
             <label>他の拠点にお願いする</label>
             <!-- 2026-12-03 FB No.34（桑江さん）：お願いする拠点をいくつでも選べるように。
                  拠点ごとに「チェック＋巻き取り/ヘルプ」の1行。中身はJSで作る（buildShareOptions）。 -->
@@ -1360,6 +1360,15 @@ if (location.hash === '#drive-folder') {
   document.addEventListener('DOMContentLoaded', function () {
     try {
       if (!window.ECS_SF_DRAFT) return;
+      // SFの下書きでは「他の拠点にお願いする」はとっておけない（選んでも捨てられていた・2026-12-21 見直しで発見）。
+      // 欄を隠して、登録したあとに編集画面で付けるよう案内する。
+      var shareRow = document.getElementById('shareRow');
+      if (shareRow) {
+        shareRow.querySelectorAll('input,select').forEach(function (el) { el.disabled = true; });
+        var pick = document.getElementById('sharePick'); if (pick) pick.style.display = 'none';
+        var sh = document.getElementById('shareHint');
+        if (sh) sh.textContent = 'Salesforceの下書きでは選べません。「案件として登録」したあとに、案件の編集画面で付けてください。';
+      }
       var box = document.querySelector('.form-actions');
       if (!box) return;
       var back = box.querySelector('a.btn');

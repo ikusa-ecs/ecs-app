@@ -554,27 +554,42 @@ class StaffPortalController extends Controller
 
         $toDb = ['ok' => '稼働可', 'ng' => 'NG'];   // 未定は保存しない（行なし＝希望なし）
 
-        $saved = DB::transaction(function () use ($user, $year, $month, $period, $state, $memo, $toDb) {
-            // 本人×対象月の希望を一旦消す（未定に戻した日も確実に消えるように）。
+        // 送られてきた日（画面で押せる日）だけを読む。エントリー中・確定の日は画面が送らない＝その日の希望は消さずに残す
+        // （2026-12-21 見直しで発見：〇の日にエントリーすると、次の提出でその〇が消え、取り消すと候補から外れていた）。
+        $days = [];
+        foreach ($state as $key => $value) {
+            $parts = explode('-', (string) $key);
+            if (count($parts) !== 3 || ! checkdate((int) $parts[1], (int) $parts[2], (int) $parts[0])) {
+                continue;
+            }
+            $date = Carbon::create((int) $parts[0], (int) $parts[1], (int) $parts[2])->format('Y-m-d');
+            if ((int) substr($date, 0, 4) !== $year || (int) substr($date, 5, 2) !== $month) {
+                continue;
+            }
+            $days[$date] = $toDb[$value] ?? null;   // null＝未定（行を消す）
+        }
+
+        // コメントだけでは置き場所が無い（コメントは〇×の日の行に書く）。黙って捨てずに知らせる（2026-12-21 見直しで発見）。
+        $hasMark = in_array('稼働可', $days, true) || in_array('NG', $days, true)
+            || ShiftPreference::where('staff_id', $user->id)->whereYear('date', $year)->whereMonth('date', $month)
+                ->whereNotIn(DB::raw('date(date)'), array_keys($days))->exists();
+        if (! $hasMark && trim((string) $memo) !== '') {
+            return response()->json(['ok' => false, 'message' => 'コメントだけでは保存できません。1日以上「〇（稼働可）」か「×（NG）」を付けてから提出してください。']);
+        }
+
+        $saved = DB::transaction(function () use ($user, $year, $month, $period, $days, $memo) {
+            // 送られてきた日だけ消して入れ直す（未定に戻した日も確実に消える）。送られてこない日（エントリー・確定の日）は残す。
             ShiftPreference::where('staff_id', $user->id)
-                ->whereYear('date', $year)
-                ->whereMonth('date', $month)
+                ->whereIn(DB::raw('date(date)'), array_keys($days))
                 ->delete();
+            // コメントは月に1つ＝残した日の行もそろえる。
+            ShiftPreference::where('staff_id', $user->id)->whereYear('date', $year)->whereMonth('date', $month)
+                ->update(['note' => $memo]);
 
             $n = 0;
-            foreach ($state as $key => $value) {
-                $availability = $toDb[$value] ?? null;
+            foreach ($days as $date => $availability) {
                 if ($availability === null) {
                     continue;   // maybe（未定）や不正値は入れない
-                }
-                $parts = explode('-', (string) $key);
-                if (count($parts) !== 3) {
-                    continue;
-                }
-                try {
-                    $date = Carbon::create((int) $parts[0], (int) $parts[1], (int) $parts[2])->format('Y-m-d');
-                } catch (\Throwable $e) {
-                    continue;
                 }
                 ShiftPreference::create([
                     'staff_id' => $user->id,
