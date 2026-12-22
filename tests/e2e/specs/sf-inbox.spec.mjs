@@ -55,5 +55,12 @@ test('社員：受信箱でほかの人の商談を、確認してから見送�
   await expect(it).toHaveCount(0);
   await page.goto('/sf-inbox?show=registered');
   await expect(it.getByText('登録した案件を開く')).toBeVisible();
+
+  // 案件名で探す（登録ずみでも見つかる）
+  await page.fill('input[name=q][type=search]', 'サンプル大学');
+  await page.getByRole('button', { name: '探す' }).click();
+  await expect(it).toBeVisible();
+  await expect(page.locator('.si-card', { hasText: 'サンプル商事' })).toHaveCount(0);
+  await page.screenshot({ path: '../../storage/e2e/sf-inbox-search.png' });
   expect(problems).toEqual([]);
 });

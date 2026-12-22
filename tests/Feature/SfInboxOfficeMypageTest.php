@@ -342,6 +342,35 @@ class SfInboxOfficeMypageTest extends TestCase
         $this->actingAsPerson($this->owner())->post("/sf-inbox/{$osaka->id}/skip")->assertSessionHas('status');
     }
 
+    // ===== 案件名で探す（2026-12-22 小沼さん） =====
+
+    public function test_案件名で探せる_どのタブの商談でも_全角半角と空白は気にしない(): void
+    {
+        SfInboxSample::seed();
+        $me = $this->manager();
+        $this->actingAsPerson($me)->post('/sf-inbox/'.$this->item(1)->id.'/skip');   // 見送りにしても見つかる
+
+        foreach (['サンプル商事', 'ｻﾝﾌﾟﾙ商事', '株式会社　サンプル'] as $word) {
+            $this->actingAsPerson($me)->get('/sf-inbox?show=all&office=all&q='.urlencode($word))->assertOk()
+                ->assertSee(self::TOKYO)->assertDontSee(self::UNKNOWN);
+        }
+        $res = $this->actingAsPerson($me)->get('/sf-inbox?show=all&office=all&q='.urlencode('サンプル商事'));
+        $this->assertSame(1, $res->viewData('counts')['all']);
+        $this->assertSame(1, $res->viewData('counts')['skipped']);
+
+        $this->actingAsPerson($me)->get('/sf-inbox?show=all&office=all&q='.urlencode('どこにも無い名前'))->assertOk()->assertSee('に合う商談は、ここにはありません');
+        $this->actingAsPerson($me)->get('/sf-inbox?q[]=x')->assertOk();   // 変な形で来ても落ちない
+    }
+
+    public function test_社員が探しても_ほかの拠点の商談は出ない_押したあとも探した言葉が残る(): void
+    {
+        SfInboxSample::seed();
+        $me = $this->other();
+        $this->assertSame(0, $this->actingAsPerson($me)->get('/sf-inbox?show=all&office=all&q='.urlencode('サンプル工業'))->assertOk()->viewData('counts')['all']);
+        $this->actingAsPerson($me)->post('/sf-inbox/'.$this->item(1)->id.'/skip', ['show' => 'all', 'view_office' => '東京', 'q' => 'サンプル商事'])
+            ->assertRedirect('/sf-inbox?'.http_build_query(['show' => 'all', 'office' => '東京', 'q' => 'サンプル商事']));
+    }
+
     private ?Person $otherPerson = null;
 
     /** 同じ人で何度も開くとき用（メールは重ねて登録できないため）。 */

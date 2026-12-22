@@ -39,6 +39,8 @@
   .si-warn ul { margin: 0; padding-left: 18px; }
   .si-ops { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
   .si-ops select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+  .si-search { margin: 0 0 12px; }
+  .si-search input[type=search] { flex: 1 1 260px; max-width: 420px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-size: 13px; }
   .si-group { font-size: 14px; font-weight: 700; color: var(--ink); margin: 18px 0 8px; }
   .si-empty { font-size: 13px; color: var(--muted); line-height: 1.9; }
 </style>
@@ -102,16 +104,27 @@
   {{-- 拠点の切替（2026-11-20）。はじめは自分の拠点。拠点が分からない商談は、どの拠点を選んでも上にまとめて出る。 --}}
   @include('partials.office_switch')
 
+  {{-- 案件名で探す（2026-12-22 小沼さん）。どのタブにあるか分からなくても見つかるように「ぜんぶ」のタブで探す。 --}}
+  <form method="get" action="/sf-inbox" class="si-ops si-search" role="search">
+    <input type="hidden" name="show" value="all"><input type="hidden" name="office" value="{{ $officeParam }}">
+    <input type="search" name="q" value="{{ $q }}" maxlength="100" placeholder="案件名・企業名・コンテンツ名で探す" aria-label="案件名を探す">
+    <button class="btn sm primary" type="submit">🔍 探す</button>
+    @if ($q !== '')
+      <a class="btn sm" href="/sf-inbox?office={{ urlencode($officeParam) }}">やめる</a>
+      <span class="si-sub">「{{ $q }}」に合う商談：{{ $counts['all'] }}件（登録ずみ・見送りも入っています）</span>
+    @endif
+  </form>
+
   <div class="si-tabs">
     {{-- 取り込み待ちは「確定・Aヨミ」と「B・Cヨミ」に分ける（2026-12-04 小沼さん）。ヨミが分からない商談は B・C のほうに出る。 --}}
     @foreach (['waiting_a' => '取り込み待ち：確定・Aヨミ', 'waiting_bc' => '取り込み待ち：B・Cヨミ', 'registered' => '登録ずみ', 'skipped' => '見送り', 'all' => 'ぜんぶ'] as $key => $label)
       {{-- ⚠ タブを押しても見ている拠点が変わらないように office を付ける（全拠点は all）。 --}}
-      <a class="{{ $show === $key ? 'on' : '' }}" href="/sf-inbox?show={{ $key }}&amp;office={{ urlencode($officeParam) }}">{{ $label }}（{{ $counts[$key] }}）</a>
+      <a class="{{ $show === $key ? 'on' : '' }}" href="/sf-inbox?show={{ $key }}&amp;office={{ urlencode($officeParam) }}{{ $q !== '' ? '&q='.urlencode($q) : '' }}">{{ $label }}（{{ $counts[$key] }}）</a>
     @endforeach
   </div>
 
   @if ($rows->isEmpty() && $unknownRows->isEmpty())
-    <div class="si-card"><p class="si-empty">ここに出す商談はありません。</p></div>
+    <div class="si-card"><p class="si-empty">@if ($q !== '')「{{ $q }}」に合う商談は、ここにはありません。{{ $counts['all'] > 0 ? '上の「ぜんぶ」のタブを見てください。' : '言葉を短くして探してみてください（例：会社名の一部）。ほかの拠点の商談は出ません。' }}@else ここに出す商談はありません。@endif</p></div>
   @endif
 
   {{-- 選んだ商談をまとめて登録（2026-12-04 小沼さん）。カードの左のチェックがこのフォームに入る（form="sfBulk"）。
@@ -119,7 +132,7 @@
   @if ($isManager && $rows->concat($unknownRows)->contains(fn ($r) => $r['item']->status === 'waiting' && $r['p']))
     <form method="POST" action="/sf-inbox/bulk-register" id="sfBulk" class="sfx-bulk" data-sfx-keep-scroll data-sfx-bulk>
       @csrf
-      <input type="hidden" name="show" value="{{ $show }}"><input type="hidden" name="view_office" value="{{ $officeParam }}">
+      <input type="hidden" name="show" value="{{ $show }}"><input type="hidden" name="view_office" value="{{ $officeParam }}"><input type="hidden" name="q" value="{{ $q }}">
       <span class="sfx-confirm">
         <button class="btn sm primary" type="submit" data-sfx-ask data-sfx-bulk-btn>選んだものを案件として登録（<span data-sfx-bulk-count>0</span>件）</button>
         <span class="sfx-ask" hidden>選んだ商談を登録しますか？ <button class="btn sm primary" type="submit" data-sfx-yes>はい</button><button class="btn sm" type="button" data-sfx-no>やめる</button></span>
@@ -181,7 +194,7 @@
         @endif
 
         {{-- 直した欄の一覧（SFの値 → 直した値）と「直しを取り消す」（2026-12-04）。 --}}
-        @include('partials.sf_edits_info', ['p' => $p, 'item' => $item, 'clearUrl' => '/sf-inbox/'.$item->id.'/clear-edits', 'hidden' => ['show' => $show, 'view_office' => $officeParam]])
+        @include('partials.sf_edits_info', ['p' => $p, 'item' => $item, 'clearUrl' => '/sf-inbox/'.$item->id.'/clear-edits', 'hidden' => ['show' => $show, 'view_office' => $officeParam, 'q' => $q]])
 
         <table class="si-table">
           <tr><th>開催日</th><td>{!! $p['date'] ? e($p['date']) : '<span class="si-red">空欄（未定）</span>' !!}@if ($p['days'] && $p['days'] >= 2) <span class="si-red">（{{ $p['days'] }}日間）</span>@endif</td></tr>
@@ -225,7 +238,7 @@
           <form method="POST" action="/sf-inbox/{{ $item->id }}/register" class="si-ops" data-sfx-keep-scroll>
             @csrf
             {{-- 押したあと、見ていたタブと拠点に戻すため（拠点の値はサーバー側で確かめ直す）。 --}}
-            <input type="hidden" name="show" value="{{ $show }}"><input type="hidden" name="view_office" value="{{ $officeParam }}">
+            <input type="hidden" name="show" value="{{ $show }}"><input type="hidden" name="view_office" value="{{ $officeParam }}"><input type="hidden" name="q" value="{{ $q }}">
             <label>拠点
               <select name="office" @if (! ($p['office'] ?? null)) required @endif>
                 @if (! ($p['office'] ?? null))<option value="">選んでください</option>@endif
@@ -268,13 +281,13 @@
           <form method="POST" action="/sf-inbox/{{ $item->id }}/skip" id="sfSkip{{ $item->id }}" data-sfx-keep-scroll hidden>
             @csrf
             {{-- 押したあと、見ていたタブと拠点に戻すため（拠点の値はサーバー側で確かめ直す）。 --}}
-            <input type="hidden" name="show" value="{{ $show }}"><input type="hidden" name="view_office" value="{{ $officeParam }}">
+            <input type="hidden" name="show" value="{{ $show }}"><input type="hidden" name="view_office" value="{{ $officeParam }}"><input type="hidden" name="q" value="{{ $q }}">
           </form>
         @elseif ($item->status === 'skipped')
           <form method="POST" action="/sf-inbox/{{ $item->id }}/reopen" data-sfx-keep-scroll>
             @csrf
             {{-- 押したあと、見ていたタブと拠点に戻すため（拠点の値はサーバー側で確かめ直す）。 --}}
-            <input type="hidden" name="show" value="{{ $show }}"><input type="hidden" name="view_office" value="{{ $officeParam }}">
+            <input type="hidden" name="show" value="{{ $show }}"><input type="hidden" name="view_office" value="{{ $officeParam }}"><input type="hidden" name="q" value="{{ $q }}">
             <button class="btn sm" type="submit">取り込み待ちに戻す</button>
           </form>
         @elseif ($item->status === 'registered' && $item->project_id)

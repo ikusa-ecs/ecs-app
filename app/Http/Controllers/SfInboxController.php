@@ -54,6 +54,39 @@ class SfInboxController extends Controller
         };
     }
 
+    /** 探す言葉（前後の空白を取り、長すぎるものは切る）。 */
+    private static function searchWord(mixed $value): string
+    {
+        return is_string($value) ? mb_substr(trim(preg_replace('/[\s\x{3000}]+/u', ' ', $value) ?? ''), 0, 100) : '';
+    }
+
+    /**
+     * 商談が、探す言葉に合うか。見るのは 商談名・お客様名・代理店・コンテンツ名・商談Id。
+     * 全角・半角、大文字・小文字、空白のちがいは気にしない。空白で区切った言葉は、全部入っているものだけ。
+     */
+    private static function matches(array $r, string $q): bool
+    {
+        $norm = fn (string $s) => mb_strtolower(preg_replace('/\s+/u', '', mb_convert_kana($s, 'asKV')) ?? '');
+        $p = $r['p'] ?? [];
+        $payload = is_array($r['item']->payload) ? $r['item']->payload : [];
+        // ⚠ 言葉どうしがつながって別の言葉に見えないように、改行ではなく「|」で区切る
+        $text = $norm(implode('|', array_filter([
+            (string) ($p['sf_name'] ?? $payload['Name'] ?? ''),
+            (string) ($p['client'] ?? ''),
+            (string) ($p['agency'] ?? ''),
+            (string) $r['item']->sf_opportunity_id,
+            ...array_map(fn ($c) => (string) ($c['content_name'] ?? ''), $p['contents'] ?? []),
+            ...array_map(fn ($u) => (string) ($u['name'] ?? ''), $p['unmatched'] ?? []),
+        ])));
+        foreach (explode(' ', $q) as $word) {
+            if (! str_contains($text, $norm($word))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public function index(Request $request)
     {
         // 取り込み待ちは「確定・Aヨミ」と「B・Cヨミ」の2つのタブに分ける（2026-12-04 小沼さん）。はじめは確定・Aヨミ。
@@ -92,6 +125,12 @@ class SfInboxController extends Controller
         // 選んだ拠点の商談＋拠点が分からない商談。全拠点なら全部。
         $scoped = $all->filter(fn ($r) => \App\Support\SfInboxDraft::visibleIn($r['office'], $officeScope))->values();
 
+        // 案件名で探す（2026-12-22 小沼さん）。タブの件数も、合った分だけで数える。
+        $q = self::searchWord($request->query('q'));
+        if ($q !== '') {
+            $scoped = $scoped->filter(fn ($r) => self::matches($r, $q))->values();
+        }
+
         $shown = $scoped->filter(fn ($r) => self::inTab($r, $show))->values();
 
         // ほかの人の商談なら、押す前の確認に「○○さんの商談です」と出す（2026-12-22 小沼さん）。
@@ -120,6 +159,7 @@ class SfInboxController extends Controller
             'unknownRows' => $shown->filter(fn ($r) => $r['office'] === null)->values(),
             'rows' => $shown->filter(fn ($r) => $r['office'] !== null)->values(),
             'show' => $show,
+            'q' => $q,
             // まとめて登録・見送り・項目しらべ・商品の対応表は管理者以上だけ
             'isManager' => OfficeScope::canSeeAll(),
             'offices' => $offices,
@@ -502,6 +542,12 @@ class SfInboxController extends Controller
         }
         if (trim((string) $request->input('view_office', '')) !== '') {
             $q['office'] = OfficeScope::param(OfficeScope::fromValue($request->input('view_office')));
+        }
+
+        // 探していた言葉も付けて戻す（押すたびに探し直しにならないように）
+        $word = self::searchWord($request->input('q'));
+        if ($word !== '') {
+            $q['q'] = $word;
         }
 
         return '/sf-inbox'.($q ? '?'.http_build_query($q) : '');
