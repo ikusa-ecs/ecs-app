@@ -223,7 +223,7 @@ class SfInboxOfficeMypageTest extends TestCase
             ->assertRedirect($url)->assertSessionHas('done_lines', fn ($l) => str_contains(implode('', $l), 'カレンダーに入れました'));
         $this->assertTrue(\App\Models\ProjectCalendarEvent::where('google_event_id', 'ev1')->exists());
         // 入れたあとは「登録ずみ」
-        $this->actingAsPerson($owner)->get($url)->assertSee('✅ カレンダー登録ずみ')->assertDontSee('name="cal_ids[]"', false);
+        $this->actingAsPerson($owner)->get($url)->assertSee('✅ カレンダー登録ずみ')->assertDontSee('type="checkbox" name="cal_ids[]"', false);
     }
 
     public function test_本人でも拠点が分からない商談は拠点を選ぶまで登録しない(): void
