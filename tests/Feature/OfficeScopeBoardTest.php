@@ -195,11 +195,16 @@ class OfficeScopeBoardTest extends TestCase
         $this->assertNotContains($osakaStaff->id, $entrants, '他拠点のスタッフの応募は出さない');
         $this->assertContains($osakaMember->id, $entrants, 'すでに入っている人は他拠点でも出す');
 
-        // 新着タブも同じ決まり。
+        // 新着タブは、すでに入っている人でも他拠点なら出さない（2026-12-22 小沼さん決定）。
         $feedIds = collect($data['feedRows'])->pluck('staffId')->all();
         $this->assertContains($tokyoStaff->id, $feedIds);
         $this->assertNotContains($osakaStaff->id, $feedIds);
-        $this->assertContains($osakaMember->id, $feedIds);
+        $this->assertNotContains($osakaMember->id, $feedIds, '新着には、入っている人でも他拠点なら出さない');
+
+        // 全拠点で見ているときは全員出る。
+        $manager = PersonFactory::new()->create(['permission' => 'manager', 'office' => '東京']);
+        $all = $this->actingAsPerson($manager)->get('/entries?view=feed&office=all')->assertOk()->original->getData();
+        $this->assertContains($osakaMember->id, collect($all['feedRows'])->pluck('staffId')->all());
     }
 
     /** 日別ボードの「希望者（その日稼働可）」は自拠点のスタッフだけ。 */
