@@ -35,6 +35,8 @@ class ScheduledJobsTest extends TestCase
         'finance-reminder',
         // 新しい案件の「今日のまとめ」。夕方18時・ECS連絡の部屋へ1通（メンションなし）。「新しい案件（全部）」の部屋を決めたときだけたまる・0件なら送らない。2026-12-21 小沼さん「まとめては連絡部屋」。
         'new-project-digest',
+        // エントリー締切の当日の朝9時・人が足りない追加案件をDへ（マイページの通知スイッチをオンにしたDだけ To・だれもオンでなければ送らない）。2026-12-22 小沼さん「締切の当日の朝」。
+        'entry-deadline-notice',
     ];
 
     private function names(): array

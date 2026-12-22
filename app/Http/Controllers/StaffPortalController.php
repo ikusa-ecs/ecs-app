@@ -1008,19 +1008,11 @@ class StaffPortalController extends Controller
     private function deadlineLabel(Project $p, string $bulkDeadline): string
     {
         // ⚠ 区分ではなく「スタッフ画面の追加」で決める（2026-10-07・正本＝StaffExtra）。
+        // 締切の計算の正本＝StaffExtra::deadline（締切の当日の朝の知らせと同じ日にするため・2026-12-22）。
         if (StaffExtra::is($p)) {
-            $base = $p->extra_published_at ?? $p->created_at;
-            if (! $base) {
-                return '';
-            }
-            $d = Carbon::parse($base)->startOfDay()->addDays(3);
-            if ($d->isSaturday()) {
-                $d->addDays(2);   // 土曜 → 月曜
-            } elseif ($d->isSunday()) {
-                $d->addDay();     // 日曜 → 月曜
-            }
+            $d = StaffExtra::deadline($p);
 
-            return $d->format('n/j');
+            return $d ? $d->format('n/j') : '';
         }
 
         // 通常案件＝一斉締切日（未設定なら空＝チップを出さない）。

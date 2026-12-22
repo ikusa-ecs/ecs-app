@@ -554,6 +554,11 @@
         ※ 「アサインされた案件」は、登録済みのアサイン（DB）から自動で表示しています（ログインしているあなたの分）。「営業担当」も案件の営業担当から自動で抽出しています。
       </p>
 
+@endverbatim
+{{-- 新人スタッフの初回フォロー所感（F-014・2026-12-22）。区間の中だと Blade が動かないので、前後で区間を閉じ・開き直している（中身は partials/first_follow）。 --}}
+@include('partials.first_follow')
+@verbatim
+
       <!-- 通知設定（個人ごと・設定画面から移設） -->
       <div class="panel mp-wrap" style="margin-top:12px;">
         <div class="panel-head"><h2>通知設定</h2></div>
@@ -562,7 +567,7 @@
         <div class="set-row">
           <div>
             <span class="set-label">新人の初回フォロー所感が共有されたとき</span>
-            <span class="set-note">新人が初めて入った案件で、イベプラが入力した所感のお知らせ（F-014）。</span>
+            <span class="set-note">新人スタッフが初めて入った案件で、社員がこのマイページの「🌱 新人スタッフの初回フォロー所感」に書いて共有したらお知らせします（F-014）。</span>
           </div>
           <div class="set-control">
             <label class="switch"><input type="checkbox" id="ntFollow"><span class="track"></span></label>
@@ -572,7 +577,7 @@
         <div class="set-row">
           <div>
             <span class="set-label">案件のアサインが確定したとき</span>
-            <span class="set-note">あなたが関わる案件のメンバーが確定したらお知らせします。</span>
+            <span class="set-note">あなたがD（ディレクター）の案件で、アサイン状況が「確定」になったらお知らせします。</span>
           </div>
           <div class="set-control">
             <label class="switch"><input type="checkbox" id="ntAssign"><span class="track"></span></label>
@@ -582,7 +587,7 @@
         <div class="set-row">
           <div>
             <span class="set-label">エントリー（応募）の締切が近いとき</span>
-            <span class="set-note">募集中の案件で、締切が近づいたらお知らせします。</span>
+            <span class="set-note">あなたがDの追加案件で、エントリーの締切（公開日＋3日）の当日の朝9時に、まだ人が足りなければお知らせします。</span>
           </div>
           <div class="set-control">
             <label class="switch"><input type="checkbox" id="ntDeadline"><span class="track"></span></label>
@@ -594,7 +599,7 @@
           <span class="saved-msg" id="ntSaved">✓ 保存しました</span>
         </div>
         <p class="muted" style="font-size:11.5px; margin:12px 0 0;">
-          ※ 通知の届け方（メール／チャットワーク等）は今後決めます。オン・オフの設定は保存されます。
+          ※ お知らせは、チャットワークの「ECS連絡」の部屋に届きます。オンにした人だけに To（メンション）が付きます（名簿にチャットワークIDが入っている人だけ）。オンの人がいなければ送りません。
         </p>
       </div>
 

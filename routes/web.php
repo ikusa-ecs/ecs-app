@@ -520,6 +520,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::get('/mypage', [MyPageController::class, 'index']);
     // マイページの通知設定（新人フォロー所感/アサイン確定/締切）を people へ本物保存。
     Route::post('/mypage/notify', [MyPageController::class, 'saveNotify']);
+    // 新人スタッフの初回フォロー所感（F-014・2026-12-22 小沼さん）。保存してECS連絡の部屋へ共有。正本＝App\Support\FirstFollow。
+    Route::post('/mypage/first-follow', [MyPageController::class, 'saveFirstFollow']);
     // SFの商談を担当営業のマイページから登録・見送り（2026-11-20 小沼さん）。社員でも押せるが、本人あての商談だけ
     // （本人かどうかはコントローラで App\Support\SfInboxOwner を通して必ず確かめる）。登録の中身は受信箱と同じ SfInboxRegister。
     Route::post('/mypage/sf-inbox/{id}/register', [\App\Http\Controllers\SfInboxController::class, 'registerMine'])->whereNumber('id');

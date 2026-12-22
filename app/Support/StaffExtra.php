@@ -26,6 +26,29 @@ class StaffExtra
         return ($p->category ?? '') === '追加案件';
     }
 
+    /**
+     * 追加案件のエントリー締切＝公開した日（extra_published_at・無ければ登録日）＋3日。土日なら月曜にずらす。
+     * 追加でない・日付が無い＝null。スタッフ画面の締切の札と、締切の当日の朝の知らせ（EntryDeadlineNotice）で使う。
+     */
+    public static function deadline(Project $p): ?\Illuminate\Support\Carbon
+    {
+        if (! self::is($p)) {
+            return null;
+        }
+        $base = $p->extra_published_at ?? $p->created_at;
+        if (! $base) {
+            return null;
+        }
+        $d = \Illuminate\Support\Carbon::parse($base)->startOfDay()->addDays(3);
+        if ($d->isSaturday()) {
+            $d->addDays(2);   // 土曜 → 月曜
+        } elseif ($d->isSunday()) {
+            $d->addDay();     // 日曜 → 月曜
+        }
+
+        return $d;
+    }
+
     /** 公開ボードで「追加」を付ける／外す（区分には触らない）。保存は呼ぶ側。 */
     public static function set(Project $p, bool $extra): void
     {

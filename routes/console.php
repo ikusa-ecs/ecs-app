@@ -100,6 +100,12 @@ Schedule::call(fn () => PaperStockAlert::run())
 Schedule::call(fn () => \App\Support\NewProjectNotice::sendDigest())
     ->dailyAt('18:00')->timezone('Asia/Tokyo')->name('new-project-digest');
 
+// エントリー締切の当日の朝（2026-12-22 小沼さん・マイページの通知設定「エントリー（応募）の締切が近いとき」）。
+// 今日が締切（追加案件の公開日＋3日）で、まだ人が足りない案件を、スイッチをオンにした D へ ECS連絡の部屋で知らせる。
+// だれもオンでなければ送らない・同じ日に2回は送らない。正本＝App\Support\EntryDeadlineNotice。
+Schedule::call(fn () => \App\Support\EntryDeadlineNotice::run())
+    ->dailyAt('09:00')->timezone('Asia/Tokyo')->name('entry-deadline-notice');
+
 // ──────────────────────────────────────────────────────────────────────
 // SFの商談を読んで受信箱に入れる（2026-11-20 MTG決定＝ECSが5〜10分おきに自動で読みに行く）。正本＝App\Support\SfPull。
 // ⚠ 受信箱に入れるだけ＝案件は作らない。鍵（SF_URL ほか）が入るまでは何もしないで終わる。
