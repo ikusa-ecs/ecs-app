@@ -1234,6 +1234,9 @@
 <form id="driveForgetForm" method="POST" action="/project-drive-folder/{{ urlencode($driveFolder['id']) }}/forget" style="display:none;">
   @csrf
 </form>
+<form id="driveMoveForm" method="POST" action="/project-drive-folder/{{ urlencode($driveFolder['id']) }}/move" style="display:none;">
+  @csrf
+</form>
 <script>
 (function () {
   var box = document.getElementById('pfDriveCheck');
@@ -1243,6 +1246,12 @@
     .then(function (j) {
       var msg = j && j.state === 'trashed' ? '⚠ このフォルダはゴミ箱に入っています。'
         : (j && j.state === 'gone' ? '⚠ このフォルダが見つかりません（完全に消えたか、あなたに見る権限がありません）。' : '');
+      if (!msg && j && j.move) {   // コンテンツが変わって、フォルダが前の場所のまま（2026-12-22）
+        box.innerHTML = '<span style="color:#b45309; font-weight:700;">⚠ コンテンツが変わりましたが、フォルダは前のコンテンツの場所のままです。</span> '
+          + '<button type="submit" form="driveMoveForm" class="btn" style="padding:4px 12px; border:2px solid #15803d; color:#15803d; font-weight:700;">📁 今のコンテンツの場所へ移す</button>';
+        box.style.display = '';
+        return;
+      }
       if (!msg) return;   // ある・調べられない＝何も出さない
       box.innerHTML = '<span style="color:#dc2626; font-weight:700;"></span> '
         + '<button type="submit" form="driveForgetForm" class="btn" style="padding:4px 12px; border:2px solid #15803d; color:#15803d; font-weight:700;">📁 作り直す</button>';

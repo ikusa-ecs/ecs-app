@@ -1010,8 +1010,21 @@ class ProjectController extends Controller
         if ($editing) {
             // 上書き更新。公開状態（staff_published）は触らず維持する。
             $gearOld = ['transport' => $editing->transport, 'audio_equipment' => $editing->audio_equipment];
+            $namesOld = array_values((array) ($editing->content_names ?? []));
             $editing->update($attributes);
             $message = "案件「{$projectName}」を更新しました。（ID: {$id}）";
+            // コンテンツを変えたら、ドライブのフォルダも今のコンテンツの場所へ移す（2026-12-22 小沼さん）。保存した人のGoogle名義。
+            // 連携が無い・移せないときは保存は済んでいる＝知らせだけ（編集画面に「📁 移す」ボタンが残る）。正本＝ProjectDriveFolder::relocate
+            if ($namesOld !== array_values((array) ($editing->content_names ?? [])) && Auth::user() instanceof Person) {
+                try {
+                    $moved = \App\Support\ProjectDriveFolder::relocate(Auth::user(), $editing);
+                    if ($moved['message'] !== '') {
+                        $message .= ' '.$moved['message'];
+                    }
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
             // ② 移動・音響で号を書き換えたら、保存した人の名義で車・機材のカレンダーにも押さえ直す（12/3 小沼さん）。
             // うまくいかなくても保存は済んでいる＝知らせだけ足す。
             try {

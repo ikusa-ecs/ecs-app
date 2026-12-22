@@ -550,6 +550,7 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     // ゴミ箱に入った・消えたフォルダに気づいて作り直す（2026-12-21 小沼さん）。check＝読むだけ／forget＝調べ直してから忘れる
     Route::get('/project-drive-folder/{id}/check', [\App\Http\Controllers\ProjectDriveFolderController::class, 'check']);
     Route::post('/project-drive-folder/{id}/forget', [\App\Http\Controllers\ProjectDriveFolderController::class, 'forget']);
+    Route::post('/project-drive-folder/{id}/move', [\App\Http\Controllers\ProjectDriveFolderController::class, 'move']);   // コンテンツが変わったらフォルダを移す（2026-12-22）
     Route::get('/calendar-unregistered', [\App\Http\Controllers\ProjectCalendarController::class, 'unregistered']);
     // 「まとめてつなぐ」＝手作りの予定がちょうど1件見つかった案件だけ、まとめてつなぐ（2026-12-01 小沼さん）。
     Route::post('/calendar-unregistered/link-all', [\App\Http\Controllers\ProjectCalendarController::class, 'linkAll']);

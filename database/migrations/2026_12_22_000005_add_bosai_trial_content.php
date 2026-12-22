@@ -13,7 +13,8 @@ return new class extends Migration
 {
     public function up(): void
     {
-        if (DB::table('contents')->where('content_name', 'BOSAI TRIAL')->exists()) {
+        // 台帳が空（テスト・作りたてのDB）なら足さない。同じ名前がもうあれば足さない。
+        if (! DB::table('contents')->exists() || DB::table('contents')->where('content_name', 'BOSAI TRIAL')->exists()) {
             return;
         }
         $max = DB::table('contents')->where('id', 'like', 'CT-%')->pluck('id')->map(fn ($id) => (int) substr($id, 3))->max();

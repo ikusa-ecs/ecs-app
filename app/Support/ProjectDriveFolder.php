@@ -134,6 +134,83 @@ final class ProjectDriveFolder
     }
 
     /**
+     * コンテンツが変わったら、フォルダを今のコンテンツの場所へ移し、名前のコンテンツ部分も変える（2026-12-22 小沼さん
+     * 「コンセンサスで登録して、あとでコンテンツが決まったら、フォルダの名前が変わってそのコンテンツのフォルダに入ってほしい」）。
+     *  ・押した人（保存した人）のGoogle名義。ドライブ連携が無ければ何もしない（画面に「📁 移す」ボタンが残る）。
+     *  ・名前は頭の「{yymmdd}_{前のサービス}_」だけを「{yymmdd}_{今のサービス}_」に変える。形がちがう名前は変えずに移すだけ。
+     *  ・中のひな形（運営シートなど）は入れかえない。リンクは変わらない。
+     *
+     * @return array{ok:bool, moved:bool, message:string}
+     */
+    public static function relocate(Person $me, Project $project): array
+    {
+        $holder = self::holder($project);
+        $none = ['ok' => true, 'moved' => false, 'message' => ''];
+        if (! $holder->drive_folder_id || ! GoogleCalendarSync::hasDrive($me)) {
+            return $none;
+        }
+        $token = GoogleCalendarSync::tokenFor($me);
+        $rows = self::table($token);
+        $row = $rows === null ? null : self::match($holder, $rows);
+        $parentId = $row ? self::folderId((string) ($row[self::COL_PARENT] ?? '')) : null;
+        if (! $row || $parentId === null) {
+            return $none;   // 今のコンテンツに作る場所が無い＝そのまま
+        }
+        $service = (string) $row[self::COL_SERVICE];
+        if ($service === (string) $holder->drive_folder_service) {
+            return $none;
+        }
+        $id = rawurlencode((string) $holder->drive_folder_id);
+        $cur = Http::withToken($token)->get(self::FILES_URL.'/'.$id, ['supportsAllDrives' => 'true', 'fields' => 'name,parents,trashed']);
+        if (! $cur->successful() || $cur->json('trashed')) {
+            return ['ok' => false, 'moved' => false, 'message' => 'ドライブのフォルダを新しいコンテンツの場所へ移せませんでした（フォルダを開けません）。'];
+        }
+        $name = (string) $cur->json('name', '');
+        $newName = self::renamed($name, (string) $holder->drive_folder_service, $service);
+        $parents = (array) $cur->json('parents', []);
+        $query = ['supportsAllDrives' => 'true', 'fields' => 'id'];
+        if (! in_array($parentId, $parents, true)) {
+            $query['addParents'] = $parentId;
+            $query['removeParents'] = implode(',', $parents);
+        }
+        $r = Http::withToken($token)->patch(self::FILES_URL.'/'.$id.'?'.http_build_query($query), $newName !== $name ? ['name' => $newName] : (object) []);
+        if (! $r->successful()) {
+            return ['ok' => false, 'moved' => false, 'message' => 'ドライブのフォルダを新しいコンテンツの場所へ移せませんでした（'.self::errorText($r->status()).'）。'
+                .'移す先（データベースタブ「'.$service.'」の運営ドライブ）を、あなたのGoogleで編集できるか確かめてください。'];
+        }
+        $holder->update(['drive_folder_service' => $service]);
+
+        return ['ok' => true, 'moved' => true, 'message' => 'ドライブのフォルダを「'.$service.'」の場所へ移しました'.($newName !== $name ? '（名前：'.$newName.'）' : '').'。'];
+    }
+
+    /** 今のコンテンツの行と、フォルダを作った（移した）行がちがうか。作った行を覚えていない古いフォルダは false。 */
+    public static function needsMove(Person $me, Project $project): bool
+    {
+        $holder = self::holder($project);
+        if (! $holder->drive_folder_id || trim((string) $holder->drive_folder_service) === '' || ! GoogleCalendarSync::hasDrive($me)) {
+            return false;
+        }
+        $rows = self::table(GoogleCalendarSync::tokenFor($me));
+        $row = $rows === null ? null : self::match($holder, $rows);
+
+        return $row && self::folderId((string) ($row[self::COL_PARENT] ?? '')) !== null
+            && (string) $row[self::COL_SERVICE] !== (string) $holder->drive_folder_service;
+    }
+
+    /** 「{yymmdd}_{前}_…」の前の部分だけを今のサービスに。前が分からないときは2つ目の区切りを見る。形がちがえばそのまま。 */
+    public static function renamed(string $name, string $old, string $new): string
+    {
+        if ($old !== '' && preg_match('/^(\d{6}_)'.preg_quote($old, '/').'(_.*)$/u', $name, $m)) {
+            return $m[1].$new.$m[2];
+        }
+        if ($old === '' && preg_match('/^(\d{6}_)[^_]+(_.*)$/u', $name, $m)) {
+            return $m[1].$new.$m[2];
+        }
+
+        return $name;
+    }
+
+    /**
      * ゴミ箱に入った・消えたフォルダを忘れる（そのあと、ふつうの「作る」で新しく作れる）。2026-12-21 小沼さん。
      * ⚠ 調べ直して trashed / gone のときだけ忘れる（あるフォルダを忘れて2つ目を作らないため）。運営シートURLは触らない。
      *
@@ -277,7 +354,8 @@ final class ProjectDriveFolder
 
         // 作ったらすぐ案件に覚える（このあとのコピーが途中で失敗しても、もう一度押してフォルダが2つにならないように）。
         $holder->update(['drive_folder_id' => $folderId, 'drive_folder_url' => $url,
-            'drive_folder_by' => (string) $me->id, 'drive_folder_at' => Carbon::now()]);
+            'drive_folder_by' => (string) $me->id, 'drive_folder_at' => Carbon::now(),
+            'drive_folder_service' => (string) $row[self::COL_SERVICE]]);   // どの行で作ったか（コンテンツが変わったら移す＝relocate）
 
         // ② ひな形をコピーする。名前＝{yymmdd}_{サービス}_{企業名}様_{項目名}（運営シートだけ後ろに営業担当も付ける＝GASと同じ）
         $copied = 0;

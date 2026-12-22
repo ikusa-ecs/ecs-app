@@ -86,7 +86,11 @@ class ProjectDriveFolderController extends Controller
         $me = Auth::user();
         abort_unless($me instanceof Person && self::allowed($project, $me), 403, 'この案件のフォルダは見られません');
         try {
-            return response()->json(ProjectDriveFolder::check($me, $project));
+            $st = ProjectDriveFolder::check($me, $project);
+            // コンテンツが変わって、フォルダが前のコンテンツの場所のままなら「📁 移す」を出す（2026-12-22）
+            $st['move'] = $st['state'] === 'ok' && ProjectDriveFolder::needsMove($me, $project);
+
+            return response()->json($st);
         } catch (\Throwable $e) {
             report($e);
 
@@ -116,6 +120,27 @@ class ProjectDriveFolderController extends Controller
 
         // 忘れたら、そのまま「この場所に、この名前で作ります」の確認を出す（#drive-folder）
         return $res['ok'] ? redirect($back.'#drive-folder') : redirect($back)->with('drive_error', $res['message']);
+    }
+
+    /** POST /project-drive-folder/{id}/move … フォルダを今のコンテンツの場所へ移し、名前も変える（2026-12-22・正本＝ProjectDriveFolder::relocate）。 */
+    public function move(string $id)
+    {
+        $project = Project::find($id);
+        abort_unless($project, 404, '案件が見つかりません');
+        $me = Auth::user();
+        abort_unless($me instanceof Person && self::allowed($project, $me), 403, 'この案件のフォルダは動かせません（ほかの拠点の案件です）');
+
+        $back = '/project-form?project='.urlencode((string) $project->id);
+        try {
+            $res = ProjectDriveFolder::relocate($me, $project);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect($back)->with('drive_error', 'フォルダを移せませんでした：'.$e->getMessage());
+        }
+        self::noteFailure($project, $res);
+
+        return redirect($back)->with($res['ok'] ? 'drive_status' : 'drive_error', $res['message'] ?: 'フォルダは、もう今のコンテンツの場所にあります。');
     }
 
     /** 押してよい人か（営業担当か、その案件を直せる人）。画面のボタンを出すかどうかにも使う。 */
