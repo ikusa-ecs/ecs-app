@@ -12,6 +12,9 @@
   window.ECS_CASES = @json($cases);
   {{-- 件数集計の拠点の並び。⚠ ここに拠点名を書かない（正本＝拠点マスタ）。 --}}
   window.ECS_COUNT_OFFICES = @json($offices ?? []);
+  // 危険日の「スタッフの7割」＝見ている拠点の稼働スタッフ数（直近3か月にエントリーした人）。すべての拠点なら合計（2026-12-22）。
+  window.ECS_ACTIVE_STAFF_BY_GROUP = @json(\App\Support\ActiveStaffCount::byGroup());
+  window.ECS_DANGER_GROUP = @json(!empty($officeScope) ? \App\Support\OfficeScope::groupOf($officeScope) : null);
   // 危険日（手動指定）＝設定画面で足した日（YYYY-MM-DD の配列）。自動判定に加えてカレンダーで赤くする。
   window.ECS_MANUAL_DANGER = @json($manualDanger ?? []);
 </script>
@@ -376,7 +379,7 @@
       var ymd = y + '-' + ('0'+(m+1)).slice(-2) + '-' + ('0'+day).slice(-2);
       var isManual = MANUAL_DANGER.has(ymd);
       // 自動判定（案件があるときだけ）＋手動指定を合わせた「理由」リスト。
-      var chk = items.length ? window.ECS_dangerCheck(items) : { danger:false, reasons:[] };
+      var chk = items.length ? window.ECS_dangerCheck(items, window.ECS_activeStaffFor(window.ECS_DANGER_GROUP)) : { danger:false, reasons:[] };
       var reasons = (chk.reasons || []).slice();
       if (isManual) reasons.push('手動で危険日に設定');
 

@@ -223,8 +223,20 @@ window.ECS_fmtCode = function(formatText){
 };
 
 /* その日の案件配列 items=[{scale,fmt,need,name}] を渡すと危険判定を返す */
-window.ECS_dangerCheck = function(items){
-  var staff = window.ECS_ACTIVE_STAFF || 1;
+/* 拠点のまとまり（東京・大阪…。null＝全部）の稼働スタッフ数（2026-12-22）。
+   サーバーが window.ECS_ACTIVE_STAFF_BY_GROUP に「直近3か月にエントリーした在籍スタッフ」の人数を入れる（正本 App\Support\ActiveStaffCount）。
+   入っていない・0人なら目安の ECS_ACTIVE_STAFF。 */
+window.ECS_activeStaffFor = function(group){
+  var by = window.ECS_ACTIVE_STAFF_BY_GROUP || {};
+  var n = 0;
+  if (group) { n = by[group] || 0; }
+  else { for (var k in by) { n += (by[k] || 0); } }
+  return n > 0 ? n : (window.ECS_ACTIVE_STAFF || 1);
+};
+
+/* staff を渡せばその人数で7割を見る（拠点ごと）。省けば ECS_activeStaffFor(null)＝全部 */
+window.ECS_dangerCheck = function(items, staffOverride){
+  var staff = staffOverride || window.ECS_activeStaffFor(null);
   var big = 0, real = 0, needSum = 0;
   (items || []).forEach(function(it){
     if (it.scale === '大型') big++;

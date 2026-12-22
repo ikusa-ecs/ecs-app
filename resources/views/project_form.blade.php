@@ -1423,7 +1423,7 @@ if (location.hash === '#drive-folder') {
 <script>window.ECS_ASSIGN_MTG_BY_OFFICE = @json($assignMtgByOffice ?? []);</script>
 {{-- 危険日（高負荷日）の判定に使う「開催日 → その日の案件たち」（DBの実案件）。
      以前は凍結モック /ecs/data/cases.js を読んでいたため、実データでは警告が出なかった。 --}}
-<script>window.ECS_DAY_LOAD = @json($dayLoad ?? null); window.ECS_OFFICE_INCLUDES = @json(\App\Support\OfficeScope::INCLUDES);</script>
+<script>window.ECS_DAY_LOAD = @json($dayLoad ?? null); window.ECS_OFFICE_INCLUDES = @json(\App\Support\OfficeScope::INCLUDES); window.ECS_ACTIVE_STAFF_BY_GROUP = @json(\App\Support\ActiveStaffCount::byGroup());</script>
 <script src="/ecs/data/cases.js"></script>
 @verbatim
 <script>
@@ -2075,7 +2075,8 @@ if (location.hash === '#drive-folder') {
     const iso = document.getElementById('startDate').value;
     if (!iso || (dateTbd && dateTbd.checked)) return null;
     const items = casesOnDate(iso).concat([currentCaseInput()]);
-    const res = ECS_dangerCheck(items);
+    // 7割の線も登録する拠点のスタッフ数で見る（直近3か月にエントリーした人・2026-12-22）
+    const res = ECS_dangerCheck(items, ECS_activeStaffFor(officeGroupOf((document.getElementById('officeSel') || {}).value)));
     res.iso = iso; res.existing = items.length - 1;
     return res;
   }

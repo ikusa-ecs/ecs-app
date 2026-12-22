@@ -247,4 +247,35 @@ class DangerDayFeedTest extends TestCase
         $quiet = [['scale' => '', 'fmt' => 'real', 'need' => 5]];
         $this->assertFalse(DangerDayRule::check($quiet)['danger'], 'ふつうの日は危険日にしない');
     }
+
+    public function test_7割の線は拠点の稼働スタッフ数で見る_3か月エントリーが無い人は外す(): void
+    {
+        $p = ProjectFactory::new()->create(['start_date' => today()->addDays(5)->toDateString(), 'office' => '大阪']);
+        $mk = fn (string $office, ?string $applied, bool $active = true) => \App\Models\Application::create([
+            'staff_id' => \Database\Factories\PersonFactory::new()->create(['role' => 'staff', 'office' => $office, 'active' => $active])->id,
+            'project_id' => $p->id, 'intent' => '希望', 'applied_at' => $applied,
+        ]);
+        foreach (range(1, 3) as $i) {
+            $mk('大阪', now()->subDays(10)->toDateTimeString());   // 最近エントリー＝数える
+        }
+        $mk('大阪', now()->subMonths(4)->toDateTimeString());       // 4か月前だけ＝外す
+        $mk('大阪', now()->subDays(3)->toDateTimeString(), false);  // 退職＝外す
+        $mk('東京', now()->subDays(3)->toDateTimeString());
+        $mk('東北', now()->subDays(3)->toDateTimeString());          // 東北は東京に入る
+        \Database\Factories\PersonFactory::new()->create(['role' => 'staff', 'office' => '名古屋']);   // エントリー0＝数えない
+
+        $by = \App\Support\ActiveStaffCount::byGroup();
+        $this->assertSame(3, $by['大阪'] ?? 0);
+        $this->assertSame(2, $by['東京'] ?? 0);
+        $this->assertArrayNotHasKey('名古屋', $by);
+        $this->assertSame(3, \App\Support\ActiveStaffCount::forOffice('大阪'));
+        $this->assertSame(5, \App\Support\ActiveStaffCount::forOffice(null));
+        $this->assertSame(DangerDayRule::ACTIVE_STAFF, \App\Support\ActiveStaffCount::forOffice('名古屋'), '0人の拠点は目安の40名');
+
+        // 大阪3名の7割＝3名（切り上げ）。運営4名（必要3名）の案件1件で危険日。
+        $res = DangerDayRule::check([['scale' => '', 'fmt' => 'online', 'need' => 4]], 3);
+        $this->assertTrue($res['danger']);
+        $this->assertSame(3, $res['threshold']);
+        $this->assertStringContainsString('スタッフ3名の7割', $res['reasons'][0]);
+    }
 }

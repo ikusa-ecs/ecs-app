@@ -236,6 +236,7 @@
 
 @push('scripts')
 <script src="/ecs/data/cases.js"></script>
+<script>window.ECS_ACTIVE_STAFF_BY_GROUP = @json(\App\Support\ActiveStaffCount::byGroup());</script>
 {{-- CSVの文字コード（UTF-8 / Excel保存のShift_JIS）を見分けて読む共通処理 --}}
 <script src="/ecs/csv-read.js?v={{ \App\Support\Asset::ver('ecs/csv-read.js') }}"></script>
 @verbatim

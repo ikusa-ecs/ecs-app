@@ -44,8 +44,10 @@ final class DangerDayRule
     public const ACTIVE_STAFF = 40;
 
     /** 判定に使う「その日の案件」1件ぶん＝['scale'=>'大型','fmt'=>'real','need'=>8,'name'=>'…']。 */
-    public static function check(array $items): array
+    public static function check(array $items, ?int $staff = null): array
     {
+        // $staff＝その拠点の稼働スタッフ数（ActiveStaffCount）。渡されなければ目安の40名（2026-12-22）。
+        $staff = ($staff !== null && $staff > 0) ? $staff : self::ACTIVE_STAFF;
         $big = 0;
         $real = 0;
         $needSum = 0;
@@ -63,7 +65,7 @@ final class DangerDayRule
             }
         }
 
-        $threshold = (int) ceil(self::ACTIVE_STAFF * self::STAFF_RATIO);
+        $threshold = (int) ceil($staff * self::STAFF_RATIO);
         $reasons = [];
 
         if ($big >= self::BIG_MIN) {
@@ -74,7 +76,7 @@ final class DangerDayRule
         }
         if ($needSum >= $threshold) {
             $reasons[] = '必要スタッフ数の合計が'.$needSum.'名（スタッフ'
-                .self::ACTIVE_STAFF.'名の7割＝'.$threshold.'名以上）';
+                .$staff.'名の7割＝'.$threshold.'名以上）';
         }
 
         return [
@@ -84,7 +86,7 @@ final class DangerDayRule
             'big' => $big,
             'real' => $real,
             'needSum' => $needSum,
-            'staff' => self::ACTIVE_STAFF,
+            'staff' => $staff,
             'threshold' => $threshold,
         ];
     }
@@ -125,8 +127,9 @@ final class DangerDayRule
         }
 
         $out = [];
+        $staff = ActiveStaffCount::forOffice($office);   // 拠点のスタッフ数（null＝全拠点の合計）
         foreach ($byDate as $date => $items) {
-            $res = self::check($items);
+            $res = self::check($items, $staff);
             if ($res['danger']) {
                 $out[$date] = [
                     'date' => $date,
