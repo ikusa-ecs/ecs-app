@@ -366,6 +366,13 @@ class ProjectEventCalendarTest extends TestCase
         $this->assertNotContains($cancel->id, $ids);
         $this->assertNotContains($past->id, $ids);
 
+        // 来年の案件は年つきで出す（12/9 が終わった案件に見えたため・2026-12-22 小沼さん「過去のものはもうおわってるからいらない」）
+        $next = ProjectFactory::new()->create(['office' => '東京', 'start_date' => Carbon::today()->addYear()->format('Y-m-d')]);
+        $rows = $this->actingAsPerson($admin)->get('/calendar-unregistered?office=all')->original->getData()['rows'];
+        $this->assertStringStartsWith(Carbon::today()->addYear()->format('Y/n/j'), $rows->firstWhere('id', $next->id)['day']);
+        $this->assertStringStartsWith($p->start_date->format($p->start_date->year === Carbon::today()->year ? 'n/j' : 'Y/n/j'), $rows->firstWhere('id', $p->id)['day']);
+        $next->delete();   // このあとの件数の確かめに混ざらないように
+
         // 設定画面：一般社員は直せない／管理者は直せる（大阪を足すと一覧に出る）
         $this->actingAsPerson($me)->get('/settings')->assertOk()->assertSee(self::TOKYO, false);
         $this->actingAsPerson($me)->post('/settings/event-calendars', ['calendars' => ['大阪' => 'osaka@group.calendar.google.com']]);

@@ -176,7 +176,7 @@ class ProjectCalendarController extends Controller
             try {
                 return [
                     'id' => $p->id,
-                    'day' => $p->start_date->format('n/j').'（'.['日', '月', '火', '水', '木', '金', '土'][(int) $p->start_date->dayOfWeek].'）',
+                    'day' => $p->start_date->format($p->start_date->year === Carbon::today()->year ? 'n/j' : 'Y/n/j').'（'.['日', '月', '火', '水', '木', '金', '土'][(int) $p->start_date->dayOfWeek].'）',
                     'office' => EventCalendarTitle::office($p),
                     'content' => ProjectContentName::of($p),
                     'client' => (string) ($p->client ?? ''),
@@ -359,7 +359,7 @@ class ProjectCalendarController extends Controller
 
                 return [
                     'id' => $p->id,
-                    'day' => $p->start_date->format('n/j').'（'.['日', '月', '火', '水', '木', '金', '土'][(int) $p->start_date->dayOfWeek].'）',
+                    'day' => $p->start_date->format($p->start_date->year === Carbon::today()->year ? 'n/j' : 'Y/n/j').'（'.['日', '月', '火', '水', '木', '金', '土'][(int) $p->start_date->dayOfWeek].'）',
                     'office' => EventCalendarTitle::office($p),
                     'content' => ProjectContentName::of($p),
                     'client' => (string) ($p->client ?? ''),
