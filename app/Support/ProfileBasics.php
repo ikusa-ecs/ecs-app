@@ -94,6 +94,15 @@ final class ProfileBasics
 
         foreach (self::TEXTS as $column) {
             if (array_key_exists($column, $input)) {
+                // 事務所：いまの拠点が選択肢に無い（停止した拠点など）とき、画面は別の値か空で送ってくる。
+                //   そのまま入れると空＝東京あつかいに変わってしまうので、選択肢にある値のときだけ変える。
+                if ($column === 'office' && trim((string) $user->office) !== '') {
+                    $options = OfficeScope::options();
+                    $sent = trim((string) $input['office']);
+                    if ($options !== [] && ! in_array($sent, $options, true)) {
+                        continue;
+                    }
+                }
                 // 空欄は null で入れる＝「未入力」と「空文字」を見分けなくて済むように。
                 $user->{$column} = trim((string) $input[$column]) ?: null;
             }

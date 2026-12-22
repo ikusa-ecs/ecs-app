@@ -1540,16 +1540,22 @@
       .then(j => {
         if (!j || !j.ok) throw new Error((j && j.message) || '保存できませんでした');
         SAVE.busy = false;
+        // ⚠ 続けてクリックすると、警告が出る返事のあとに別の返事が来て警告が消える。
+        //   警告は覚えておき、最後の返事のときにまとめて出す。
+        if (j.skipped > 0) SAVE.warnSkipped = true;
+        if (j.blocked > 0) SAVE.warnBlocked = true;
         if (SAVE.waiting.size === 0) {
+          const wSkipped = SAVE.warnSkipped, wBlocked = SAVE.warnBlocked;
+          SAVE.warnSkipped = false; SAVE.warnBlocked = false;
           // ⚠ 開催日が未設定の案件は台帳に書けない（assignmentsは日付が必須）。
           //   だまって消えると事故なので、そのときだけ知らせる。
-          if (j.skipped > 0) {
+          if (wSkipped) {
             setSaveState('ng', '開催日が未設定のため保存できません');
             SAVE.stopped = true;
             alert('この案件は開催日が入っていないため、担当を保存できませんでした。\n案件の詳細で開催日を入れてから決めてください。');
             return;
           }
-          if (j.blocked > 0) {
+          if (wBlocked) {
             setSaveState('ng', '他の拠点の案件は保存できません');
             SAVE.stopped = true;
             return;

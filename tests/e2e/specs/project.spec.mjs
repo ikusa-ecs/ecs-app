@@ -54,6 +54,36 @@ test('新しい案件を登録 → 一覧に出る → 編集で開催日・人�
   expect(problems).toEqual([]);
 });
 
+test('日付未定・コンテンツ未定で確定 → 開き直してもチェックが付いていて、そのまま確定できる（2026-12-22）', async ({ page }) => {
+  const problems = watch(page);
+  await login(page, 'admin');
+  await page.goto('/project-form');
+  const stamp = 'E2ETBD' + Date.now().toString().slice(-6);
+  await page.check('#dateTbd');
+  await page.check('#contentTbd');
+  await page.fill('#requiredCount', '5');
+  await page.fill('#client', stamp + '株式会社');
+  await Promise.all([page.waitForNavigation(), page.click('button:has-text("確定")')]);
+  const m = (await page.locator('body').innerText()).match(/保存しました。（ID: ([^）]+)）/);
+  const id = m ? m[1] : null;
+  expect(id, '未定のまま登録できていない').toBeTruthy();
+
+  // 開き直す → 2つのチェックが戻っている
+  await page.goto('/project-form?project=' + encodeURIComponent(id));
+  await expect(page.locator('#dateTbd')).toBeChecked();
+  await expect(page.locator('#contentTbd')).toBeChecked();
+  // そのまま確定 → 赤いエラーにならず一覧へ
+  await Promise.all([page.waitForNavigation(), page.click('button:has-text("確定")')]);
+  await expect(page, '開き直して確定したら断られた').toHaveURL(/\/projects/);
+
+  // 複製で開いたときは、日付未定のチェックを勝手に付けない（開催日を入れてもらうため）
+  await page.goto('/project-form?copy=' + encodeURIComponent(id));
+  await expect(page.locator('#dateTbd')).not.toBeChecked();
+  await expect(page.locator('#startDate')).toBeEnabled();
+
+  expect(problems).toEqual([]);
+});
+
 test('人数を空にして確定 → 理由が赤枠で出て、打ち込んだ内容は残る', async ({ page }) => {
   await login(page, 'admin');
   await page.goto('/projects');

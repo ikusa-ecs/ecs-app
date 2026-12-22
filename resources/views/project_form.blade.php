@@ -2408,6 +2408,21 @@ if (location.hash === '#drive-folder') {
     // チェックの見た目（3つの欄を触れなくする）も合わせる
     const evTbd = document.getElementById('eventTimeTbd');
     if (evTbd && evTbd.checked) onEventTimeTbd(evTbd);
+    // 「日付未定」「コンテンツ未定」は保存する欄が無い（2026-12-22）。
+    //   開催日・コンテンツが空のまま保存された案件＝未定で保存したもの、として開き直したときにチェックを戻す。
+    //   ⚠ 戻さないと、開き直して「確定」を押しただけで「開催日を入力するか…」の赤いエラーになる。
+    //   ⚠ 既存案件の編集（IDあり）のときだけ。複製・「次の日程を追加」は開催日をわざと空にして開くので、
+    //     ここでチェックを入れると日付の欄が触れなくなる。SFの下書き・CSVから来たとき（IDなし）も触らない。
+    if (E.id && !E.start_date) {
+      const dTbd = document.getElementById('dateTbd');
+      if (dTbd && !dTbd.checked) { dTbd.checked = true; onTbd(dTbd); }
+    }
+    const hasContent = (Array.isArray(E.content_names) && E.content_names.some(Boolean))
+      || (Array.isArray(E.oneoff_content_names) && E.oneoff_content_names.some(Boolean));
+    if (E.id && !hasContent) {
+      const cTbd = document.getElementById('contentTbd');
+      if (cTbd && !cTbd.checked) { cTbd.checked = true; onTbd(cTbd); }
+    }
 
     // --- 対象拠点（複数チェック）---
     if (Array.isArray(E.base_locations)) {
