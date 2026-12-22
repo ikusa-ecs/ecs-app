@@ -95,6 +95,8 @@ class Project extends Model
         // 開催日を変えたら、アサインの日付も一緒に移す（2026-10-09）。中身は AssignmentDateFollow。
         static::updated(fn (Project $project) => \App\Support\AssignmentDateFollow::follow($project));
         static::deleted(fn (Project $project) => ProjectHistoryRecorder::recordDeleted($project));
+        // 移動・車両がレンタカーになったら、Dへチャットワークで知らせてタスクを付ける（2026-12-18 小沼さん）。中身は RentacarNotice。
+        static::saved(fn (Project $project) => \App\Support\RentacarNotice::onSaved($project));
 
         // Googleカレンダーの「直す必要がある」印（2026-08-27）。中身は CalendarSyncQueue に置く。
         // ⚠ ここで Google へは送らない。送るのは別のタイミング。
