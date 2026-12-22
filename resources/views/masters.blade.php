@@ -268,6 +268,15 @@
       <div class="m-req"><span class="m-req-none">追加後に設定</span></div>
       <div class="m-move" style="color:var(--muted); font-size:11px; align-items:center;">末尾に追加</div>
       <div class="m-acts"><button type="submit" class="m-btn primary">＋ 追加</button></div>
+      {{-- 追加すると、コンテンツの表（データベースタブ）にも行を足してつなぐ（2026-12-22 小沼さん）。正本＝App\Support\DriveTableRow --}}
+      <details class="m-drive" style="grid-column:1/-1; font-size:12px; margin-top:4px;">
+        <summary>📁 ドライブのフォルダの場所・ひな形（任意・追加するとコンテンツの表にも行を足して、自動でつなぎます）</summary>
+        <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:6px; margin-top:6px;">
+          @foreach (array_slice(\App\Support\DriveTableRow::COLS, 2) as $i => $col)
+            <label>{{ $col }}{{ $col === '運営ドライブ' ? '（フォルダを作る場所）' : '' }}<br><input type="url" name="drive_urls[{{ $i }}]" placeholder="https://..." style="width:100%"></label>
+          @endforeach
+        </div>
+      </details>
     </form>
     </div>
   </div>

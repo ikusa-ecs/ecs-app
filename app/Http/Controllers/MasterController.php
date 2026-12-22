@@ -251,10 +251,21 @@ class MasterController extends Controller
         if (! $content->exists) {
             $content->sort_order = (int) (Content::max('sort_order') ?? 0) + 10;
         }
+        $isNew = ! $content->exists;
         $content->save();
 
+        // 新しく足したときは、コンテンツの表にも行を足してつなぐ（2026-12-22 小沼さん）。正本＝App\Support\DriveTableRow
+        $note = '';
+        if ($isNew) {
+            $urls = [];
+            foreach (array_slice(\App\Support\DriveTableRow::COLS, 2) as $i => $col) {
+                $urls[$col] = mb_substr(trim((string) $request->input('drive_urls.'.$i, '')), 0, 500);
+            }
+            $note = ' '.\App\Support\DriveTableRow::addFor(Auth::user(), $content, $urls);
+        }
+
         return redirect('/masters#contents')
-            ->with('status', 'コンテンツを保存しました：' . $content->content_name);
+            ->with('status', 'コンテンツを保存しました：' . $content->content_name . $note);
     }
 
     /** コンテンツを一括保存（既存の全行をまとめて更新）。物品(is_physical)は触らない＝画面から廃止。 */
