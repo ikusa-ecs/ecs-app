@@ -18,6 +18,10 @@ test('社員：受信箱でほかの人の商談を、確認してから見送�
   await page.goto('/sf-inbox?show=waiting');
   await expect(page.locator('#sfBulk')).toHaveCount(0);        // まとめて操作は出ない
   await expect(page.locator('.sfx-pick')).toHaveCount(0);
+  // メニューの場所は「カレンダー未登録の案件」のすぐ上（2026-12-22 小沼さん）
+  await expect(page.locator('a[href="/sf-inbox"] + a[href="/calendar-unregistered"]')).toHaveCount(1);
+  await expect(page.locator('a[href="/sf-inbox"]', { hasText: 'Salesforce受信箱' })).toHaveCount(1);
+  await page.screenshot({ path: '../../storage/e2e/sf-inbox-menu.png' });
 
   // 拠点が未選択の商談（拠点が分からない商談）でも、見送りは止められずに確認が出る。
   // ⚠ 手元の名簿に見本の営業担当がいると拠点が自動で決まるので、ここで「未選択・必須」の形にしておく。

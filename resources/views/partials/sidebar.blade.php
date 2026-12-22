@@ -32,6 +32,8 @@
         {{-- アサイン表は「案件の分類」なので案件グループに置く（baba 2026-07-16）。 --}}
         <a class="{{ ($active ?? '') === 'assign_sheet' ? 'active' : '' }}" href="/assign-sheet"><span class="nav-icon">{!! \App\Support\NavIcon::svg('clipboard') !!}</span> アサイン表</a>
         <a class="{{ ($active ?? '') === 'project_form' ? 'active' : '' }}" href="/project-form"><span class="nav-icon">{!! \App\Support\NavIcon::svg('plus') !!}</span> 案件登録</a>
+        {{-- Salesforce受信箱は社員も使える。場所は「カレンダー未登録の案件」の上（2026-12-22 小沼さん）。 --}}
+        <a class="{{ ($active ?? '') === 'sf_inbox' ? 'active' : '' }}" href="/sf-inbox"><span class="nav-icon">{!! \App\Support\NavIcon::svg('archive') !!}</span> Salesforce受信箱</a>
         {{-- カレンダー未登録の案件＝拠点のイベントカレンダーにまだ入れていない案件（2026-12-01 小沼さん・FB No.33）。そこから代わりに登録もできる。
              車・音響機材の空き一覧＋食い違い（2026-12-02 小沼さん・正本＝App\Support\GearCalendars）。
              ⚠ 2つとも「管理」から「案件」へ移した（12/3 小沼さん）。門は社員以上（ルートが tier:employee）。 --}}
@@ -106,11 +108,9 @@
         {{-- 差分チェック（2026-12-17）。アサイン表とECSの差分を表で見て、チェックしたものを取り込む。 --}}
         <a class="{{ ($active ?? '') === 'diff_check' ? 'active' : '' }}" href="/diff-check"><span class="nav-icon">{!! \App\Support\NavIcon::svg('clipboard') !!}</span> 差分チェック</a>
         {{-- Salesforce連携（2026-11-16）。受信箱＝SFの商談が入る場所（登録を押すまで案件は変わらない）。
-             商品の対応表＝SFの商品をECSのコンテンツにつなぐ表。対応表は管理者以上だけ（門は routes の tier:manager）。受信箱はすぐ下（社員以上）。 --}}
+             商品の対応表＝SFの商品をECSのコンテンツにつなぐ表。対応表は管理者以上だけ（門は routes の tier:manager）。受信箱は「案件」のグループ（社員以上）。 --}}
         <a class="{{ ($active ?? '') === 'sf_products' ? 'active' : '' }}" href="/sf-products"><span class="nav-icon">{!! \App\Support\NavIcon::svg('clipboard') !!}</span> Salesforce商品の対応表</a>
         @endif
-        {{-- Salesforce受信箱は社員も使える（2026-12-22 小沼さん）。 --}}
-        <a class="{{ ($active ?? '') === 'sf_inbox' ? 'active' : '' }}" href="/sf-inbox"><span class="nav-icon">{!! \App\Support\NavIcon::svg('archive') !!}</span> Salesforce受信箱</a>
         {{-- 共通設定＝マスタ管理・システム設定。MTG日などは社員も変更できるので社員以上に表示（マスタ削除だけAdministrator限定）。 --}}
         <a class="{{ ($active ?? '') === 'error_reports' ? 'active' : '' }}" href="/error-reports"><span class="nav-icon">{!! \App\Support\NavIcon::svg('shield') !!}</span> エラーの見張り</a>
         <a class="{{ ($active ?? '') === 'settings' ? 'active' : '' }}" href="/settings"><span class="nav-icon">{!! \App\Support\NavIcon::svg('sliders') !!}</span> 共通設定</a>
