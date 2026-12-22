@@ -300,7 +300,7 @@
 @endsection
 
 @push('scripts')
-<script src="/ecs/data/cases.js"></script>
+<script src="/ecs/data/cases.js?v={{ \App\Support\Asset::ver('ecs/data/cases.js') }}"></script>
 <script>
   // DB（MyPageFinanceController）から渡したデータ。マイページと同じ共通部品で作る。
   window.ECS_ME = @json($me ?? null);

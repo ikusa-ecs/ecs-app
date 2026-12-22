@@ -287,4 +287,12 @@ class DangerDayFeedTest extends TestCase
         $this->assertSame(3, $res['threshold']);
         $this->assertStringContainsString('スタッフ3名の7割', $res['reasons'][0]);
     }
+
+    /** 12/22：cases.js を版番号なしで読んでいて、古いファイルがブラウザに残り「ECS_activeStaffFor is not defined」で案件登録の画面が止まった。 */
+    public function test_cases_jsは版番号つきで読む(): void
+    {
+        foreach (glob(resource_path('views/*.blade.php')) as $f) {
+            $this->assertStringNotContainsString('<script src="/ecs/data/cases.js"></script>', (string) file_get_contents($f), basename($f).' が版番号なしで cases.js を読んでいる');
+        }
+    }
 }

@@ -148,7 +148,7 @@
     ※「大型D／大型SD」＝リアルの【大型】案件でD／SDを務めた回数。「リアルD」はリアル案件全体（通常＋ロング）でDを務めた回数です。
   </p>
 
-  <script src="/ecs/data/cases.js"></script>
+  <script src="/ecs/data/cases.js?v={{ \App\Support\Asset::ver('ecs/data/cases.js') }}"></script>
   <!-- 本物の集計（ControllerがD決めの保存先＝assignmentsから作成）をJSへ渡す。下のロジックはそのまま温存。 -->
   <script>
     window.ECS_AGG = @json($rows);

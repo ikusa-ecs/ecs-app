@@ -7,7 +7,7 @@
 {{-- cases.js は危険日の判定ロジック（ECS_caseDate / ECS_dangerCheck）のために読み込む。
      データ本体（ECS_CASES）は、この直後で DB の案件（Controller が cases.js と同じ形に整えて渡す）で上書きする。
      ＝ 計算式はそのまま・データの出どころだけ DB に切り替える。 --}}
-<script src="/ecs/data/cases.js"></script>
+<script src="/ecs/data/cases.js?v={{ \App\Support\Asset::ver('ecs/data/cases.js') }}"></script>
 <script>
   window.ECS_CASES = @json($cases);
   {{-- 件数集計の拠点の並び。⚠ ここに拠点名を書かない（正本＝拠点マスタ）。 --}}
@@ -379,7 +379,7 @@
       var ymd = y + '-' + ('0'+(m+1)).slice(-2) + '-' + ('0'+day).slice(-2);
       var isManual = MANUAL_DANGER.has(ymd);
       // 自動判定（案件があるときだけ）＋手動指定を合わせた「理由」リスト。
-      var chk = items.length ? window.ECS_dangerCheck(items, window.ECS_activeStaffFor(window.ECS_DANGER_GROUP)) : { danger:false, reasons:[] };
+      var chk = items.length ? window.ECS_dangerCheck(items, (typeof window.ECS_activeStaffFor === 'function' ? window.ECS_activeStaffFor(window.ECS_DANGER_GROUP) : undefined)) : { danger:false, reasons:[] };
       var reasons = (chk.reasons || []).slice();
       if (isManual) reasons.push('手動で危険日に設定');
 

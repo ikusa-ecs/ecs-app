@@ -877,7 +877,7 @@
 @endsection
 
 @push('scripts')
-<script src="/ecs/data/cases.js"></script>
+<script src="/ecs/data/cases.js?v={{ \App\Support\Asset::ver('ecs/data/cases.js') }}"></script>
 <script>
   // DB（MyPageController）から渡したデータ。ここが唯一の表示元＝見本には戻さない。
   // ・ECS_ME      … ログイン中の社員（名前・メール・部署）

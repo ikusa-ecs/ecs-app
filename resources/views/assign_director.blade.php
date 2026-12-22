@@ -674,7 +674,7 @@
 @endsection
 
 @push('scripts')
-<script src="/ecs/data/cases.js"></script>
+<script src="/ecs/data/cases.js?v={{ \App\Support\Asset::ver('ecs/data/cases.js') }}"></script>
 <!-- D決めは DB（projects＋people＋assignments）から渡す。DBが空なら下の見本(cases.js)にフォールバック。 -->
 <script>
   window.ECS_DIR_CASES   = @json($cases);        // 本物の案件（D/SDは assignments から・ID基準）

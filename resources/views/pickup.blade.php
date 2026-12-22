@@ -322,7 +322,7 @@
 
 @push('scripts')
 <!-- 共通の案件データ（全画面で同じものを読む） -->
-<script src="/ecs/data/cases.js"></script>
+<script src="/ecs/data/cases.js?v={{ \App\Support\Asset::ver('ecs/data/cases.js') }}"></script>
 <!-- 名前プールは DB（people のスタッフ）から渡す。NAME_POOL の単一ソース。 -->
 <script>window.ECS_STAFF_POOL = @json($staffPool);</script>
 <!-- DBの案件＋候補者（応募＋当日稼働可）＋現メンバー。空のときは見本cases.jsにフォールバック。 -->

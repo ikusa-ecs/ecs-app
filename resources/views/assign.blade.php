@@ -774,7 +774,7 @@
 
 @push('scripts')
 <!-- 共通の案件データ（全画面で同じ1つのリストを読む） -->
-<script src="/ecs/data/cases.js"></script>
+<script src="/ecs/data/cases.js?v={{ \App\Support\Asset::ver('ecs/data/cases.js') }}"></script>
 {{-- 凍結モック /ecs/data/people.js の読み込みはやめた（2026-08-24）。
      「名簿から追加…」が架空の名簿（ECS_PEOPLE）を並べていて、選ぶと
      その架空の人のIDで本物のアサインが保存される＝人の取り違えが起きる状態だった。
