@@ -383,7 +383,7 @@ class ProjectController extends Controller
         if (! $sourceId && $request->filled('sf_item')) {
             $sfItem = SfInboxItem::find((int) $request->query('sf_item'));
             abort_unless($sfItem !== null, 404);
-            abort_unless(SfInboxDraft::canUse($sfItem, Auth::user()), 403, 'あなたが担当営業の商談ではありません。');
+            abort_unless(SfInboxDraft::canUse($sfItem, Auth::user()), 403, 'ほかの拠点の商談です。');
             $sfFrom = $request->query('from') === 'inbox' ? 'inbox' : 'mypage';
             if (! SfInboxDraft::isOpen($sfItem)) {
                 return $sfFrom === 'inbox'
@@ -781,12 +781,12 @@ class ProjectController extends Controller
 
         // SFの受信箱の「✏ 編集」から来た保存（2026-12-04 小沼さん・正本＝App\Support\SfInboxDraft）。
         // ⚠ 案件は作らない（直した内容を受信箱の商談にとっておくだけ）。下の検証・中身の作り方は通常の保存と同じものを使う。
-        // ⚠ 開くときだけでなく、保存するときも使ってよい人か確かめ直す（社員は担当営業の商談だけ）。
+        // ⚠ 開くときだけでなく、保存するときも使ってよい人か確かめ直す（社員は自分の拠点の商談と担当営業の商談）。
         $sfItem = null;
         if ($request->filled('sf_item_id')) {
             $sfItem = SfInboxItem::find((int) $request->input('sf_item_id'));
             abort_unless($sfItem !== null, 404);
-            abort_unless(SfInboxDraft::canUse($sfItem, Auth::user()), 403, 'あなたが担当営業の商談ではありません。');
+            abort_unless(SfInboxDraft::canUse($sfItem, Auth::user()), 403, 'ほかの拠点の商談です。');
             if (! SfInboxDraft::isOpen($sfItem)) {
                 $err = 'この商談は取り込み待ちではないので、直した内容は保存できません（すでに登録ずみか、見送りになっています）。';
 

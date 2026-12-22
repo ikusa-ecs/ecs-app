@@ -18,7 +18,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Salesforceの商談の受信箱（/sf-inbox・管理者以上）。2026-11-16。
+ * Salesforceの商談の受信箱（/sf-inbox・社員以上）。2026-11-16。
+ *
+ * ⚠ 2026-12-22 小沼さん：社員にも開けた（それまでは管理者以上）。社員は自分の拠点＋拠点が分からない商談。
+ *   だれが使えるかの正本＝SfInboxDraft::canUse。まとめて登録・見送りと項目しらべは管理者以上のまま（routes の tier:manager）。
  *
  * ⚠ 届いただけでは案件は変わらない。「案件として登録」を押したときだけ projects に1件作る
  *   （中身は App\Support\SfInboxRegister）。見送りは消さずに残す。
@@ -87,9 +90,23 @@ class SfInboxController extends Controller
         $all = SfOpportunityMap::sortByEventDate($all);
 
         // 選んだ拠点の商談＋拠点が分からない商談。全拠点なら全部。
-        $scoped = $all->filter(fn ($r) => $officeScope === null || $r['office'] === null || $r['office'] === $officeScope)->values();
+        $scoped = $all->filter(fn ($r) => \App\Support\SfInboxDraft::visibleIn($r['office'], $officeScope))->values();
 
         $shown = $scoped->filter(fn ($r) => self::inTab($r, $show))->values();
+
+        // ほかの人の商談なら、押す前の確認に「○○さんの商談です」と出す（2026-12-22 小沼さん）。
+        // 名前はSFの所有者のメールから引く（「✏ 編集」で変えた営業担当ではなく）。
+        $me = Auth::user();
+        $nameByEmail = Person::whereNotNull('email')->get(['id', 'name', 'email'])
+            ->mapWithKeys(fn (Person $x) => [mb_strtolower(trim((string) $x->email)) => (string) $x->name]);
+        $shown = $shown->map(function (array $r) use ($me, $nameByEmail) {
+            $mail = SfInboxOwner::emailOf($r['item']);
+            $r['others'] = SfInboxOwner::isOwner($r['item'], $me instanceof Person ? $me : null) ? null
+                : ($mail === '' ? '担当営業が分からない商談です。'
+                    : (isset($nameByEmail[$mail]) ? $nameByEmail[$mail].'さん' : $mail).'の商談です。');
+
+            return $r;
+        });
 
         $offices = OfficeScope::options();
         if ($offices === []) {
@@ -103,6 +120,8 @@ class SfInboxController extends Controller
             'unknownRows' => $shown->filter(fn ($r) => $r['office'] === null)->values(),
             'rows' => $shown->filter(fn ($r) => $r['office'] !== null)->values(),
             'show' => $show,
+            // まとめて登録・見送り・項目しらべ・商品の対応表は管理者以上だけ
+            'isManager' => OfficeScope::canSeeAll(),
             'offices' => $offices,
             'officeScope' => $officeScope,
             // 最後に自動で読んだときの結果（null＝まだ一度も読んでいない）
@@ -142,7 +161,7 @@ class SfInboxController extends Controller
     /** 案件として登録（このときだけ projects が増える）。 */
     public function register(Request $request, int $id)
     {
-        $item = SfInboxItem::findOrFail($id);
+        $item = $this->usableOrAbort($id);
         $r = SfInboxRegister::register($item, $request->input('office'), Auth::id());
 
         // マイページと同じく、カレンダー・フォルダにチェックがあれば、作る前の確認の一覧へ（2026-12-21 小沼さん・正本 SfCreateConfirm）。
@@ -314,10 +333,10 @@ class SfInboxController extends Controller
         return ['ok' => $done > 0, 'message' => $msg];
     }
 
-    /** 「✏ 編集」でとっておいた直しを捨てて、SFの値に戻す（受信箱・管理者以上）。 */
+    /** 「✏ 編集」でとっておいた直しを捨てて、SFの値に戻す（受信箱）。 */
     public function clearEdits(Request $request, int $id)
     {
-        $item = SfInboxItem::findOrFail($id);
+        $item = $this->usableOrAbort($id);
         if (! \App\Support\SfInboxDraft::isOpen($item)) {
             return redirect(self::backUrl($request))->with('error', '取り込み待ちの商談だけ直しを取り消せます。');
         }
@@ -341,7 +360,7 @@ class SfInboxController extends Controller
     /** 見送り（消さずに残す）。取り込み待ちのものだけ。 */
     public function skip(Request $request, int $id)
     {
-        $item = SfInboxItem::findOrFail($id);
+        $item = $this->usableOrAbort($id);
         $r = self::doSkip($item);
 
         return redirect(self::backUrl($request))->with($r['ok'] ? 'status' : 'error', $r['message']);
@@ -353,7 +372,7 @@ class SfInboxController extends Controller
      */
     public function reopen(Request $request, int $id)
     {
-        $item = SfInboxItem::findOrFail($id);
+        $item = $this->usableOrAbort($id);
         if ($item->status !== SfInboxItem::SKIPPED) {
             return redirect(self::backUrl($request, $item->status))->with('error', '見送りの商談だけ取り込み待ちに戻せます（登録ずみの商談は戻せません）。');
         }
@@ -437,6 +456,15 @@ class SfInboxController extends Controller
         }
 
         return redirect('/mypage')->with('sf_status', '失注の知らせを確認ずみにしました。');
+    }
+
+    /** 受信箱で使ってよい商談でなければ 403（社員は自分の拠点・拠点が分からない商談・自分が担当営業の商談）。正本＝SfInboxDraft::canUse。 */
+    private function usableOrAbort(int $id): SfInboxItem
+    {
+        $item = SfInboxItem::findOrFail($id);
+        abort_unless(\App\Support\SfInboxDraft::canUse($item, Auth::user()), 403, 'ほかの拠点の商談です。');
+
+        return $item;
     }
 
     /** 本人あての商談でなければ 403（管理者でも、マイページの入口からは本人あてだけ）。 */

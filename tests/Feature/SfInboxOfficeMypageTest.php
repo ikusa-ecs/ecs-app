@@ -272,7 +272,7 @@ class SfInboxOfficeMypageTest extends TestCase
         $this->assertSame(SfInboxItem::REGISTERED, $this->item(1)->status);
     }
 
-    public function test_他人あての商談は社員には登録も見送りもできない_管理者でもマイページの入口からは不可(): void
+    public function test_マイページの入口からは他人あての商談を登録も見送りもできない_管理者でも不可(): void
     {
         SfInboxSample::seed();
         $item = $this->item(1);
@@ -281,14 +281,73 @@ class SfInboxOfficeMypageTest extends TestCase
         $this->actingAsPerson($other)->post("/mypage/sf-inbox/{$item->id}/register", ['office' => '東京'])->assertForbidden();
         $this->actingAsPerson($other)->post("/mypage/sf-inbox/{$item->id}/skip")->assertForbidden();
         $this->actingAsPerson($this->manager())->post("/mypage/sf-inbox/{$item->id}/register", ['office' => '東京'])->assertForbidden();
-        // 社員は受信箱そのものには入れない（今までどおり）
-        $this->actingAsPerson($this->owner())->post("/sf-inbox/{$item->id}/register", ['office' => '東京'])->assertForbidden();
         // スタッフはマイページの入口にも入れない
         $staff = PersonFactory::new()->staff()->create(['must_onboard' => false, 'email' => 'sample-sales@example.com.staff']);
         $this->actingAsPerson($staff)->post("/mypage/sf-inbox/{$item->id}/skip")->assertRedirect('/staff-portal');
 
         $this->assertSame(0, Project::count());
         $this->assertSame(SfInboxItem::WAITING, $item->refresh()->status);
+    }
+
+    // ===== 受信箱を社員にも開けた（2026-12-22 小沼さん） =====
+
+    public function test_社員の受信箱は自分の拠点と拠点が分からない商談だけ_まとめて操作は出ない(): void
+    {
+        SfInboxSample::seed();
+        $this->owner();   // SFの所有者（名簿にいる人）
+
+        // URLで全拠点を指定しても、社員は自分の拠点のまま
+        foreach (['/sf-inbox?show=waiting', '/sf-inbox?show=waiting&office=all'] as $url) {
+            $this->actingAsPerson($this->otherOnce())->get($url)->assertOk()
+                ->assertSee(self::TOKYO)->assertSee(self::UNKNOWN)->assertDontSee(self::OSAKA)
+                ->assertSee('の商談です。登録しますか？')->assertSee('の商談です。見送りますか？')
+                ->assertDontSee('id="sfBulk"', false)->assertDontSee('name="ids[]"', false)->assertDontSee('href="/sf-products"', false);
+        }
+        // 管理者には今までどおり、まとめて操作が出る
+        $this->actingAsPerson($this->manager())->get('/sf-inbox?show=waiting')->assertSee('id="sfBulk"', false);
+    }
+
+    public function test_自分が所有者の商談には_ほかの人の商談の確認を出さない(): void
+    {
+        SfInboxSample::seed();
+        $this->actingAsPerson($this->owner())->get('/sf-inbox?show=waiting')->assertOk()
+            ->assertSee('登録しますか？')->assertDontSee('の商談です。登録しますか？')->assertDontSee('の商談です。見送りますか？');
+    }
+
+    public function test_社員は受信箱から自分の拠点のほかの人の商談を登録_見送り_戻すができる(): void
+    {
+        SfInboxSample::seed();
+        $me = $this->other();
+
+        $this->actingAsPerson($me)->post('/sf-inbox/'.$this->item(1)->id.'/skip')->assertSessionHas('status');
+        $this->assertSame(SfInboxItem::SKIPPED, $this->item(1)->status);
+        $this->assertSame((string) $me->id, (string) $this->item(1)->decided_by);
+        $this->actingAsPerson($me)->post('/sf-inbox/'.$this->item(1)->id.'/reopen')->assertSessionHas('status');
+        $this->actingAsPerson($me)->post('/sf-inbox/'.$this->item(1)->id.'/register', ['office' => '東京'])->assertSessionHas('status');
+        $this->assertSame(SfInboxItem::REGISTERED, $this->item(1)->status);
+        $this->assertGreaterThan(0, Project::count());
+    }
+
+    public function test_社員はほかの拠点の商談には触れない_所有者本人なら触れる(): void
+    {
+        SfInboxSample::seed();
+        $osaka = $this->item(2);
+        $other = $this->other();
+        foreach (['register', 'skip', 'reopen', 'clear-edits'] as $act) {
+            $this->actingAsPerson($other)->post("/sf-inbox/{$osaka->id}/{$act}", ['office' => '東京'])->assertForbidden();
+        }
+        $this->assertSame(0, Project::count());
+        $this->assertSame(SfInboxItem::WAITING, $osaka->refresh()->status);
+
+        $this->actingAsPerson($this->owner())->post("/sf-inbox/{$osaka->id}/skip")->assertSessionHas('status');
+    }
+
+    private ?Person $otherPerson = null;
+
+    /** 同じ人で何度も開くとき用（メールは重ねて登録できないため）。 */
+    private function otherOnce(): Person
+    {
+        return $this->otherPerson ??= $this->other();
     }
 
     // ── C. SFの商談へのリンク ──

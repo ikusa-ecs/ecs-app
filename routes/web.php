@@ -647,7 +647,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/masters/offices/{id}/{dir}/move', [MasterController::class, 'officeMove'])->where('dir', 'up|down'); // 上下並び替え
     Route::post('/masters/offices/{id}/delete', [MasterController::class, 'officeDestroy'])->middleware('tier:admin'); // 削除はAdministratorのみ
 
-    // Salesforce連携（2026-11-16・SFへつなぐ部分はまだ無い）。管理者以上だけ。
+    // Salesforce連携（2026-11-16）。商品の対応表は管理者以上だけ。
+    // 受信箱は社員も使える（2026-12-22 小沼さん・社員が触れる商談は SfInboxDraft::canUse で確かめる）。まとめて登録・見送り・項目しらべは管理者以上。
     // ・商品の対応表＝SFの商品をECSのコンテンツにつなぐ／無視する（205件の仕分け）。
     // ・受信箱＝SFの商談はまずここに入るだけ。「案件として登録」を押したときだけ案件ができる。
     Route::get('/sf-products', [\App\Http\Controllers\SfProductController::class, 'index'])->middleware('tier:manager');
@@ -655,13 +656,13 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/sf-products/import', [\App\Http\Controllers\SfProductController::class, 'import'])->middleware('tier:manager');
     // 商品を1件だけ手で足す（SFで商品が1つ増えたとき・CSVを出し直さなくてよい＝2026-12-14 小沼さん）
     Route::post('/sf-products/add', [\App\Http\Controllers\SfProductController::class, 'add'])->middleware('tier:manager');
-    Route::get('/sf-inbox', [\App\Http\Controllers\SfInboxController::class, 'index'])->middleware('tier:manager');
+    Route::get('/sf-inbox', [\App\Http\Controllers\SfInboxController::class, 'index']);
     Route::post('/sf-inbox/check-fields', [\App\Http\Controllers\SfInboxController::class, 'checkFields'])->middleware('tier:manager');
-    Route::post('/sf-inbox/{id}/register', [\App\Http\Controllers\SfInboxController::class, 'register'])->whereNumber('id')->middleware('tier:manager');
-    Route::post('/sf-inbox/{id}/skip', [\App\Http\Controllers\SfInboxController::class, 'skip'])->whereNumber('id')->middleware('tier:manager');
-    Route::post('/sf-inbox/{id}/reopen', [\App\Http\Controllers\SfInboxController::class, 'reopen'])->whereNumber('id')->middleware('tier:manager');
+    Route::post('/sf-inbox/{id}/register', [\App\Http\Controllers\SfInboxController::class, 'register'])->whereNumber('id');
+    Route::post('/sf-inbox/{id}/skip', [\App\Http\Controllers\SfInboxController::class, 'skip'])->whereNumber('id');
+    Route::post('/sf-inbox/{id}/reopen', [\App\Http\Controllers\SfInboxController::class, 'reopen'])->whereNumber('id');
     // 「✏ 編集」でとっておいた直しを取り消す・選んだ商談をまとめて登録（2026-12-04 小沼さん）。
-    Route::post('/sf-inbox/{id}/clear-edits', [\App\Http\Controllers\SfInboxController::class, 'clearEdits'])->whereNumber('id')->middleware('tier:manager');
+    Route::post('/sf-inbox/{id}/clear-edits', [\App\Http\Controllers\SfInboxController::class, 'clearEdits'])->whereNumber('id');
     Route::post('/sf-inbox/bulk-register', [\App\Http\Controllers\SfInboxController::class, 'bulkRegister'])->middleware('tier:manager');
     Route::post('/sf-inbox/bulk-skip', [\App\Http\Controllers\SfInboxController::class, 'bulkSkip'])->middleware('tier:manager');
 

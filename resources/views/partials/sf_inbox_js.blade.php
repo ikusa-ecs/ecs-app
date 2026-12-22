@@ -116,7 +116,8 @@
       var ask = closest(t, '[data-sfx-ask]');
       if (ask) {
         ev.preventDefault();
-        var form = closest(ask, 'form');
+        // ⚠ 見送りのボタンは別のフォームを form= で押すので、置いてある場所ではなく、押す先のフォームを見る
+        var form = ask.form || closest(ask, 'form');
         // 拠点が未選択なら、ここでブラウザの「選んでください」を出して止める
         if (form && form.reportValidity && !form.reportValidity()) return;
         var box = ask.parentNode.querySelector('.sfx-ask');

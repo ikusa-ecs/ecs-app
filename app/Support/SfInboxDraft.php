@@ -20,14 +20,21 @@ use Illuminate\Http\Request;
  *      直しを案件に当てるのは SfInboxRegister::attributes／seriesRows の1か所だけ。
  *
  * 【決まり】
- *   ・使える人：管理者以上は全部の商談／社員は自分が担当営業の商談だけ（SfInboxOwner::isOwner）。開く・保存・取り消し・登録のすべてで確かめる。
+ *   ・使える人（正本＝canUse）：管理者以上は全部の商談／社員は自分が担当営業の商談と、自分の拠点・拠点が分からない商談（2026-12-22 小沼さん）。
+ *     開く・保存・取り消し・登録・見送り・戻すのすべてで確かめる。
  *   ・取り込み待ちの商談だけ直せる（登録ずみ・見送りは直せない＝登録した案件と食い違わないように）。
  *
  * 【edits の形】 ['attributes' => 案件の列 => 値（編集画面の保存と同じ作り方）, 'series' => 2日目からの行, 'saved_by' => people.id, 'saved_at' => 日時]
  */
 final class SfInboxDraft
 {
-    /** その人が、この商談を直したり登録したりしてよいか（管理者以上は全部・社員は担当営業の本人だけ）。 */
+    /**
+     * その人が、この商談を直したり登録・見送りしたりしてよいか。
+     *   ・管理者以上＝全部。
+     *   ・社員＝自分が担当営業の商談（拠点を問わない）と、受信箱に見えている商談（自分の拠点・拠点が分からないもの）。
+     *     2026-12-22 小沼さん「セールスに関係するものだから社員なら見れるでいい」（それまでは担当営業の本人だけ）。
+     * ⚠ 受信箱の一覧に出す条件（visibleIn）と必ず同じものを使う（見えるのに押せない・見えないのに押せる、を防ぐ）。
+     */
     public static function canUse(SfInboxItem $item, mixed $user): bool
     {
         if (! $user instanceof Person) {
@@ -37,7 +44,35 @@ final class SfInboxDraft
             return true;
         }
 
-        return SfInboxOwner::isOwner($item, $user);
+        if (SfInboxOwner::isOwner($item, $user)) {
+            return true;
+        }
+
+        return (string) $user->permission === 'employee' && self::visibleIn(self::officeOf($item), OfficeScope::mine());
+    }
+
+    /**
+     * 受信箱で、拠点 $scope（null＝全拠点）を見ているときに出す商談か。拠点が分からない商談（null）はどの拠点でも出す。
+     * 東京で見ているときは東北の商談も出す（OfficeScope::INCLUDES・2026-12-18 の決まり）。
+     */
+    public static function visibleIn(?string $itemOffice, ?string $scope): bool
+    {
+        return $scope === null || $itemOffice === null || OfficeScope::covers($scope, $itemOffice);
+    }
+
+    /** 商談の拠点（直しがあれば直したあと・登録ずみなら案件の拠点も見る）。分からなければ null。 */
+    public static function officeOf(SfInboxItem $item): ?string
+    {
+        try {
+            $office = self::previewFor($item)['office'] ?? null;
+        } catch (\Throwable $e) {
+            $office = null;   // 中身が壊れている商談は「拠点が分からない」あつかい（一覧と同じ）
+        }
+        if ($office === null && $item->project_id) {
+            $office = trim((string) Project::whereKey($item->project_id)->value('office')) ?: null;
+        }
+
+        return $office;
     }
 
     /** まだ直せる・登録できる状態か（取り込み待ちで、つながった案件が無い）。 */

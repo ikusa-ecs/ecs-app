@@ -51,6 +51,7 @@
     1件ずつ「ECSに入れるとこうなる」を見て、<b>「案件として登録」</b>か<b>「見送り」</b>を選んでください。見送りにしても消えずに残ります。<br>
     {{-- 営業さん向けの案内（2026-12-04 小沼さん）。自分の商談はマイページにもまとまっていて、同じ登録・見送りができる。 --}}
     📌 <b>ご自身が担当の商談は、<a href="/mypage">マイページ</a>にまとまっています。</b>マイページでも同じ作業（案件として登録・見送り・カレンダーやドライブのフォルダ作成）ができます。<br>
+    🙋 <b>Salesforceの所有者が自分になっていない商談も、ここから登録できます。</b>「✏ 編集」で営業担当を自分に変えて保存してから、「案件として登録」を押してください。<br>
     <span class="si-sub">※ Salesforceは5分おきに自動で読みに行きます（朝5時は全部読み直し）。</span>
   </p>
 
@@ -64,7 +65,7 @@
   @endif
 
   {{-- 項目を1つずつ確かめる（2026-12-02）。ふだんのエラーは1つ目の項目しか出ないので、読めない項目をまとめて出す。 --}}
-  @if ($lastRun !== null && $lastRun['status'] !== 'ok')
+  @if ($isManager && $lastRun !== null && $lastRun['status'] !== 'ok')
     <form method="post" action="/sf-inbox/check-fields" style="margin:-6px 0 14px;">
       @csrf
       <button type="submit" class="btn sm">読めない項目を全部しらべる</button>
@@ -94,7 +95,7 @@
   @if ($pendingProducts > 0)
     <div class="si-flash warn">
       Salesforceの商品のうち <b>{{ $pendingProducts }}件</b> は、まだECSのどのコンテンツか決まっていません（赤く「未対応」と出ます）。
-      <a href="/sf-products">Salesforce商品の対応表</a> で決めると、ここにコンテンツ名で出るようになります。
+      @if ($isManager)<a href="/sf-products">Salesforce商品の対応表</a>@else 管理者が「Salesforce商品の対応表」@endif で決めると、ここにコンテンツ名で出るようになります。
     </div>
   @endif
 
@@ -115,7 +116,7 @@
 
   {{-- 選んだ商談をまとめて登録（2026-12-04 小沼さん）。カードの左のチェックがこのフォームに入る（form="sfBulk"）。
        1件ずつ「案件として登録」と同じ道を通す。拠点は各カードで選んでいる拠点をJSで付けて送る（partials/sf_inbox_js）。 --}}
-  @if ($rows->concat($unknownRows)->contains(fn ($r) => $r['item']->status === 'waiting' && $r['p']))
+  @if ($isManager && $rows->concat($unknownRows)->contains(fn ($r) => $r['item']->status === 'waiting' && $r['p']))
     <form method="POST" action="/sf-inbox/bulk-register" id="sfBulk" class="sfx-bulk" data-sfx-keep-scroll data-sfx-bulk>
       @csrf
       <input type="hidden" name="show" value="{{ $show }}"><input type="hidden" name="view_office" value="{{ $officeParam }}">
@@ -153,7 +154,7 @@
     <div class="si-card" id="sf-item-{{ $item->id }}">
       <div class="si-head">
         {{-- まとめて登録のチェック（取り込み待ちだけ・上の「選んだものを案件として登録」のフォームに入る）。 --}}
-        @if ($item->status === 'waiting' && $p)
+        @if ($isManager && $item->status === 'waiting' && $p)
           <input type="checkbox" class="sfx-pick" name="ids[]" value="{{ $item->id }}" form="sfBulk" title="まとめて登録するときにチェック" aria-label="まとめて登録に入れる">
         @endif
         <span class="si-badge {{ $item->status }}">{{ \App\Models\SfInboxItem::LABELS[$item->status] ?? $item->status }}</span>
@@ -248,12 +249,20 @@
             <span class="sfx-btns">
               <span class="sfx-confirm">
                 <button class="btn sm primary" type="submit" data-sfx-ask>案件として登録</button>
-                <span class="sfx-ask" hidden>登録しますか？ <button class="btn sm primary" type="submit" data-sfx-yes>はい</button><button class="btn sm" type="button" data-sfx-no>やめる</button></span>
+                <span class="sfx-ask" hidden>{{ $row['others'] }}登録しますか？ <button class="btn sm primary" type="submit" data-sfx-yes>はい</button><button class="btn sm" type="button" data-sfx-no>やめる</button></span>
               </span>
               {{-- 登録の前に、案件の編集画面で全部の欄を直す（2026-12-04 小沼さん）。保存しても案件はできず、直した内容をこの商談にとっておく
                    （正本＝App\Support\SfInboxDraft）。上で選んでいる拠点はJSで付けて渡す。 --}}
               <a class="btn sm" href="/project-form?sf_item={{ $item->id }}&amp;from=inbox" data-sfx-edit-link title="案件の編集画面で全部の欄を直します（保存しても案件はまだできません。登録は「案件として登録」で）">✏ 編集</a>
+              {{-- ほかの人の商談を社員が見送るときだけ、その場で確認する（2026-12-22 小沼さん）。自分の商談・管理者は今までどおり1回で見送り。 --}}
+              @if ($row['others'] && ! $isManager)
+              <span class="sfx-confirm">
+                <button class="btn sm sfx-skip" type="submit" form="sfSkip{{ $item->id }}" data-sfx-ask>見送り</button>
+                <span class="sfx-ask" hidden>{{ $row['others'] }}見送りますか？ <button class="btn sm" type="submit" form="sfSkip{{ $item->id }}" data-sfx-yes>はい</button><button class="btn sm" type="button" data-sfx-no>やめる</button></span>
+              </span>
+              @else
               <button class="btn sm sfx-skip" type="submit" form="sfSkip{{ $item->id }}">見送り</button>
+              @endif
             </span>
           </form>
           <form method="POST" action="/sf-inbox/{{ $item->id }}/skip" id="sfSkip{{ $item->id }}" data-sfx-keep-scroll hidden>

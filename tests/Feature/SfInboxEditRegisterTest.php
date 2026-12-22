@@ -248,13 +248,14 @@ class SfInboxEditRegisterTest extends TestCase
         $this->assertSame(0, Project::count());
     }
 
-    // (e) 社員が他人の商談：開く・保存・取り消し・登録・まとめて登録・まとめて見送りすべて断る
-    public function test_社員は他人の商談を開く保存登録まとめて処理すべて断られる(): void
+    // (e) 社員がほかの拠点の、他人の商談：開く・保存・取り消し・登録・まとめて登録・まとめて見送りすべて断る
+    public function test_社員はほかの拠点の他人の商談を開く保存登録まとめて処理すべて断られる(): void
     {
         $item = $this->item(1);
         $data = $this->openForm($this->owner(), $item, 'mypage');
 
         $other = $this->other();
+        $other->forceFill(['office' => '大阪'])->save();   // 商談は東京。同じ拠点なら直せる（下の test_同じ拠点の社員は…）
         $this->actingAsPerson($other)->get("/project-form?sf_item={$item->id}")->assertForbidden();
         $this->actingAsPerson($other)->post('/project-form', $data)->assertForbidden();
         $this->actingAsPerson($other)->post("/mypage/sf-inbox/{$item->id}/clear-edits")->assertForbidden();
@@ -271,6 +272,20 @@ class SfInboxEditRegisterTest extends TestCase
         $item->refresh();
         $this->assertSame(SfInboxItem::WAITING, $item->status);
         $this->assertNull($item->edits);
+    }
+
+    // 2026-12-22 小沼さん：SFの所有者を変えられないときも、同じ拠点の社員が受信箱から営業担当を自分に変えて登録できる
+    public function test_同じ拠点の社員は受信箱から営業担当を自分に変えて登録できる(): void
+    {
+        $item = $this->item(1);
+        $me = $this->other();
+        $data = $this->openForm($me, $item, 'inbox');
+        $data['sales_owner'] = $me->name;
+
+        $this->actingAsPerson($me)->post('/project-form', $data)->assertSessionHasNoErrors()->assertSessionHas('status');
+        $this->assertSame(0, Project::count());
+        $this->actingAsPerson($me)->post("/sf-inbox/{$item->id}/register", ['office' => '東京'])->assertSessionHas('status');
+        $this->assertSame([$me->name], Project::first()->sales_owners);
     }
 
     // (f) 登録ずみ・見送りに編集保存 → 断る

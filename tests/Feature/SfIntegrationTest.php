@@ -279,23 +279,24 @@ class SfIntegrationTest extends TestCase
         $this->assertSame('006TL00002MxQIeYAN', SfInboxItem::first()->sf_opportunity_id);
     }
 
-    public function test_社員とスタッフは入れない_登録もできない(): void
+    public function test_スタッフは入れない_社員は受信箱だけ入れて商品の対応表には入れない(): void
     {
         SfInboxSample::seed();
         $item = SfInboxItem::first();
         $employee = PersonFactory::new()->create(['must_onboard' => false]);
         $staff = PersonFactory::new()->staff()->create(['must_onboard' => false]);
 
-        $this->actingAsPerson($employee)->get('/sf-inbox')->assertForbidden();
+        $this->actingAsPerson($employee)->get('/sf-inbox')->assertOk();   // 2026-12-22 小沼さん：社員にも開けた
+        $this->actingAsPerson($employee)->post('/sf-inbox/check-fields')->assertForbidden();
         $this->actingAsPerson($employee)->get('/sf-products')->assertForbidden();
-        $this->actingAsPerson($employee)->post("/sf-inbox/{$item->id}/register", ['office' => '東京'])->assertForbidden();
         $this->actingAsPerson($employee)->post('/sf-products/import', ['bundled' => 1])->assertForbidden();
         $this->actingAsPerson($staff)->get('/sf-inbox')->assertRedirect('/staff-portal');
+        $this->actingAsPerson($staff)->post("/sf-inbox/{$item->id}/register", ['office' => '東京'])->assertRedirect('/staff-portal');
         $this->assertSame(0, Project::count());
         $this->assertSame(0, SfProduct::count());
 
-        // メニューの入口も管理者以上だけ
-        $this->actingAsPerson($employee)->get('/settings')->assertOk()->assertDontSee('Salesforce受信箱');
+        // メニュー：受信箱は社員にも、商品の対応表は管理者以上だけ
+        $this->actingAsPerson($employee)->get('/settings')->assertOk()->assertSee('Salesforce受信箱')->assertDontSee('Salesforce商品の対応表');
         $this->actingAsPerson($this->manager())->get('/settings')->assertOk()->assertSee('Salesforce受信箱')->assertSee('Salesforce商品の対応表');
     }
 
