@@ -248,29 +248,38 @@ class DangerDayFeedTest extends TestCase
         $this->assertFalse(DangerDayRule::check($quiet)['danger'], 'ふつうの日は危険日にしない');
     }
 
-    public function test_7割の線は拠点の稼働スタッフ数で見る_3か月エントリーが無い人は外す(): void
+    public function test_7割の線は拠点の稼働スタッフ数で見る_3か月たまった拠点はエントリー・まだの拠点はログインできる人数(): void
     {
         $p = ProjectFactory::new()->create(['start_date' => today()->addDays(5)->toDateString(), 'office' => '大阪']);
-        $mk = fn (string $office, ?string $applied, bool $active = true) => \App\Models\Application::create([
-            'staff_id' => \Database\Factories\PersonFactory::new()->create(['role' => 'staff', 'office' => $office, 'active' => $active])->id,
-            'project_id' => $p->id, 'intent' => '希望', 'applied_at' => $applied,
-        ]);
+        $person = fn (string $office, array $more = []) => \Database\Factories\PersonFactory::new()->create(['role' => 'staff', 'office' => $office] + $more);
+        $entry = fn ($who, string $at) => \App\Models\Application::create(['staff_id' => $who->id, 'project_id' => $p->id, 'intent' => '希望', 'applied_at' => $at]);
+        $recent = now()->subDays(10)->toDateTimeString();
+        $old = now()->subMonths(4)->toDateTimeString();
+
+        // 大阪＝4か月前からエントリーがある＝3か月たまった → 直近3か月にエントリーした人だけ数える
         foreach (range(1, 3) as $i) {
-            $mk('大阪', now()->subDays(10)->toDateTimeString());   // 最近エントリー＝数える
+            $entry($person('大阪'), $recent);
         }
-        $mk('大阪', now()->subMonths(4)->toDateTimeString());       // 4か月前だけ＝外す
-        $mk('大阪', now()->subDays(3)->toDateTimeString(), false);  // 退職＝外す
-        $mk('東京', now()->subDays(3)->toDateTimeString());
-        $mk('東北', now()->subDays(3)->toDateTimeString());          // 東北は東京に入る
-        \Database\Factories\PersonFactory::new()->create(['role' => 'staff', 'office' => '名古屋']);   // エントリー0＝数えない
+        $entry($person('大阪'), $old);                                  // 4か月前だけ＝外す
+        $entry($person('大阪', ['active' => false]), $recent);          // 退職＝外す
+        $person('大阪');                                                // エントリー0＝外す
+
+        // 東京（東北を含む）＝エントリーが最近から＝まだ3か月たっていない → ログインできる人数
+        $entry($person('東京'), $recent);
+        $person('東北');
+        $person('東京', ['password' => null]);                         // ログインできない＝外す
+
+        // 名古屋＝エントリーなし → ログインできる人数
+        $person('名古屋');
+        $person('名古屋', ['email' => '']);                            // ログインできない＝外す
 
         $by = \App\Support\ActiveStaffCount::byGroup();
-        $this->assertSame(3, $by['大阪'] ?? 0);
-        $this->assertSame(2, $by['東京'] ?? 0);
-        $this->assertArrayNotHasKey('名古屋', $by);
+        $this->assertSame(3, $by['大阪'] ?? 0, '3か月たまった拠点はエントリーで数える');
+        $this->assertSame(2, $by['東京'] ?? 0, 'まだの拠点はログインできる人数（東北は東京）');
+        $this->assertSame(1, $by['名古屋'] ?? 0);
         $this->assertSame(3, \App\Support\ActiveStaffCount::forOffice('大阪'));
-        $this->assertSame(5, \App\Support\ActiveStaffCount::forOffice(null));
-        $this->assertSame(DangerDayRule::ACTIVE_STAFF, \App\Support\ActiveStaffCount::forOffice('名古屋'), '0人の拠点は目安の40名');
+        $this->assertSame(6, \App\Support\ActiveStaffCount::forOffice(null));
+        $this->assertSame(DangerDayRule::ACTIVE_STAFF, \App\Support\ActiveStaffCount::forOffice('福岡'), '0人の拠点は目安の40名');
 
         // 大阪3名の7割＝3名（切り上げ）。運営4名（必要3名）の案件1件で危険日。
         $res = DangerDayRule::check([['scale' => '', 'fmt' => 'online', 'need' => 4]], 3);
