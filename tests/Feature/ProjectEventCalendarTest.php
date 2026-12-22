@@ -122,6 +122,10 @@ class ProjectEventCalendarTest extends TestCase
     {
         $p = $this->project();
         $this->assertSame('【確定東】捜査_OFS様100名_13-17_八重', EventCalendarTitle::for($p));
+        // 大阪の表から来た「【社】」の印は予定名に出さない（2026-12-22 小沼さん）
+        $p->sales_owners = ['【社】穂﨑 彩香'];
+        $this->assertSame('【確定東】捜査_OFS様100名_13-17_穂﨑 彩香', EventCalendarTitle::for($p));
+        $p->refresh();
 
         $p->update(['yomi' => 'Aヨミ', 'event_start_time' => '12:30']);
         Content::create(['id' => 'CT-9002', 'content_name' => 'NEW運動会', 'short_name' => 'NEW運', 'is_physical' => false, 'active' => true]);

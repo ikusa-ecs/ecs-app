@@ -72,7 +72,7 @@ final class EventCalendarTitle
                 $client,
                 $guest > 0 ? $guest.'名' : '',
                 self::arenaTime($project),
-                trim((string) ((is_array($project->sales_owners) ? $project->sales_owners : [])[0] ?? '')),
+                self::owner($project),
             ];
 
             return '【'.$head.'】'.implode('_', array_values(array_filter($parts, fn ($p) => $p !== '')));
@@ -82,7 +82,7 @@ final class EventCalendarTitle
             self::contents($project),
             $client.($guest > 0 ? $guest.'名' : ''),
             self::time($project),
-            trim((string) ((is_array($project->sales_owners) ? $project->sales_owners : [])[0] ?? '')),
+            self::owner($project),
         ];
 
         // 空のところは「_」ごと省く（「__」が並ばないように）。
@@ -90,6 +90,18 @@ final class EventCalendarTitle
     }
 
     /** 拠点名 → 頭の字（載っていない拠点は拠点名そのまま）。 */
+    /**
+     * 予定名の最後に付ける営業担当（1人目）。
+     * 大阪のアサイン表から取り込んだ案件は「【社】穂﨑 彩香」のように社員の印が付いていることがあるので外す
+     * （2026-12-22 小沼さん「大阪のカレンダー登録のやつ　【社】　これいらない」）。
+     */
+    public static function owner(Project $project): string
+    {
+        $name = (string) ((is_array($project->sales_owners) ? $project->sales_owners : [])[0] ?? '');
+
+        return trim(str_replace('【社】', '', $name));
+    }
+
     public static function officeChar(string $office): string
     {
         return self::OFFICE_CHAR[$office] ?? $office;
