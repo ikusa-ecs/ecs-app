@@ -819,10 +819,18 @@ final class ProjectEventCalendar
         return $out;
     }
 
-    /** 企業名 → 比べる形（「様」「株式会社」などと空白を外す）。 */
+    /**
+     * 企業名 → 比べる形（「様」「株式会社」などと空白を外す）。
+     * かっこ書き（「横山様（個人事業主）」「ニッキフッコー（HIS広島）」の（…））も外す＝カレンダーは「横山様」だけのことが多いため
+     * （2026-12-22 小沼さん「全角半角とかっこ書きの直し」）。外して2文字未満になるなら外さない。
+     */
     public static function clientKey(string $client): string
     {
-        return self::squash(str_replace(self::CORP_WORDS, '', (string) ClientName::normalize($client)));
+        $name = str_replace(self::CORP_WORDS, '', (string) ClientName::normalize($client));
+        $bare = (string) preg_replace('/[（(][^（）()]*[）)]/u', '', $name);   // （…）と(…)を消す
+        $key = self::squash(mb_strlen(self::squash($bare)) >= 2 ? $bare : $name);
+
+        return $key;
     }
 
     /** カレンダーの予定一覧のURL（primary ではなく拠点の共有カレンダー）。 */
@@ -936,9 +944,10 @@ final class ProjectEventCalendar
         $row->delete();
     }
 
+    /** 比べる前にそろえる：全角の英数字→半角（ＫＢＣ→KBC）・半角カナ→全角・空白を外す（2026-12-22）。 */
     private static function squash(string $s): string
     {
-        return (string) preg_replace('/[\s\x{3000}]+/u', '', $s);
+        return (string) preg_replace('/[\s\x{3000}]+/u', '', mb_convert_kana($s, 'asKV', 'UTF-8'));
     }
 
     private static function errorText(int $status, string $kind): string

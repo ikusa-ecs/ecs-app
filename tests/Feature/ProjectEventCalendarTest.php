@@ -104,6 +104,20 @@ class ProjectEventCalendarTest extends TestCase
 
     // ===== 題名 =====
 
+    public function test_つなぐときの企業名は全角半角とかっこ書きをそろえる(): void
+    {
+        $k = fn (string $c) => \App\Support\ProjectEventCalendar::clientKey($c);
+        // 全角の英数字は半角にそろう（ECS「株式会社ＫＢＣ」とカレンダー「KBC」）。
+        $this->assertSame('KBC', $k('株式会社ＫＢＣ'));
+        // かっこ書きは外す（ECS「横山様（個人事業主）」とカレンダー「横山様」）。
+        $this->assertSame('横山', $k('横山様（個人事業主）'));
+        $this->assertSame('ニッキフッコー', $k('ニッキフッコー（HIS広島）'));
+        // 外すと名前が残らないときは外さない。
+        $this->assertSame('(AB)', $k('(AB)'));
+        // （株）はいままでどおり飾りとして外れる。
+        $this->assertSame('ソニー', $k('ソニー（株）'));
+    }
+
     public function test_題名の実例(): void
     {
         $p = $this->project();
