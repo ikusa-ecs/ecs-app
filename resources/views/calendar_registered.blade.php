@@ -29,7 +29,8 @@
     拠点のイベントカレンダーに<b>登録済み</b>の、今日から先の案件です（対象の拠点：<b>{{ implode('・', $targets) ?: 'なし' }}</b>）。<br>
     「作った」＝ECSが予定を作った／「つないだ」＝手で作ってあった予定につないだ／「手でつないだ」＝人が「🔗 手でつなぐ」で予定を選んでつないだ／「手で登録済み」＝人が見て印を付けた（Googleには何もしていません）。<br>
     「手でつないだ」「手で登録済み」は<b>「未登録に戻す」</b>で取り消せます（Googleのカレンダーの予定は消えません・変わりません）。<br>
-    「作った」「つないだ」は<b>「外す」</b>で未登録に戻せます（ECSが作った予定はGoogleからも消します・手で消してあっても大丈夫・Google連携が必要）。
+    「作った」「つないだ」は<b>「外す」</b>で未登録に戻せます（ECSが作った予定はGoogleからも消します・手で消してあっても大丈夫・Google連携が必要）。<br>
+    <b>「↻ カレンダーも直す」</b>を押すと、カレンダーの予定を今の案件の中身で上書きします。手で作った予定は、はじめの1回だけ確認が出ます（説明欄のメモは残ります）。
     @if ($officeScope)
       <br>※ いまは <b>{{ $officeScope }}</b> の案件だけを出しています。
     @endif
@@ -60,6 +61,7 @@
                 @else
                   <button type="button" class="cu-btn cu-remove" data-id="{{ $r['id'] }}">外す</button>
                 @endif
+                <span class="cu-cal" data-id="{{ $r['id'] }}"></span>
               </td>
             </tr>
           @endforeach
@@ -72,6 +74,15 @@
 @push('scripts')
 <script>
   window.ECS_CSRF = '{{ csrf_token() }}';
+  window.ECS_GCAL = @json($gcal);
+  window.ECS_CAL_STATES = @json((object) $calStates);
+</script>
+@include('partials.project_calendar_js')
+<script>
+  // 「↻ カレンダーも直す」（直すものがある案件だけ）。⚠ 1件で失敗しても、ほかの行は止めない。
+  document.querySelectorAll('.cu-cal').forEach(function (el) {
+    try { el.innerHTML = window.ECSCal.cell(el.getAttribute('data-id')); } catch (e) { /* この行だけ出さない */ }
+  });
   // 「外す」＝作った・つないだ予定を外して未登録に戻す（2026-12-03）。ECSが作った予定はGoogleからも消す。⚠ 1件ずつ守る。
   document.querySelectorAll('.cu-remove').forEach(function (btn) {
     btn.addEventListener('click', function () {

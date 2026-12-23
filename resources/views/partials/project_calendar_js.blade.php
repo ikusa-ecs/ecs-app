@@ -65,7 +65,7 @@
       var b = box(id);
       if (!b) return;
       var labels = { main: '拠点のイベントカレンダー', arena_allday: 'ARENAイベント（終日）', arena_timed: 'ARENAイベント（時刻つき）', office_copy: '拠点のイベントカレンダー（コピー）' };
-      var html = '<span class="pcal-ask">🔎 同じ企業名の予定が、その日のカレンダーにすでにあります。つなぐと<b>新しく作らず、その予定を登録ずみ</b>にします（中身は書き換えません）。<br>';
+      var html = '<span class="pcal-ask">🔎 同じ企業名の予定が、その日のカレンダーにすでにあります。つなぐと<b>新しく作らず、その予定を登録ずみ</b>にします（中身は書き換えません。あとで「↻ カレンダーも直す」で直せます）。<br>';
       Object.keys(cands).forEach(function (kind) {
         html += '<b>' + esc(labels[kind] || kind) + '</b><br><select data-kind="' + esc(kind) + '"><option value="">新しく作る</option>';
         (cands[kind] || []).forEach(function (c, i) {
@@ -83,14 +83,21 @@
       b.querySelector('[data-cancel]').onclick = function () { refresh(id); };
     }
 
-    function register(id, decided, links) {
+    // 手で作った予定をはじめて上書きする＝今の題名と新しい題名を見せて聞く（2026-12-23）。
+    function askOverwrite(changes) {
+      return confirm('手で作った予定を上書きします。よろしいですか？\n（説明欄のメモは残して、ECSの案件ページのURLを足します）\n\n' + (changes || []).map(function (c) {
+        return '■ ' + c.where + '\n今：' + c.before + ' ' + c.beforeWhen + '\n→ ' + c.after + ' ' + c.afterWhen;
+      }).join('\n\n'));
+    }
+
+    function register(id, decided, links, confirmed) {
       var b = box(id);
       if (b) b.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
       if (b && !decided) b.insertAdjacentHTML('beforeend', ' <span class="pcal-note">登録中…</span>');
       fetch('/project-calendar/' + encodeURIComponent(id) + '/register', {
         method: 'POST',
         headers: { 'X-CSRF-TOKEN': window.ECS_CSRF || '', 'Accept': 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ decided: !!decided, links: links || {} })
+        body: JSON.stringify({ decided: !!decided, links: links || {}, confirmed: !!confirmed })
       })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
         .then(function (res) {
@@ -100,6 +107,11 @@
             throw new Error(j.message || '登録できませんでした');
           }
           if (j.ask) { ask(id, j.candidates || {}); return; }
+          if (j.confirm) {
+            refresh(id);
+            if (askOverwrite(j.changes)) register(id, decided, links, true);
+            return;
+          }
           if (j.state) { states()[id] = j.state; }
           refresh(id);
           if (j.failed) {

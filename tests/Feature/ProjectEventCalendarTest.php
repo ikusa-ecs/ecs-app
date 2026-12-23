@@ -48,7 +48,7 @@ class ProjectEventCalendarTest extends TestCase
             $eventId = isset($m[2]) && $m[2] !== '' ? rawurldecode(ltrim($m[2], '/')) : '';
             if ($r->method() === 'GET' && $eventId !== '') {
                 // 予定1件（Dの招待で、今のゲストを読む）
-                return Http::response(['id' => $eventId, 'attendees' => $this->google['attendees'][$eventId] ?? []]);
+                return Http::response(($this->google['event'][$eventId] ?? []) + ['id' => $eventId, 'attendees' => $this->google['attendees'][$eventId] ?? []]);
             }
             if ($r->method() === 'GET') {
                 return Http::response(['items' => $this->google['list'][$cal] ?? []]);
@@ -313,7 +313,7 @@ class ProjectEventCalendarTest extends TestCase
         Http::assertSent(fn ($r) => $r->method() === 'GET' && str_contains(urldecode($r->url()), 'timeMin='.$p->start_date->format('Y-m-d').'T00:00:00+09:00'));
 
         $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register', ['decided' => true, 'links' => ['main' => 'hand1']])
-            ->assertOk()->assertJson(['linked' => 1, 'created' => 0, 'state' => ['state' => 'done']]);
+            ->assertOk()->assertJson(['linked' => 1, 'created' => 0, 'state' => ['state' => 'stale']]);   // つないだ直後から「↻ 直す」が出る（2026-12-23）
         $this->assertSame([], $this->posted(), 'つないだら作らない');
         Http::assertNotSent(fn ($r) => $r->method() === 'PATCH');
         $row = ProjectCalendarEvent::sole();
@@ -618,13 +618,12 @@ class ProjectEventCalendarTest extends TestCase
         $this->assertSame([], $this->posted(), '作らない');
         Http::assertNotSent(fn ($r) => in_array($r->method(), ['PATCH', 'DELETE'], true));
 
-        // 登録済みに「手でつないだ」・案件が変わっても直す（上書き）は出さない・1件ずつの登録も断る
+        // 登録済みに「手でつないだ」・「↻ 直す」が出る・押しても確認するまで書かない（2026-12-23）
         $reg = $this->actingAsPerson($me)->get('/calendar-registered')->assertOk()->original->getData()['rows'];
         $this->assertSame('手でつないだ', $reg->firstWhere('id', $p->id)['how']);
-        $p->update(['guest_count' => 999]);
         $st = \App\Support\ProjectEventCalendar::state($p->fresh());
-        $this->assertSame(['done', true], [$st['state'], $st['handLinked']]);
-        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertStatus(422);
+        $this->assertSame(['stale', true], [$st['state'], $st['handLinked']]);
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk()->assertJson(['confirm' => true]);
 
         // 外す＝記録だけ消す（Googleは触らない）
         $this->actingAsPerson($me)->postJson('/calendar-registered/'.$p->id.'/unmark')->assertOk();
@@ -848,6 +847,160 @@ class ProjectEventCalendarTest extends TestCase
         $s = PersonFactory::new()->staff()->create();
         $this->actingAsPerson($s)->postJson('/calendar-registered/'.$p->id.'/remove')->assertRedirect();
     }
+    // ===== つないだ予定を直す（2026-12-23 小沼さん） =====
+
+    /** 送った上書き（予定ID => 中身）。 */
+    private function patched(): array
+    {
+        return collect(Http::recorded())->map(fn ($x) => $x[0])->filter(fn ($r) => $r->method() === 'PATCH')
+            ->mapWithKeys(fn ($r) => [rawurldecode(basename(parse_url($r->url(), PHP_URL_PATH))) => $r->data()])->all();
+    }
+
+    private function linkRow(Project $p, string $kind, string $eventId, array $over = []): ProjectCalendarEvent
+    {
+        return ProjectCalendarEvent::create($over + ['project_id' => $p->id, 'kind' => $kind, 'calendar_id' => self::TOKYO,
+            'google_event_id' => $eventId, 'linked' => true, 'registered_at' => Carbon::now()]);
+    }
+
+    public function test_つないだ予定を直す_はじめだけ確認・メモと場所を残す(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['location' => null]);
+        $day = $p->start_date->format('Y-m-d');
+        $this->google['event']['hand1'] = ['summary' => '【確定東】式典運営_OFS様_未定_八重', 'description' => "搬入は裏口から\n電話 内線12",
+            'start' => ['dateTime' => $day.'T10:00:00+09:00'], 'end' => ['dateTime' => $day.'T12:00:00+09:00']];
+        $this->fakeGoogle();
+        $this->linkRow($p, 'main', 'hand1');
+        $url = '/project-calendar/'.$p->id.'/register';
+
+        // 確認するまで何も書かない
+        $res = $this->actingAsPerson($me)->postJson($url)->assertOk()->assertJson(['confirm' => true]);
+        $this->assertSame('【確定東】式典運営_OFS様_未定_八重', $res->json('changes.0.before'));
+        $this->assertSame('【確定東】捜査_OFS様100名_13-17_八重', $res->json('changes.0.after'));
+        $this->assertSame([], $this->patched());
+        $this->assertNull(ProjectCalendarEvent::sole()->fingerprint);
+
+        $this->actingAsPerson($me)->postJson($url, ['confirmed' => true])->assertOk()->assertJson(['updated' => 1, 'state' => ['state' => 'done']]);
+        $b = $this->patched()['hand1'];
+        $this->assertSame('【確定東】捜査_OFS様100名_13-17_八重', $b['summary']);
+        $this->assertStringStartsWith("搬入は裏口から\n電話 内線12\n\nECSの案件ページ：", $b['description']);
+        $this->assertStringContainsString(rawurlencode((string) $p->id), $b['description']);
+        $this->assertArrayNotHasKey('location', $b, 'ECSの場所が空なら、手で入れた場所を消さない');
+        $this->assertArrayNotHasKey('extendedProperties', $b);
+        $this->assertSame(['date' => $day, 'dateTime' => null, 'timeZone' => null], $b['start'], '時刻つき→終日');
+        $this->assertSame([], $this->posted(), '新しく作らない');
+        $this->assertTrue(ProjectCalendarEvent::sole()->linked);
+
+        // 2回目からは聞かない。ECSの文は増えない・メモは残る
+        $this->google['event']['hand1']['description'] = $b['description'];
+        $p->update(['guest_count' => 500]);
+        $this->assertSame('stale', \App\Support\ProjectEventCalendar::state($p->fresh())['state']);
+        $this->actingAsPerson($me)->postJson($url)->assertOk()->assertJsonMissing(['confirm' => true])->assertJson(['updated' => 1]);
+        $b2 = $this->patched()['hand1'];
+        $this->assertStringContainsString('500名', $b2['summary']);
+        $this->assertSame($b['description'], $b2['description']);
+        $this->assertSame(1, substr_count($b2['description'], 'ECSから登録'));
+    }
+
+    public function test_手でつないだARENAは_つないだ枠だけ直す(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['client' => 'BTS', 'content_names' => ['ARENA場所貸し(用途記入)'], 'event_start_time' => '12:00', 'event_end_time' => '21:00']);
+        $this->fakeGoogle();
+        $this->linkRow($p, 'arena_allday', 'a-all', ['calendar_id' => self::ARENA]);
+        $this->linkRow($p, 'arena_timed', 'a-t1', ['calendar_id' => self::ARENA]);
+        $this->linkRow($p, 'arena_timed#2', 'a-t2', ['calendar_id' => self::ARENA]);
+        $this->linkRow($p, 'hand_link', '', ['calendar_id' => '']);
+
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register', ['confirmed' => true])
+            ->assertOk()->assertJson(['updated' => 1, 'created' => 0, 'state' => ['state' => 'done', 'handLinked' => true]]);
+        $this->assertSame(['a-all'], array_keys($this->patched()), '2つつないだ枠は直さない');
+        $this->assertSame([], $this->posted(), '選ばなかった枠（拠点のコピー）は作らない');
+        $this->assertSame(4, ProjectCalendarEvent::count());
+    }
+
+    public function test_手でつないだ予定は入っているカレンダーで直す・消されていたら作らず知らせる(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $this->fakeGoogle();
+        $this->linkRow($p, 'main', 'o-1', ['calendar_id' => 'osaka@group.calendar.google.com']);
+        $this->linkRow($p, 'hand_link', '', ['calendar_id' => '']);
+        $url = '/project-calendar/'.$p->id.'/register';
+
+        $this->actingAsPerson($me)->postJson($url, ['confirmed' => true])->assertOk()->assertJson(['updated' => 1, 'state' => ['state' => 'done']]);
+        Http::assertSent(fn ($r) => $r->method() === 'PATCH' && str_contains(rawurldecode($r->url()), 'osaka@group.calendar.google.com/events/o-1'));
+
+        $this->google['event']['o-1'] = ['status' => 'cancelled'];
+        $p->update(['guest_count' => 7]);
+        $res = $this->actingAsPerson($me)->postJson($url)->assertOk()->assertJson(['failed' => 1, 'updated' => 0]);
+        $this->assertStringContainsString('見つかりません', $res->json('errors.0'));
+        $this->assertSame([], $this->posted());
+    }
+
+    public function test_別の案件ともつながっている予定は直さない・連日は1回でそろう(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['date_type' => '本番']);
+        $other = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $p->start_date->format('Y-m-d'), 'client' => '別', 'content_names' => ['謎解き']]);
+        $d2 = ProjectFactory::new()->create(['office' => '東京', 'date_type' => '本番', 'parent_project_id' => $p->id,
+            'start_date' => $p->start_date->copy()->addDay()->format('Y-m-d'), 'client' => 'OFS', 'content_names' => ['捜査型謎解き']]);
+        $this->fakeGoogle();
+        $this->linkRow($p, 'main', 'long');
+        $this->linkRow($d2, 'main', 'long');
+        $x = $this->linkRow($other, 'main', 'long');
+        $state = fn (Project $q) => \App\Support\ProjectEventCalendar::state($q->fresh())['state'];
+
+        $this->assertSame(['done', 'done', 'done'], [$state($p), $state($d2), $state($other)]);
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register', ['confirmed' => true])->assertOk();
+        $this->assertSame([], $this->patched());
+
+        // 別の案件が外れたら直せる。連日の2日目も、同じ1本なので一緒に「上書きずみ」になる
+        $x->delete();
+        $this->assertSame(['stale', 'stale'], [$state($p), $state($d2)]);
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register', ['confirmed' => true])->assertOk()->assertJson(['updated' => 1]);
+        $this->assertSame(['done', 'done'], [$state($p), $state($d2)]);
+    }
+
+    public function test_連日の1日目が手作りの予定なら_2日目の登録でも確認する(): void
+    {
+        $me = $this->me();
+        $d1 = $this->project(['date_type' => '本番']);
+        $d2 = ProjectFactory::new()->create(['office' => '東京', 'date_type' => '本番', 'parent_project_id' => $d1->id,
+            'start_date' => $d1->start_date->copy()->addDay()->format('Y-m-d'), 'client' => 'OFS', 'content_names' => ['捜査型謎解き']]);
+        $this->google['event']['hand1'] = ['summary' => '手作り', 'description' => 'メモ', 'start' => ['date' => $d1->start_date->format('Y-m-d')]];
+        $this->fakeGoogle();
+        $this->linkRow($d1, 'main', 'hand1');
+
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$d2->id.'/register')->assertOk()->assertJson(['confirm' => true]);
+        $this->assertSame([], $this->patched());
+        $this->assertSame(1, ProjectCalendarEvent::count());
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$d2->id.'/register', ['confirmed' => true])->assertOk()->assertJson(['linked' => 1]);
+        $this->assertStringStartsWith('メモ', $this->patched()['hand1']['description']);
+        $this->assertSame([], $this->posted());
+    }
+
+    public function test_登録済みの一覧に直すボタンの材料が出る・前からつないだ分も出る(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $made = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $p->start_date->format('Y-m-d'), 'client' => '作った', 'content_names' => ['謎解き']]);
+        $this->fakeGoogle();
+        $fp = fn (Project $q) => \App\Support\ProjectEventCalendar::fingerprint(\App\Support\ProjectEventCalendar::plan($q->fresh())['items']['main']);
+        $this->linkRow($p, 'main', 'hand1', ['fingerprint' => $fp($p)]);
+        $this->linkRow($made, 'main', 'own1', ['linked' => false, 'fingerprint' => $fp($made)]);
+        $sib = $this->linkRow($made, 'office_copy', 'own1', ['fingerprint' => 'keep']);   // ECSが作った1本につながった控え
+
+        (require database_path('migrations/2026_12_23_000001_ask_before_overwriting_linked_events.php'))->up();
+        $this->assertNull(ProjectCalendarEvent::where('google_event_id', 'hand1')->sole()->fingerprint);
+        $this->assertSame('keep', $sib->fresh()->fingerprint);
+        $sib->delete();
+
+        $data = $this->actingAsPerson($me)->get('/calendar-registered')->assertOk()->assertSee('cu-cal', false)->original->getData();
+        $this->assertSame([(string) $p->id], array_map('strval', array_keys($data['calStates'])), '直すものがある案件だけ');
+        $this->assertTrue($data['gcal']['linked']);
+    }
+
     public function test_スタッフは使えない(): void
     {
         $p = $this->project();

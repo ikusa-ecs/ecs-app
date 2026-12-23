@@ -33,6 +33,13 @@ use RuntimeException;
  * 【手作りの予定とのつなぎ】はじめて登録するとき、その日の登録先カレンダーに
  *   題名に同じ企業名が入った予定があれば、作る前に「この予定とつなぐ」かを本人に聞く。
  *   つないだら予定IDを覚えるだけ（中身は上書きしない）。
+ *
+ * 【つないだ予定を直す】（2026-12-23 小沼さん）つないだ予定も「↻ カレンダーも直す」で上書きできる。
+ *   ・まだ1回も上書きしていない＝fingerprint が空（null）。案件が変わっていなくても「↻ 直す」を出す。
+ *   ・はじめの1回だけ、書く前に「今の題名 → 新しい題名」を見せて確認する（register が confirm を返す）。
+ *   ・題名・日時・場所はECSの中身にする。説明欄の手書きメモは残し、下に案件ページのURLを足す（linkedBody）。
+ *   ・手でつないだ案件は、つないだ枠だけ直す（選ばなかった枠は作らない）。1つの枠に2つ以上つないだ予定と、
+ *     まとまり（連日）でない別の案件ともつながっている予定は直さない（中身が並ぶ・ほかの案件の予定が変わるため）。
  */
 final class ProjectEventCalendar
 {
@@ -64,7 +71,7 @@ final class ProjectEventCalendar
      * 人が候補から予定を選んで「手でつないだ」案件の目印（2026-12-01 小沼さん）。
      * つないだ予定そのものは、ふつうの種類（main・arena_allday など・linked=true）の行に予定IDを残す。
      * この目印の行は calendar_id・google_event_id が空（D招待は予定IDの無い行を飛ばす）。
-     * ⚠ 目印がある案件は「直す」で中身を上書きしない（人が選んだ手作りの予定のため・ARENAで一部の枠だけ選んだときも）。
+     * ⚠ 目印がある案件の「直す」は、つないだ枠の予定だけを上書きする（足りない枠を作らない・2026-12-23 小沼さん）。
      */
     public const KIND_HAND_LINK = 'hand_link';
 
@@ -209,7 +216,7 @@ final class ProjectEventCalendar
     }
 
     /**
-     * 「🔗 手でつなぐ」で選んだ予定につなぐ（予定IDを覚えるだけ・中身は書き換えない）。
+     * 「🔗 手でつなぐ」で選んだ予定につなぐ（予定IDを覚えるだけ・中身は書き換えない。直すのは「↻ カレンダーも直す」）。
      * 選べるのは、いまの候補（handCandidates）に入っている予定だけ（ほかの日・よその案件の予定はつながない）。
      *
      * 1つの枠に予定をいくつでもつなげる（2026-12-03 小沼さん「アリーナの案件は複数必要」）。
@@ -262,7 +269,7 @@ final class ProjectEventCalendar
                     // 1つ目はふつうの kind、2つ目からは arena_timed#2 のように番号つき
                     ProjectCalendarEvent::updateOrCreate(['project_id' => $project->id, 'kind' => $i === 0 ? $kind : $kind.self::EXTRA_MARK.($i + 1)], [
                         'calendar_id' => $calOf[$eventId] ?: $item['calendar'], 'google_event_id' => $eventId, 'linked' => true,
-                        'title' => mb_substr((string) $item['body']['summary'], 0, 255), 'fingerprint' => self::fingerprint($item),
+                        'title' => mb_substr((string) $item['body']['summary'], 0, 255), 'fingerprint' => null,   // null＝まだ上書きしていない
                         'registered_by' => $me->id, 'registered_at' => $now,
                     ]);
                 }
@@ -446,9 +453,14 @@ final class ProjectEventCalendar
         if ($records->contains('kind', self::KIND_MANUAL)) {
             return ['state' => 'done', 'reason' => '', 'label' => $label, 'manual' => true];
         }
-        // 人が候補から選んで「手でつないだ」案件（2026-12-01）。中身を上書きしないよう「直す」は出さない。
+        // 人が候補から選んで「手でつないだ」案件（2026-12-01）。つないだ枠だけを見て「直す」を出す（2026-12-23 小沼さん）。
         if ($records->contains('kind', self::KIND_HAND_LINK)) {
-            return ['state' => 'done', 'reason' => '', 'label' => $label, 'handLinked' => true];
+            $stale = false;
+            foreach ($plan['ok'] ? self::handItems($plan, $records) : [] as $kind => $item) {
+                $stale = $stale || $records->firstWhere('kind', $kind)->fingerprint !== self::fingerprint($item);
+            }
+
+            return ['state' => $stale ? 'stale' : 'done', 'reason' => '', 'label' => $label, 'handLinked' => true];
         }
 
         if (! $plan['ok']) {
@@ -460,7 +472,7 @@ final class ProjectEventCalendar
         $same = count($plan['items']) === $records->count();
         foreach ($plan['items'] as $kind => $item) {
             $r = $byKind->get($kind);
-            if (! $r || $r->calendar_id !== $item['calendar'] || $r->fingerprint !== self::fingerprint($item)) {
+            if (! $r || (($r->calendar_id !== $item['calendar'] || $r->fingerprint !== self::fingerprint($item)) && ! self::frozen($r, $plan))) {
                 $same = false;
             }
         }
@@ -503,9 +515,10 @@ final class ProjectEventCalendar
      *
      * @param  bool  $decided  はじめての登録で、つなぐ予定を本人が選び終えたか（false＝見つかったら聞き返す）
      * @param  array<string, string>  $links  kind => つなぐ予定のID（空＝新しく作る）
+     * @param  bool  $confirmed  手で作った予定をはじめて上書きする確認に「OK」したか（false＝何も書かずに confirm を返す）
      * @return array<string, mixed>
      */
-    public static function register(Person $me, Project $project, bool $decided = false, array $links = []): array
+    public static function register(Person $me, Project $project, bool $decided = false, array $links = [], bool $confirmed = false): array
     {
         $plan = self::plan($project);
         if (! $plan['ok']) {
@@ -515,7 +528,7 @@ final class ProjectEventCalendar
             throw new RuntimeException('この案件は「登録済み」の印が付いています（作り直すときは、カレンダー登録済みの案件のページで「未登録に戻す」を押してください）');
         }
         if (ProjectCalendarEvent::where('project_id', $project->id)->where('kind', self::KIND_HAND_LINK)->exists()) {
-            throw new RuntimeException('この案件は手でカレンダーの予定につないであります（中身は書き換えません。やり直すときは、カレンダー登録済みの案件のページで「未登録に戻す」を押してください）');
+            return self::updateHand($me, $project, $plan, $confirmed);
         }
         $token = GoogleCalendarSync::tokenFor($me);
         $records = ProjectCalendarEvent::where('project_id', $project->id)->get()->keyBy('kind');
@@ -531,17 +544,36 @@ final class ProjectEventCalendar
             }
         }
 
+        // 手で作った予定をはじめて上書きする＝書く前に1回だけ聞く（2026-12-23 小沼さん）。
+        if (! $confirmed) {
+            $firsts = [];
+            foreach ($plan['items'] as $kind => $item) {
+                $row = $records->get($kind);
+                $sh = $shared[$kind] ?? null;
+                $hit = $row && $row->linked ? $row : ($sh && $sh->linked ? $sh : null);
+                if ($hit && $hit->calendar_id === $item['calendar'] && $hit->fingerprint === null && ! self::frozen($hit, $plan)) {
+                    $firsts[] = [$kind, $hit, $item];
+                }
+            }
+            if ($changes = self::changes($token, $firsts)) {
+                return ['ok' => true, 'ask' => false, 'confirm' => true, 'changes' => $changes];
+            }
+        }
+
         $count = ['created' => 0, 'updated' => 0, 'linked' => 0, 'removed' => 0, 'failed' => 0];
         $errors = [];
         $now = Carbon::now();
 
         foreach ($plan['items'] as $kind => $item) {
             $row = $records->get($kind);
+            if ($row && self::frozen($row, $plan)) {
+                continue;   // 別の案件ともつながっている手作りの予定＝触らない
+            }
             $fp = self::fingerprint($item);
-            $save = fn (string $eventId, bool $linked) => ProjectCalendarEvent::updateOrCreate(
+            $save = fn (string $eventId, bool $linked, bool $written = true) => ProjectCalendarEvent::updateOrCreate(
                 ['project_id' => $project->id, 'kind' => $kind],
                 ['calendar_id' => $item['calendar'], 'google_event_id' => $eventId, 'linked' => $linked,
-                    'title' => mb_substr((string) $item['body']['summary'], 0, 255), 'fingerprint' => $fp,
+                    'title' => mb_substr((string) $item['body']['summary'], 0, 255), 'fingerprint' => $written ? $fp : null,
                     'registered_by' => $me->id, 'registered_at' => $now]
             );
 
@@ -554,12 +586,15 @@ final class ProjectEventCalendar
             // 連日：ほかの日がもう1本を持っていれば、それにつなぐ（自分で作った別の予定は片づける＝二重にしない）。
             $sh = $shared[$kind] ?? null;
             if ($sh && $sh->calendar_id === $item['calendar'] && (! $row || (! $row->linked && $row->google_event_id !== $sh->google_event_id))) {
-                $res = Http::withToken($token)->patch(self::eventsUrl($item['calendar']).'/'.rawurlencode($sh->google_event_id), $item['body']);
-                if ($res->successful()) {
+                $keep = self::frozen($sh, $plan);   // 別の案件ともつながっている手作りの予定＝つなぐだけで書き換えない
+                $status = $keep ? 200 : ($sh->linked
+                    ? self::overwriteLinked($token, $sh, $item, $plan)
+                    : Http::withToken($token)->patch(self::eventsUrl($item['calendar']).'/'.rawurlencode($sh->google_event_id), $item['body'])->status());
+                if ($status >= 200 && $status < 300) {
                     if ($row) {
                         self::forget($token, $row);
                     }
-                    $save($sh->google_event_id, true);
+                    $save($sh->google_event_id, true, ! $keep);
                     $count['linked']++;
 
                     continue;
@@ -568,16 +603,19 @@ final class ProjectEventCalendar
             }
 
             if ($row) {
-                $res = Http::withToken($token)->patch(self::eventsUrl($item['calendar']).'/'.rawurlencode($row->google_event_id), $item['body']);
-                if ($res->successful()) {
+                // つないだ予定は、説明欄の手書きメモを残して直す。
+                $status = $row->linked
+                    ? self::overwriteLinked($token, $row, $item, $plan)
+                    : Http::withToken($token)->patch(self::eventsUrl($item['calendar']).'/'.rawurlencode($row->google_event_id), $item['body'])->status();
+                if ($status >= 200 && $status < 300) {
                     $save($row->google_event_id, (bool) $row->linked);
                     $count['updated']++;
 
                     continue;
                 }
-                if (! in_array($res->status(), [404, 410], true)) {
+                if (! in_array($status, [404, 410], true)) {
                     $count['failed']++;
-                    $errors[] = self::errorText($res->status(), $kind);
+                    $errors[] = self::errorText($status, $kind);
 
                     continue;
                 }
@@ -587,7 +625,7 @@ final class ProjectEventCalendar
             $linkId = trim((string) ($links[$kind] ?? ''));
             if (! $row && $linkId !== '') {
                 // 手作りの予定につなぐ＝IDを覚えるだけ（中身は上書きしない）。
-                $save($linkId, true);
+                $save($linkId, true, false);
                 $count['linked']++;
 
                 continue;
@@ -617,6 +655,166 @@ final class ProjectEventCalendar
             'errors' => array_values(array_unique($errors)),
             'state' => $state,
         ];
+    }
+
+    // ===== つないだ予定（手で作った予定）を直す（2026-12-23 小沼さん） =====
+
+    /** 手でつないだ案件の「↻ 直す」。つないだ枠の予定だけを直す（足りない枠は作らない・作り直しもしない）。 */
+    private static function updateHand(Person $me, Project $project, array $plan, bool $confirmed): array
+    {
+        $records = ProjectCalendarEvent::where('project_id', $project->id)->get();
+        $items = self::handItems($plan, $records);
+        if (! $items) {
+            throw new RuntimeException('この案件で直せる予定がありません（1つの枠に2つ以上つないだ予定と、ほかの案件ともつながっている予定は、Googleカレンダーで直してください）');
+        }
+        $token = GoogleCalendarSync::tokenFor($me);
+        $rows = $records->keyBy('kind');
+        if (! $confirmed) {
+            $firsts = [];
+            foreach ($items as $kind => $item) {
+                if ($rows[$kind]->fingerprint === null) {
+                    $firsts[] = [$kind, $rows[$kind], $item];
+                }
+            }
+            if ($changes = self::changes($token, $firsts)) {
+                return ['ok' => true, 'ask' => false, 'confirm' => true, 'changes' => $changes];
+            }
+        }
+        $count = ['created' => 0, 'updated' => 0, 'linked' => 0, 'removed' => 0, 'failed' => 0];
+        $errors = [];
+        foreach ($items as $kind => $item) {
+            $status = self::overwriteLinked($token, $rows[$kind], $item, $plan);
+            if ($status >= 200 && $status < 300) {
+                $count['updated']++;
+
+                continue;
+            }
+            $count['failed']++;
+            $errors[] = in_array($status, [404, 410], true)
+                ? (self::KIND_LABELS[$kind] ?? $kind).'：つないだ予定が見つかりません（消されたかもしれません。「カレンダー登録済みの案件」で「未登録に戻す」を押して、つなぎ直してください）'
+                : self::errorText($status, $kind);
+        }
+
+        return ['ok' => true, 'ask' => false] + $count + [
+            'errors' => array_values(array_unique($errors)),
+            'state' => self::state($project->fresh() ?? $project),
+        ];
+    }
+
+    /**
+     * 手でつないだ案件で、直してよい枠（kind => 作る中身。登録先は「つないだ予定が入っているカレンダー」にする）。
+     *
+     * @return array<string, array{calendar:string, body:array}>
+     */
+    private static function handItems(array $plan, Collection $records): array
+    {
+        $rows = $records->keyBy('kind');
+        $out = [];
+        foreach ($plan['items'] as $kind => $item) {
+            $row = $rows->get($kind);
+            if (! $row || (string) $row->google_event_id === '' || $rows->has($kind.self::EXTRA_MARK.'2') || self::frozen($row, $plan)) {
+                continue;
+            }
+            $out[$kind] = ['calendar' => (string) $row->calendar_id] + $item;
+        }
+
+        return $out;
+    }
+
+    /** 上書きしてはいけない予定か＝手作りの予定で、まとまり（連日）でない別の案件ともつながっている。 */
+    private static function frozen(ProjectCalendarEvent $row, array $plan): bool
+    {
+        return $row->linked && (string) $row->google_event_id !== ''
+            && ProjectCalendarEvent::where('google_event_id', $row->google_event_id)
+                ->whereNotIn('project_id', array_merge([(string) $row->project_id], $plan['run'] ?? []))->exists();
+    }
+
+    /**
+     * はじめて上書きする予定の「今 → 直したあと」。もう消されている・読めない予定は入れない（書くときに案内する）。
+     *
+     * @param  list<array{0:string, 1:ProjectCalendarEvent, 2:array}>  $targets
+     * @return list<array{where:string, before:string, beforeWhen:string, after:string, afterWhen:string}>
+     */
+    private static function changes(string $token, array $targets): array
+    {
+        $out = [];
+        foreach ($targets as [$kind, $row, $item]) {
+            [$status, $now] = self::readEvent($token, $row);
+            if ($status !== 200) {
+                continue;
+            }
+            $out[] = [
+                'where' => self::KIND_LABELS[$kind] ?? $kind,
+                'before' => (string) ($now['summary'] ?? '（題名なし）'),
+                'beforeWhen' => self::whenText($now),
+                'after' => (string) $item['body']['summary'],
+                'afterWhen' => self::whenText($item['body']),
+            ];
+        }
+
+        return $out;
+    }
+
+    /** 予定の日時の文字（読めない形なら空）。 */
+    private static function whenText(array $event): string
+    {
+        try {
+            return isset($event['start']) ? SfCreateConfirm::when($event) : '';
+        } catch (\Throwable $e) {
+            return '';
+        }
+    }
+
+    /** 予定1件を読む。消された予定は Google が 200（status=cancelled）で返すことがあるので 404 にそろえる。 */
+    private static function readEvent(string $token, ProjectCalendarEvent $row): array
+    {
+        $res = Http::withToken($token)->get(self::eventsUrl($row->calendar_id).'/'.rawurlencode($row->google_event_id));
+        if (! $res->successful()) {
+            return [$res->status(), []];
+        }
+
+        return $res->json('status') === 'cancelled' ? [404, []] : [200, (array) $res->json()];
+    }
+
+    /** つないだ予定をECSの中身で上書きする。返事＝Googleの番号。うまくいったら、連日のほかの日の控えも「上書きずみ」にする。 */
+    private static function overwriteLinked(string $token, ProjectCalendarEvent $row, array $item, array $plan): int
+    {
+        [$status, $now] = self::readEvent($token, $row);
+        if ($status !== 200) {
+            return $status;
+        }
+        $res = Http::withToken($token)->patch(self::eventsUrl($row->calendar_id).'/'.rawurlencode($row->google_event_id), self::linkedBody($item['body'], $now));
+        if ($res->successful()) {
+            ProjectCalendarEvent::where('google_event_id', $row->google_event_id)->where('kind', $row->kind)->where('linked', true)
+                ->whereIn('project_id', array_merge([(string) $row->project_id], $plan['run'] ?? []))
+                ->update(['fingerprint' => self::fingerprint($item), 'title' => mb_substr((string) $item['body']['summary'], 0, 255)]);
+        }
+
+        return $res->status();
+    }
+
+    /**
+     * つないだ予定に送る中身。
+     *  ・説明欄：手書きのメモは残し、下にECSの案件ページのURLを足す（前に足した分は入れ替える＝何度直しても増えない）。
+     *  ・場所：ECSが空なら送らない（手で入れた場所を消さない）。
+     *  ・日時：終日⇔時刻つきが変わっても直せるよう、使わないほうを空にする。
+     *  ・ECSの印（ecsProjectId）は付けない（外したあとも「手で作った予定」としてつなぎ直せるように）。
+     */
+    private static function linkedBody(array $body, array $now): array
+    {
+        unset($body['extendedProperties']);
+        foreach (['start', 'end'] as $k) {
+            $body[$k] += isset($body[$k]['date']) ? ['dateTime' => null, 'timeZone' => null] : ['date' => null];
+        }
+        if (trim((string) ($body['location'] ?? '')) === '') {
+            unset($body['location']);
+        }
+        $memo = (string) preg_replace('/(?:\s|<br\s*\/?>)*ECSの案件ページ：.*?ECSから登録/us', '', (string) ($now['description'] ?? ''));
+        if (trim($memo) !== '') {
+            $body['description'] = rtrim($memo)."\n\n".$body['description'];
+        }
+
+        return $body;
     }
 
     /**
@@ -795,13 +993,13 @@ final class ProjectEventCalendar
                     $elsewhere = $elsewhere || $cal !== $item['calendar'];
                     ProjectCalendarEvent::updateOrCreate(['project_id' => $p->id, 'kind' => $kind], [
                         'calendar_id' => $cal, 'google_event_id' => $eventId, 'linked' => true,
-                        'title' => mb_substr((string) $item['body']['summary'], 0, 255), 'fingerprint' => self::fingerprint($item),
+                        'title' => mb_substr((string) $item['body']['summary'], 0, 255), 'fingerprint' => null,   // null＝まだ上書きしていない
                         'registered_by' => $me->id, 'registered_at' => $now,
                     ]);
                     $used[$eventId] = true;
                 }
                 // 巻き取り先のカレンダーの予定につないだ案件は「手でつないだ」あつかい（12/3）。
-                // ＝「↻ 直す」で受けた拠点のカレンダーに作り直したり、巻き取り先の予定の中身を上書きしたりしない。
+                // ＝「↻ 直す」で受けた拠点のカレンダーに作り直さない（直すときは、つないだ先の予定をそのまま直す）。
                 if ($elsewhere) {
                     ProjectCalendarEvent::updateOrCreate(['project_id' => $p->id, 'kind' => self::KIND_HAND_LINK], [
                         'calendar_id' => '', 'google_event_id' => '', 'linked' => true, 'title' => null, 'fingerprint' => null,

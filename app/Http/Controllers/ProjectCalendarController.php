@@ -47,7 +47,7 @@ class ProjectCalendarController extends Controller
         $links = $request->input('links', []);
         $links = is_array($links) ? array_map(fn ($v) => is_string($v) ? $v : '', $links) : [];
         try {
-            $res = ProjectEventCalendar::register($me, $project, $request->boolean('decided'), $links);
+            $res = ProjectEventCalendar::register($me, $project, $request->boolean('decided'), $links, $request->boolean('confirmed'));
         } catch (\Throwable $e) {
             report($e);
 
@@ -349,6 +349,11 @@ class ProjectCalendarController extends Controller
         $names = \App\Models\Person::whereIn('id', $records->flatten()->pluck('registered_by')->filter()->unique()->values()->all())
             ->pluck('name', 'id');
 
+        // 「↻ カレンダーも直す」をこの一覧にも出す（2026-12-23 小沼さん）。直すものがある案件だけ。
+        $stale = collect(ProjectEventCalendar::states($projects))->filter(fn ($s) => $s['state'] === 'stale')
+            ->map(fn ($s) => ['label' => ''] + $s);   // だれが・いつは表に出ているので、ここでは出さない
+        $me = Auth::user();
+
         $rows = $projects->map(function (Project $p) use ($records, $names) {
             try {
                 $rs = $records->get($p->id, collect());
@@ -382,6 +387,11 @@ class ProjectCalendarController extends Controller
             'officeScope' => $office,
             'targets' => EventCalendars::offices(),
             'officeParam' => (string) $request->query('office', ''),
+            'calStates' => $stale->all(),
+            'gcal' => [
+                'configured' => GoogleCalendarSync::configured(),
+                'linked' => $me ? GoogleCalendarLink::whereKey($me->id)->exists() : false,
+            ],
         ]);
     }
 }

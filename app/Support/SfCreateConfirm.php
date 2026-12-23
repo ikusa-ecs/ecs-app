@@ -116,7 +116,8 @@ final class SfCreateConfirm
     private static function calendarRow(Project $p): array
     {
         $state = ProjectEventCalendar::state($p);
-        if ($state['state'] === 'done') {
+        // 手でつないだ予定は、ここでは直さない（はじめの1回は確認が要るため📅から直す・2026-12-23）
+        if ($state['state'] === 'done' || ! empty($state['handLinked'])) {
             return ['state' => 'done', 'reason' => ''];
         }
         if ($state['state'] === 'blocked') {
@@ -231,6 +232,9 @@ final class SfCreateConfirm
         }
         if (! empty($res['ask'])) {
             return '📅 同じ日・同じ企業名の予定がもうあったので、新しくは作っていません。つなぐか新しく作るかを📅から選んでください'.$later;
+        }
+        if (! empty($res['confirm'])) {
+            return '📅 手で作った予定につながっているので、まだ書き換えていません。📅の「↻ カレンダーも直す」で確かめてから直してください'.$later;
         }
         if (($res['failed'] ?? 0) > 0) {
             return '📅 カレンダーに入れきれなかった分があります：'.implode('／', $res['errors'] ?? []).$later;
