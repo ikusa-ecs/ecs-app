@@ -40,7 +40,6 @@ class MyPageController extends Controller
         // 通知設定（自分の people.notify_settings）。未設定なら全オフを既定にする。
         $saved = ($me && is_array($me->notify_settings)) ? $me->notify_settings : [];
         $notify = [
-            'follow'   => (bool) ($saved['follow'] ?? false),
             'assign'   => (bool) ($saved['assign'] ?? false),
             'deadline' => (bool) ($saved['deadline'] ?? false),
         ];
@@ -55,8 +54,8 @@ class MyPageController extends Controller
             'cases' => PersonalCases::cases($today, $me),
             'myAssign' => PersonalCases::myAssign($me),
             'notify' => $notify,
-            // 新人スタッフの初回フォロー所感を書ける行（F-014・2026-12-22）。無ければ画面に枠を出さない。
-            'firstFollow' => \App\Support\FirstFollow::rowsFor($me, $today),
+            // 新人スタッフの初回フォロー所感で、まだ書いていない案件（F-014・2026-12-23）。書くのは /first-follow/{案件ID}。無ければ枠を出さない。
+            'firstFollow' => \App\Support\FirstFollow::pendingFor($me, $today),
             // Googleカレンダーとの連携（2026-11-02）。configured＝管理者が鍵を入れたか／linked＝本人が連携したか。
             'googleCal' => [
                 'configured' => GoogleCalendarSync::configured(),
@@ -188,7 +187,7 @@ class MyPageController extends Controller
     /**
      * 通知設定の保存（POST /mypage/notify）。
      *
-     * マイページの通知オン・オフ（フォロー所感／アサイン確定／締切間近）を
+     * マイページの通知オン・オフ（アサイン確定／締切間近）を
      * 自分（people）の notify_settings に保存する。
      * 認証はMTG後のため「自分」は PersonalCases::meModel() 固定（E-007/baba）。
      * 自分が見つからない場合は保存だけスキップして正常応答を返す。
@@ -196,7 +195,7 @@ class MyPageController extends Controller
     public function saveNotify(Request $request)
     {
         $data = $request->validate([
-            'follow'   => 'required|boolean',
+            // 'follow'（新人の初回フォロー所感）は 2026-12-23 にスイッチから外した。古い画面から送られてきても読まない。
             'assign'   => 'required|boolean',
             'deadline' => 'required|boolean',
         ]);
@@ -207,38 +206,11 @@ class MyPageController extends Controller
         }
 
         $me->notify_settings = [
-            'follow'   => (bool) $data['follow'],
             'assign'   => (bool) $data['assign'],
             'deadline' => (bool) $data['deadline'],
         ];
         $me->save();
 
         return response()->json(['ok' => true]);
-    }
-
-    /**
-     * 新人スタッフの初回フォロー所感を保存して、ECS連絡の部屋へ共有する（POST /mypage/first-follow・F-014・2026-12-22 小沼さん）。
-     * 書けるのは、その案件に入っている社員（D含む）だけ（正本＝App\Support\FirstFollow）。
-     */
-    public function saveFirstFollow(Request $request)
-    {
-        $data = $request->validateWithBag('firstFollow', [
-            'project_id' => 'required|string',
-            'staff_id' => 'required|string',
-            'note' => 'required|string|max:2000',
-        ], [
-            'note.required' => '所感を入れてください。',
-            'note.max' => '所感は2000字までにしてください。',
-        ]);
-
-        $me = PersonalCases::meModel();
-        $r = $me ? \App\Support\FirstFollow::save($me, $data['project_id'], $data['staff_id'], trim($data['note'])) : ['ok' => false];
-        if (! $r['ok']) {
-            return redirect('/mypage#firstFollow')->withErrors(['note' => 'この案件・スタッフの所感は書けません（入っている案件の、新人スタッフの初回だけです）。'], 'firstFollow');
-        }
-
-        return redirect('/mypage#firstFollow')->with('ff_status', $r['sent']
-            ? '初回フォロー所感を保存して、チャットワーク（ECS連絡）に共有しました。'
-            : '初回フォロー所感を保存しました（通知をオンにしている人がいない、またはチャットワークの設定が無いため、チャットワークには送っていません）。');
     }
 }

@@ -566,16 +566,6 @@
 
         <div class="set-row">
           <div>
-            <span class="set-label">新人の初回フォロー所感が共有されたとき</span>
-            <span class="set-note">新人スタッフが初めて入った案件で、社員がこのマイページの「🌱 新人スタッフの初回フォロー所感」に書いて共有したらお知らせします（F-014）。</span>
-          </div>
-          <div class="set-control">
-            <label class="switch"><input type="checkbox" id="ntFollow"><span class="track"></span></label>
-          </div>
-        </div>
-
-        <div class="set-row">
-          <div>
             <span class="set-label">案件のアサインが確定したとき</span>
             <span class="set-note">あなたがD（ディレクター）の案件で、アサイン状況が「確定」になったらお知らせします。</span>
           </div>
@@ -599,7 +589,8 @@
           <span class="saved-msg" id="ntSaved">✓ 保存しました</span>
         </div>
         <p class="muted" style="font-size:11.5px; margin:12px 0 0;">
-          ※ お知らせは、チャットワークの「ECS連絡」の部屋に届きます。オンにした人だけに To（メンション）が付きます（名簿にチャットワークIDが入っている人だけ）。オンの人がいなければ送りません。
+          ※ お知らせは、チャットワークの「ECS連絡」の部屋に届きます。オンにした人だけに To（メンション）が付きます（名簿にチャットワークIDが入っている人だけ）。オンの人がいなければ送りません。<br>
+          ※ 新人スタッフの初回フォロー所感は、ここでは選びません（2026-12-23〜）。開催日の翌朝9時に、その案件のDへ「様子を教えてください」が届き、書かれた所感は設定画面の「チャットワークの送り先」で選んだアサイン担当に届きます。
         </p>
       </div>
 
@@ -1468,9 +1459,9 @@
     if (av && nm) av.textContent = Array.from(nm)[0];
   }
 
-  // 通知設定（個人ごと・サーバ（DB）に保存されます）。画面の3つのトグルと保存用のキー名を対応づける。
-  // ntFollow=フォロー所感 / ntAssign=アサイン確定 / ntDeadline=締切間近。
-  const NOTIFY_MAP = { ntFollow: 'follow', ntAssign: 'assign', ntDeadline: 'deadline' };
+  // 通知設定（個人ごと・サーバ（DB）に保存されます）。画面の2つのトグルと保存用のキー名を対応づける。
+  // ntAssign=アサイン確定 / ntDeadline=締切間近（新人フォロー所感のスイッチは 2026-12-23 に外した）。
+  const NOTIFY_MAP = { ntAssign: 'assign', ntDeadline: 'deadline' };
   function loadNotify() {
     // サーバから渡った自分の設定でトグルを復元。無ければ全オフ。
     const saved = window.ECS_NOTIFY || {};

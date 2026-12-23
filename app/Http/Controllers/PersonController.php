@@ -408,10 +408,12 @@ class PersonController extends Controller
         // 🧪お試しスタッフ（S-TRIAL）は名簿に出さない（2026-12-17 小沼さん・正本 TrialStaff）。
         $rows = Person::staff()->notTrial()->with(['roleEligibilities', 'ngRelations'])->get();
         $experience = ExperienceCount::forMany($rows->pluck('id')->all());
+        // 新人スタッフの初回フォロー所感（F-014・2026-12-23）。書かれた人のぶんだけ・詳細に出す。正本＝FirstFollow。
+        $firstFollow = \App\Support\FirstFollow::notesByStaff($rows->pluck('id')->map(fn ($v) => (string) $v)->all());
         $people = $rows
             ->sortByDesc(fn (Person $p) => (int) ($experience[$p->id]['projects'] ?? 0))
             ->values()
-            ->map(function (Person $p) use ($experience) {
+            ->map(function (Person $p) use ($experience, $firstFollow) {
                 // できるポジション → people.js と同じ {D:true, OP:false, ...} の形に戻す
                 $can = $p->roleEligibilities->pluck('position')->all();
                 $pos = [];
@@ -482,6 +484,7 @@ class PersonController extends Controller
                     // ⚠ 判定は画面に書かない＝正本は App\Support\SkillFilter（社員名簿と共通）。
                     'skills' => SkillFilter::keysFor($p),
                     'skillBadges' => SkillFilter::badgesFor($p),
+                    'firstFollow' => $firstFollow[(string) $p->id] ?? [],
                 ];
             })
             ->values();

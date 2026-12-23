@@ -11,7 +11,6 @@ use Database\Factories\ProjectFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -144,63 +143,13 @@ class MyNotifySwitchesTest extends TestCase
         $this->assertCount(1, $this->messages());
     }
 
-    // ── ③ 新人の初回フォロー所感 ──────────────────────────────
+    // ③ 新人の初回フォロー所感は 2026-12-23 にスイッチから外した（FirstFollowFlowTest で見る）。
 
-    public function test_新人スタッフの初回の案件で所感を書くとオンの人みんなに届く(): void
+    public function test_通知設定はfollowが無くても保存できる(): void
     {
-        $me = $this->employee('書く社員', '9201', ['follow' => false]);
-        $sub1 = $this->employee('受け一郎', '9202', ['follow' => true]);
-        $sub2 = $this->employee('受け二郎', '9203', ['follow' => true]);
-        $today = Carbon::today()->format('Y-m-d');
-        $p = ProjectFactory::new()->create(['start_date' => $today, 'project_name' => '初回の案件']);
-        $rookie = PersonFactory::new()->create(['role' => 'staff', 'name' => '新人さくら']);
-        $veteran = PersonFactory::new()->create(['role' => 'staff', 'name' => '先輩たろう']);
-        $old = ProjectFactory::new()->create(['start_date' => Carbon::today()->subMonth()->format('Y-m-d')]);
-        Assignment::create(['project_id' => $p->id, 'staff_id' => $me->id, 'role' => 'D', 'status' => '確定', 'date' => $today]);
-        Assignment::create(['project_id' => $p->id, 'staff_id' => $rookie->id, 'role' => 'FC', 'status' => '確定', 'date' => $today]);
-        Assignment::create(['project_id' => $p->id, 'staff_id' => $veteran->id, 'role' => 'FC', 'status' => '確定', 'date' => $today]);
-        Assignment::create(['project_id' => $old->id, 'staff_id' => $veteran->id, 'role' => 'FC', 'status' => '確定', 'date' => $old->start_date]);
-
-        $page = $this->actingAsPerson($me)->get('/mypage');
-        $page->assertOk();
-        $page->assertSee('新人スタッフの初回フォロー所感');
-        $page->assertSee('新人さくらさん');
-        $page->assertDontSee('先輩たろうさん');
-
-        $this->actingAsPerson($me)->post('/mypage/first-follow', [
-            'project_id' => $p->id, 'staff_id' => $rookie->id, 'note' => '声が明るくてよかった',
-        ])->assertRedirect('/mypage#firstFollow');
-
-        $this->assertDatabaseHas('first_follow_notes', ['project_id' => $p->id, 'staff_id' => $rookie->id, 'note' => '声が明るくてよかった', 'written_by' => $me->id]);
-        $msgs = $this->messages();
-        $this->assertCount(1, $msgs);
-        $this->assertStringContainsString('[To:9202]受け一郎さん', $msgs[0]);
-        $this->assertStringContainsString('[To:9203]受け二郎さん', $msgs[0]);
-        $this->assertStringNotContainsString('9201', $msgs[0]);
-        $this->assertStringContainsString('新人さくらさん', $msgs[0]);
-        $this->assertStringContainsString('声が明るくてよかった', $msgs[0]);
-        $this->assertStringContainsString('書いた人：書く社員', $msgs[0]);
-
-        // 初回でない人・入っていない案件には書けない
-        $this->actingAsPerson($me)->post('/mypage/first-follow', [
-            'project_id' => $p->id, 'staff_id' => $veteran->id, 'note' => 'x',
-        ])->assertRedirect('/mypage#firstFollow');
-        $this->assertSame(1, DB::table('first_follow_notes')->count());
-        // ⚠ 断った保存はエラーの見張り（ErrorWatch）が別に知らせることがあるので、所感の知らせだけ数える。
-        $this->assertCount(1, array_filter($this->messages(), fn ($b) => str_contains($b, '初回フォロー所感')));
-    }
-
-    public function test_所感はオンの人がいなければ保存だけ(): void
-    {
-        $me = $this->employee('書く三郎', '9301', []);
-        $today = Carbon::today()->format('Y-m-d');
-        $p = ProjectFactory::new()->create(['start_date' => $today, 'director_id' => $me->id]);
-        $rookie = PersonFactory::new()->create(['role' => 'staff']);
-        Assignment::create(['project_id' => $p->id, 'staff_id' => $rookie->id, 'role' => 'FC', 'status' => '確定', 'date' => $today]);
-
-        $this->actingAsPerson($me)->post('/mypage/first-follow', ['project_id' => $p->id, 'staff_id' => $rookie->id, 'note' => 'メモ'])
-            ->assertSessionHas('ff_status');
-        $this->assertSame(1, DB::table('first_follow_notes')->count());
-        $this->assertCount(0, $this->messages());
+        $me = $this->employee('保存社員', '9401', ['follow' => true]);
+        $this->actingAsPerson($me)->postJson('/mypage/notify', ['assign' => true, 'deadline' => false])->assertOk();
+        $this->assertSame(['assign' => true, 'deadline' => false], $me->fresh()->notify_settings);
+        $this->actingAsPerson($me)->get('/mypage')->assertOk()->assertDontSee('id="ntFollow"', false);
     }
 }

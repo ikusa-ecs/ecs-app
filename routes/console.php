@@ -106,6 +106,12 @@ Schedule::call(fn () => \App\Support\NewProjectNotice::sendDigest())
 Schedule::call(fn () => \App\Support\EntryDeadlineNotice::run())
     ->dailyAt('09:00')->timezone('Asia/Tokyo')->name('entry-deadline-notice');
 
+// 新人スタッフの初回フォロー所感のお願い（F-014・2026-12-23 小沼さん）。毎朝9時、昨日が開催日で新人スタッフが初めて入った案件ごとに、
+// ECS連絡の部屋へ「様子を教えてください」＋入力画面のURLを送る（To＝その案件のD。Dがいなければ To なし）。同じ案件には1回だけ。
+// 正本＝App\Support\FirstFollow::sendRequests。
+Schedule::call(fn () => \App\Support\FirstFollow::sendRequests())
+    ->dailyAt('09:00')->timezone('Asia/Tokyo')->name('first-follow-request');
+
 // ──────────────────────────────────────────────────────────────────────
 // SFの商談を読んで受信箱に入れる（2026-11-20 MTG決定＝ECSが5〜10分おきに自動で読みに行く）。正本＝App\Support\SfPull。
 // ⚠ 受信箱に入れるだけ＝案件は作らない。鍵（SF_URL ほか）が入るまでは何もしないで終わる。

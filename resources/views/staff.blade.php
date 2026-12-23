@@ -621,6 +621,8 @@
 
             <h4 style="margin-top:16px;">メモ（イベプラ・Dからの印象／要点）</h4>
             <textarea class="edit-impression" placeholder="このスタッフについてのメモ">${p.dnote}</textarea>
+
+            ${firstFollowHtml(p)}
           </div>
         </div>
         <div class="save-row">
@@ -677,6 +679,20 @@
         <span class="muted" style="font-size:12px;">${sub}
           パスワードはメールに書きません。本人が<b>リンクから自分で決めます</b>（有効7日間）。</span>
       </div>`;
+  }
+
+  // 新人スタッフの初回フォロー所感（F-014・2026-12-23 小沼さん）。書かれたものだけ、新しい順に出す（見るだけ・書くのは /first-follow/案件ID）。
+  // ⚠ この画面（/staff）は社員以上だけ開ける＝スタッフ本人には見えない。
+  function firstFollowHtml(p){
+    var rows = p.firstFollow || [];
+    if (!rows.length) return '';
+    return '<h4 style="margin-top:16px;">🌱 初回フォロー所感</h4>'
+      + rows.map(function (r) {
+          return '<div style="font-size:12.5px; border-left:3px solid var(--line); padding:4px 10px; margin:6px 0;">'
+            + '<div style="color:var(--muted);">' + escAttrS(r.date) + ' ' + '<a href="/first-follow/' + encodeURIComponent(r.projectId) + '">' + escAttrS(r.project) + '</a>'
+            + '・' + escAttrS(r.writer || '') + '（' + escAttrS(r.at) + '）</div>'
+            + '<div style="white-space:pre-wrap;">' + escAttrS(r.note) + '</div></div>';
+        }).join('');
   }
 
   function escAttrS(s){

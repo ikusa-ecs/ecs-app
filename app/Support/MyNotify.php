@@ -15,8 +15,10 @@ use Illuminate\Support\Facades\Log;
  * 小沼さんの決め：
  *   ・送る部屋＝ECS連絡用（共通の部屋＝ChatworkRooms::COMMON。レンタカーの知らせと同じ）
  *   ・スイッチを**オンにした人だけ** To（メンション）を付ける。オンの人が1人もいなければ送らない
- *   ・アサイン確定／締切が近い＝その案件の D だけ。新人フォロー所感＝スイッチがオンの人みんな
- * 使う場所：AssignConfirmNotice（アサイン確定）／EntryDeadlineNotice（締切の当日の朝）／FirstFollow（所感）。
+ *   ・アサイン確定／締切が近い＝その案件の D だけ。
+ * 使う場所：AssignConfirmNotice（アサイン確定）／EntryDeadlineNotice（締切の当日の朝）。
+ * ⚠ 新人の初回フォロー所感は 2026-12-23 にスイッチから外した（宛先は設定画面のメンション・正本 FirstFollow）。
+ *   FOLLOW のキーは、前に保存した人の notify_settings に残っているだけ（読まない）。
  * ⚠ 送れなくても保存は止めない（知らせは補助）。失敗はログに残すだけ。
  */
 final class MyNotify

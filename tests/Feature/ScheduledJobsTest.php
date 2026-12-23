@@ -37,6 +37,8 @@ class ScheduledJobsTest extends TestCase
         'new-project-digest',
         // エントリー締切の当日の朝9時・人が足りない追加案件をDへ（マイページの通知スイッチをオンにしたDだけ To・だれもオンでなければ送らない）。2026-12-22 小沼さん「締切の当日の朝」。
         'entry-deadline-notice',
+        // 新人スタッフの初回フォロー所感のお願い。毎朝9時・昨日が開催日で新人が初めて入った案件ごとに1回だけ、ECS連絡の部屋でDへ。2026-12-23 小沼さん。
+        'first-follow-request',
     ];
 
     private function names(): array
