@@ -56,7 +56,7 @@ final class EventCalendarTitle
     {
         $arena = self::isArena($project);
         $head = (self::YOMI[trim((string) $project->yomi)] ?? '')
-            .($arena ? self::ARENA : self::officeChar(self::office($project)));
+            .($arena ? self::ARENA : self::officeChar(self::office($project)).self::takeover($project));
 
         $client = trim((string) ($project->client ?? ''));
         if ($client !== '' && ! preg_match('/(様|御中)$/u', $client)) {
@@ -100,6 +100,20 @@ final class EventCalendarTitle
         $name = (string) ((is_array($project->sales_owners) ? $project->sales_owners : [])[0] ?? '');
 
         return trim(str_replace('【社】', '', $name));
+    }
+
+    /**
+     * 巻き取った拠点の印「→阪」（東京が受けて大阪が巻き取り＝【確定東→阪】・2026-12-23 小沼さん）。巻き取りが無ければ空。
+     * 「ヘルプ」（人を出すだけ）は付けない。
+     */
+    private static function takeover(Project $project): string
+    {
+        $own = self::office($project);
+        $chars = $project->shares->where('kind', '巻き取り')->sortBy('id')->pluck('office')
+            ->map(fn ($o) => trim((string) $o))->filter(fn ($o) => $o !== '' && $o !== $own)->unique()
+            ->map(fn ($o) => self::officeChar($o))->implode('・');
+
+        return $chars !== '' ? '→'.$chars : '';
     }
 
     public static function officeChar(string $office): string

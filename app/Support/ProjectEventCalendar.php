@@ -492,6 +492,7 @@ final class ProjectEventCalendar
         if ($projects->isEmpty()) {
             return [];
         }
+        (new \Illuminate\Database\Eloquent\Collection($projects->all()))->loadMissing('shares');   // 題名の「→阪」（1件ずつ引かない）
         $records = ProjectCalendarEvent::whereIn('project_id', $projects->pluck('id')->all())->get()->groupBy('project_id');
         $names = Person::whereIn('id', $records->flatten()->pluck('registered_by')->filter()->unique()->values()->all())
             ->pluck('name', 'id')->all();
@@ -743,7 +744,7 @@ final class ProjectEventCalendar
             if ($status !== 200) {
                 continue;
             }
-            $body = self::linkedBody($item['body'], $now);   // 実際に送る中身で見せる
+            $body = self::linkedBody($item['body'], $now, (string) $row->title);   // 実際に送る中身で見せる
             $out[] = [
                 'where' => self::KIND_LABELS[$kind] ?? $kind,
                 'before' => (string) ($now['summary'] ?? '（題名なし）'),
@@ -784,7 +785,7 @@ final class ProjectEventCalendar
         if ($status !== 200) {
             return $status;
         }
-        $res = Http::withToken($token)->patch(self::eventsUrl($row->calendar_id).'/'.rawurlencode($row->google_event_id), self::linkedBody($item['body'], $now));
+        $res = Http::withToken($token)->patch(self::eventsUrl($row->calendar_id).'/'.rawurlencode($row->google_event_id), self::linkedBody($item['body'], $now, (string) $row->title));
         if ($res->successful()) {
             ProjectCalendarEvent::where('google_event_id', $row->google_event_id)->where('kind', $row->kind)->where('linked', true)
                 ->whereIn('project_id', array_merge([(string) $row->project_id], $plan['run'] ?? []))
@@ -802,8 +803,13 @@ final class ProjectEventCalendar
      *    それ以外はECSの日時にする（終日⇔時刻つきが変わっても直せるよう、使わないほうを空にする）。
      *  ・ECSの印（ecsProjectId）は付けない（外したあとも「手で作った予定」としてつなぎ直せるように）。
      */
-    private static function linkedBody(array $body, array $now): array
+    private static function linkedBody(array $body, array $now, string $lastTitle): array
     {
+        // 手で書いてある巻き取り先「→阪」は、ECSに巻き取りが入っていなくても消さない（2026-12-23 小沼さん）。
+        // ただし前にECSが付けた印（$lastTitle にある）なら、ECSで巻き取りをやめたときに外す。
+        if (preg_match('/^(?:'.self::PRE_STAY_MARK.')?【[^】→]*(→[^】]+)】/u', (string) ($now['summary'] ?? ''), $m) && ! str_contains($lastTitle, '→')) {
+            $body['summary'] = preg_replace('/^((?:'.self::PRE_STAY_MARK.')?【[^】→]+)】/u', '$1'.$m[1].'】', $body['summary'], 1);
+        }
         unset($body['extendedProperties']);
         if (isset($body['start']['date'], $now['start']['dateTime'], $now['end']['dateTime'])) {
             $s = Carbon::parse($now['start']['dateTime'])->setTimezone(self::TZ);

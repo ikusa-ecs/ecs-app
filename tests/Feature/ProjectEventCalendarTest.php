@@ -932,6 +932,36 @@ class ProjectEventCalendarTest extends TestCase
         $this->assertSame(['date' => $day, 'dateTime' => null, 'timeZone' => null], $this->patched()['d1']['start']);
     }
 
+    public function test_巻き取り先の印は題名に付く・手で書いた印は消さない(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        \App\Models\ProjectShare::create(['project_id' => $p->id, 'office' => '名古屋', 'kind' => 'ヘルプ']);
+        $this->assertStringStartsWith('【確定東】', EventCalendarTitle::for($p->fresh()), 'ヘルプには付けない');
+
+        // ECSに巻き取りが入っていない・手で「→阪」と書いてある＝残す（何度直しても）
+        $this->google['event']['h'] = ['summary' => '【A東→阪】式典_OFS様', 'start' => ['date' => $p->start_date->format('Y-m-d')]];
+        $this->fakeGoogle();
+        $this->linkRow($p, 'main', 'h', ['title' => EventCalendarTitle::for($p->fresh())]);
+        $url = '/project-calendar/'.$p->id.'/register';
+        $this->assertStringStartsWith('【確定東→阪】捜査_', $this->actingAsPerson($me)->postJson($url)->assertOk()->json('changes.0.after'));
+        foreach ([100, 200] as $n) {
+            $p->update(['guest_count' => $n]);
+            $this->actingAsPerson($me)->postJson($url, ['confirmed' => true])->assertOk()->assertJson(['updated' => 1, 'state' => ['state' => 'done']]);
+            $this->google['event']['h']['summary'] = $this->patched()['h']['summary'];
+            $this->assertSame('【確定東→阪】捜査_OFS様'.$n.'名_13-17_八重', $this->google['event']['h']['summary']);
+        }
+
+        // ECSに巻き取りを入れる＝ECSの題名にも付く（二重にならない）。やめたら外れる
+        $share = \App\Models\ProjectShare::create(['project_id' => $p->id, 'office' => '大阪', 'kind' => '巻き取り']);
+        $this->assertSame('【確定東→阪】捜査_OFS様200名_13-17_八重', EventCalendarTitle::for($p->fresh()));
+        $this->actingAsPerson($me)->postJson($url)->assertOk()->assertJson(['updated' => 1]);
+        $this->assertSame('【確定東→阪】捜査_OFS様200名_13-17_八重', $this->patched()['h']['summary']);
+        $share->delete();
+        $this->actingAsPerson($me)->postJson($url)->assertOk()->assertJson(['updated' => 1]);
+        $this->assertSame('【確定東】捜査_OFS様200名_13-17_八重', $this->patched()['h']['summary']);
+    }
+
     public function test_手でつないだARENAは_つないだ枠だけ直す(): void
     {
         $me = $this->me();
