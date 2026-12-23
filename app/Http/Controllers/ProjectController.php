@@ -643,6 +643,9 @@ class ProjectController extends Controller
             // 複製で開いたときだけ中身が入る（元になった案件の ID と名前）。画面の案内文に使う。
             'copyFrom' => $copyFrom,
             'parentProjects' => $parentProjects,
+            // 「すでにある案件と結ぶ」欄に、いま同じ連日イベントにまとまっている日を全部出す（2026-12-23）。
+            'seriesDays' => ($editProject && ! $copyFrom && ($sp = Project::find($editProject['id'] ?? null)))
+                ? \App\Support\ProjectSeries::dayList($sp) : [],
             'salesOwners' => $salesOwners,
             // 新規登録のときの営業担当の初期値＝ログイン中の社員（2026-09-01）。
             // ⚠ これまで画面に 'baba' と直書きしてあり、誰が登録しても baba さんが入っていた
@@ -1249,6 +1252,8 @@ class ProjectController extends Controller
         $request->validate([
             'id' => ['required', 'string', 'exists:projects,id'],
             'parent_id' => ['nullable', 'string'],
+            'parent_ids' => ['nullable', 'array'],
+            'parent_ids.*' => ['nullable', 'string'],
         ]);
 
         $project = Project::findOrFail($request->input('id'));
@@ -1259,32 +1264,41 @@ class ProjectController extends Controller
             return response()->json(['ok' => false, 'message' => 'リハ日・前日設営・予備日は、ここでは結べません。「日程種別」で本番の案件に紐づけてください。'], 422);
         }
 
-        $parentId = trim((string) $request->input('parent_id'));
+        // 相手は1件（parent_id）でも、何件でも（parent_ids）。2026-12-23 セールスさん「2日以上結び付けたい」。
+        $ids = array_values(array_unique(array_filter(array_map(
+            fn ($v) => trim((string) $v),
+            array_merge((array) $request->input('parent_ids', []), [(string) $request->input('parent_id', '')])
+        ), fn ($v) => $v !== '')));
 
         // 外す＝この案件を「1日だけの案件」に戻す。
-        if ($parentId === '') {
+        if ($ids === []) {
             $project->parent_project_id = null;
             $project->save();
 
-            return response()->json(['ok' => true, 'root' => null, 'days' => 1, 'message' => '連日イベントの結びつきを外しました。']);
+            return response()->json(['ok' => true, 'root' => null, 'days' => 1,
+                'list' => ProjectSeries::dayList($project->fresh()), 'message' => '連日イベントの結びつきを外しました。']);
         }
 
-        $target = Project::find($parentId);
-        if (! $target || $target->id === $project->id) {
-            return response()->json(['ok' => false, 'message' => '結ぶ相手の案件が見つかりません。'], 422);
-        }
-        if ($deny = ProjectAccess::denyJson($target)) {
-            return $deny;
-        }
-        if (($target->date_type ?: '本番') !== '本番') {
-            return response()->json(['ok' => false, 'message' => '結ぶ相手は、本番の案件を選んでください。'], 422);
+        $targets = [];
+        foreach ($ids as $tid) {
+            $target = Project::find($tid);
+            if (! $target || $target->id === $project->id) {
+                return response()->json(['ok' => false, 'message' => '結ぶ相手の案件が見つかりません。'], 422);
+            }
+            if ($deny = ProjectAccess::denyJson($target)) {
+                return $deny;
+            }
+            if (($target->date_type ?: '本番') !== '本番') {
+                return response()->json(['ok' => false, 'message' => '結ぶ相手は、本番の案件を選んでください。'], 422);
+            }
+            $targets[] = $target;
         }
 
-        // 相手のまとまりの根っこ。相手がこの案件に結ばれている（＝もう同じまとまり）なら何もしない。
-        $rootId = ProjectSeries::rootId($target);
-        if ($rootId !== $project->id) {
-            DB::transaction(function () use ($project, $rootId) {
-                // この案件に結ばれていた日（リハ日なども）を、新しい根っこへ移す。
+        DB::transaction(function () use ($project, $targets) {
+            // 1件目：この案件（とこの案件に結ばれていた日）を、相手のまとまりの根っこへ移す（前からの動き）。
+            // 相手がこの案件に結ばれている（＝もう同じまとまり）なら何もしない。
+            $rootId = ProjectSeries::rootId($targets[0]);
+            if ($rootId !== $project->id) {
                 Project::where('parent_project_id', $project->id)->get()
                     ->each(function (Project $child) use ($rootId) {
                         if ($child->id !== $rootId) {
@@ -1294,15 +1308,35 @@ class ProjectController extends Controller
                     });
                 $project->parent_project_id = $rootId;
                 $project->save();
-            });
-        }
+            }
+            $rootId = ProjectSeries::rootId($project->fresh());
 
-        $root = ProjectSeries::rootId($project->fresh());
-        $days = Project::where(fn ($q) => $q->where('id', $root)->orWhere('parent_project_id', $root))
-            ->where(fn ($q) => $q->where('date_type', '本番')->orWhereNull('date_type'))
-            ->count();
+            // 2件目から：相手のまとまりごと（根っこと、そこに結ばれている日すべて）を、同じ根っこへ寄せる。
+            foreach (array_slice($targets, 1) as $t) {
+                $other = ProjectSeries::rootId($t->fresh());
+                if ($other === $rootId) {
+                    continue;   // もう同じまとまり
+                }
+                Project::where('parent_project_id', $other)->get()
+                    ->each(function (Project $child) use ($rootId) {
+                        $child->parent_project_id = $rootId;
+                        $child->save();
+                    });
+                $head = Project::find($other);
+                if ($head) {
+                    $head->parent_project_id = $rootId;
+                    $head->save();
+                }
+            }
+        });
 
-        return response()->json(['ok' => true, 'root' => $root, 'days' => $days, 'message' => "連日イベント（全{$days}日）として結びました。"]);
+        $fresh = $project->fresh();
+        $root = ProjectSeries::rootId($fresh);
+        $list = ProjectSeries::dayList($fresh);
+        $days = count($list);
+
+        return response()->json(['ok' => true, 'root' => $root, 'days' => $days, 'list' => $list,
+            'message' => "連日イベント（全{$days}日）として結びました。"]);
     }
 
     /**

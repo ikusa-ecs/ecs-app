@@ -122,4 +122,38 @@ class SeriesLinkTest extends TestCase
         $this->actingAsPerson($me)->get('/project-form?project=P-1')
             ->assertOk()->assertSee('seriesLinkBox', false)->assertSee('/projects/series-link', false);
     }
+
+    public function test_相手を何件でもまとめて結べる_1日目から選んでも(): void
+    {
+        // 2026-12-23 セールスさん「結び付けられるのが1日分しか反映できず…2日以上結び付けたい」
+        $me = $this->manager();
+        $this->day('P-1', '2027-03-01');
+        $this->day('P-2', '2027-03-02');
+        $this->day('P-3', '2027-03-03');
+        $this->day('P-4', '2027-03-04', ['parent_project_id' => 'P-3']);   // 別のまとまり（3日目・4日目）
+        $this->day('P-9', '2027-03-09');   // 関係ない案件
+
+        $res = $this->actingAsPerson($me)->postJson('/projects/series-link', ['id' => 'P-1', 'parent_ids' => ['P-2', 'P-4']])
+            ->assertOk()->assertJson(['ok' => true, 'days' => 4]);
+        $root = $res->json('root');
+        foreach (['P-1', 'P-2', 'P-3', 'P-4'] as $id) {
+            $p = Project::find($id);
+            $this->assertSame($root, $p->parent_project_id ?: $p->id, $id.' がまとまりに入っていない');
+        }
+        $this->assertNull(Project::find('P-9')->parent_project_id);
+        $this->assertSame(['P-1', 'P-2', 'P-3', 'P-4'], array_column($res->json('list'), 'id'));
+    }
+
+    public function test_編集画面に_いままとまっている日が全部出る(): void
+    {
+        $me = $this->manager();
+        $this->day('P-1', '2027-03-01');
+        $this->day('P-2', '2027-03-02', ['parent_project_id' => 'P-1']);
+        $this->day('P-3', '2027-03-03', ['parent_project_id' => 'P-1']);
+
+        // 1日目（根っこ）を開いても、3日とも渡っている（前は「ほかの案件に結ばれていません」と出ていた）
+        $res = $this->actingAsPerson($me)->get('/project-form?project=P-1')->assertOk();
+        preg_match('/window\.ECS_SERIES_DAYS = (.*?);<\/script>/', $res->getContent(), $m);
+        $this->assertSame(['P-1', 'P-2', 'P-3'], array_column(json_decode($m[1] ?? '[]', true), 'id'));
+    }
 }

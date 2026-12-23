@@ -107,6 +107,31 @@ final class ProjectSeries
     }
 
     /**
+     * この案件をふくむ連日イベントの「本番の日」を開催日順に（案件の編集画面の「結ぶ」欄に出す）。
+     * 2026-12-23 セールスさん「結び付けられるのが1日分しか反映できず」＝何日まとまっているかが画面に出ていなかった。
+     * 1日だけの案件でも、その1日を返す。
+     *
+     * @return list<array{id:string, label:string, ymd:string}>
+     */
+    public static function dayList(Project $p): array
+    {
+        $root = self::rootId($p);
+
+        return Project::query()
+            ->where(fn ($q) => $q->where('id', $root)->orWhere('parent_project_id', $root))
+            ->where(fn ($q) => $q->where('date_type', '本番')->orWhereNull('date_type'))
+            ->orderBy('start_date')->orderBy('id')
+            ->get()
+            ->map(fn (Project $x) => [
+                'id' => (string) $x->id,
+                'label' => trim(($x->start_date ? $x->start_date->format('n/j').' ' : '').($x->project_name ?: '（名称未定）')),
+                'ymd' => $x->start_date ? $x->start_date->format('Y-m-d') : '',
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
      * 連日イベントかどうか（ほかの日が1件でもあるか）。
      */
     public static function isSeries(Project $p): bool

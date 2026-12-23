@@ -629,14 +629,18 @@
             <div class="expand-box open" id="seriesLinkBox" style="display:none; margin-top:10px;">
               <div style="font-weight:700; margin-bottom:4px;">すでにある案件と結ぶ（連日イベントにまとめる）</div>
               <div class="hint" style="margin-bottom:8px;">
-                別々に登録されている<b>同じイベントのほかの日</b>を選んで「結ぶ」を押すと、同じ連日イベントになります。<br>
-                変わるのは結びつきだけです（時間・人数・アサイン・公開はそのまま）。<b>押したその場で保存されます。</b>
+                別々に登録されている<b>同じイベントのほかの日</b>を選んで「＋ 追加」を押し、「結ぶ」を押すと、同じ連日イベントになります。<b>2日以上でも、まとめて選べます。</b><br>
+                変わるのは結びつきだけです（時間・人数・アサイン・公開はそのまま）。<b>「結ぶ」を押したその場で保存されます。</b>
               </div>
               <div id="seriesLinkNow" class="sub-msg" style="margin-bottom:6px;"></div>
               <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                 <select id="seriesLinkSel" style="min-width:260px; max-width:100%;"></select>
+                <button type="button" class="btn ghost sm" onclick="seriesPick()">＋ 追加</button>
+              </div>
+              <div id="seriesLinkPicked" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;"></div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:6px;">
                 <button type="button" class="btn ghost sm" onclick="seriesLink(false)">結ぶ</button>
-                <button type="button" class="btn ghost sm" id="seriesUnlinkBtn" style="display:none;" onclick="seriesLink(true)">結びつきを外す</button>
+                <button type="button" class="btn ghost sm" id="seriesUnlinkBtn" style="display:none;" onclick="seriesLink(true)">この案件の結びつきを外す</button>
               </div>
               <div id="seriesLinkMsg" class="sub-msg" style="margin-top:6px;"></div>
             </div>
@@ -1410,6 +1414,7 @@ if (location.hash === '#drive-folder') {
 </script>
 {{-- 「紐づく本番案件」の選択肢＝本物の本番案件一覧（id と表示名）。 --}}
 <script>window.ECS_PARENTS = @json($parentProjects ?? []);</script>
+<script>window.ECS_SERIES_DAYS = @json($seriesDays ?? []);</script>
 <script>window.ECS_TODAY_YMD = @json(now()->toDateString());</script>
 {{-- 営業担当プルダウンの選択肢＝社員（role=employee）の名前一覧。 --}}
 <script>window.ECS_SALES = @json($salesOwners ?? []);</script>
@@ -1452,6 +1457,75 @@ if (location.hash === '#drive-folder') {
   // ===== すでにある案件どうしを連日イベントとして結ぶ（2026-11-12 小沼さん）=====
   // 編集で開いた本番の案件にだけ出す。選択肢は「紐づく本番案件」と同じ一覧（window.ECS_PARENTS）。
   // 同じ企業名の案件を先頭に（★）。保存先は POST /projects/series-link（結びつきだけ変える）。
+  // 2026-12-23 セールスさん「結び付けられるのが1日分しか反映できず」→ 相手を何件でも選べるようにし、
+  //   いままとまっている日を全部出す（window.ECS_SERIES_DAYS・保存後はサーバーの list で出し直す）。
+  let seriesPicked = [];
+  function seriesLabelOf(id) {
+    const hit = (window.ECS_PARENTS || []).find(function (p) { return p.id === id; });
+    return hit ? hit.label : id;
+  }
+  function seriesShowNow() {
+    const E = window.ECS_EDIT || {};
+    const now = document.getElementById('seriesLinkNow');
+    const days = Array.isArray(window.ECS_SERIES_DAYS) ? window.ECS_SERIES_DAYS : [];
+    now.innerHTML = '';
+    if (days.length >= 2) {
+      const head = document.createElement('div');
+      head.innerHTML = 'いま、この案件をふくめて <b>全' + days.length + '日</b> がまとまっています：';
+      now.appendChild(head);
+      const ul = document.createElement('ul');
+      ul.style.margin = '4px 0 0'; ul.style.paddingLeft = '1.4em';
+      days.forEach(function (d) {
+        const li = document.createElement('li');
+        li.textContent = d.label + (d.id === E.id ? '（この案件）' : '');
+        if (d.id === E.id) li.style.fontWeight = '700';
+        ul.appendChild(li);
+      });
+      now.appendChild(ul);
+    } else {
+      now.textContent = 'いまは、ほかの日と結ばれていません（1日だけの案件です）。';
+    }
+    document.getElementById('seriesUnlinkBtn').style.display = E.parent_project_id ? '' : 'none';
+  }
+  function seriesFillSelect() {
+    const E = window.ECS_EDIT || {};
+    const norm = function (t) { return String(t || '').replace(/[\s　]/g, '').replace(/(株式会社|（株）|\(株\)|有限会社|様)/g, ''); };
+    const mine = norm(E.client);
+    const same = function (p) { const c = norm(p.client); return mine !== '' && c !== '' && (c.indexOf(mine) >= 0 || mine.indexOf(c) >= 0); };
+    const inGroup = (window.ECS_SERIES_DAYS || []).map(function (d) { return d.id; });
+    const list = window.ECS_PARENTS.filter(function (p) { return p.id !== E.id && inGroup.indexOf(p.id) < 0 && seriesPicked.indexOf(p.id) < 0; });
+    const first = list.filter(same), rest = list.filter(function (p) { return !same(p); });
+    const sel = document.getElementById('seriesLinkSel');
+    sel.innerHTML = '';
+    const add = function (value, text) { const o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); };
+    add('', '（結ぶ相手の案件を選ぶ）');
+    first.forEach(function (p) { add(p.id, '★ ' + p.label); });
+    rest.forEach(function (p) { add(p.id, p.label); });
+  }
+  function seriesShowPicked() {
+    const box = document.getElementById('seriesLinkPicked');
+    box.innerHTML = '';
+    seriesPicked.forEach(function (id) {
+      const chip = document.createElement('span');
+      chip.className = 'sub-msg';
+      chip.style.cssText = 'display:inline-flex; gap:6px; align-items:center; border:1px solid var(--line, #ccc); border-radius:999px; padding:2px 10px;';
+      chip.textContent = seriesLabelOf(id);
+      const x = document.createElement('button');
+      x.type = 'button'; x.textContent = '×'; x.title = '選ぶのをやめる';
+      x.style.cssText = 'border:none; background:none; cursor:pointer; font-size:14px; padding:0 2px;';
+      x.onclick = function () { seriesPicked = seriesPicked.filter(function (v) { return v !== id; }); seriesShowPicked(); seriesFillSelect(); };
+      chip.appendChild(x);
+      box.appendChild(chip);
+    });
+  }
+  function seriesPick() {
+    const sel = document.getElementById('seriesLinkSel');
+    const msg = document.getElementById('seriesLinkMsg');
+    if (!sel.value) { msg.textContent = '結ぶ相手の案件を選んでから「＋ 追加」を押してください。'; return; }
+    seriesPicked.push(sel.value);
+    msg.textContent = '';
+    seriesShowPicked(); seriesFillSelect();
+  }
   function buildSeriesLink() {
     try {
       const E = window.ECS_EDIT;
@@ -1459,49 +1533,32 @@ if (location.hash === '#drive-folder') {
       if (!box || !E || !E.id || (E.date_type && E.date_type !== '本番')) return;
       if (!Array.isArray(window.ECS_PARENTS)) return;
       box.style.display = '';
-      const norm = function (t) { return String(t || '').replace(/[\s　]/g, '').replace(/(株式会社|（株）|\(株\)|有限会社|様)/g, ''); };
-      const mine = norm(E.client);
-      const same = function (p) { const c = norm(p.client); return mine !== '' && c !== '' && (c.indexOf(mine) >= 0 || mine.indexOf(c) >= 0); };
-      const list = window.ECS_PARENTS.filter(function (p) { return p.id !== E.id; });
-      const first = list.filter(same), rest = list.filter(function (p) { return !same(p); });
-      const sel = document.getElementById('seriesLinkSel');
-      sel.innerHTML = '';
-      const add = function (value, text) { const o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); };
-      add('', '（結ぶ相手の案件を選ぶ）');
-      first.forEach(function (p) { add(p.id, '★ ' + p.label); });
-      rest.forEach(function (p) { add(p.id, p.label); });
-      const now = document.getElementById('seriesLinkNow');
-      const cur = E.parent_project_id || '';
-      if (cur) {
-        const hit = window.ECS_PARENTS.find(function (p) { return p.id === cur; });
-        now.textContent = 'いま結ばれている案件：' + (hit ? hit.label : cur);
-        document.getElementById('seriesUnlinkBtn').style.display = '';
-      } else {
-        now.textContent = 'いまは、ほかの案件に結ばれていません（この案件が1日目のときも、こう出ます）。';
-      }
+      seriesFillSelect();
+      seriesShowNow();
     } catch (e) { console.error(e); }
   }
   function seriesLink(unlink) {
     const E = window.ECS_EDIT || {};
     const msg = document.getElementById('seriesLinkMsg');
-    const parentId = unlink ? '' : document.getElementById('seriesLinkSel').value;
-    if (!unlink && !parentId) { msg.textContent = '結ぶ相手の案件を選んでください。'; return; }
-    if (unlink && !confirm('連日イベントの結びつきを外しますか？（この案件は1日だけの案件に戻ります）')) return;
+    const sel = document.getElementById('seriesLinkSel');
+    // 「＋ 追加」を押し忘れて、選んだだけで「結ぶ」を押したときも、その1件を入れる。
+    const ids = unlink ? [] : seriesPicked.concat(sel.value && seriesPicked.indexOf(sel.value) < 0 ? [sel.value] : []);
+    if (!unlink && ids.length === 0) { msg.textContent = '結ぶ相手の案件を選んでください。'; return; }
+    if (unlink && !confirm('この案件を連日イベントから外しますか？（この案件は1日だけの案件に戻ります。ほかの日どうしの結びつきはそのままです）')) return;
     const tokenEl = document.querySelector('#projForm input[name="_token"]');
     msg.textContent = '保存しています…';
     fetch('/projects/series-link', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': tokenEl ? tokenEl.value : '' },
-      body: JSON.stringify({ id: E.id, parent_id: parentId })
+      body: JSON.stringify({ id: E.id, parent_id: '', parent_ids: ids })
     }).then(function (r) { return r.json().catch(function () { return { ok: false, message: '保存できませんでした（' + r.status + '）。' }; }); })
       .then(function (j) {
         msg.textContent = (j && j.message) || (j && j.ok ? '保存しました。' : '保存できませんでした。');
         if (j && j.ok) {
           E.parent_project_id = (j.root && j.root !== E.id) ? j.root : null;
-          document.getElementById('seriesUnlinkBtn').style.display = E.parent_project_id ? '' : 'none';
-          const now = document.getElementById('seriesLinkNow');
-          const hit = E.parent_project_id ? window.ECS_PARENTS.find(function (p) { return p.id === E.parent_project_id; }) : null;
-          now.textContent = E.parent_project_id ? ('いま結ばれている案件：' + (hit ? hit.label : E.parent_project_id)) : 'いまは、ほかの案件に結ばれていません（この案件が1日目のときも、こう出ます）。';
+          if (Array.isArray(j.list)) window.ECS_SERIES_DAYS = j.list;
+          seriesPicked = [];
+          seriesShowPicked(); seriesFillSelect(); seriesShowNow();
         }
       }).catch(function (e) { console.error(e); msg.textContent = '保存できませんでした。通信を確かめて、もう一度押してください。'; });
   }
