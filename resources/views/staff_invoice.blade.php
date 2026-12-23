@@ -683,6 +683,55 @@
       inputs.forEach(function (el) { el.addEventListener('input', redraw); });
     } catch (e) { console.error(e); }
   })();
+
+  // 立替の写真を送る前に小さくする（スマホの写真は3〜5MBあり、本番サーバーの受け取り上限で413になった・2026-12-23 小沼さん）。
+  // 長い辺を2000pxまで・JPEGにする。縮められない形式（端末によってはHEIC）のときは元のまま送る。
+  (function () {
+    try {
+      var form = document.querySelector('form.iv-add');
+      if (!form) return;
+      var input = form.querySelector('input[name="photo"]');
+      var LIMIT = 900 * 1024;   // これより小さければ何もしない
+      var busy = false;
+      form.addEventListener('submit', function (ev) {
+        if (busy) return;
+        var file = input.files && input.files[0];
+        if (!file || file.size <= LIMIT || typeof DataTransfer === 'undefined') return;
+        ev.preventDefault();
+        busy = true;
+        var btn = form.querySelector('button[type="submit"]');
+        if (btn) { btn.disabled = true; btn.textContent = '写真を小さくしています…'; }
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        var done = function () { URL.revokeObjectURL(url); form.submit(); };
+        img.onload = function () {
+          // 上限より小さくなるまで、だんだん小さく・粗くする（レシートの文字が読める程度まで）。
+          var steps = [[2000, 0.8], [1600, 0.7], [1200, 0.6]];
+          var tryStep = function (i) {
+            try {
+              var w = img.naturalWidth, h = img.naturalHeight;
+              var r = Math.min(1, steps[i][0] / Math.max(w, h));
+              var c = document.createElement('canvas');
+              c.width = Math.round(w * r); c.height = Math.round(h * r);
+              c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+              c.toBlob(function (blob) {
+                if (blob && blob.size > LIMIT && i + 1 < steps.length) { tryStep(i + 1); return; }
+                if (blob && blob.size < file.size) {
+                  var dt = new DataTransfer();
+                  dt.items.add(new File([blob], (file.name.replace(/\.[^.]+$/, '') || 'receipt') + '.jpg', { type: 'image/jpeg' }));
+                  input.files = dt.files;
+                }
+                done();
+              }, 'image/jpeg', steps[i][1]);
+            } catch (e) { console.error(e); done(); }
+          };
+          tryStep(0);
+        };
+        img.onerror = done;
+        img.src = url;
+      });
+    } catch (e) { console.error(e); }
+  })();
 </script>
 @endverbatim
 @include('partials.save_toast')
