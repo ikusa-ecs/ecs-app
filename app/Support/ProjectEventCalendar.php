@@ -37,7 +37,7 @@ use RuntimeException;
  * 【つないだ予定を直す】（2026-12-23 小沼さん）つないだ予定も「↻ カレンダーも直す」で上書きできる。
  *   ・まだ1回も上書きしていない＝fingerprint が空（null）。案件が変わっていなくても「↻ 直す」を出す。
  *   ・はじめの1回だけ、書く前に「今の題名 → 新しい題名」を見せて確認する（register が confirm を返す）。
- *   ・題名・日時・場所はECSの中身にする。説明欄の手書きメモは残し、下に案件ページのURLを足す（linkedBody）。
+ *   ・題名・日時・場所はECSの中身にする（時刻つきで作ってある予定は、時刻つきのまま時間を残す）。説明欄の手書きメモは残し、下に案件ページのURLを足す（linkedBody）。
  *   ・手でつないだ案件は、つないだ枠だけ直す（選ばなかった枠は作らない）。1つの枠に2つ以上つないだ予定と、
  *     まとまり（連日）でない別の案件ともつながっている予定は直さない（中身が並ぶ・ほかの案件の予定が変わるため）。
  */
@@ -743,12 +743,13 @@ final class ProjectEventCalendar
             if ($status !== 200) {
                 continue;
             }
+            $body = self::linkedBody($item['body'], $now);   // 実際に送る中身で見せる
             $out[] = [
                 'where' => self::KIND_LABELS[$kind] ?? $kind,
                 'before' => (string) ($now['summary'] ?? '（題名なし）'),
                 'beforeWhen' => self::whenText($now),
-                'after' => (string) $item['body']['summary'],
-                'afterWhen' => self::whenText($item['body']),
+                'after' => (string) $body['summary'],
+                'afterWhen' => self::whenText(isset($body['start']) ? $body : $now),
             ];
         }
 
@@ -797,13 +798,26 @@ final class ProjectEventCalendar
      * つないだ予定に送る中身。
      *  ・説明欄：手書きのメモは残し、下にECSの案件ページのURLを足す（前に足した分は入れ替える＝何度直しても増えない）。
      *  ・場所：ECSが空なら送らない（手で入れた場所を消さない）。
-     *  ・日時：終日⇔時刻つきが変わっても直せるよう、使わないほうを空にする。
+     *  ・日時：ECSが終日・今の予定が時刻つきなら、手で入れた時間を残す（2026-12-23 小沼さん）。開催日が予定の日から外れたときだけ、時間はそのまま日付を動かす。
+     *    それ以外はECSの日時にする（終日⇔時刻つきが変わっても直せるよう、使わないほうを空にする）。
      *  ・ECSの印（ecsProjectId）は付けない（外したあとも「手で作った予定」としてつなぎ直せるように）。
      */
     private static function linkedBody(array $body, array $now): array
     {
         unset($body['extendedProperties']);
-        foreach (['start', 'end'] as $k) {
+        if (isset($body['start']['date'], $now['start']['dateTime'], $now['end']['dateTime'])) {
+            $s = Carbon::parse($now['start']['dateTime'])->setTimezone(self::TZ);
+            $e = Carbon::parse($now['end']['dateTime'])->setTimezone(self::TZ);
+            $day = $body['start']['date'];
+            if ($day >= $s->format('Y-m-d') && $day <= $e->format('Y-m-d')) {
+                unset($body['start'], $body['end']);   // 日付は合っている＝日時は送らない（そのまま残る）
+            } else {
+                $move = (int) round($s->copy()->startOfDay()->diffInDays(Carbon::parse($day, self::TZ)->startOfDay(), false));
+                $body['start'] = ['dateTime' => $s->addDays($move)->format('Y-m-d\TH:i:sP'), 'timeZone' => self::TZ];
+                $body['end'] = ['dateTime' => $e->addDays($move)->format('Y-m-d\TH:i:sP'), 'timeZone' => self::TZ];
+            }
+        }
+        foreach (array_intersect(['start', 'end'], array_keys($body)) as $k) {
             $body[$k] += isset($body[$k]['date']) ? ['dateTime' => null, 'timeZone' => null] : ['date' => null];
         }
         if (trim((string) ($body['location'] ?? '')) === '') {

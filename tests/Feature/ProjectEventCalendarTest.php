@@ -887,7 +887,9 @@ class ProjectEventCalendarTest extends TestCase
         $this->assertStringContainsString(rawurlencode((string) $p->id), $b['description']);
         $this->assertArrayNotHasKey('location', $b, 'ECSの場所が空なら、手で入れた場所を消さない');
         $this->assertArrayNotHasKey('extendedProperties', $b);
-        $this->assertSame(['date' => $day, 'dateTime' => null, 'timeZone' => null], $b['start'], '時刻つき→終日');
+        $this->assertArrayNotHasKey('start', $b, '時刻つきの予定は、手で入れた時間を残す');
+        $this->assertArrayNotHasKey('end', $b);
+        $this->assertStringContainsString('10:00〜12:00', $res->json('changes.0.afterWhen'));
         $this->assertSame([], $this->posted(), '新しく作らない');
         $this->assertTrue(ProjectCalendarEvent::sole()->linked);
 
@@ -900,6 +902,34 @@ class ProjectEventCalendarTest extends TestCase
         $this->assertStringContainsString('500名', $b2['summary']);
         $this->assertSame($b['description'], $b2['description']);
         $this->assertSame(1, substr_count($b2['description'], 'ECSから登録'));
+    }
+
+    public function test_つないだ予定の日時_時刻つきは日付だけ動かす・終日は終日で動かす(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $old = $p->start_date->copy()->subDays(3)->format('Y-m-d');
+        $next = $p->start_date->copy()->subDays(2)->format('Y-m-d');
+        $day = $p->start_date->format('Y-m-d');
+        $this->google['event'] = [
+            // Googleは世界標準時で返すこともある（22:00〜翌1:00・日をまたぐ）
+            't1' => ['summary' => '手作り', 'start' => ['dateTime' => $old.'T13:00:00Z'], 'end' => ['dateTime' => $old.'T16:00:00Z']],
+            'd1' => ['summary' => '手作り', 'start' => ['date' => $old], 'end' => ['date' => $next]],
+        ];
+        $this->fakeGoogle();
+        $row = $this->linkRow($p, 'main', 't1');
+        $url = '/project-calendar/'.$p->id.'/register';
+
+        $when = $this->actingAsPerson($me)->postJson($url)->assertOk()->json('changes.0.afterWhen');
+        $this->assertSame($p->start_date->format('n/j').' 22:00〜01:00', $when, '確認の窓にも、動かしたあとの日時を出す');
+        $this->actingAsPerson($me)->postJson($url, ['confirmed' => true])->assertOk()->assertJson(['updated' => 1]);
+        $b = $this->patched()['t1'];
+        $this->assertSame([$day.'T22:00:00+09:00', null], [$b['start']['dateTime'], $b['start']['date']]);
+        $this->assertSame($p->start_date->copy()->addDay()->format('Y-m-d').'T01:00:00+09:00', $b['end']['dateTime']);
+
+        $row->update(['google_event_id' => 'd1', 'fingerprint' => null]);
+        $this->actingAsPerson($me)->postJson($url, ['confirmed' => true])->assertOk()->assertJson(['updated' => 1]);
+        $this->assertSame(['date' => $day, 'dateTime' => null, 'timeZone' => null], $this->patched()['d1']['start']);
     }
 
     public function test_手でつないだARENAは_つないだ枠だけ直す(): void
