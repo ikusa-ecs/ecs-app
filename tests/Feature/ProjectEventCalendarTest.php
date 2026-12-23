@@ -1061,6 +1061,105 @@ class ProjectEventCalendarTest extends TestCase
         $this->assertTrue($data['gcal']['linked']);
     }
 
+    // ===== 自動（2026-12-23 小沼さん・CalendarFollow） =====
+
+    public function test_案件を保存したら登録ずみの予定も自動で直る(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $this->fakeGoogle();
+        $follow = function (array $over) use ($me, $p) {
+            $this->actingAs($me);
+            $p->fresh()->update($over);
+            app(\App\Support\CalendarFollow::class)->flush();
+        };
+
+        // カレンダーに登録していない案件は、勝手に登録しない
+        $follow(['guest_count' => 150]);
+        $this->assertSame([], $this->posted());
+
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk();
+        $row = ProjectCalendarEvent::sole();
+        $follow(['guest_count' => 200]);
+        $this->assertStringContainsString('200名', $this->patched()[$row->google_event_id]['summary']);
+        $this->assertSame('done', \App\Support\ProjectEventCalendar::state($p->fresh())['state']);
+
+        // カレンダーに関係ない変更では送らない
+        $count = fn () => collect(Http::recorded())->count();
+        $before = $count();
+        $follow(['ops_sheet_url' => 'https://example.com/x']);
+        $this->assertSame($before, $count());
+
+        // Google側で消された予定は、自動では作り直さない（ボタンは残る）
+        $this->google['patch'] = 404;
+        $posts = count($this->posted());
+        $follow(['guest_count' => 300]);
+        $this->assertCount($posts, $this->posted());
+        $this->assertSame('stale', \App\Support\ProjectEventCalendar::state($p->fresh())['state']);
+
+        // 巻き取り先を付けたら題名も直る
+        $this->google['patch'] = 200;
+        $this->actingAs($me);
+        \App\Models\ProjectShare::create(['project_id' => $p->id, 'office' => '大阪', 'kind' => '巻き取り']);
+        app(\App\Support\CalendarFollow::class)->flush();
+        $this->assertStringContainsString('→阪', $this->patched()[$row->google_event_id]['summary']);
+    }
+
+    public function test_自動では_はじめての上書きと未連携の人の保存では書かない(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $this->fakeGoogle();
+        $this->linkRow($p, 'main', 'hand1');
+        $this->actingAs($me);
+        $p->update(['guest_count' => 200]);
+        app(\App\Support\CalendarFollow::class)->flush();
+        $this->assertSame([], $this->patched(), '手で作った予定のはじめての上書きは、人が確認してから');
+
+        ProjectCalendarEvent::query()->update(['linked' => false, 'fingerprint' => 'old']);
+        GoogleCalendarLink::query()->delete();
+        $p->fresh()->update(['guest_count' => 300]);
+        app(\App\Support\CalendarFollow::class)->flush();
+        $this->assertSame([], $this->patched());
+    }
+
+    public function test_Dが確定になったら自動で招待・替わったら外す(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $day = $p->start_date->format('Y-m-d');
+        $d1 = PersonFactory::new()->create(['name' => 'D一郎', 'office' => '東京', 'email' => 'd1@ikusa.co.jp']);
+        $d2 = PersonFactory::new()->create(['name' => 'D二郎', 'office' => '東京', 'email' => 'd2@ikusa.co.jp']);
+        ProjectCalendarEvent::create(['project_id' => $p->id, 'kind' => 'main', 'calendar_id' => self::TOKYO, 'google_event_id' => 'ev1']);
+        $this->google['attendees']['ev1'] = [['email' => 'hand@ikusa.co.jp']];
+        $this->fakeGoogle();
+        $this->actingAs($me);
+        $flush = fn () => app(\App\Support\CalendarFollow::class)->flush();
+        $guests = fn () => array_column($this->google['attendees']['ev1'], 'email');
+
+        $a = \App\Models\Assignment::create(['project_id' => $p->id, 'staff_id' => $d1->id, 'date' => $day, 'role' => 'D', 'status' => '仮']);
+        $flush();
+        $this->assertSame(['hand@ikusa.co.jp'], $guests(), '仮のうちは招待しない');
+
+        // 画面の「この月の社員を確定」から（返事を返したあとに自動で動く）
+        $this->actingAsPerson($me)->postJson('/assignments/confirm-month', ['ym' => $p->start_date->format('Y-m')])->assertOk()->assertJson(['confirmed' => 1]);
+        $a->refresh();
+        $this->assertSame(['hand@ikusa.co.jp', 'd1@ikusa.co.jp'], $guests());
+        Http::assertNotSent(fn ($r) => $r->method() === 'PATCH' && isset($r['attendees']) && ! str_contains($r->url(), 'sendUpdates=none'));
+
+        $a->update(['status' => '仮']);
+        $flush();
+        $this->assertSame(['hand@ikusa.co.jp', 'd1@ikusa.co.jp'], $guests(), '仮に戻しただけでは外さない');
+
+        $a->update(['staff_id' => $d2->id, 'status' => '確定']);
+        $flush();
+        $this->assertSame(['hand@ikusa.co.jp', 'd2@ikusa.co.jp'], $guests());
+
+        $a->delete();
+        $flush();
+        $this->assertSame(['hand@ikusa.co.jp'], $guests(), 'Dがいなくなったら、ECSが招待した人だけ外す');
+    }
+
     public function test_スタッフは使えない(): void
     {
         $p = $this->project();

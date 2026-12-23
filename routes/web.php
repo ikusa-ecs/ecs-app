@@ -530,6 +530,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::post('/mypage/sf-inbox/{id}/register', [\App\Http\Controllers\SfInboxController::class, 'registerMine'])->whereNumber('id');
     Route::post('/mypage/sf-inbox/{id}/skip', [\App\Http\Controllers\SfInboxController::class, 'skipMine'])->whereNumber('id');
     Route::post('/mypage/sf-inbox/{id}/seen-lost', [\App\Http\Controllers\SfInboxController::class, 'seenLostMine'])->whereNumber('id');
+    // 登録したあとにSFで変わった内容をECSの案件に反映（押してよい人はコントローラで確かめる・2026-12-23 小沼さん）
+    Route::post('/sf-change/{id}', [\App\Http\Controllers\SfChangeController::class, 'apply'])->whereNumber('id');
     // 見送った商談を本人が取り込み待ちに戻す（本人あてだけ・コントローラで確かめる）。
     Route::post('/mypage/sf-inbox/{id}/reopen', [\App\Http\Controllers\SfInboxController::class, 'reopenMine'])->whereNumber('id');
     // 「✏ 編集」でとっておいた直しを取り消す・選んだ商談をまとめて登録（本人あてだけ・コントローラで確かめる。2026-12-04）。

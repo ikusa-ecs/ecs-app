@@ -46,6 +46,8 @@ class SfInboxItem extends Model
     {
         return [
             'payload' => 'array',
+            'pending_payload' => 'array',   // 登録したあとにSFで変わった中身（2026-12-23・SfChange）
+            'changed_at' => 'datetime',
             // 受信箱の「✏ 編集」で直した内容（2026-12-04）。null＝直しなし。中身の形は App\Support\SfInboxDraft。
             'edits' => 'array',
             'received_at' => 'datetime',

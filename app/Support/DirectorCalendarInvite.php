@@ -58,24 +58,50 @@ final class DirectorCalendarInvite
         return $out;
     }
 
-    /** 案件1件。返す値＝[結果の種類, 名前（メールが無い人のとき）]。 */
-    private static function one(string $token, Project $p): array
+    /**
+     * Dが決まった・替わったあとの自動の招待（CalendarFollow から・2026-12-23 小沼さん）。
+     * 足すのは「確定」のDだけ。仮のDは、招待ずみならそのまま（外すのはDでなくなった人だけ）。
+     */
+    public static function follow(Person $me, Project $p): void
+    {
+        if ($p->is_cancelled || $p->no_assign || ($p->start_date && $p->start_date->format('Y-m-d') < Carbon::today()->format('Y-m-d'))) {
+            return;
+        }
+        $sure = Assignment::where('project_id', $p->id)->whereIn('role', self::ROLES)->where('status', '確定')->exists();
+        $before = ProjectCalendarEvent::where('project_id', $p->id)->get()->contains(fn ($r) => ! empty($r->invited_emails));
+        if ($sure || $before) {   // 招待する人も外す人もいなければ、Googleに聞かない
+            self::one(GoogleCalendarSync::tokenFor($me), $p, true);
+        }
+    }
+
+    /**
+     * 案件1件。返す値＝[結果の種類, 名前（メールが無い人のとき）]。
+     *
+     * @param  bool  $auto  true＝自動（確定のDだけ足す・Dがいなくなったら前の招待を外す）
+     */
+    private static function one(string $token, Project $p, bool $auto = false): array
     {
         $staffIds = Assignment::where('project_id', $p->id)->whereIn('role', self::ROLES)
             ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'キャンセル'))
-            ->pluck('staff_id')->filter()->unique()->values()->all();
+            ->pluck('status', 'staff_id')->all();
+        $sure = array_keys(array_filter($staffIds, fn ($s) => $s === '確定'));
+        $staffIds = array_keys($staffIds);
         $people = Person::whereIn('id', $staffIds)->get()   // ⚠ 名簿に無いID（イベプラの枠など）はここで落ちる
             ->reject(fn (Person $d) => TrialStaff::isTrial($d))->values();   // 🧪お試しスタッフは招待しない（2026-12-17）
-        if ($people->isEmpty()) {
+        if ($people->isEmpty() && ! $auto) {
             return ['noD', ''];
         }
-        $wanted = [];
+        $wanted = [];   // 招待する人
+        $active = [];   // いまDの人（外さない）
         foreach ($people as $d) {
             $mail = mb_strtolower(trim((string) $d->email));
             if ($mail === '' || ! str_contains($mail, '@')) {
                 return ['noEmail', (string) $d->name];
             }
-            $wanted[] = $mail;
+            $active[] = $mail;
+            if (! $auto || in_array($d->id, $sure)) {
+                $wanted[] = $mail;
+            }
         }
         $wanted = array_values(array_unique($wanted));
 
@@ -102,7 +128,7 @@ final class DirectorCalendarInvite
             }
             $now = (array) ($got->json('attendees') ?? []);
             $have = array_map(fn ($a) => mb_strtolower((string) ($a['email'] ?? '')), $now);
-            $remove = array_diff($prev, $wanted);   // ECSが前に招待して、もうDではない人だけ
+            $remove = array_diff($prev, $active);   // ECSが前に招待して、もうDではない人だけ
             $add = array_diff($wanted, $have);
             if ($add || array_intersect($remove, $have)) {
                 $keep = array_values(array_filter($now, fn ($a) => ! in_array(mb_strtolower((string) ($a['email'] ?? '')), $remove, true)));
@@ -115,8 +141,9 @@ final class DirectorCalendarInvite
                 }
                 $changed = true;
             }
-            if ($prev !== $wanted) {
-                $row->update(['invited_emails' => $wanted]);
+            $next = array_values(array_unique(array_merge($wanted, array_intersect($prev, $active))));
+            if ($prev !== $next) {
+                $row->update(['invited_emails' => $next]);
             }
         }
 

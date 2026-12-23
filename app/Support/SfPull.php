@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Cache;
  *  ・まだ受信箱に無い商談は、アサインに関係するフェーズ（NEW_STAGES）のときだけ入れる。
  *    失注などは新しく入れない（アサイン表に出ない案件は要らない）。
  *  ・もう受信箱にある商談は、「取り込み待ち」のあいだだけ中身を新しくする。
- *    登録ずみ・見送りは触らない（登録後の変更を知らせるのは、あとで作る追加機能）。
+ *    見送りは触らない。登録ずみの商談が変わったら、案件は変えずに知らせだけ出す（SfChange・2026-12-23 小沼さん）。
  *
  * ⚠ SFの LastModifiedDate は世界標準時（UTC）。日本時間のまま比べると9時間ずれて取りこぼす。
  */
@@ -151,7 +151,7 @@ final class SfPull
             return $error;
         }
 
-        $result = ['status' => 'ok', 'read' => count($records), 'created' => 0, 'updated' => 0, 'cancelled' => 0, 'message' => $applyNote];
+        $result = ['status' => 'ok', 'read' => count($records), 'created' => 0, 'updated' => 0, 'cancelled' => 0, 'changed' => 0, 'message' => $applyNote];
         foreach ($records as $record) {
             // 1件おかしくても、ほかの商談は入れる
             try {
@@ -167,6 +167,7 @@ final class SfPull
         Cache::forever(self::LAST_OK_KEY, $startedUtc->toIso8601String());
         $result['message'] = "SFから{$result['read']}件読みました（新しく受信箱へ {$result['created']}件・中身を更新 {$result['updated']}件）。"
             .($result['cancelled'] > 0 ? " 失注で案件をキャンセルにした {$result['cancelled']}件。" : '')
+            .($result['changed'] > 0 ? " 登録ずみの案件の更新の知らせ {$result['changed']}件。" : '')
             .($applyNote !== '' ? ' ⚠'.$applyNote : '');
         self::rememberRun($result);
 
@@ -240,7 +241,7 @@ final class SfPull
     /**
      * 商談1件を受信箱へ。
      *
-     * @return 'created'|'updated'|'cancelled'|null  null＝何もしなかった
+     * @return 'created'|'updated'|'cancelled'|'changed'|null  null＝何もしなかった
      */
     public static function store(array $record): ?string
     {
@@ -304,12 +305,25 @@ final class SfPull
             }
             // 担当営業のマイページに知らせとして出す（「確認した」で消える）
             $item->update(['payload' => $payload, 'owner_email' => $email,
+                'pending_payload' => null, 'changed_at' => null,   // 更新の知らせは出さない（キャンセルになったため）
                 'lost_at' => now(), 'lost_note' => $note, 'lost_seen_at' => null]);
 
             return 'cancelled';
         }
 
-        // 人がもう決めたもの（登録ずみ・見送り）は触らない
+        // 登録ずみの商談の変更（ヨミ・時間・人数・申込書など）は、担当営業に知らせる。案件を直すのは人がOKを押したとき（2026-12-23 小沼さん）
+        // ⚠ 失注のままの商談は知らせない。申込情報が読めなかった回は、申込書の値が消えたように見えるので見比べない。
+        if ($item->status === SfInboxItem::REGISTERED) {
+            $apply = strtok(SfOpportunityMap::F_APPLY_START, '.');
+            if (self::isLost($payload) || (! array_key_exists($apply, $payload)
+                && array_key_exists($apply, (array) ($item->pending_payload ?? $item->payload)))) {
+                return null;
+            }
+
+            return SfChange::notice($item, $payload, $email) ? 'changed' : null;
+        }
+
+        // 人がもう決めたもの（見送り）は触らない
         if ($item->status !== SfInboxItem::WAITING) {
             return null;
         }

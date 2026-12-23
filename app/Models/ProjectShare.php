@@ -15,6 +15,14 @@ class ProjectShare extends Model
 
     protected $guarded = [];
 
+    protected static function booted(): void
+    {
+        // 巻き取り先はカレンダーの題名に出るので、変わったら予定も直す（2026-12-23）。
+        // ⚠ まとめて消す処理（->where(...)->delete()）はここを通らない＝その場所で CalendarFollow を呼ぶ。
+        static::saved(fn (ProjectShare $s) => ($s->wasRecentlyCreated || $s->wasChanged()) && \App\Support\CalendarFollow::projectChanged($s->project_id));
+        static::deleted(fn (ProjectShare $s) => \App\Support\CalendarFollow::projectChanged($s->project_id));
+    }
+
     /** 対象案件（おおもと）。 */
     public function project(): BelongsTo
     {

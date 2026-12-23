@@ -630,6 +630,8 @@ class ProjectController extends Controller
             // SFから登録した案件なら、SFの商談の名前とURL（2026-11-20）。それ以外は null＝何も出さない。
             // url はつなぎ先未設定なら null＝ボタンだけ出さない（「…から登録しました」の一文は出す）。
             // ⚠ 複製で開いたとき（新しい案件になる）は出さない。
+            // 登録したあとにSFで変わったときの知らせ（2026-12-23 小沼さん）
+            'sfChanges' => ($editProject && ! $copyFrom) ? array_values(array_filter([\App\Support\SfChange::forProject($editProject['id'] ?? null, Auth::user())])) : [],
             'sfOpportunity' => ($editProject && ! $copyFrom) ? \App\Support\SfOpportunityLink::forProjectInfo($editProject['id'] ?? null) : null,
             // ドライブのフォルダ（2026-12-04 小沼さん・正本＝App\Support\ProjectDriveFolder）。編集で開いたときだけ。
             //  url＝もう作ってある（連日イベントは根っこの案件のフォルダ）→「開く」だけ出す／canCreate＝押した人がドライブを許可ずみ。
@@ -1078,6 +1080,9 @@ class ProjectController extends Controller
 
         // 他の拠点にお願いする（ヘルプ／巻き取り）。2026-08-28 baba要望。
         $shared = $this->saveShare($id, $attributes['office'] ?? null, $request);
+        if ($editing && $shared !== '') {
+            \App\Support\CalendarFollow::projectChanged($id);   // お願いを外したときも予定の題名を直す
+        }
         // 連日イベントで作った日にも同じ印を付ける。これまでは保存した1日だけで、相手の拠点に2日目から出なかった（2026-12-21 見直しで発見）。
         foreach ($seriesCreated as $day) {
             $this->saveShare((string) $day->id, $attributes['office'] ?? null, $request);

@@ -100,6 +100,9 @@ class Project extends Model
         // アサイン状況が「確定」になったら、Dのうちマイページの通知をオンにした人へ知らせる（2026-12-22 小沼さん）。中身は AssignConfirmNotice。
         static::saved(fn (Project $project) => \App\Support\AssignConfirmNotice::onSaved($project));
 
+        // 登録ずみのイベントカレンダーの予定も自動で直す（2026-12-23 小沼さん）。送るのは画面に返事を返したあと。中身は CalendarFollow。
+        static::updated(fn (Project $project) => \App\Support\CalendarFollow::projectChanged($project->id));
+
         // Googleカレンダーの「直す必要がある」印（2026-08-27）。中身は CalendarSyncQueue に置く。
         // ⚠ ここで Google へは送らない。送るのは別のタイミング。
         //   通信が遅い・失敗したときに案件の保存そのものが止まらないようにするため。

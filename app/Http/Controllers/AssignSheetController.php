@@ -682,6 +682,7 @@ class AssignSheetController extends Controller
         ProjectShare::where('project_id', $data['project_id'])
             ->where('office', $office)
             ->delete();
+        \App\Support\CalendarFollow::projectChanged($data['project_id']);
 
         return back()->with('status', '自拠点へのコピーを解除しました。');
     }

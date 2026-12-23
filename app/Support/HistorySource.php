@@ -64,6 +64,7 @@ final class HistorySource
 
     /** 保存の送り先（* は何でも）。上から順に見る。 */
     private const PARTS = [
+        'sf-change/*' => 'Salesforceの更新を反映',
         'project-form' => '案件の保存',
         'project-form/paste' => 'アサイン表から貼り付け',
         'projects/catering' => 'ケータリング',

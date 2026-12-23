@@ -72,6 +72,8 @@ class MyPageController extends Controller
                 'item' => $item,
                 'name' => (string) (SfOpportunityMap::get($item->payload ?? [], SfOpportunityMap::F_NAME) ?? '（商談名なし）'),
             ])->all() : [],
+            // 登録したあとにSFで変わった商談の知らせ（2026-12-23 小沼さん）。OKで案件に反映。
+            'sfChanges' => \App\Support\SfChange::listFor($me),
             // 本人が見送った商談（マイページから戻せるように・2026-11-20 小沼さん）。
             'sfSkipped' => $me ? SfInboxOwner::skippedFor($me)->map(fn ($item) => [
                 'item' => $item,

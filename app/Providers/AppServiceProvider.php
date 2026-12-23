@@ -16,6 +16,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // 案件を保存したらアサイン表を書き直してもらう係。1回の操作（リクエスト）につき1つ＝同じ案件はまとめて1回送る。
         $this->app->singleton(\App\Support\SheetWriteBack::class);
+        // 案件の保存・Dの確定をカレンダーに反映する係（同じ理由で1回の操作につき1つ・2026-12-23）。
+        $this->app->singleton(\App\Support\CalendarFollow::class);
     }
 
     /**

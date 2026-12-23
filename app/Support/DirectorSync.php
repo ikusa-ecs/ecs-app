@@ -172,6 +172,7 @@ class DirectorSync
         if ($projectId === '') {
             return;
         }
+        CalendarFollow::directorChanged($projectId);   // Dが確定したらカレンダーに招待（2026-12-23）
         $first = self::$pendingMirror === [];
         self::$pendingMirror[$projectId] = true;
         if ($first) {

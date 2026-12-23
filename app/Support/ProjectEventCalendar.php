@@ -281,6 +281,8 @@ final class ProjectEventCalendar
             ]);
         });
 
+        CalendarFollow::directorChanged($project->id);
+
         return count($all);
     }
 
@@ -517,9 +519,10 @@ final class ProjectEventCalendar
      * @param  bool  $decided  はじめての登録で、つなぐ予定を本人が選び終えたか（false＝見つかったら聞き返す）
      * @param  array<string, string>  $links  kind => つなぐ予定のID（空＝新しく作る）
      * @param  bool  $confirmed  手で作った予定をはじめて上書きする確認に「OK」したか（false＝何も書かずに confirm を返す）
+     * @param  bool  $recreate  Google側で消されていた予定を作り直すか（保存のあとの自動＝false。わざと消した予定を勝手に戻さない）
      * @return array<string, mixed>
      */
-    public static function register(Person $me, Project $project, bool $decided = false, array $links = [], bool $confirmed = false): array
+    public static function register(Person $me, Project $project, bool $decided = false, array $links = [], bool $confirmed = false, bool $recreate = true): array
     {
         $plan = self::plan($project);
         if (! $plan['ok']) {
@@ -620,6 +623,12 @@ final class ProjectEventCalendar
 
                     continue;
                 }
+                if (! $recreate) {
+                    $count['failed']++;
+                    $errors[] = (self::KIND_LABELS[$kind] ?? $kind).'：予定がカレンダーから消されています';
+
+                    continue;
+                }
                 // Google側で消されていた → 作り直す
             }
 
@@ -651,6 +660,9 @@ final class ProjectEventCalendar
         }
 
         $state = self::state($project->fresh() ?? $project);
+        if ($count['created'] + $count['linked'] > 0) {
+            CalendarFollow::directorChanged($project->id);   // もう確定しているDを、できた予定に招待する
+        }
 
         return ['ok' => true, 'ask' => false] + $count + [
             'errors' => array_values(array_unique($errors)),
@@ -1026,6 +1038,7 @@ final class ProjectEventCalendar
                         'registered_by' => $me->id, 'registered_at' => $now,
                     ]);
                 }
+                CalendarFollow::directorChanged($p->id);
                 $out['linked'][] = $name;
             } catch (\Throwable $e) {
                 // 1件で失敗しても、ほかの案件は続ける。

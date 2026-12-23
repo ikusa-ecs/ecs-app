@@ -311,6 +311,7 @@
   </ul>
 </div>
 @endif
+@include('partials.sf_changes', ['sfcFrom' => 'form', 'sfcBackId' => $editProject['id'] ?? null])
 <form id="projForm" method="POST" action="/project-form">
 @csrf
 @if (!empty($returnTo))
