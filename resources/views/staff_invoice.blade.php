@@ -696,14 +696,34 @@
       form.addEventListener('submit', function (ev) {
         if (busy) return;
         var file = input.files && input.files[0];
-        if (!file || file.size <= LIMIT || typeof DataTransfer === 'undefined') return;
+        if (!file || file.size <= LIMIT) return;
         ev.preventDefault();
         busy = true;
         var btn = form.querySelector('button[type="submit"]');
         if (btn) { btn.disabled = true; btn.textContent = '写真を小さくしています…'; }
         var url = URL.createObjectURL(file);
         var img = new Image();
-        var done = function () { URL.revokeObjectURL(url); form.submit(); };
+        // 縮めても上限（本番nginx 約1MB）を超えるなら、送らずに本人へ案内し、ECS連絡の部屋へ知らせる。
+        // ⚠ 送ると nginx が 413 で断り、ECSには届かない＝見張り（ErrorWatch）も気づけないため（2026-12-23 小沼さん）。
+        var SERVER_MAX = 950 * 1024;
+        var done = function () {
+          URL.revokeObjectURL(url);
+          var f = input.files[0];
+          if (f && f.size > SERVER_MAX) {
+            busy = false;
+            if (btn) { btn.disabled = false; btn.textContent = '＋ 立替を足す'; }
+            alert('写真が大きすぎて送れませんでした（' + (f.size / 1048576).toFixed(1) + 'MB）。\nレシートを写した写真をスクショ（画面の撮影）して、そのスクショを選び直してください。\n担当にも自動で知らせました。');
+            try {
+              var tk = form.querySelector('input[name="_token"]');
+              fetch('/client-error', { method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': tk ? tk.value : '' },
+                body: JSON.stringify({ message: '立替の写真が大きすぎて送れなかった（縮めたあと ' + Math.round(f.size / 1024) + 'KB・元 ' + Math.round(file.size / 1024) + 'KB・' + (file.type || '形式不明') + '）',
+                  source: 'staff_invoice 立替の写真', url: location.href }) });
+            } catch (e) { console.error(e); }
+            return;
+          }
+          form.submit();
+        };
         img.onload = function () {
           // 上限より小さくなるまで、だんだん小さく・粗くする（レシートの文字が読める程度まで）。
           var steps = [[2000, 0.8], [1600, 0.7], [1200, 0.6]];
@@ -716,7 +736,7 @@
               c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
               c.toBlob(function (blob) {
                 if (blob && blob.size > LIMIT && i + 1 < steps.length) { tryStep(i + 1); return; }
-                if (blob && blob.size < file.size) {
+                if (blob && blob.size < file.size && typeof DataTransfer !== 'undefined') {   // 古いブラウザは入れ替えられない→done で大きさを見る
                   var dt = new DataTransfer();
                   dt.items.add(new File([blob], (file.name.replace(/\.[^.]+$/, '') || 'receipt') + '.jpg', { type: 'image/jpeg' }));
                   input.files = dt.files;
