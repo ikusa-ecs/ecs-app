@@ -234,6 +234,38 @@ class SfChangeTest extends TestCase
         $this->assertSame(['yomi'], array_keys($this->rows()));
     }
 
+    public function test_失注から同じヨミで戻り_実施に戻したあとの失注でも_キャンセルになる(): void
+    {
+        $p = $this->registered();
+        $this->pull(['StageName' => '失注']);
+        $this->assertTrue((bool) $p->fresh()->is_cancelled);
+        $this->pull();                                                  // 前と同じBヨミで復活＝知らせる違いは無い
+        $this->assertNull($this->item()->changed_at);
+        $this->assertTrue((bool) $p->fresh()->is_cancelled);            // 実施に戻すのは人
+        $p->fresh()->update(['is_cancelled' => false]);
+        $this->pull();
+        $this->assertFalse((bool) $p->fresh()->is_cancelled);
+        $this->pull(['StageName' => '失注']);
+        $this->assertTrue((bool) $p->fresh()->is_cancelled);
+    }
+
+    public function test_復活の知らせにOKを押さないうちの失注でも_キャンセルになる(): void
+    {
+        $p = $this->registered();
+        $this->pull(['StageName' => '失注']);
+        $this->pull(['StageName' => 'Aヨミ', 'ninzu__c' => 100]);
+        $this->assertNotNull($this->item()->changed_at);
+        $p->fresh()->update(['is_cancelled' => false]);
+        $this->pull(['StageName' => '失注', 'ninzu__c' => 100]);
+        $this->assertTrue((bool) $p->fresh()->is_cancelled);
+        $this->assertNull($this->item()->changed_at);
+        $p->fresh()->update(['is_cancelled' => false]);
+        $this->pull(['StageName' => '失注', 'ninzu__c' => 100]);        // 失注のまま読み直しただけなら戻さない
+        $this->assertFalse((bool) $p->fresh()->is_cancelled);
+        $this->pull(['StageName' => 'Aヨミ', 'ninzu__c' => 100]);
+        $this->assertSame(['yomi', 'guest_count'], array_keys($this->rows()));
+    }
+
     public function test_会場住所が短くなるだけなら今のままを選んでおく(): void
     {
         $long = ['kaijoanken__r' => ['kaijojusho__c' => 'テスト会館 東京都千代田区1-1 3F']];

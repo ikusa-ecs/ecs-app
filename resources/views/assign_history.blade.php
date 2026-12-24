@@ -108,7 +108,7 @@
     @endif
   </form>
   <span class="spacer"></span>
-  <span class="count">{{ count($clients) }} 社を表示</span>
+  <span class="count">@if ($lastPage > 1)全{{ $total }}社のうち {{ $firstNo }}〜{{ $firstNo + count($clients) - 1 }}社目（案件の多い順）@else{{ $total }} 社を表示@endif</span>
 </div>
 
 @if (count($clients) === 0)
@@ -163,6 +163,13 @@
       </div>
     </div>
   @endforeach
+  @if ($lastPage > 1)
+    <div class="hist-controls" style="justify-content:center;">
+      @if ($page > 1)<a class="btn" href="/assign-history?page={{ $page - 1 }}">‹ 前の50社</a>@endif
+      <span class="count">{{ $page }} / {{ $lastPage }} ページ</span>
+      @if ($page < $lastPage)<a class="btn" href="/assign-history?page={{ $page + 1 }}">次の50社 ›</a>@endif
+    </div>
+  @endif
 @endif
 
 @endsection

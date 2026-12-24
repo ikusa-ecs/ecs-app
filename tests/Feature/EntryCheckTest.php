@@ -150,4 +150,26 @@ class EntryCheckTest extends TestCase
         // 入口＝CSV一括取込のハブにカードがある（URL直打ちでしか行けなかった・2026-10-02 baba）
         $this->actingAsPerson($manager)->get('/imports')->assertOk()->assertSee('href="/entry-check"', false);
     }
+
+    public function test_エントリーが増えても_DBを読む回数は増えない(): void
+    {
+        PersonFactory::new()->staff()->create(['id' => 'S-1', 'name' => '人']);
+        $count = function (): int {
+            $n = 0;
+            \DB::listen(function () use (&$n) { $n++; });
+            EntryCheck::rows(Carbon::parse('2026-09-01'));
+
+            return $n;
+        };
+        $this->project('P-1', '2026-11-08', '運動会1');
+        $this->entry('S-1', 'P-1', '2026-09-20 10:00');
+        $this->entry('S-1', 'P-GONE1', '2026-09-20 10:00');
+        $first = $count();
+        for ($i = 2; $i <= 12; $i++) {
+            $this->project('P-'.$i, '2026-11-08', '運動会'.$i);
+            $this->entry('S-1', 'P-'.$i, '2026-09-20 10:00');
+            $this->entry('S-1', 'P-GONE'.$i, '2026-09-20 10:00');
+        }
+        $this->assertSame($first, $count());
+    }
 }

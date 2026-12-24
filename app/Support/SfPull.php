@@ -294,7 +294,8 @@ final class SfPull
 
         // 登録ずみの商談がSFで失注に「変わった」ら、その案件をキャンセルにする（2026-12-14 小沼さん）
         // ⚠ 前から失注だったもの（夜の全件読みでまた読んだだけ）は何もしない＝人がキャンセルを外したのを戻さない
-        if ($item->status === SfInboxItem::REGISTERED && self::isLost($payload) && ! self::isLost((array) $item->payload)) {
+        if ($item->status === SfInboxItem::REGISTERED && self::isLost($payload)
+            && ! self::isLost((array) ($item->pending_payload ?? $item->payload))) {   // 復活の知らせが未確認のうちの失注も「変わった」に数える（2026-12-24）
             $note = '';
             if ($item->project_id) {
                 $r = SfLostCancel::run((string) $item->project_id);

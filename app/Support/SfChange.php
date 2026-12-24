@@ -62,7 +62,10 @@ final class SfChange
         $view = $item->payload == $payload ? null : self::view($item);
         if ($view === null) {
             // 見せる違いが無い（関係ない項目だけ・SFで元に戻した）
-            if ($item->getOriginal('pending_payload') !== null) {
+            if (SfPull::isLost((array) $item->payload) && ! SfPull::isLost($payload)) {
+                // 失注から前と同じ中身で戻った。控えを失注のままにすると、次の失注でキャンセルにならない（2026-12-24 小沼さん）
+                $item->update(['payload' => $payload, 'pending_payload' => null, 'changed_at' => null]);
+            } elseif ($item->getOriginal('pending_payload') !== null) {
                 $item->update(['pending_payload' => null, 'changed_at' => null]);
             }
 

@@ -42,14 +42,32 @@ class EntryCheck
         }
 
         $projectIds = $apps->pluck('project_id')->unique()->values()->all();
-        $projects = Project::whereIn('id', $projectIds)->get()->keyBy(fn ($p) => (string) $p->id);
+        $projects = Project::whereIn('id', $projectIds)
+            ->get(['id', 'project_name', 'client', 'start_date'])->keyBy(fn ($p) => (string) $p->id);
         $names = Person::whereIn('id', $apps->pluck('staff_id')->unique()->all())->pluck('name', 'id');
 
         $histories = ProjectHistory::whereIn('project_id', $projectIds)
             ->where('created_at', '>=', $since)
+            ->where('action', 'updated')->whereIn('field', self::FIELDS)
             ->orderBy('id')
             ->get()
             ->groupBy('project_id');
+
+        // ⚠ エントリー1件ごとにDBを読まない。必要なものは先にまとめて読む（本番で45秒たっても開かなかった・2026-12-24）。
+        // 消えた案件の最後の名前（履歴から）
+        $goneIds = array_values(array_filter($projectIds, fn ($id) => ! $projects->has((string) $id)));
+        $goneNames = $goneIds === [] ? collect() : ProjectHistory::whereIn('id',
+            ProjectHistory::whereIn('project_id', $goneIds)->selectRaw('max(id)')->groupBy('project_id')
+        )->pluck('project_name', 'project_id');
+        // この期間にできた案件を、開催日ごとに
+        $newByDate = Project::whereNotNull('start_date')->where('created_at', '>=', $since)->orderBy('id')
+            ->get(['id', 'project_name', 'client', 'start_date', 'created_at'])
+            ->groupBy(fn ($o) => $o->start_date->format('Y-m-d'));
+        // だれがどの案件にエントリーしているか
+        $entered = [];
+        foreach ($apps as $a) {
+            $entered[$a->staff_id.'|'.$a->project_id] = true;
+        }
 
         $changed = [];
         $missing = [];
@@ -68,8 +86,7 @@ class EntryCheck
 
             if (! $p) {
                 // 消えた案件。最後の名前は履歴から拾う（消した記録が残っていれば）。
-                $last = ProjectHistory::where('project_id', $pid)->orderByDesc('id')->first();
-                $missing[] = $base + ['project_name' => $last?->project_name ?? '（記録なし）'];
+                $missing[] = $base + ['project_name' => $goneNames[$pid] ?? '（記録なし）'];
 
                 continue;
             }
@@ -83,9 +100,6 @@ class EntryCheck
             // ① エントリーしたあとに書き換わった項目
             $diffs = [];
             foreach ($histories->get($pid, collect()) as $h) {
-                if ($h->action !== 'updated' || ! in_array($h->field, self::FIELDS, true)) {
-                    continue;
-                }
                 if ($at && $h->created_at && $h->created_at->lessThanOrEqualTo($at)) {
                     continue;   // エントリーより前の変更＝本人は変わったあとを見て押している
                 }
@@ -108,17 +122,13 @@ class EntryCheck
 
             // ③ 同じ日に、あとから別IDでできた同じ案件
             if ($p->start_date) {
-                $later = Project::query()
-                    ->where('id', '!=', $pid)
-                    ->whereDate('start_date', $p->start_date->format('Y-m-d'))
-                    ->where('created_at', '>=', $since)
-                    ->when($at, fn ($q) => $q->where('created_at', '>', $at))
-                    ->get()
-                    ->filter(fn ($o) => self::same($o->project_name, $p->project_name)
-                        || ($p->client && self::same($o->client, $p->client)));
+                $later = $newByDate->get($p->start_date->format('Y-m-d'), collect())
+                    ->filter(fn ($o) => (string) $o->id !== $pid
+                        && (! $at || $o->created_at->greaterThan($at))
+                        && (self::same($o->project_name, $p->project_name)
+                            || ($p->client && self::same($o->client, $p->client))));
                 foreach ($later as $o) {
-                    $already = $apps->first(fn ($x) => $x->staff_id === $a->staff_id && (string) $x->project_id === (string) $o->id);
-                    if ($already) {
+                    if (isset($entered[$a->staff_id.'|'.$o->id])) {
                         continue;   // 新しい方にもエントリーしている＝本人は気づいている
                     }
                     $twins[] = $base + [

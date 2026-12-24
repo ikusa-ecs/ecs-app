@@ -31,17 +31,49 @@ class AssignHistoryController extends Controller
     /** クライアント名が空のときにまとめる見出し。 */
     private const NO_CLIENT_LABEL = '（クライアント未設定）';
 
+    /** 1ページに出すお客様の数。 */
+    private const PER_PAGE = 50;
+
     public function index(Request $request)
     {
-        // アサイン（キャンセルは数えない）をまとめて引く。キャンセルになった案件も出さない（行われていない・2026-10-21）。
-        $assignments = Assignment::where('status', '!=', 'キャンセル')->onLiveProject()
-            ->get(['project_id', 'staff_id', 'role', 'status']);
+        // ⚠ 先に「どのお客様に案件が何件あるか」だけを軽く数え、くわしい中身は画面に出す社の分だけ読む。
+        //    全部を一度に読むと、過去のアサイン表を取り込んだ本番ではメモリが足りず500になる（2026-12-24）。
+        $live = fn () => Assignment::where('status', '!=', 'キャンセル')->onLiveProject();
+        $all = Project::whereIn('id', $live()->select('project_id'))->toBase()->get(['id', 'client'])
+            ->groupBy(fn ($p) => trim((string) $p->client))
+            ->map(fn ($rows) => $rows->pluck('id')->all());
 
-        // アサインに登場する案件・人を、一括で引いておく（N+1を避ける）。
-        $projectIds = $assignments->pluck('project_id')->unique()->filter()->all();
-        $projects = empty($projectIds)
-            ? collect()
-            : Project::whereIn('id', $projectIds)->get()->keyBy('id');
+        // クライアント名の一覧（絞り込みプルダウン用）。空クライアントがあれば末尾に置く。
+        $clientNames = $all->keys()
+            ->map(fn ($c) => (string) $c)
+            ->sortBy(fn ($c) => $c === '' ? "\u{ffff}" : $c, SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->map(fn ($c) => [
+                'value' => $c === '' ? self::NO_CLIENT_LABEL : $c,
+                'label' => $c === '' ? self::NO_CLIENT_LABEL : $c,
+            ]);
+
+        // ?client=名前 が来たら、そのクライアントだけに絞る。
+        // 「（クライアント未設定）」が来たら空クライアントだけ。
+        $filter = trim((string) $request->query('client', ''));
+        if ($filter !== '') {
+            $key = ($filter === self::NO_CLIENT_LABEL) ? '' : $filter;
+            $all = $all->filter(fn ($ids, $client) => (string) $client === $key);
+        }
+
+        // 案件数の多いクライアントを上に。空クライアントは末尾へ。1ページに出すのは PER_PAGE 社まで。
+        $total = $all->count();
+        $lastPage = max(1, (int) ceil($total / self::PER_PAGE));
+        $page = min($lastPage, max(1, (int) $request->query('page', 1)));
+        //（同じ件数なら会社名順＝ページをまたいで抜けたり重なったりしないように）
+        $byClient = $all->sortKeys(SORT_STRING)
+            ->sortBy(fn ($ids, $client) => (string) $client === '' ? PHP_INT_MAX : -count($ids))
+            ->slice(($page - 1) * self::PER_PAGE, self::PER_PAGE, true);
+
+        $projectIds = $byClient->flatten()->all();
+        $projects = Project::whereIn('id', $projectIds)
+            ->get(['id', 'project_name', 'client', 'start_date', 'content_ids', 'content_names'])->keyBy('id');
+        $assignments = $live()->whereIn('project_id', $projectIds)->get(['project_id', 'staff_id', 'role', 'status']);
 
         // スタッフ名は people から id=>name で一括取得してマップする。
         $people = Person::whereIn('id', $assignments->pluck('staff_id')->unique()->filter()->all())
@@ -56,36 +88,6 @@ class AssignHistoryController extends Controller
 
         // 案件ごとに「メンバー行」を組み立てる（氏名＋役割ラベル）。
         $membersByProject = $assignments->groupBy('project_id');
-
-        // 案件ID → クライアント名（空は '' に揃える）。
-        // アサインのある案件だけを対象にする（＝アサイン履歴なので）。
-        $clientOf = [];
-        foreach ($projectIds as $pid) {
-            $p = $projects->get($pid);
-            $clientOf[$pid] = $p ? trim((string) $p->client) : '';
-        }
-
-        // クライアント（client 文字列）ごとに案件をまとめる。
-        $byClient = collect($projectIds)
-            ->filter(fn ($pid) => $projects->has($pid))
-            ->groupBy(fn ($pid) => $clientOf[$pid]);
-
-        // ?client=名前 が来たら、そのクライアントだけに絞る。
-        // 「（クライアント未設定）」が来たら空クライアントだけ。
-        $filter = trim((string) $request->query('client', ''));
-        if ($filter !== '') {
-            $key = ($filter === self::NO_CLIENT_LABEL) ? '' : $filter;
-            $byClient = $byClient->filter(fn ($ids, $client) => (string) $client === $key);
-        }
-
-        // クライアント名の一覧（絞り込みプルダウン用）。空クライアントがあれば末尾に置く。
-        $clientNames = $byClient->keys()
-            ->sortBy(fn ($c) => $c === '' ? "\u{ffff}" : $c, SORT_NATURAL | SORT_FLAG_CASE)
-            ->values()
-            ->map(fn ($c) => [
-                'value' => $c === '' ? self::NO_CLIENT_LABEL : $c,
-                'label' => $c === '' ? self::NO_CLIENT_LABEL : $c,
-            ]);
 
         // 表示用のクライアント別データを作る。
         $clients = $byClient
@@ -148,20 +150,21 @@ class AssignHistoryController extends Controller
                     ->all();
 
                 return [
-                    'label'    => $client === '' ? self::NO_CLIENT_LABEL : $client,
+                    'label'    => (string) $client === '' ? self::NO_CLIENT_LABEL : (string) $client,
                     'regulars' => $regulars,
                     'projects' => $projectRows,
                 ];
             })
-            // 案件数の多いクライアントを上に。空クライアントは末尾へ。
-            ->sortBy(fn ($c) => $c['label'] === self::NO_CLIENT_LABEL ? 1 : 0)
-            ->sortByDesc(fn ($c) => count($c['projects']))
             ->values();
 
         return view('assign_history', [
             'clients'      => $clients,
             'clientNames'  => $clientNames,
             'selectedClient' => $filter,
+            'total'        => $total,
+            'page'         => $page,
+            'lastPage'     => $lastPage,
+            'firstNo'      => ($page - 1) * self::PER_PAGE + 1,
         ]);
     }
 
