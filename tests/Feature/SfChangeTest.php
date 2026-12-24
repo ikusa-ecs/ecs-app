@@ -172,6 +172,51 @@ class SfChangeTest extends TestCase
         $this->assertSame('2027-02-10', $p->fresh()->start_date->format('Y-m-d'));
     }
 
+    public function test_コンテンツ未定で登録しても_決まったら案件名も変わる(): void
+    {
+        \App\Models\Content::create(['id' => 'CT-901', 'content_name' => 'テスト謎']);
+        \App\Models\SfProduct::create(['sf_product_id' => '01tAAAAAAAAAAAAAA1', 'name' => 'テスト謎', 'handling' => 'content', 'content_id' => 'CT-901']);
+        $p = $this->registered();
+        $this->assertSame('（コンテンツ未定）', $p->project_name);
+        $line = ['Product2Id' => '01tAAAAAAAAAAAAAA1', 'PricebookEntry' => ['Product2' => ['Id' => '01tAAAAAAAAAAAAAA1', 'Name' => 'テスト謎']]];
+        $this->pull(['OpportunityLineItems' => ['records' => [$line]]]);
+        SfChange::apply($this->item(), $this->sales(), ['content_names' => 'opp'], SfChange::view($this->item())['token']);
+        $this->assertSame(['テスト謎', ['テスト謎']], [$p->fresh()->project_name, $p->fresh()->content_names]);
+    }
+
+    public function test_設営日つきは_日程を確かめる知らせも出す(): void
+    {
+        $p = $this->registered();
+        $d = Project::create(['id' => 'P-2027-9001', 'project_name' => '設営', 'start_date' => '2027-02-09', 'date_type' => '前日設営', 'parent_project_id' => $p->id, 'office' => '東京']);
+        $this->pull(['ninzu__c' => 100]);
+        $this->assertSame([], SfChange::view($this->item())['notes']);   // 開催日が変わらなければ出さない
+        $this->pull(['kaisaibi__c' => '2027-03-05']);
+        $v = SfChange::view($this->item());
+        $this->assertStringContainsString('前日設営（2/9）', implode('', $v['notes']));
+        $r = SfChange::apply($this->item(), $this->sales(), ['start_date' => 'opp'], $v['token']);
+        $this->assertStringContainsString('前日設営（2/9）', $r['message']);
+        $this->assertSame(['2027-03-05', '2027-02-09'], [$p->fresh()->start_date->format('Y-m-d'), $d->fresh()->start_date->format('Y-m-d')]);
+    }
+
+    public function test_失注から戻ったヨミは_人が直した扱いにしない(): void
+    {
+        $this->registered();
+        $this->pull(['StageName' => '失注']);
+        $this->pull(['StageName' => 'Aヨミ']);
+        $this->assertSame([false, 'opp'], [$this->rows()['yomi']['touched'], $this->rows()['yomi']['default']]);
+    }
+
+    public function test_会場住所が短くなるだけなら今のままを選んでおく(): void
+    {
+        $long = ['kaijoanken__r' => ['kaijojusho__c' => 'テスト会館 東京都千代田区1-1 3F']];
+        $this->registered($long);
+        $this->pull(['kaijoanken__r' => ['kaijojusho__c' => 'テスト会館']]);
+        $this->assertSame([true, 'keep'], [$this->rows()['location']['shorter'], $this->rows()['location']['default']]);
+        $this->actingAsPerson($this->sales())->get('/mypage')->assertOk()->assertSee('今のほうがくわしい住所です');
+        $this->pull(['kaijoanken__r' => ['kaijojusho__c' => '別の会館 大阪市北区2-2']]);
+        $this->assertSame([false, 'opp'], [$this->rows()['location']['shorter'], $this->rows()['location']['default']]);
+    }
+
     public function test_押せる人(): void
     {
         $this->registered();

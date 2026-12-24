@@ -141,7 +141,7 @@ final class SfChange
         if ($project->start_date && max($project->start_date->format('Y-m-d'), $newDate) < Carbon::today()->format('Y-m-d')) {
             return null;   // もう終わった案件
         }
-        [$rows, $notes] = self::rows($project, self::values($base), self::values($new));
+        [$rows, $notes] = self::rows($project, self::values($base), self::values($new), SfPull::isLost($base));
         $rev = self::revenueRow($project, $base, $new);
         if ($rev) {
             $rows[] = $rev;
@@ -219,9 +219,12 @@ final class SfChange
             $days->each(fn (Project $d) => $d->isDirty() && $d->save());
             $fresh->update(['payload' => $fresh->pending_payload, 'pending_payload' => null, 'changed_at' => null]);
 
+            $sub = $project->wasChanged('start_date') ? self::subDays($project) : '';
+
             return ['ok' => true, 'project' => $project, 'message' => $done === []
                 ? 'ECSの案件は変えずに、確認ずみにしました。'
-                : 'Salesforceの更新をECSの案件に反映しました（'.implode('・', $done).'）。'];
+                : 'Salesforceの更新をECSの案件に反映しました（'.implode('・', $done).'）。'
+                    .($sub !== '' ? ' '.$sub.'の日程は動かしていません。案件の編集画面で確かめてください。' : '')];
         });
         if ($res['ok'] && $contentsChanged) {
             // 編集画面でコンテンツを変えたときと同じ（フォルダを今のコンテンツの場所へ）。失敗しても反映は済んでいる。
@@ -250,7 +253,7 @@ final class SfChange
     }
 
     /** @return array{0: list<array>, 1: list<string>} 行・知らせだけの文 */
-    private static function rows(Project $project, array $base, array $new): array
+    private static function rows(Project $project, array $base, array $new, bool $fromLost = false): array
     {
         $rows = [];
         $notes = [];
@@ -286,7 +289,15 @@ final class SfChange
 
                 continue;
             }
+            if ($f === 'start_date' && ($sub = self::subDays($project)) !== '') {
+                $notes[] = $sub.'の日程は、開催日を変えても動きません。案件の編集画面で確かめてください。';
+            }
             $touched = $now !== '' && ! in_array($now, $was, true);   // ECSで人が直した
+            if ($f === 'yomi' && $fromLost) {
+                $touched = false;   // 失注のあいだはSFのヨミが無いので、人が直したように見えるだけ
+            }
+            // 会場住所が今より短くなるだけのときは「今のまま」から（番地や階が消えないように・2026-12-24 小沼さん）
+            $shorter = $f === 'location' && self::isPartOf($options[$pick]['text'], $now);
             if ($f === 'note' && $touched) {
                 // 備考は、ECSで書き足した内容を消さないよう、下に足す
                 foreach ($options as $k => $o) {
@@ -295,7 +306,8 @@ final class SfChange
                 }
             }
             $rows[] = ['field' => $f, 'label' => $f === 'content_names' ? 'コンテンツ' : ProjectFieldLabels::label($f),
-                'now' => $now, 'touched' => $touched, 'options' => $options, 'default' => $touched ? self::KEEP : $pick];
+                'now' => $now, 'touched' => $touched, 'options' => $options, 'shorter' => $shorter,
+                'default' => $touched || $shorter ? self::KEEP : $pick];
         }
 
         return [$rows, $notes];
@@ -323,8 +335,8 @@ final class SfChange
     private static function put(Project $p, string $field, mixed $value, array $opp): void
     {
         if ($field === 'content_names') {
-            // 案件名を人が付け直していなければ、案件名もコンテンツに合わせる（登録のときと同じ）
-            if (trim((string) $p->project_name) === implode('・', (array) $p->content_names)) {
+            // 案件名を人が付け直していなければ、案件名もコンテンツに合わせる（登録のときと同じ。未定で登録した案件もここで名前が付く）
+            if (in_array(trim((string) $p->project_name), ['', '（コンテンツ未定）', implode('・', (array) $p->content_names)], true)) {
                 $p->project_name = $opp['project_name'];
             }
             $p->content_ids = $opp['content_ids'];
@@ -342,6 +354,22 @@ final class SfChange
     private static function hasOtherDays(Project $p): bool
     {
         return $p->parent_project_id || Project::where('parent_project_id', $p->id)->where('date_type', '本番')->exists();
+    }
+
+    /** 一緒に登録した設営日・リハ日など（本番でない日）。例「前日設営（2/9）・リハ（2/8）」。無ければ ''。 */
+    private static function subDays(Project $p): string
+    {
+        return Project::where('parent_project_id', $p->id)->whereNotNull('date_type')->whereNotIn('date_type', ['本番', ''])
+            ->orderBy('start_date')->get()
+            ->map(fn (Project $d) => $d->date_type.'（'.($d->start_date ? $d->start_date->format('n/j') : '日付未定').'）')->implode('・');
+    }
+
+    /** $short が $long の一部か（空白のちがいは気にしない）。 */
+    private static function isPartOf(string $short, string $long): bool
+    {
+        [$s, $l] = [preg_replace('/\s+/u', '', $short), preg_replace('/\s+/u', '', $long)];
+
+        return $s !== '' && $s !== $l && str_contains($l, $s);
     }
 
     /** 見比べる・画面に出す文字（空は ''）。 */

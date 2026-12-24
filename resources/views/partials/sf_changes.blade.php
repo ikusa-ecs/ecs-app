@@ -40,7 +40,7 @@
                   <label><input type="radio" name="pick[{{ $r['field'] }}]" value="{{ $k }}" {{ $r['default'] === $k ? 'checked' : '' }}> <span class="sfc-new">{{ $o['text'] }}</span> <span class="sfc-sub">（{{ $o['from'] }}）</span></label>
                 @endforeach
                 <label><input type="radio" name="pick[{{ $r['field'] }}]" value="keep" {{ $r['default'] === 'keep' ? 'checked' : '' }}> 今のまま：{{ $r['now'] !== '' ? $r['now'] : '（空）' }}
-                  @if ($r['touched'])<span class="sfc-hand">✏ ECSで直してある項目です</span>@endif</label>
+                  @if ($r['touched'])<span class="sfc-hand">✏ ECSで直してある項目です</span>@elseif ($r['shorter'] ?? false)<span class="sfc-hand">📍 今のほうがくわしい住所です</span>@endif</label>
               </td>
             </tr>
           @endforeach
