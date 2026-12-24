@@ -206,6 +206,34 @@ class SfChangeTest extends TestCase
         $this->assertSame([false, 'opp'], [$this->rows()['yomi']['touched'], $this->rows()['yomi']['default']]);
     }
 
+    public function test_失注の前にOKを押していなかった変更は_戻ったときの知らせに出る(): void
+    {
+        $p = $this->registered();
+        $this->pull(['ninzu__c' => 100]);                              // 知らせが出たが、押さないまま
+        $this->pull(['ninzu__c' => 100, 'StageName' => '失注']);
+        $this->assertNull($this->item()->changed_at);
+        $this->pull(['ninzu__c' => 100, 'StageName' => '失注']);       // 失注のまま読み直しても、またキャンセルにしない
+        $this->assertNull($this->item()->changed_at);
+        $this->pull(['ninzu__c' => 100, 'StageName' => 'Aヨミ']);
+        $this->assertSame(['yomi', 'guest_count'], array_keys($this->rows()));
+        $v = SfChange::view($this->item());
+        $this->assertTrue(SfChange::apply($this->item(), $this->sales(), ['yomi' => 'opp', 'guest_count' => 'opp'], $v['token'])['ok']);
+        $this->assertSame([100, 'Aヨミ'], [(int) $p->fresh()->guest_count, $p->fresh()->yomi]);
+        $this->pull(['ninzu__c' => 100, 'StageName' => 'Aヨミ']);
+        $this->assertNull($this->item()->changed_at);
+    }
+
+    public function test_失注の前に確認ずみにした変更は_戻ったときに出さない(): void
+    {
+        $this->registered();
+        $this->pull(['ninzu__c' => 100]);
+        $v = SfChange::view($this->item());
+        SfChange::apply($this->item(), $this->sales(), [], $v['token']);   // ECSはこのまま
+        $this->pull(['ninzu__c' => 100, 'StageName' => '失注']);
+        $this->pull(['ninzu__c' => 100, 'StageName' => 'Aヨミ']);
+        $this->assertSame(['yomi'], array_keys($this->rows()));
+    }
+
     public function test_会場住所が短くなるだけなら今のままを選んでおく(): void
     {
         $long = ['kaijoanken__r' => ['kaijojusho__c' => 'テスト会館 東京都千代田区1-1 3F']];

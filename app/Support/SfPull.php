@@ -304,7 +304,9 @@ final class SfPull
                 }
             }
             // 担当営業のマイページに知らせとして出す（「確認した」で消える）
-            $item->update(['payload' => $payload, 'owner_email' => $email,
+            // ⚠ 中身はフェーズだけ失注にして、ほかは前のまま残す。丸ごと置きかえると、まだOKを押していなかった変更（人数など）が
+            //    「確認ずみ」になり、失注から戻ったときの知らせに出なくなる（2026-12-24 小沼さん）
+            $item->update(['payload' => [SfOpportunityMap::F_STAGE => $payload[SfOpportunityMap::F_STAGE]] + (array) $item->payload, 'owner_email' => $email,
                 'pending_payload' => null, 'changed_at' => null,   // 更新の知らせは出さない（キャンセルになったため）
                 'lost_at' => now(), 'lost_note' => $note, 'lost_seen_at' => null]);
 
