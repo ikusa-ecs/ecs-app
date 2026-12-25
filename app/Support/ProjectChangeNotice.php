@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Auth;
  * 送らないとき：
  *   ・部屋の番号が無い（共通の部屋には落とさない）
  *   ・まとめて取り込んだとき（CSV・アサイン表・毎朝の受信）・人の操作でない自動の処理
+ *   ・下書きの案件（日別ボードに出ないので、受け取っても探せない）。確定したときに、付いているお願いを知らせる（2026-12-25 小沼さん）
  *   ・キャンセルの案件／開催日が過ぎた案件（昔の記録の直し）
  *   ・拠点をまたいで人を入れたときに自動で付く「ヘルプ」の印（お願いではなく記録）＝ quietly()
  * ⚠ 送れなくても案件の保存は止めない。
@@ -29,11 +30,16 @@ final class ProjectChangeNotice
     /** まとめて取り込む入口（ここからの変更は知らせない）。 */
     private const BULK_PATHS = ['project-import', 'past-import', 'past-import/*', 'sheet-sync', 'sheet-inbox', 'sheet-inbox/*'];
 
+    private const DRAFT = '下書き';
+
     /** @var array<string, array{0:?string, 1:?string}> 案件ID => [前の開催日, 新しい開催日] */
     private array $dates = [];
 
     /** @var array<string, array<string, array{0:?string, 1:?string}>> 案件ID => 拠点 => [前の区分, 新しい区分]（null＝お願いなし） */
     private array $shares = [];
+
+    /** @var array<string, true> この操作で下書きから確定した案件（前の日付はだれにも知らせていない＝日付の変更は出さない） */
+    private array $published = [];
 
     private ?Person $by = null;
 
@@ -44,6 +50,9 @@ final class ProjectChangeNotice
     /** 案件が保存された（Project::updated）。 */
     public static function projectUpdated(Project $project): void
     {
+        if ($project->wasChanged('status') && $project->getOriginal('status') === self::DRAFT) {
+            app(self::class)->notePublished($project);
+        }
         if (! $project->wasChanged('start_date')) {
             return;
         }
@@ -72,6 +81,19 @@ final class ProjectChangeNotice
             return $fn();
         } finally {
             $me->quiet = $before;
+        }
+    }
+
+    /** 下書きから確定した＝下書きの間に付けたお願いを、いま付いたものとして覚える。 */
+    private function notePublished(Project $project): void
+    {
+        if (! $this->hook()) {
+            return;
+        }
+        $pid = (string) $project->id;
+        $this->published[$pid] = true;
+        foreach (ProjectShare::where('project_id', $pid)->pluck('kind', 'office') as $office => $kind) {
+            $this->shares[$pid][$office] = [null, $kind];
         }
     }
 
@@ -109,8 +131,8 @@ final class ProjectChangeNotice
     /** 覚えた変更を送る。失敗しても例外は外へ出さない。 */
     public function flush(): void
     {
-        [$dates, $shares, $by] = [$this->dates, $this->shares, $this->by];
-        $this->dates = $this->shares = [];
+        [$dates, $shares, $by] = [array_diff_key($this->dates, $this->published), $this->shares, $this->by];
+        $this->dates = $this->shares = $this->published = [];
         $this->by = null;
         $this->hooked = false;
 
@@ -166,7 +188,7 @@ final class ProjectChangeNotice
             );
             // 前の日付も今の日付も過ぎている＝昔の記録の直し
             $latest = max($current ?? '9999-12-31', $date[0] ?? '');
-            if ($p->is_cancelled || ($date === null && $asks === []) || $latest < $today) {
+            if ($p->is_cancelled || $p->status === self::DRAFT || ($date === null && $asks === []) || $latest < $today) {
                 continue;
             }
             $groups[ProjectSeries::rootId($p)][] = ['project' => $p, 'date' => $date, 'shares' => $asks];

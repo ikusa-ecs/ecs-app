@@ -172,6 +172,40 @@ class ProjectChangeNoticeTest extends TestCase
         $this->assertCount(0, $this->sent());
     }
 
+    /** 下書きの間は送らない。確定したときに、付いているお願いだけを1通で知らせる（2026-12-25 小沼さん）。 */
+    public function test_draft_is_silent_until_confirmed(): void
+    {
+        $p = $this->project('P-1', ['status' => '下書き']);
+        $this->actingAsPerson($this->sales);
+        ProjectShare::create(['project_id' => 'P-1', 'office' => '大阪', 'kind' => '巻き取り']);
+        $gone = ProjectShare::create(['project_id' => 'P-1', 'office' => '名古屋', 'kind' => 'ヘルプ']);
+        $p->update(['start_date' => $this->day(25)]);
+        $this->assertCount(0, $this->sent(), '下書きの間は送らない');
+
+        // 確定と同時に、日付を変えて名古屋のお願いを外した
+        $p->update(['status' => '未着手', 'start_date' => $this->day(30)]);
+        $gone->delete();
+        $sent = $this->sent();
+        $this->assertCount(1, $sent);
+        $this->assertStringContainsString('大阪に「巻き取り」をお願い', $sent[0]['body']);
+        $this->assertStringNotContainsString('名古屋', $sent[0]['body']);
+        $this->assertStringNotContainsString(' → ', $sent[0]['body'], '下書きの間の日付は、だれも知らない');
+
+        $p->update(['status' => '確定']);
+        $this->assertCount(1, $this->sent(), '確定したあとの状態の変更では送らない');
+    }
+
+    /** お願いの無い下書きを確定しても送らない。下書きに戻した操作も送らない。 */
+    public function test_draft_without_request_is_silent(): void
+    {
+        $p = $this->project('P-1', ['status' => '下書き']);
+        $q = $this->project('P-2', ['status' => '未着手']);
+        $this->actingAsPerson($this->sales);
+        $p->update(['status' => '未着手', 'start_date' => $this->day(30)]);
+        $q->update(['status' => '下書き', 'start_date' => $this->day(30)]);
+        $this->assertCount(0, $this->sent());
+    }
+
     /** 変えたのがその拠点のアサイン担当本人だけなら送らない。ほかの担当がいれば、その人だけ呼ぶ。 */
     public function test_actor_is_not_called(): void
     {
