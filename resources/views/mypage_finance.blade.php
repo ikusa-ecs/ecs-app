@@ -389,7 +389,7 @@
     const mf = document.getElementById('monthFilter').value;
     const list = targetCases().filter(c => !mf || monthKey(c.off)===mf);
     const sel = document.getElementById('caseSelect');
-    sel.innerHTML = list.map(c => '<option value="'+c.id+'">'+fmtDate(c.off)+'　'+c.name+'</option>').join('');
+    sel.innerHTML = list.map(c => '<option value="'+alEsc(c.id)+'">'+fmtDate(c.off)+'　'+alEsc(c.name)+'</option>').join('');
     const has = list.length > 0;
     sel.style.display = has ? '' : 'none';
     document.getElementById('finPanel').style.display = has ? '' : 'none';

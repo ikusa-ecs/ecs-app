@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Person;
+use Illuminate\Validation\Rule;
 
 /**
  * 本人が入れる「氏名・所属・身長など」の保存の正本（2026-09-01）。
@@ -33,7 +34,7 @@ final class ProfileBasics
     ];
 
     /**
-     * 入力チェックの決まり。⚠ 画面ごとに書き写さず、これを足して使う。
+     * 入力チェックの決まり。⚠ 画面ごとに書き写さず、rules() から取る（メールの重なりは人ごとに変わるため）。
      * ⚠ 氏名は `sometimes` を付ける＝**送られてきたときだけ必須**。
      *   付けないと、氏名を出していない画面（マイページの他の欄）から保存できなくなる。
      */
@@ -57,6 +58,21 @@ final class ProfileBasics
         'departments.*' => ['string', 'max:50'],
     ];
 
+    /**
+     * その人が保存するときの決まり（RULES ＋ メールがほかの人と重ならないこと）。
+     * ⚠ メールの重なりを先に見ないと、データベースが断って500になり、エラー文に入力した値が入る（2026-12-25）。
+     */
+    public static function rules(Person $user): array
+    {
+        return ['email' => self::emailRule($user)] + self::RULES;
+    }
+
+    /** 自分のメールを入れるときの決まり（初回の初期設定も同じものを使う）。 */
+    public static function emailRule(Person $user): array
+    {
+        return ['nullable', 'email', 'max:255', Rule::unique('people', 'email')->ignore($user->getKey(), 'id')];
+    }
+
     /** エラー文に出す日本語名。 */
     public const LABELS = [
         'name' => '氏名',
@@ -75,9 +91,12 @@ final class ProfileBasics
         'departments' => '兼務している所属',
     ];
 
+    public const EMAIL_TAKEN = 'このメールアドレスは、すでにほかの方の登録で使われています。';
+
     /** エラー文の言い換え。 */
     public const MESSAGES = [
         'chatwork_id.regex' => 'チャットワークIDは数字だけで入れてください。',
+        'email.unique' => self::EMAIL_TAKEN,
     ] + BirthDate::MESSAGES;
 
     /**

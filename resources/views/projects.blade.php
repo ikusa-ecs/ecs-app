@@ -1065,10 +1065,10 @@
   //   もとの実施形態は小さく横に添える（何の案件だったか分からなくなるのを防ぐ）。
   function fmtBadge(p) {
     if (p.cancelled) {
-      const was = p.format ? '<span class="fmt-was">' + p.format + '</span>' : '';
+      const was = p.format ? '<span class="fmt-was">' + escHtml(p.format) + '</span>' : '';
       return '<span class="fbadge fmt-cancel">キャンセル</span>' + was;
     }
-    return '<span class="fbadge ' + formatClass(p) + '">' + p.format + '</span>';
+    return '<span class="fbadge ' + formatClass(p) + '">' + escHtml(p.format) + '</span>';
   }
 
   // 社員ID → 名前（EMPLOYEES から引く）。無ければ空文字。
@@ -1081,7 +1081,7 @@
   function employeeSelectHtml(idx, id, field, currentId, emptyLabel) {
     let opts = `<option value=""${!currentId ? ' selected' : ''}>${emptyLabel}</option>`;
     EMPLOYEES.forEach(e => {
-      opts += `<option value="${e.id}"${e.id === currentId ? ' selected' : ''}>${e.name}</option>`;
+      opts += `<option value="${escAttr(e.id)}"${e.id === currentId ? ' selected' : ''}>${escHtml(e.name)}</option>`;
     });
     return `<select class="cell-edit" onchange="onCellSaveEmployee(${idx}, '${id}', '${field}', this)">${opts}</select>`;
   }
@@ -1148,7 +1148,7 @@
     let list = options.slice();
     if (cur && list.indexOf(cur) === -1) list = [cur].concat(list);
     let opts = `<option value=""${cur === '' ? ' selected' : ''}>${noneLabel}</option>`;
-    opts += list.map(o => `<option${o === cur ? ' selected' : ''}>${o}</option>`).join('');
+    opts += list.map(o => `<option${o === cur ? ' selected' : ''}>${escHtml(o)}</option>`).join('');
     return `<select class="cell-edit" onchange="onCellSaveText(${idx}, '${id}', '${field}', this)">${opts}</select>`;
   }
 
@@ -1373,7 +1373,7 @@
       // 日程の下のタグ（追加案件・前泊）
       let dateTags = '';
       if (p.category === '追加案件')       dateTags += '<span class="tag-mini add">追加</span>';
-      if (p.lodging && p.lodging !== '無') dateTags += `<span class="tag-mini stay">${p.lodging}</span>`;
+      if (p.lodging && p.lodging !== '無') dateTags += `<span class="tag-mini stay">${escHtml(p.lodging)}</span>`;
       const dateTagsHtml = dateTags ? `<div class="date-tags">${dateTags}</div>` : '';
 
       // 案件名の横タグ（下書き・予備日/リハ・複数案件）
@@ -1392,7 +1392,7 @@
       const evHtml = p.evTbd
         ? '<div class="ev tbd">本番時間未定</div>'
         : ((p.enter && p.enter !== '—')
-            ? `<div class="ev">${p.enter}/${p.evStart}/${p.evEnd}</div>` : '');
+            ? `<div class="ev">${escHtml(p.enter)}/${escHtml(p.evStart)}/${escHtml(p.evEnd)}</div>` : '');
 
       // 募集状態
       const rs = recruitStateOf(p);
@@ -1402,7 +1402,7 @@
 
       // 状況（下書き・スタッフ募集しない案件は「—」）
       const statusHtml = (p.recruit && !p.draft)
-        ? `<span class="badge ${statusBadge[p.status]}">${p.status}</span>`
+        ? `<span class="badge ${statusBadge[p.status]}">${escHtml(p.status)}</span>`
         : '<span class="na">—</span>';
 
       // 拠点まわり（全拠点運用・設計書19.2）：拠点バッジ（全拠点表示のときだけ）とコピー/巻き取り操作。
@@ -1410,9 +1410,9 @@
       // 巻き取り＝相手の拠点が運営する案件。ふつうの案件と同じ見た目で並ぶと取り違えるため。
       let extra = '';
       (p.shareTags || []).forEach(function (t) {
-        extra += `<span class="of-share${t.kind === '巻き取り' ? ' takeover' : ''}">${t.label}</span>`;
+        extra += `<span class="of-share${t.kind === '巻き取り' ? ' takeover' : ''}">${escHtml(t.label)}</span>`;
       });
-      if (p.sharedToMe) extra += `<span class="of-mine">自拠点にコピー済(${p.myKind})</span>`;
+      if (p.sharedToMe) extra += `<span class="of-mine">自拠点にコピー済(${escHtml(p.myKind)})</span>`;
       // アサイン不要の札（2026-10-09）。日別ボード・D決め・公開ボードに出ない理由が分かるように。
       if (p.noAssign) extra += `<span class="of-share" title="IKUSAは運営に入らない案件です。日別ボード・D決め・公開ボード・スタッフの募集には出ません。">アサイン不要</span>`;
       // 巻き取ってもらった自拠点の案件＝「自拠点からも人を出す」（2026-09-30 baba要望）。
@@ -1424,7 +1424,7 @@
 
       let officeBadge = '';
       if (window.ECS_SHOW_OFFICE && p.office) {
-        officeBadge = `<div class="sub-info os-line"><span class="of-badge ${officeClass(p.office)}">${p.office}${p.isOwn ? '<small>（自拠点）</small>' : ''}</span>${extra}</div>`;
+        officeBadge = `<div class="sub-info os-line"><span class="of-badge ${officeClass(p.office)}">${escHtml(p.office)}${p.isOwn ? '<small>（自拠点）</small>' : ''}</span>${extra}</div>`;
       } else if (extra) {
         officeBadge = `<div class="sub-info os-line">${extra}</div>`;
       }
@@ -1467,27 +1467,27 @@
       const clientTrim = (p.client || '').trim();
       const isRepeatClient = !!(window.ECS_REPEAT_CLIENTS && clientTrim && window.ECS_REPEAT_CLIENTS[clientTrim]);
       const clientNameHtml = isRepeatClient
-        ? `<a href="/assign-history?client=${encodeURIComponent(clientTrim)}" onclick="event.stopPropagation()">${window.ecsSama(p.client)}</a>`
-        : window.ecsSama(p.client || '');
+        ? `<a href="/assign-history?client=${encodeURIComponent(clientTrim)}" onclick="event.stopPropagation()">${escHtml(window.ecsSama(p.client))}</a>`
+        : escHtml(window.ecsSama(p.client || ''));
       // リピートの印は「同じ企業名の案件が2件以上ある」か「登録時にリピートへチェックした」かのどちらか。
       // 以前は企業名だけで判定しており、チェックを入れてもバッジが出ず食い違っていた（2026-08-21 baba）。
       const repeatBadge = (isRepeatClient || p.repeat) ? '<span class="tag-mini repeat">リピート</span>' : '';
-      const clientLine = (p.agency ? `${clientNameHtml}（${window.ecsSama(p.agency)}）` : clientNameHtml) + repeatBadge;
+      const clientLine = (p.agency ? `${clientNameHtml}（${escHtml(window.ecsSama(p.agency))}）` : clientNameHtml) + repeatBadge;
 
       tr.innerHTML = `
         <td class="caret-cell"><span class="caret" id="caret-${p._i}">▸</span></td>
         <td class="date-cell">${fmtMD(p.date)}<span class="dow ${dowCls}">(${dow})</span>${ymHtml}<span class="big-mark" id="big-${p._i}"${p.scale === '大型' ? '' : ' style="display:none;"'}>大型</span>${dateTagsHtml}</td>
         <td class="proj-cell">
-          <strong>${p.content}</strong>${tags}${noteFlag}
+          <strong>${escHtml(p.content)}</strong>${tags}${noteFlag}
           <div class="sub-info">${fmtBadge(p)}</div>
           <div class="sub-info">${clientLine}</div>
           ${officeBadge}
         </td>
         <td class="person">
-          <div>${p.sales}</div>
-          <div class="dir-line">D：<span id="dir-${p._i}">${p.director}</span></div>
+          <div>${escHtml(p.sales)}</div>
+          <div class="dir-line">D：<span id="dir-${p._i}">${escHtml(p.director)}</span></div>
         </td>
-        <td class="time-cell">${p.meet}〜${p.leave}${evHtml}</td>
+        <td class="time-cell">${escHtml(p.meet)}〜${escHtml(p.leave)}${evHtml}</td>
         <td class="status-cell">${recruitHtml}<div class="st-asgn">${statusHtml}</div></td>
         <td class="ops" onclick="event.stopPropagation()">
           <a href="/project-assign?project=${encodeURIComponent(p.id)}">アサイン</a>
@@ -1524,7 +1524,7 @@
       // ケータリングは動画の横に「選べるプルダウン」で出す。「無」以外を選ぶとメモ欄が現れる。変更はDB保存。
       const catCur = (p.catering && p.catering !== '−' && p.catering !== '-') ? p.catering : '無';
       const catOpts = CATERING_OPTS.map(o => `<option${o === catCur ? ' selected' : ''}>${o}</option>`).join('');
-      const catNoteVal = (p.cateringNote || '').replace(/"/g, '&quot;');
+      const catNoteVal = escAttr(p.cateringNote || '');
       const cateringCtl = `<span class="pub-item cat-ctl">
         <span class="pub-k">ケータリング</span>
         <select class="cat-select" onchange="onCateringPick('${p.id}', this)">${catOpts}</select>
@@ -1539,7 +1539,7 @@
             </div>
             <div class="d-item">
               <span class="d-label">規模・SD担当</span>
-              <div class="mini-field"><span class="mini-label">規模</span><span style="font-weight:600;">${p.scale}</span><span style="color:var(--muted);font-size:11px;margin-left:6px;">（案件登録で設定）</span></div>
+              <div class="mini-field"><span class="mini-label">規模</span><span style="font-weight:600;">${escHtml(p.scale)}</span><span style="color:var(--muted);font-size:11px;margin-left:6px;">（案件登録で設定）</span></div>
               <div class="mini-field"><span class="mini-label">SD</span>${employeeSelectHtml(p._i, p.id, 'sd_id', p.sdId, '未設定')}</div>
             </div>
             <div class="d-item">
@@ -1548,15 +1548,15 @@
             </div>
             <div class="d-item">
               <span class="d-label">運営場所</span>
-              <span style="font-weight:600;">${p.area ? p.area : '<span style=\"color:var(--muted);font-weight:400;\">（未設定）</span>'}</span>
+              <span style="font-weight:600;">${p.area ? escHtml(p.area) : '<span style=\"color:var(--muted);font-weight:400;\">（未設定）</span>'}</span>
             </div>
             <div class="d-item">
               <span class="d-label">運営人数</span>
-              <span style="font-weight:600;">${p.need ? (p.tentative ? '仮' : '') + p.need + '名' + (p.tentative ? '（未定）' : '') : '<span style=\"color:var(--muted);font-weight:400;\">（未設定）</span>'}<span style="color:var(--muted);font-weight:400;font-size:11.5px;margin-left:4px;">${p.needIkusaNote}</span></span>
+              <span style="font-weight:600;">${p.need ? (p.tentative ? '仮' : '') + escHtml(p.need) + '名' + (p.tentative ? '（未定）' : '') : '<span style=\"color:var(--muted);font-weight:400;\">（未設定）</span>'}<span style="color:var(--muted);font-weight:400;font-size:11.5px;margin-left:4px;">${escHtml(p.needIkusaNote)}</span></span>
             </div>
             <div class="d-item">
               <span class="d-label">お客様人数・チーム数</span>
-              <span style="font-weight:600;">${p.guests}名<span style="color:var(--muted);margin:0 5px;">/</span>${p.teams}チーム</span>
+              <span style="font-weight:600;">${escHtml(p.guests)}名<span style="color:var(--muted);margin:0 5px;">/</span>${escHtml(p.teams)}チーム</span>
             </div>
             <div class="d-item">
               <span class="d-label">移動・音響</span>
@@ -1583,8 +1583,8 @@
             </div>
             <div class="d-item">
               <span class="d-label">運営シート</span>
-              ${p.opSheet
-                ? `<a class="sheet-link" href="${p.opSheet}" target="_blank" rel="noopener" onclick="event.stopPropagation()">📄 シートを開く</a>`
+              ${/^https?:\/\//i.test(String(p.opSheet || '').trim())
+                ? `<a class="sheet-link" href="${escAttr(String(p.opSheet).trim())}" target="_blank" rel="noopener" onclick="event.stopPropagation()">📄 シートを開く</a>`
                 : `<a class="sheet-link" href="/project-form?project=${encodeURIComponent(p.id)}" onclick="event.stopPropagation()" style="color:var(--muted);">＋ 編集画面でURLを登録</a>`}
             </div>
             <div class="d-item" style="flex-basis:100%;">

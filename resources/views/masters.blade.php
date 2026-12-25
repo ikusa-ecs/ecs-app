@@ -163,7 +163,8 @@
               @if ($canDelete)
                 <button type="submit" class="m-btn" formaction="/masters/contents/{{ $c->id }}/oneoff" formnovalidate
                         title="台帳から消して、使っている案件には名前だけ残します（単発のコンテンツ名になります）"
-                        onclick="return confirm('{{ $c->id }} を単発にします。台帳から消えて、使っている{{ $usedCounts[$c->id] }}件の案件には名前だけ残ります。よろしいですか？')">単発に</button>
+                        data-id="{{ $c->id }}"
+                        onclick="return confirm(this.dataset.id + ' を単発にします。台帳から消えて、使っている{{ $usedCounts[$c->id] }}件の案件には名前だけ残ります。よろしいですか？')">単発に</button>
               @endif
             @elseif ($canDelete)
               <input type="checkbox" name="del[]" value="{{ $c->id }}" form="contentBulkDelete"
@@ -208,7 +209,7 @@
             {{-- 削除は Administrator のみ（サーバー側も tier:admin で保護）。他の役割にはボタンを出さない（注釈は画面上部にまとめて記載）。 --}}
             @if (optional(Auth::user())->permission === 'admin')
             <button type="submit" class="m-btn danger" formaction="/masters/contents/{{ $c->id }}/delete"
-                    formnovalidate onclick="return confirm('「{{ $c->content_name }}」を削除しますか？')">削除</button>
+                    formnovalidate data-name="{{ $c->content_name }}" onclick="return confirm('「' + this.dataset.name + '」を削除しますか？')">削除</button>
             @endif
           </div>
           {{-- ▼で開く中身＝SFの商品名と18桁の番号。2つ以上つながっていれば全部並べる。
@@ -304,7 +305,7 @@
             {{-- 削除は Administrator のみ（サーバー側も tier:admin で保護）。他の役割にはボタンを出さない（注釈は画面上部にまとめて記載）。 --}}
             @if (optional(Auth::user())->permission === 'admin')
             <button type="submit" class="m-btn danger" formaction="/masters/offices/{{ $o->id }}/delete"
-                    formnovalidate onclick="return confirm('拠点「{{ $o->name }}」を削除しますか？')">削除</button>
+                    formnovalidate data-name="{{ $o->name }}" onclick="return confirm('拠点「' + this.dataset.name + '」を削除しますか？')">削除</button>
             @endif
           </div>
         </div>

@@ -4,6 +4,7 @@
   "description": "ECS の自動の通し試験（ブラウザを自動で動かして、大事な流れを保存まで確かめる）。2026-12-14 小沼さん。⚠ ルートの package.json とは別（本番のデプロイに影響させないため）。",
   "scripts": {
     "test": "playwright test",
+    "poison": "node poison-run.mjs",
     "report": "playwright show-report"
   },
   "devDependencies": {

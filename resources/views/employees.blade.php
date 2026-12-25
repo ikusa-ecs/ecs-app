@@ -209,7 +209,7 @@
     return list.map(function(d, i){
       // 主な所属（先頭）は太字のまま。兼務は少し小さく出して見分けられるようにする。
       const style = i === 0 ? '' : ' style="opacity:.85; font-size:11px;"';
-      return '<span class="dept ' + d.code + '"' + style + '>' + d.name + '</span>';
+      return '<span class="dept ' + escAttr(d.code) + '"' + style + '>' + escAttr(d.name) + '</span>';
     }).join(' ');
   }
 
@@ -226,14 +226,14 @@
       tr.className = 'main-row';
       tr.dataset.idx = idx;
       tr.innerHTML = `
-        <td><strong>${p.name}</strong>${fresh ? '<span class="fresh-badge">新人</span>' : ''}${p.active === false ? '<span class="dept none" style="margin-left:6px;">退職</span>' : ''}${p.inAssignPool === false ? '<span class="dept none" style="margin-left:6px;" title="社員の出勤可能日の一覧・D決め・D/SD/物品担当のプルダウンに出しません">アサイン対象外</span>' : ''}${loginBadge(p)}
-            <br><span class="muted" style="font-size:11.5px;">${p.id}</span>
+        <td><strong>${escAttr(p.name)}</strong>${fresh ? '<span class="fresh-badge">新人</span>' : ''}${p.active === false ? '<span class="dept none" style="margin-left:6px;">退職</span>' : ''}${p.inAssignPool === false ? '<span class="dept none" style="margin-left:6px;" title="社員の出勤可能日の一覧・D決め・D/SD/物品担当のプルダウンに出しません">アサイン対象外</span>' : ''}${loginBadge(p)}
+            <br><span class="muted" style="font-size:11.5px;">${escAttr(p.id)}</span>
             <br><span class="muted" style="font-size:11.5px;">${p.kana
-              ? p.kana
+              ? escAttr(p.kana)
               : '<span style="color:#b5673a;">ふりがな未入力</span>'}</span></td>
         <td>${deptBadges(p)}</td>
-        <td><span class="muted" style="font-size:12.5px;">${p.office || '—'}</span></td>
-        <td><span class="muted" style="font-size:12.5px;">${p.wear || '—'} / ${p.shoe || '—'}</span></td>
+        <td><span class="muted" style="font-size:12.5px;">${escAttr(p.office || '—')}</span></td>
+        <td><span class="muted" style="font-size:12.5px;">${escAttr(p.wear || '—')} / ${escAttr(p.shoe || '—')}</span></td>
         <td>${skillTagsHtml(p)}</td>
         <td class="right"><span class="row-toggle" onclick="toggleDetail(${idx}, this)">詳細 ▾</span></td>`;
       tbody.appendChild(tr);
@@ -254,7 +254,7 @@
   //   （p.skillBadges / p.skills。正本＝App\Support\SkillFilter）。ここに条件を書かない
   //   ＝同じ絞り込みをスタッフ名簿にも付けているため、書き写すと片方だけ直って食い違う。
   function skillTagsHtml(p){
-    const tags = (p.skillBadges || []).map(t => `<span class="stag">${t}</span>`);
+    const tags = (p.skillBadges || []).map(t => `<span class="stag">${escAttr(t)}</span>`);
     if (!tags.length) return '<span class="muted" style="font-size:12px;">—</span>';
     return `<div class="skilltags">${tags.join('')}</div>`;
   }
@@ -316,9 +316,9 @@
             ${officeEditorHtml(p, idx)}
             <h4>サイズ（当日の衣装・ユニフォーム準備の参考）</h4>
             <div class="size-row">
-              <label class="size-item">身長(cm)：<input type="text" class="size-input" id="height-${idx}" value="${p.height || ''}" placeholder="例：170"></label>
-              <label class="size-item">靴：<input type="text" class="size-input" id="shoe-${idx}" value="${p.shoeSize || ''}" placeholder="例：26.5"></label>
-              <label class="size-item">服：<input type="text" class="size-input" id="shirt-${idx}" value="${p.shirtSize || ''}" placeholder="例：M / L"></label>
+              <label class="size-item">身長(cm)：<input type="text" class="size-input" id="height-${idx}" value="${escAttr(p.height || '')}" placeholder="例：170"></label>
+              <label class="size-item">靴：<input type="text" class="size-input" id="shoe-${idx}" value="${escAttr(p.shoeSize || '')}" placeholder="例：26.5"></label>
+              <label class="size-item">服：<input type="text" class="size-input" id="shirt-${idx}" value="${escAttr(p.shirtSize || '')}" placeholder="例：M / L"></label>
             </div>
             <div class="save-row" style="margin-top:10px;">
               <button class="btn primary sm" onclick="saveSize(${idx}, this)">サイズを保存</button>
@@ -363,12 +363,12 @@
   function inviteHtml(p){
     if (!window.ECS_CAN_INVITE) return '';
     var label = p.login === 'ready' ? '案内メールを送り直す' : '📧 ログイン案内メールを送る';
-    var sub = p.invitedAt ? ('（前回 ' + p.invitedAt + ' に送信）') : '';
+    var sub = p.invitedAt ? ('（前回 ' + escAttr(p.invitedAt) + ' に送信）') : '';
     return `<div class="save-row" style="border-top:1px dashed var(--line); padding-top:10px; flex-wrap:wrap;">
         <label class="size-item" style="font-size:13px;">メール：
-          <input type="text" class="size-input" style="width:230px;" id="inv-mail-${p.id}" value="${escAttr(p.email)}" placeholder="name@ikusa.co.jp">
+          <input type="text" class="size-input" style="width:230px;" id="inv-mail-${escAttr(p.id)}" value="${escAttr(p.email)}" placeholder="name@ikusa.co.jp">
         </label>
-        <button class="btn sm" data-invite-id="${p.id}">${label}</button>
+        <button class="btn sm" data-invite-id="${escAttr(p.id)}">${label}</button>
         <span class="muted" style="font-size:12px;">${sub}
           パスワードはメールに書きません。本人が<b>リンクから自分で決めます</b>（有効7日間）。</span>
       </div>`;
@@ -397,12 +397,12 @@
   function identityEditorHtml(p, idx){
     if (!window.ECS_CAN_MANAGE_PEOPLE) return '';
     const deptOpts = (window.ECS_DEPT_ALL || []).map(function(d){
-      return '<option value="' + d + '"' + (p.deptMain === d ? ' selected' : '') + '>' + d + '</option>';
+      return '<option value="' + escAttr(d) + '"' + (p.deptMain === d ? ' selected' : '') + '>' + escAttr(d) + '</option>';
     }).join('');
     const deptChecks = (window.ECS_DEPT_ALL || []).map(function(d){
       const on = Array.isArray(p.depts) && p.depts.some(function(x){ return x.name === d; });
       return '<label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; margin-right:12px;">'
-        + '<input type="checkbox" class="idn-dept-' + idx + '" value="' + d + '"' + (on ? ' checked' : '') + ' style="width:auto;"> ' + d + '</label>';
+        + '<input type="checkbox" class="idn-dept-' + idx + '" value="' + escAttr(d) + '"' + (on ? ' checked' : '') + ' style="width:auto;"> ' + escAttr(d) + '</label>';
     }).join('');
     return `<h4>氏名・ふりがな・所属を直す</h4>
       <div class="size-row" style="gap:10px;">
@@ -692,9 +692,9 @@
     // onclick の中に名前やIDを埋めると引用符でこわれやすいので、data- で持たせて
     // クリック時に読み取る（氏名に「'」が入っても壊れない）。
     return `<div class="save-row" style="border-top:1px dashed var(--line); padding-top:10px;">
-        <button class="btn sm" data-act-id="${p.id}" data-act-next="${next}">${actLabel}</button>
+        <button class="btn sm" data-act-id="${escAttr(p.id)}" data-act-next="${next}">${actLabel}</button>
         <button class="btn sm" style="color:#b91c1c; border-color:#f0c2c2;"
-                data-del-id="${p.id}" data-del-name="${String(p.name).replace(/"/g, '&quot;')}">🗑 名簿から削除</button>
+                data-del-id="${escAttr(p.id)}" data-del-name="${escAttr(p.name)}">🗑 名簿から削除</button>
         <span class="muted" style="font-size:12px;">辞められた方は<b>「退職にする」</b>を選んでください（名簿に残り、アサインの候補には出なくなります）。<b>削除</b>は、間違えて登録した人・テストで作った人の片づけ用です。アサイン等の記録がある人は削除できません。</span>
       </div>`;
   }
@@ -770,9 +770,9 @@
     const cls = (kind === 'dexp') ? 'ctag dir' : 'ctag';
     const emptyMsg = (kind === 'dexp') ? '（まだなし）' : '（なし）';
     const tags = arr.length
-      ? arr.map((c, ti) => `<span class="${cls}">${c}<a class="tag-x" title="外す" onclick="removeTag(${idx},'${kind}',${ti})">×</a></span>`).join('')
+      ? arr.map((c, ti) => `<span class="${cls}">${escAttr(c)}<a class="tag-x" title="外す" onclick="removeTag(${idx},'${kind}',${ti})">×</a></span>`).join('')
       : `<span class="muted" style="font-size:12px;">${emptyMsg}</span>`;
-    const opts = (window.ECS_CONTENT_OPTIONS || []).map(o => `<option value="${o}">${o}</option>`).join('');
+    const opts = (window.ECS_CONTENT_OPTIONS || []).map(o => `<option value="${escAttr(o)}">${escAttr(o)}</option>`).join('');
     return `
       <div class="contags">${tags}</div>
       <div class="tag-add">
@@ -948,7 +948,7 @@
       const mr = tbody.querySelector(`tr.main-row[data-idx="${idx}"]`);
       if (mr) {
         const tds = mr.querySelectorAll('td');
-        if (tds[3]) tds[3].innerHTML = `<span class="muted" style="font-size:12.5px;">${p.wear || '—'} / ${p.shoe || '—'}</span>`;
+        if (tds[3]) tds[3].innerHTML = `<span class="muted" style="font-size:12.5px;">${escAttr(p.wear || '—')} / ${escAttr(p.shoe || '—')}</span>`;
       }
       const m = document.getElementById(`sizeSaved-${idx}`);
       if (m) { m.style.display = ''; setTimeout(() => { m.style.display = 'none'; }, 1800); }
@@ -975,7 +975,7 @@
     var mine = (window.ECS_MY_OFFICE || '').trim();
     var html = '<option value="">拠点：すべて</option>';
     list.forEach(function(o){
-      html += '<option value="' + o + '"' + (o === mine ? ' selected' : '') + '>' + o + '</option>';
+      html += '<option value="' + escAttr(o) + '"' + (o === mine ? ' selected' : '') + '>' + escAttr(o) + '</option>';
     });
     sel.innerHTML = html;
   }
@@ -999,7 +999,7 @@
     if (!sel) return;
     var html = '<option value="">スキル：すべて</option>';
     (window.ECS_SKILL_OPTIONS || []).forEach(function(o){
-      html += '<option value="' + o.key + '">' + o.label + '</option>';
+      html += '<option value="' + escAttr(o.key) + '">' + escAttr(o.label) + '</option>';
     });
     sel.innerHTML = html;
   }

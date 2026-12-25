@@ -1121,7 +1121,7 @@
       const ents = visibleEntrants(c);            // 絞り込み後（表に出す人）
       const entryCount = all.filter(e => (e.src || 'entry') === 'entry').length;
       const calCount = all.length - entryCount;
-      const dt = (c.dayType && c.dayType !== '本番') ? `<span class="e-badge dt-badge">${c.dayType}</span>` : '';
+      const dt = (c.dayType && c.dayType !== '本番') ? `<span class="e-badge dt-badge">${esc(c.dayType)}</span>` : '';
       const sr = groupBadge(c);
       const fullCount = c.groupDays ? all.filter(e => (e.seriesOn || []).length >= groupTotal(c)).length : 0;
       const shortCls = c.filled < c.need ? ' short' : '';
@@ -1151,7 +1151,7 @@
             <span class="ecase-date">${dateLabel(c.off)}</span>
             <span class="ecase-name">${esc(c.name)}</span>
             <span class="ecase-client">${esc(window.ecsSama(c.client))}</span>
-            <span class="e-badge cat-${c.cat}">${c.cat}</span>
+            <span class="e-badge cat-${escAttr(c.cat)}">${esc(c.cat)}</span>
             ${dt} ${sr} ${repeatBadge(c)} ${recBadge(c)} ${stateBadge(c)}
           </div>
           <div class="ecase-counts">
@@ -1330,8 +1330,8 @@
           if (e.id){
             const cls = st === 'fix' ? 'is-fix' : (st === 'tmp' ? 'is-tmp' : (st === 'ng' ? 'is-ng' : (st === 'cal' ? 'is-cal' : 'is-ent')));
             body += `<td class="cell assignable ${cls}${(st==='fix'&&pub)?' is-pub':''}"`
-              + ` data-pid="${esc(c.id)}" data-sid="${esc(e.id)}" data-state="${st}"`
-              + ` data-pub="${pub?'1':''}" data-sname="${esc(name)}" data-cname="${escAttr(caseLabel(c))}"`
+              + ` data-pid="${escAttr(c.id)}" data-sid="${escAttr(e.id)}" data-state="${st}"`
+              + ` data-pub="${pub?'1':''}" data-sname="${escAttr(name)}" data-cname="${escAttr(caseLabel(c))}"`
               + ` title="${tip}">` + mark + pv + nt + sr + lock + rmBtn + '</td>';
           } else {
             body += `<td class="cell">${mark}${pv}${nt}${sr}</td>`;

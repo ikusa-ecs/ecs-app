@@ -286,6 +286,7 @@ class LoginInviteTest extends TestCase
         $target = $this->staff([
             'id' => 'S-300', 'email' => 'newcomer@example.com',
             'must_onboard' => false,      // 「メールはあとで」で名簿に入れた人・臨時から正式にした人
+            'password' => null,           // どちらもパスワードはまだ無い（あれば「もう使っている人」＝戻さない）
             'password_set_at' => null,
         ]);
 

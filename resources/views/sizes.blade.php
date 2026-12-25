@@ -183,7 +183,7 @@
   // チェックした人の靴・服を、サイズごとに何個要るかまとめる（未登録は「未登録」で数える）。
   // 選んだ順に覚える（外した人も残す＝下の一覧から付け直せる）。正は表のチェック。
   let SZ_PICKED = [];
-  function szBox(pid) { return document.querySelector('.sz-row[data-pid="' + pid + '"] .sz-pick'); }
+  function szBox(pid) { return document.querySelector('.sz-row[data-pid="' + CSS.escape(pid) + '"] .sz-pick'); }
   function szPick(cb) {
     const pid = cb.closest('tr').dataset.pid;
     if (cb.checked && SZ_PICKED.indexOf(pid) < 0) SZ_PICKED.push(pid);
@@ -200,7 +200,7 @@
     SZ_PICKED = [];
     szSum(false);
   }
-  function szEsc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function szEsc(s) { return window.ecsEsc(s); }   // 5文字ぜんぶ直す共通のもの（partials/client_sama_js）
   // 並び順：服は SS→S→M→L→LL→3L…、靴は数の小さい順。どちらでもないものは後ろに文字順。
   const SZ_WEAR_ORDER = ['XXS', 'SS', 'XS', 'S', 'M', 'L', 'LL', 'XL', '2L', '3L', 'XXL', '2XL', '4L', '3XL', '5L', '4XL', '6L'];
   function szRank(v) {
@@ -251,7 +251,7 @@
           if (!cb) return '';
           const tr = cb.closest('tr');
           return '<label class="sz-chip" style="cursor:pointer;"><input type="checkbox" ' + (cb.checked ? 'checked ' : '')
-            + 'onchange="szPickToggle(\'' + szEsc(pid) + '\', this.checked)"> ' + szEsc(tr.dataset.name || '')
+            + 'data-pid="' + szEsc(pid) + '" onchange="szPickToggle(this.dataset.pid, this.checked)"> ' + szEsc(tr.dataset.name || '')
             + '<span class="sz-small">👟' + szEsc(tr.dataset.shoe || '—') + ' 👕' + szEsc(tr.dataset.wear || '—') + '</span></label>';
         }).join('') + '</div>';
       box.innerHTML = html;
@@ -309,7 +309,7 @@
         + (pj ? '<span class="sep">›</span><span class="cur">' + szEsc(pj.name) + (pj.client ? '（' + szEsc(window.ecsSama(pj.client)) + '）' : '') + '</span>' : '');
       if (!SZ_DAY.projects.length) { list.innerHTML = '<span class="sz-none">この日の案件はありません。</span>'; body.innerHTML = ''; return; }
       list.innerHTML = SZ_DAY.projects.map(function (p) {
-        return '<button type="button" class="sz-pj' + (p.id === SZ_DAY.pid ? ' on' : '') + '" onclick="szDayPick(\'' + szEsc(p.id) + '\')">'
+        return '<button type="button" class="sz-pj' + (p.id === SZ_DAY.pid ? ' on' : '') + '" data-pid="' + szEsc(p.id) + '" onclick="szDayPick(this.dataset.pid)">'
           + '<b>' + szEsc(p.name) + '</b>' + (p.client ? '（' + szEsc(window.ecsSama(p.client)) + '）' : '')
           + '<span class="sz-small">' + (p.meet ? '集合 ' + szEsc(p.meet) + '・' : '') + p.members.length + '人</span></button>';
       }).join('');

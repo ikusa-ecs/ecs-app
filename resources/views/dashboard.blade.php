@@ -457,8 +457,8 @@
         row.className = 'dgr-item';
         var nm = dd.items.length ? dd.items.map(function(it){ return it.name; }).join('／') : '案件なし（手動指定）';
         row.innerHTML = '<span class="ddate">' + (m+1) + '/' + dd.day + '</span>' +
-          '<span class="drsn">' + dd.reasons.join('。') + '。' +
-          '<span class="nm">（' + nm + '）</span></span>';
+          '<span class="drsn">' + esc(dd.reasons.join('。')) + '。' +
+          '<span class="nm">（' + esc(nm) + '）</span></span>';
         list.appendChild(row);
       });
     }
@@ -550,7 +550,7 @@
     function baseOf(b){ return byBase[b] || { total:0, types:{} }; }
 
     // 拠点別テーブル
-    var b1 = bases.map(function(b){ return '<tr><td>'+b+'</td>'+num(baseOf(b).total)+'</tr>'; }).join('');
+    var b1 = bases.map(function(b){ return '<tr><td>'+window.ecsEsc(b)+'</td>'+num(baseOf(b).total)+'</tr>'; }).join('');
     b1 += '<tr class="total"><td>合計</td>'+num(rows.length)+'</tr>';
     document.getElementById('cntByBase').innerHTML = b1;
 
@@ -559,7 +559,7 @@
     bases.forEach(function(b){
       var t = baseOf(b).types;
       var online = (t['オンライン']||0), real = (t['リアル']||0), longR = (t['リアルロング']||0);
-      b2 += '<tr class="grp"><td>'+b+'</td>'+num(baseOf(b).total)+'</tr>';
+      b2 += '<tr class="grp"><td>'+window.ecsEsc(b)+'</td>'+num(baseOf(b).total)+'</tr>';
       // 標準の内訳は 0 でも必ず表示する
       b2 += '<tr><td>　オンライン</td>'+num(online)+'</tr>';
       b2 += '<tr><td>　リアル</td>'+num(real+longR)+'</tr>';
@@ -568,7 +568,7 @@
       // その他の種別（ヘルプのみ 等）は、ある分だけ表示
       Object.keys(t).forEach(function(tp){
         if (tp==='オンライン'||tp==='リアル'||tp==='リアルロング') return;
-        b2 += '<tr><td>　'+tp+'</td>'+num(t[tp])+'</tr>';
+        b2 += '<tr><td>　'+window.ecsEsc(tp)+'</td>'+num(t[tp])+'</tr>';
       });
     });
     document.getElementById('cntByType').innerHTML = bases.length ? b2

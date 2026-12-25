@@ -48,7 +48,7 @@ class StaffAssignDetailTest extends TestCase
         // 2026-08-21：4欄（集合場所の詳細／服装／持ち物／注意事項）を1欄にまとめたので、
         // 本人の画面に届くのは staff_notes（スタッフに伝えること）だけになった。
         $this->assertSame('会場内は飲食禁止', $row['staffNotes']);
-        $this->assertSame('受付の締めをお願いします', $row['myNote'], '担当が本人向けに書いた一言も届く');
+        $this->assertArrayNotHasKey('myNote', $row, '社内の担当メモは本人の画面に渡さない（2026-12-25 小沼さん）');
         // 兼任（role2）も表示名で届く。表示名の正本は AssignmentRole なのでそこから引いて比べる。
         $this->assertSame(\App\Support\AssignmentRole::label('FC'), $row['myRole2']);
         $this->assertSame(\App\Support\AssignmentRole::label('OP'), $row['myRole']);

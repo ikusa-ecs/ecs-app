@@ -36,7 +36,7 @@ class OnboardingController extends Controller
         $request->validate([
             'name'      => ['required'],
             'name_kana' => ['required', 'string', 'max:255'],
-            'email'     => ['nullable', 'email'],
+            'email'     => \App\Support\ProfileBasics::emailRule($user),
             // パスワードは、まだ本人が決めていない人だけ必須。
             // ログイン案内メールのリンクから既に決めた人には画面にも出さない（2026-08-25）。
             'password'  => $user->password_set_at
@@ -47,7 +47,7 @@ class OnboardingController extends Controller
             //   12/16 社員にも広げた＝社員も出張で飛行機を取るため）。
             // 決まり（未来日・15歳未満・1920年より前・無い日はエラー）の正本＝BirthDate::RULE。
             'birth_date' => array_merge(['required'], BirthDate::RULE),
-        ], BirthDate::MESSAGES, [
+        ], ['email.unique' => \App\Support\ProfileBasics::EMAIL_TAKEN] + BirthDate::MESSAGES, [
             'name'      => '氏名',
             'name_kana' => 'ふりがな',
             'email'     => 'メールアドレス',

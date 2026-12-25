@@ -393,7 +393,7 @@
     return `<div class="postags">${tags.join('')}</div>`;
   }
   function relHtml(p){
-    if (p.ng.length) return `<div class="rel"><span class="ng">NG：${p.ng.join('、')}</span></div>`;
+    if (p.ng.length) return `<div class="rel"><span class="ng">NG：${p.ng.map(escAttrS).join('、')}</span></div>`;
     return '<span class="muted" style="font-size:12px;">—</span>';
   }
 
@@ -402,7 +402,7 @@
   //   （p.skillBadges / p.skills。正本＝App\Support\SkillFilter）。ここに条件を書かない
   //   ＝同じ絞り込みを社員名簿にも付けるため、書き写すと片方だけ直って食い違う。
   function skillTagsHtml(p){
-    const tags = (p.skillBadges || []).map(t => `<span class="stag">${t}</span>`);
+    const tags = (p.skillBadges || []).map(t => `<span class="stag">${escAttrS(t)}</span>`);
     if (!tags.length) return '<span class="muted" style="font-size:12px;">—</span>';
     return `<div class="skilltags">${tags.join('')}</div>`;
   }
@@ -502,9 +502,9 @@
       tr.className = 'main-row';
       tr.dataset.idx = idx;
       tr.innerHTML = `
-        <td><strong>${p.name}</strong>${loginBadge(p)}<br><span class="muted" style="font-size:11.5px;">${p.id}</span></td>
+        <td><strong>${escAttrS(p.name)}</strong>${loginBadge(p)}<br><span class="muted" style="font-size:11.5px;">${escAttrS(p.id)}</span></td>
         <td><span class="lv ${lvOf(p)}">${lvLabel[lvOf(p)]}</span></td>
-        <td><span class="muted" style="font-size:12.5px;">${p.office || '—'}</span></td>
+        <td><span class="muted" style="font-size:12.5px;">${escAttrS(p.office || '—')}</span></td>
         <td>${p.exclusive ? '<span class="badge green">専属</span>' : '<span class="muted" style="font-size:12px;">—</span>'}</td>
         <td class="num">${p.total}</td>
         <td>${posTagsHtml(p)}</td>
@@ -554,17 +554,17 @@
         <div style="border:1px solid #e4ddd3;border-radius:8px;padding:10px 12px;margin-bottom:12px;background:#fbf8f3;">
           <h4 style="margin:0 0 6px;">本人プロフィール（本人入力）${profBadge}</h4>
           <div style="font-size:13px;line-height:1.9;">
-            <div><b>一言アピール：</b>${prof.appeal||'（未入力）'}</div>
-            <div><b>好きなコンテンツ：</b>${prof.likeC||'（未入力）'}</div>
-            <div><b>苦手なコンテンツ：</b>${prof.dislikeC||'（未入力）'}</div>
-            <div><b>得意なポジション：</b>${prof.strong||'（未入力）'}</div>
-            <div><b>苦手なポジション：</b>${prof.weak||'（未入力）'}</div>
-            <div><b>スキル：</b>${skillBits.length ? skillBits.join('／') : '（未入力）'}</div>
-            <div><b>やってみたいポジション：</b>${(prof.challenge||[]).length ? prof.challenge.join('／') : '（未入力）'}</div>
-            <div><b>使っているツール：</b>${toolBits.length ? toolBits.join('／') : '（未入力）'}</div>
-            <div><b>身体・サイズ：</b>${physBits.length ? physBits.join('／') : '（未入力）'}</div>
-            <div><b>エリア：</b>${areaBits.length ? areaBits.join('　') : '（未入力）'}</div>
-            <div><b>その他備考：</b>${prof.note||'（未入力）'}</div>
+            <div><b>一言アピール：</b>${escAttrS(prof.appeal||'（未入力）')}</div>
+            <div><b>好きなコンテンツ：</b>${escAttrS(prof.likeC||'（未入力）')}</div>
+            <div><b>苦手なコンテンツ：</b>${escAttrS(prof.dislikeC||'（未入力）')}</div>
+            <div><b>得意なポジション：</b>${escAttrS(prof.strong||'（未入力）')}</div>
+            <div><b>苦手なポジション：</b>${escAttrS(prof.weak||'（未入力）')}</div>
+            <div><b>スキル：</b>${skillBits.length ? skillBits.map(escAttrS).join('／') : '（未入力）'}</div>
+            <div><b>やってみたいポジション：</b>${(prof.challenge||[]).length ? prof.challenge.map(escAttrS).join('／') : '（未入力）'}</div>
+            <div><b>使っているツール：</b>${toolBits.length ? toolBits.map(escAttrS).join('／') : '（未入力）'}</div>
+            <div><b>身体・サイズ：</b>${physBits.length ? physBits.map(escAttrS).join('／') : '（未入力）'}</div>
+            <div><b>エリア：</b>${areaBits.length ? areaBits.map(escAttrS).join('　') : '（未入力）'}</div>
+            <div><b>その他備考：</b>${escAttrS(prof.note||'（未入力）')}</div>
           </div>
         </div>
         <div class="dgrid">
@@ -584,7 +584,7 @@
               <span style="margin-right:8px;" title="自動アサインのMC枠で、この規模までの案件に入れます。空欄なら制限なし。">MCの規模：</span>
               <select class="edit-mc-scale" style="font-family:inherit; font-size:12.5px;">
                 ${Object.keys(window.ECS_ROLE_SCALES || {'':'すべての規模'}).map(k =>
-                  `<option value="${k}" ${((p.mcMaxScale||'') === k) ? 'selected' : ''}>${(window.ECS_ROLE_SCALES||{})[k] || k}</option>`
+                  `<option value="${escAttrS(k)}" ${((p.mcMaxScale||'') === k) ? 'selected' : ''}>${escAttrS((window.ECS_ROLE_SCALES||{})[k] || k)}</option>`
                 ).join('')}
               </select>
             </div>
@@ -616,11 +616,11 @@
           </div>
           <div>
             <h4>NGペア（同席を避ける組合せ）</h4>
-            <textarea class="edit-ng" placeholder="NGにしたい相手の氏名を1行に1名ずつ">${p.ng.join('\n')}</textarea>
+            <textarea class="edit-ng" placeholder="NGにしたい相手の氏名を1行に1名ずつ">${escAttrS(p.ng.join('\n'))}</textarea>
             <div class="muted" style="font-size:12px; margin-top:4px;">1行に1名。登録済みスタッフ名と一致すれば自動でひも付きます。</div>
 
             <h4 style="margin-top:16px;">メモ（イベプラ・Dからの印象／要点）</h4>
-            <textarea class="edit-impression" placeholder="このスタッフについてのメモ">${p.dnote}</textarea>
+            <textarea class="edit-impression" placeholder="このスタッフについてのメモ">${escAttrS(p.dnote)}</textarea>
 
             ${firstFollowHtml(p)}
           </div>
@@ -662,7 +662,7 @@
     //   アサインの記録が付いている方と、ログインできる方が別々になるので、ここで印だけ外す。
     if (p.spot) {
       return `<div class="save-row" style="border-top:1px dashed var(--line); padding-top:10px; flex-wrap:wrap;">
-        <button class="btn sm" data-unspot-id="${p.id}">臨時を解除して正式スタッフにする</button>
+        <button class="btn sm" data-unspot-id="${escAttrS(p.id)}">臨時を解除して正式スタッフにする</button>
         <span class="muted" style="font-size:12px;">
           メールアドレスが分かったときはこちら。解除すると<b>ログイン案内メールを送れる</b>ようになります。<br>
           いまのアサイン・出勤の記録はそのまま残ります（<b>登録し直すと名簿が二重になります</b>）。
@@ -670,12 +670,12 @@
       </div>`;
     }
     var label = p.login === 'ready' ? '案内メールを送り直す' : '📧 ログイン案内メールを送る';
-    var sub = p.invitedAt ? ('（前回 ' + p.invitedAt + ' に送信）') : '';
+    var sub = p.invitedAt ? ('（前回 ' + escAttrS(p.invitedAt) + ' に送信）') : '';
     return `<div class="save-row" style="border-top:1px dashed var(--line); padding-top:10px; flex-wrap:wrap;">
         <label class="size-item" style="font-size:13px;">メール：
-          <input type="text" class="size-input" style="width:230px;" id="inv-mail-${p.id}" value="${escAttrS(p.email)}" placeholder="staff@example.com">
+          <input type="text" class="size-input" style="width:230px;" id="inv-mail-${escAttrS(p.id)}" value="${escAttrS(p.email)}" placeholder="staff@example.com">
         </label>
-        <button class="btn sm" data-invite-id="${p.id}">${label}</button>
+        <button class="btn sm" data-invite-id="${escAttrS(p.id)}">${label}</button>
         <span class="muted" style="font-size:12px;">${sub}
           パスワードはメールに書きません。本人が<b>リンクから自分で決めます</b>（有効7日間）。</span>
       </div>`;
@@ -728,9 +728,9 @@
     const actLabel = isActive ? '退職にする（在籍を外す）' : '在籍に戻す';
     // onclick に名前やIDを埋めると引用符でこわれやすいので data- で持たせる。
     return `<div class="save-row" style="border-top:1px dashed var(--line); padding-top:10px; flex-wrap:wrap;">
-        <button class="btn sm" data-act-id="${p.id}" data-act-next="${isActive ? 'false' : 'true'}">${actLabel}</button>
+        <button class="btn sm" data-act-id="${escAttrS(p.id)}" data-act-next="${isActive ? 'false' : 'true'}">${actLabel}</button>
         <button class="btn sm" style="color:#b91c1c; border-color:#f0c2c2;"
-                data-del-id="${p.id}" data-del-name="${String(p.name).replace(/"/g, '&quot;')}">🗑 名簿から削除</button>
+                data-del-id="${escAttrS(p.id)}" data-del-name="${escAttrS(p.name)}">🗑 名簿から削除</button>
         <span class="muted" style="font-size:12px;">辞められた方は<b>「退職にする」</b>を選んでください（名簿に残り、アサインの候補には出なくなります）。<b>削除</b>は、間違えて登録した人・テストで作った人の片づけ用です。アサインやエントリーの記録がある人は削除できません。</span>
       </div>`;
   }
@@ -837,7 +837,7 @@
     var mine = (window.ECS_MY_OFFICE || '').trim();
     var html = '<option value="">拠点：すべて</option>';
     list.forEach(function(o){
-      html += '<option value="' + o + '"' + (o === mine ? ' selected' : '') + '>' + o + '</option>';
+      html += '<option value="' + escAttrS(o) + '"' + (o === mine ? ' selected' : '') + '>' + escAttrS(o) + '</option>';
     });
     sel.innerHTML = html;
   }
@@ -860,7 +860,7 @@
     if (!sel) return;
     var html = '<option value="">スキル：すべて</option>';
     (window.ECS_SKILL_OPTIONS || []).forEach(function(o){
-      html += '<option value="' + o.key + '">' + o.label + '</option>';
+      html += '<option value="' + escAttrS(o.key) + '">' + escAttrS(o.label) + '</option>';
     });
     sel.innerHTML = html;
   }
@@ -1097,7 +1097,7 @@
       tr.dataset.office = (p.office && String(p.office).trim()) ? String(p.office).trim() : '東京';
       const renkinCls = p.renkin >= 5 ? 'bad' : (p.renkin >= 4 ? 'warn' : '');
       tr.innerHTML = `
-        <td><strong>${p.name}</strong><br><span class="muted" style="font-size:11.5px;">${p.id}</span></td>
+        <td><strong>${ecsEsc(p.name)}</strong><br><span class="muted" style="font-size:11.5px;">${ecsEsc(p.id)}</span></td>
         <td><span class="lv ${lvOf(p.total)}">${lvLabel[lvOf(p.total)]}</span></td>
         <td><span class="act ${p.active}">${actLabel[p.active]}</span></td>
         <td class="num">${p.month} / ${p.cap}</td>
@@ -1150,7 +1150,7 @@
     var mine = (window.ECS_MY_OFFICE || '').trim();
     var html = '<option value="">拠点：すべて</option>';
     (window.ECS_OFFICES || []).forEach(function(o){
-      html += '<option value="' + o + '"' + (o === mine ? ' selected' : '') + '>' + o + '</option>';
+      html += '<option value="' + ecsEsc(o) + '"' + (o === mine ? ' selected' : '') + '>' + ecsEsc(o) + '</option>';
     });
     sel.innerHTML = html;
   }

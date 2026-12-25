@@ -827,8 +827,14 @@ class PersonController extends Controller
                 'email.unique' => 'このメールアドレスは別の方が使っています。',
             ], ['email' => 'メールアドレス']);
 
-            $person->email = $data['email'];
-            $person->save();
+            // 今と同じメールなら送り直すだけ。変えるときは、変えてよい相手かを確かめる（正本＝LoginEmailGate・2026-12-25）。
+            if (mb_strtolower(trim((string) $person->email)) !== mb_strtolower($data['email'])) {
+                if ($why = \App\Support\LoginEmailGate::deny($person, Auth::user())) {
+                    return response()->json(['ok' => false, 'message' => $why], 403);
+                }
+                $person->email = $data['email'];
+                $person->save();
+            }
         }
 
         $result = LoginInvite::send($person);

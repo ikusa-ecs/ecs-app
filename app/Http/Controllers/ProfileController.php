@@ -39,10 +39,10 @@ class ProfileController extends Controller
         }
 
         // 3. 入力チェック（氏名だけ必須・他は任意）
-        //    ⚠ 決まりは書き写さない。正本＝ProfileBasics::RULES（氏名・所属など）と
+        //    ⚠ 決まりは書き写さない。正本＝ProfileBasics::rules（氏名・所属など）と
         //      ProfileExtras::RULES（本人の申告6項目）。
         $request->validate(
-            ProfileBasics::RULES + ProfileExtras::RULES,
+            ProfileBasics::rules($user) + ProfileExtras::RULES,
             ProfileBasics::MESSAGES,
             ProfileBasics::LABELS + ProfileExtras::LABELS
         );
@@ -122,7 +122,7 @@ class ProfileController extends Controller
             return back()->with('status', 'テスト用アカウントはプロフィールを保存できません（見本のため）。');
         }
 
-        $request->validate(ProfileBasics::RULES, ProfileBasics::MESSAGES, ProfileBasics::LABELS);
+        $request->validate(ProfileBasics::rules($user), ProfileBasics::MESSAGES, ProfileBasics::LABELS);
 
         ProfileBasics::apply($user, $request->all());
         $user->save();

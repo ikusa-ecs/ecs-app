@@ -223,7 +223,7 @@
         <td class="rk-num">{{ $r['hire'] ?: '未入力' }}</td>
         <td>
           @if ($canEdit)
-            <form method="POST" action="/rookies/state" onsubmit="return confirm('{{ $r['name'] }}さんを卒業（独り立ち）にしますか？')">@csrf
+            <form method="POST" action="/rookies/state" data-msg="{{ $r['name'] }}さんを卒業（独り立ち）にしますか？" onsubmit="return confirm(this.dataset.msg)">@csrf
               <input type="hidden" name="id" value="{{ $r['id'] }}"><input type="hidden" name="state" value="out">
               <button class="rk-btn" type="submit">🎓 卒業</button></form>
           @endif
@@ -729,7 +729,7 @@
     var y = +RK_MONTH.slice(0, 4), m = +RK_MONTH.slice(5, 7);
     var last = new Date(y, m, 0).getDate();
     var pad = function (n) { return (n < 10 ? '0' : '') + n; };
-    var esc = function (s) { return String(s).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); };
+    var esc = window.ecsEsc;   // 5文字ぜんぶ直す共通のもの（partials/client_sama_js）
     var wd = ['日', '月', '火', '水', '木', '金', '土'];
     // 新人 → 日付 → [{k:'d'|'f'|'p', name}]
     var cell = {};
@@ -943,7 +943,7 @@
     bar.querySelectorAll('button').forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.tab); }); });
     var saved = 'people';
     try { saved = localStorage.getItem(KEY) || 'people'; } catch (e) {}
-    show(bar.querySelector('button[data-tab="' + saved + '"]') ? saved : 'people');
+    show(bar.querySelector('button[data-tab="' + CSS.escape(saved) + '"]') ? saved : 'people');
   })();
 
   // 新人ごとに見る（2026-10-14 baba「新人ごとに見られない」）。「👤 新人ごと」タブの中だけ、選んだ人の行に絞る。
@@ -952,7 +952,7 @@
     var bar = document.getElementById('rkWhoBar');
     if (!bar) return;
     var pick = function (who) {
-      if (who && !bar.querySelector('button[data-who="' + who + '"]')) who = '';   // 卒業などでいなくなった人
+      if (who && !bar.querySelector('button[data-who="' + CSS.escape(who) + '"]')) who = '';   // 卒業などでいなくなった人
       bar.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.who === who); });
       document.querySelectorAll('.rk-card[data-tab="people"] [data-rookie]').forEach(function (el) {
         var only = el.classList.contains('rk-who-only');

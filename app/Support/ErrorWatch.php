@@ -19,6 +19,8 @@ use Illuminate\Support\Str;
  *   report   … 「🐞 不具合を報告」（左メニュー／スタッフはマイページ）（POST /bug-report）
  *
  * ⚠ 同じもの（signature が同じ）は1行にまとめて回数を足し、知らせは30分に1回まで（チャットワークが埋まらないように）。
+ * ⚠ 個人情報を残さない・送らない（2026-12-25 安全性の棚卸し）。データベースのエラー文には保存しようとした値
+ *   （メール・電話・口座など）がそのまま入るので、種類と場所だけにする（safeMessage）。URLの ? 以降も決まった欄だけ残す（safeUrl）。
  * ⚠ ここで失敗しても画面や保存を止めない（全部 try/catch で飲み込む）。見張りが本体を壊さないこと。
  */
 final class ErrorWatch
@@ -47,6 +49,7 @@ final class ErrorWatch
         self::$busy = true;
         try {
             $user = Auth::user();
+            $url = $url !== null ? self::safeUrl($url) : null;
             $message = Str::limit(trim($message) !== '' ? trim($message) : '（内容なし）', 2000);
             $path = $url ? (string) (parse_url($url, PHP_URL_PATH) ?? $url) : '';
             // 🐞の報告は1件ずつ別に扱う（まとめない）。
@@ -106,10 +109,81 @@ final class ErrorWatch
             return;
         }
         $req = app()->runningInConsole() ? null : request();
-        $where = $req ? $req->method().' '.$req->fullUrl() : '（自動の処理）'.implode(' ', array_slice($_SERVER['argv'] ?? [], 1, 3));
+        $where = $req ? $req->fullUrl() : '（自動の処理）'.implode(' ', array_slice($_SERVER['argv'] ?? [], 1, 3));
         $file = str_replace(base_path().DIRECTORY_SEPARATOR, '', $e->getFile()).':'.$e->getLine();
-        $detail = get_class($e)."\n".$file."\n\n".Str::limit($e->getTraceAsString(), 4000);
-        self::record('server', $e->getMessage() ?: get_class($e), $detail, $req ? $req->fullUrl() : $where, get_class($e).'|'.$file, $req?->userAgent());
+        $detail = get_class($e)."\n".$file."\n\n".Str::limit(self::safeTrace($e), 4000);
+        self::record('server', self::safeMessage($e), $detail, $where, get_class($e).'|'.$file, $req?->userAgent());
+    }
+
+    /**
+     * 個人情報を落としたエラー文。
+     * データベースのエラーは「種類・番号・表・欄の名前」だけにする（値とSQLの全文は出さない）。
+     */
+    public static function safeMessage(\Throwable $e): string
+    {
+        // 画面（Blade）の中で起きると別のエラーに包まれ、文だけが引き継がれるので、元をたどって見る。
+        for ($x = $e; $x !== null; $x = $x->getPrevious()) {
+            if (! $x instanceof \PDOException) {
+                continue;
+            }
+            $raw = $x->getMessage();
+            $bits = [];
+            if ($x instanceof \Illuminate\Database\QueryException
+                && preg_match('/^\s*(select|insert|update|delete)\b.*?\b(?:from|into|update|(?<=update))\s+[`"]?(\w+)/is', $x->getSql(), $m)) {
+                $bits[] = strtolower($m[1]).' '.$m[2];
+            }
+            // MySQL：どの決まり・どの欄で断られたか。欄の名前だけを拾う（値は拾わない）。
+            if (preg_match("/(?:.*for key|.*for column|^.*Unknown column|: \d+ Column|: \d+ Field) '([A-Za-z_][\w.]{0,80})'/s", $raw, $m)
+                || preg_match('/constraint failed: ([\w., ]{1,120}?)(?: \(|$)/', $raw, $m)
+                || preg_match('/no such (?:column|table): ([\w.]{1,80})/', $raw, $m)) {
+                $bits[] = $m[1];
+            }
+            $code = implode('/', array_filter([(string) ($x->errorInfo[0] ?? $x->getCode()), (string) ($x->errorInfo[1] ?? '')], 'strlen'));
+
+            return 'データベースのエラー（'.$code.'）'.($bits ? '：'.implode('・', $bits) : '');
+        }
+
+        return self::mask($e->getMessage() ?: get_class($e));
+    }
+
+    /** 文の中のメールアドレスと電話番号を伏せる。 */
+    private static function mask(string $text): string
+    {
+        $text = preg_replace('/[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+/', '（メール）', $text) ?? '';
+
+        return preg_replace('/(?<![\d\-])0\d{1,4}-?\d{1,4}-?\d{3,4}(?![\d\-])/', '（電話）', $text) ?? '';
+    }
+
+    /** 通り道（どのファイルの何行目か）だけ。関数に渡した値は書かない。 */
+    private static function safeTrace(\Throwable $e): string
+    {
+        $lines = [];
+        foreach ($e->getTrace() as $i => $t) {
+            $file = isset($t['file']) ? str_replace(base_path().DIRECTORY_SEPARATOR, '', $t['file']).'('.($t['line'] ?? '').')' : '[internal]';
+            $lines[] = '#'.$i.' '.$file.': '.($t['class'] ?? '').($t['type'] ?? '').$t['function'].'()';
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /** URLの ? 以降で残してよい欄（どの案件・どの月かが分からないと調べられないもの）。名前の検索などは落とす。 */
+    private const URL_KEYS = ['project', 'project_id', 'copy', 'id', 'month', 'ym', 'date', 'week', 'year', 'office', 'tab', 'view', 'kind', 'from', 'to', 'staff', 'staff_id', 'person'];
+
+    /** 個人情報とパスワード再設定の合言葉を落としたURL。 */
+    public static function safeUrl(string $url): string
+    {
+        [$path, $query] = array_pad(explode('?', explode('#', $url, 2)[0], 2), 2, '');
+        $path = preg_replace('#(/reset-password/)[^/]+#', '$1…', $path) ?? '';
+        if ($query === '') {
+            return $path;
+        }
+        parse_str($query, $q);
+        $keep = array_filter(
+            array_intersect_key($q, array_flip(self::URL_KEYS)),
+            fn ($v) => is_string($v) && mb_strlen($v) <= 40 && ! str_contains($v, '@')
+        );
+
+        return $path.($keep ? '?'.http_build_query($keep) : '');
     }
 
     /** 500 として知らせるエラーか（ふつうの「見つからない・権限なし・入力ちがい・期限切れ」は知らせない）。 */

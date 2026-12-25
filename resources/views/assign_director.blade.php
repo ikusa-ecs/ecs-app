@@ -927,30 +927,30 @@
   // ⚠ 巻き取り・ヨミの札もここで足す（2026-11-17 小沼さん「D未定のままだとどきっとする。
   //    他拠点に巻き取ってもらう案件・Bヨミの案件だと分かるように」）。色はアサイン表の札と同じ。
   function caseTags(c){
-    const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[ch]));
     let h = '';
-    if (c.takeoverTag) h += `<span class="ctag takeover" title="他拠点との巻き取り">${esc(c.takeoverTag)}</span>`;
-    if (c.yomi) h += `<span class="ctag yomi" title="ヨミ（受注の見込み）">${esc(c.yomi)}</span>`;
+    if (c.takeoverTag) h += `<span class="ctag takeover" title="他拠点との巻き取り">${escHtml(c.takeoverTag)}</span>`;
+    if (c.yomi) h += `<span class="ctag yomi" title="ヨミ（受注の見込み）">${escHtml(c.yomi)}</span>`;
     return h;
   }
+  // ⚠ 返すのはHTML（中で escHtml を通してある）。呼ぶ側でもう一度 escHtml を通さない。
   function caseSub(c){
-    const base = c.client ? ('🏢' + window.ecsSama(c.client)) : (c.content ? ('🎯' + c.content) : '');
+    const base = c.client ? ('🏢' + escHtml(window.ecsSama(c.client))) : (c.content ? ('🎯' + escHtml(c.content)) : '');
     return base + caseTags(c);
   }
 
   // ===== 件数ふきだし（その日の案件一覧）=====
   function dayTip(dcs){
     const rows = dcs.map(c => {
-      const t = timeOf(c);
+      const t = escHtml(timeOf(c));
       // ⚠ 「イベプラ待ち」＝アサイン表でD枠だけ立ててある案件。ここで先に決めてしまう（2026-09-28 baba要望）。
       const wait = (!c.dirId && c.plannerWait) ? '<span class="dt-wait">🎬 イベプラ待ち</span>' : '';
-      const dTxt = c.dirId ? ('D: ' + empName(c.dirId)) : ('<span class="dt-undef">D未定</span>' + wait);
-      const sTxt = (c.sdIds || []).length ? ('｜SD: ' + c.sdIds.map(empName).join('・')) : '';
+      const dTxt = c.dirId ? ('D: ' + escHtml(empName(c.dirId))) : ('<span class="dt-undef">D未定</span>' + wait);
+      const sTxt = (c.sdIds || []).length ? ('｜SD: ' + escHtml(c.sdIds.map(empName).join('・'))) : '';
       const meta = [caseSub(c), t].filter(Boolean).join(' / ');
       // 案件名を押したら案件の詳細（編集画面）へ。見本データのときは飛べる先が無いのでそのまま（2026-08-21 baba）。
       const nameHtml = USING_DB
-        ? `<a href="/project-form?project=${encodeURIComponent(c.id)}" title="案件の詳細・編集を開く" style="color:inherit;">${c.name}</a>`
-        : c.name;
+        ? `<a href="/project-form?project=${encodeURIComponent(c.id)}" title="案件の詳細・編集を開く" style="color:inherit;">${escHtml(c.name)}</a>`
+        : escHtml(c.name);
       return `<div class="dt-row"><div class="dt-name">${c.scale==='大型'?'⭐':''}${nameHtml}</div>`
            + `<div class="dt-meta">${meta}</div><div class="dt-dir">${dTxt}${sTxt}</div></div>`;
     }).join('');
@@ -1026,7 +1026,7 @@
           const cls = info.count > 0 ? 'assigned' : ((isFc || otherRoles.length) ? 'busy' : 'free');
           const star = info.big ? '<span class="e-star">⭐</span>' : '';       // 大型のD/SD/FCは⭐だけ
           const roleTags = (isFc ? '<span class="e-role">FC</span>' : '')
-                         + otherRoles.map(r => `<span class="e-role">${r}</span>`).join('');
+                         + otherRoles.map(r => `<span class="e-role">${escHtml(r)}</span>`).join('');
           const multi = info.count >= 2 ? `<span class="e-multi">掛${info.count}</span>` : '';
           const newb = e.newbie ? '<span class="e-newbie">新</span>' : '';
           // ⚠ メモは**その日のぶんだけ**（2026-09-03 baba報告）。印もその日だけ出す。
@@ -1041,7 +1041,7 @@
           // イベプラ／セールス／クリエイティブ以外は 'other' にまとまる。ここに部署名を書かない。
           const depCls = 'dep-' + (e.deptCode || 'none');
           return `<div class="emp-chip ${cls} ${depCls}" onclick="openPick(event,'${e.id}','${key}','${realYmd(d)}')">`
-               + `<span class="e-dot"></span><span class="e-nm">${e.surname}</span>${star}${roleTags}${multi}${newb}${memo}${offMark}</div>`;
+               + `<span class="e-dot"></span><span class="e-nm">${escHtml(e.surname)}</span>${star}${roleTags}${multi}${newb}${memo}${offMark}</div>`;
         }).join('') + '</div>';
 
         // お休みで一覧から外した人。⚠ 黙って消すと「あの人が居ない」と探すことになる。
@@ -1049,10 +1049,10 @@
         //   多い日は名前が長くなるので、3人までにして残りは「ほか◯名」。
         const offList = dayOffPeople(dcs, busyMap, showAll, d.getFullYear(), d.getMonth(), d.getDate());
         if (offList.length > 0) {
-          const names = offList.slice(0, 3).map(e => e.surname).join('・')
+          const names = escHtml(offList.slice(0, 3).map(e => e.surname).join('・'))   // ここで文字にしてある（下でもう一度通さない）
             + (offList.length > 3 ? '　ほか' + (offList.length - 3) + '名' : '');
           const allNames = offList.map(e => e.name).join('・');
-          inner += `<div class="c-dayoff" title="この日「×」または「希望休」を出している方です（${allNames}）。「＋全社員を表示」でも出てきません。">`
+          inner += `<div class="c-dayoff" title="この日「×」または「希望休」を出している方です（${escAttrText(allNames)}）。「＋全社員を表示」でも出てきません。">`
                  + `お休み ${offList.length}名（${names}）</div>`;
         }
       } else if (inMonth) {
@@ -1328,10 +1328,10 @@
       const dTaken = c.dirId && !dOn;
       const sNames = (c.sdIds || []).filter(id => id !== PICK.empId).map(empName).join('・');
       return `<div class="dp-case">
-          <div class="dp-info"><div class="dp-nm">${c.scale==='大型'?'⭐':''}${c.name}</div><div class="dp-ct">${caseSub(c)}</div></div>
+          <div class="dp-info"><div class="dp-nm">${c.scale==='大型'?'⭐':''}${escHtml(c.name)}</div><div class="dp-ct">${caseSub(c)}</div></div>
           <div class="dp-btns">
-            <button class="dp-btn d ${dOn?'on':''} ${dTaken?'taken':''}" onclick="toggleRole('${c.id}','D')">D${dTaken?`<span class="who"> ${empName(c.dirId)}</span>`:''}</button>
-            <button class="dp-btn sd ${sOn?'on':''}" onclick="toggleRole('${c.id}','SD')" title="SDは何人でも付けられます">SD${sNames?`<span class="who"> ${sNames}</span>`:''}</button>
+            <button class="dp-btn d ${dOn?'on':''} ${dTaken?'taken':''}" onclick="toggleRole('${c.id}','D')">D${dTaken?`<span class="who"> ${escHtml(empName(c.dirId))}</span>`:''}</button>
+            <button class="dp-btn sd ${sOn?'on':''}" onclick="toggleRole('${c.id}','SD')" title="SDは何人でも付けられます">SD${sNames?`<span class="who"> ${escHtml(sNames)}</span>`:''}</button>
             <button class="dp-btn fc ${fcOn?'on':''}" onclick="toggleRole('${c.id}','FC')">FC</button>
           </div>
         </div>`;
@@ -1339,8 +1339,8 @@
     // 担当に入れる直前の見出し。名前の色＝所属＋所属名の札を出す（2026-09-16・FBシート No.20）。
     // ⚠ 「間違えてセールスの人をアサインしそうになった」ので、押す直前にも分かるようにしてある。
     const pickDep = 'dep-' + ((emp && emp.deptCode) || 'none');
-    const pickDepTag = (emp && emp.department) ? `<span class="dp-dept">${emp.department}</span>` : '';
-    el.innerHTML = `<h4 class="${pickDep}"><span class="e-nm">${emp ? emp.name : PICK.empId}</span> を担当に${pickDepTag}</h4>`
+    const pickDepTag = (emp && emp.department) ? `<span class="dp-dept">${escHtml(emp.department)}</span>` : '';
+    el.innerHTML = `<h4 class="${pickDep}"><span class="e-nm">${escHtml(emp ? emp.name : PICK.empId)}</span> を担当に${pickDepTag}</h4>`
       + personNoteHtml(PICK.empId, PICK.realKey)
       + (dcs.length ? `<div class="dp-count">この日の案件 ${dcs.length}件${dcs.length >= 6 ? '（下へスクロールできます）' : ''}</div>` : '')
       + rows
@@ -1439,7 +1439,7 @@
       //   名前の文字色＝部署＝カレンダーの社員チップと同じ色（2026-09-16・FBシート No.20）。
       tr.className = (most ? 'most ' : '') + 'dep-' + r.dept;
       tr.innerHTML = `
-        <td class="nm"><span class="e-nm">${r.name}</span>
+        <td class="nm"><span class="e-nm">${escHtml(r.name)}</span>
           <div class="agg-bar"><i style="width:${Math.round(r.d / maxD * 100)}%;"></i></div>
         </td>
         <td class="num dcnt">${r.d}</td>

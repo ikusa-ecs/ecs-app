@@ -990,7 +990,7 @@
   // ===== 拠点で絞る（2026-08-26 baba要望）=====
   function ovEsc(s){
     return String(s == null ? '' : s)
-      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
   // ⚠ 事務所が空の人は「東京」として扱う（名簿・案件と同じ決まり）。
   //   そうしないと、拠点が未入力の人がどの拠点にも出てこなくなる。
@@ -1217,8 +1217,8 @@
       //   ＝色の正本は App\Support\Departments の1か所（名簿のバッジと同じ色）。
       const dep = (EMP_LIST[idx] && EMP_LIST[idx].dept) ? EMP_LIST[idx].dept : 'none';
       const depTitle = (EMP_LIST[idx] && EMP_LIST[idx].deptLabel) ? EMP_LIST[idx].deptLabel : '';
-      body += '<tr class="dep-' + dep + (me?' me':'') + '">'
-            + '<td class="namecol" title="' + ovEsc(depTitle) + '">' + name + '</td>';
+      body += '<tr class="dep-' + ovEsc(dep) + (me?' me':'') + '">'
+            + '<td class="namecol" title="' + ovEsc(depTitle) + '">' + ovEsc(name) + '</td>';
       cols.forEach(c=>{
         body += ovCell(idx, name, y, m, c.d);
       });
@@ -1226,8 +1226,8 @@
       const offTxt = offs.length ? offs.map(d=>d+'日').join('・') : '<span style="color:#c7bba9;">なし</span>';
       // 備考：自分＝入力タブ／他＝その月に本人が書いた内容。未登録は「―」（架空の備考は出さない）。
       const realMemo = empMemo(idx, y, m);
-      let memo = me ? (myMemo || '<span style="color:#c7bba9;">（未入力）</span>')
-                    : ((realMemo || '') || '<span style="color:#c7bba9;">―</span>');
+      let memo = me ? (ovEsc(myMemo) || '<span style="color:#c7bba9;">（未入力）</span>')
+                    : (ovEsc(realMemo) || '<span style="color:#c7bba9;">―</span>');
       // ⚠ 平日など「列になっていない日」に書いたメモは、ここに出さないと誰にも見えない。
       const others = otherDayNotes(idx, y, m, cols);
       if (others) memo += others;

@@ -58,7 +58,7 @@
         (function () {
           function esc(s) {
             return String(s == null ? '' : s)
-              .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+              .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
           }
 
           // 帯の中身（ラベル＋本文＋「直す」ボタン）。

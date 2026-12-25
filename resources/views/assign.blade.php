@@ -1775,11 +1775,11 @@
         const tip = 'アサイン表に書いた枠です。「＋スタッフ」「＋社員」かダブルクリックで人を入れると、'
           + (label ? label + 'で入り、' : '') + '備考はその人に引き継がれます';
         const memo = [s.mark ? '【' + s.mark + '】' : '', s.note, s.patrol !== null && s.patrol !== undefined && s.patrol !== '' ? '巡' + s.patrol : '', s.remark].filter(Boolean).join(' ');
-        return `<div class="mem-row auto-slot memo-slot" data-role="${escAttr(role)}" data-slot="${c.id}|${key}" title="${escAttr(tip)}" ondblclick="slotOpen('${c.id}','${kind}','${escAttr(role)}','${key}', true)">`
+        return `<div class="mem-row auto-slot memo-slot" data-role="${escAttr(role)}" data-slot="${c.id}|${key}" title="${escAttr(tip)}" ondblclick="slotOpen('${c.id}','${kind}',this.dataset.role,'${key}', true)">`
           + `<span class="m-no">空</span><span class="m-name as-name">${escHtml(memo || '空き')}</span>`
           + (label ? `<span class="m-pos">${escHtml(label)}</span>` : '')
-          + `<button class="mini" onclick="slotOpen('${c.id}','staff','${escAttr(role)}','${key}')" title="${escAttr(tip)}">＋スタッフ</button>`
-          + `<button class="mini" onclick="slotOpen('${c.id}','employee','${escAttr(role)}','${key}')" title="${escAttr(tip)}">＋社員</button></div>`;
+          + `<button class="mini" data-role="${escAttr(role)}" onclick="slotOpen('${c.id}','staff',this.dataset.role,'${key}')" title="${escAttr(tip)}">＋スタッフ</button>`
+          + `<button class="mini" data-role="${escAttr(role)}" onclick="slotOpen('${c.id}','employee',this.dataset.role,'${key}')" title="${escAttr(tip)}">＋社員</button></div>`;
       } catch (e) { console.error(e); return ''; }
     }).join('');
   }
@@ -1793,9 +1793,9 @@
       ? 'ディレクター（D）がまだ決まっていません。'
       : 'このコンテンツ・規模で必要な' + label + 'の空き（マスタの必要人数から自動）。')
       + '「＋スタッフ」「＋社員」かダブルクリックで、すぐ下に一覧が開きます（' + label + 'で入ります）';
-    const btns = `<button class="mini" onclick="slotOpen('${c.id}','staff','${escAttr(role)}','${slotKey}')" title="${escAttr(tip)}">＋スタッフ</button>`
-        + `<button class="mini" onclick="slotOpen('${c.id}','employee','${escAttr(role)}','${slotKey}')" title="${escAttr(tip)}">＋社員</button>`;
-    return `<div class="mem-row auto-slot${needD ? ' need-d' : ''}" data-role="${escAttr(role)}" data-slot="${c.id}|${slotKey}" title="${escAttr(tip)}" ondblclick="slotOpen('${c.id}','${role === 'D' ? 'employee' : 'staff'}','${escAttr(role)}','${slotKey}', true)"><span class="m-no">空</span><span class="m-name as-name">${needD ? 'D未定' : '空き'}</span><span class="m-pos">${escHtml(label)}</span>${btns}</div>`;
+    const btns = `<button class="mini" data-role="${escAttr(role)}" onclick="slotOpen('${c.id}','staff',this.dataset.role,'${slotKey}')" title="${escAttr(tip)}">＋スタッフ</button>`
+        + `<button class="mini" data-role="${escAttr(role)}" onclick="slotOpen('${c.id}','employee',this.dataset.role,'${slotKey}')" title="${escAttr(tip)}">＋社員</button>`;
+    return `<div class="mem-row auto-slot${needD ? ' need-d' : ''}" data-role="${escAttr(role)}" data-slot="${c.id}|${slotKey}" title="${escAttr(tip)}" ondblclick="slotOpen('${c.id}','${role === 'D' ? 'employee' : 'staff'}',this.dataset.role,'${slotKey}', true)"><span class="m-no">空</span><span class="m-name as-name">${needD ? 'D未定' : '空き'}</span><span class="m-pos">${escHtml(label)}</span>${btns}</div>`;
   }
   // Dが決まっていない案件は、メンバー欄のいちばん上に赤い「空き D」を出す（2026-11-12 小沼さん）。
   // 決まっている＝メンバーに役割 D の人がいる（兼任のDも含む）。
@@ -2219,13 +2219,13 @@
   function yomiHtml(c){
     const y = yomiMark[c.yomi];
     if (!y) return '';
-    return `<span class="ymk ${y.c}" title="確度：${c.yomi}（まだ確定していない案件です）">${y.t}</span>`;
+    return `<span class="ymk ${y.c}" title="確度：${escAttr(c.yomi)}（まだ確定していない案件です）">${y.t}</span>`;
   }
   // 日付が変わった案件の印（7日間）。旧→新を出す。画面の判定は正本（AppSupportDateChange）の答えをそのまま使う。
   function dateChangeHtml(c){
     const d = c.dateChange;
     if (!d) return '';
-    return `<span class="dchg" title="日付が変わりました（${d.from} → ${d.to}）。変わってから7日間の表示です">📅 ${d.from}→${d.to}</span>`;
+    return `<span class="dchg" title="日付が変わりました（${escAttr(d.from)} → ${escAttr(d.to)}）。変わってから7日間の表示です">📅 ${escHtml(d.from)}→${escHtml(d.to)}</span>`;
   }
 
   // リピート案件の「前回」の札（2026-10-26 baba要望）。押すと前回アサインされた人が出る。
@@ -2368,7 +2368,7 @@
   //   **コンテンツ名の横**に出す（2026-09-18 baba要望）。カードの下のほうに離して置くと、
   //   横に並んだカードを目で追うときに見落とすため。
   function titleBlockHtml(c, extraHtml){
-    const name = c.name || '';
+    const name = escAttr(c.name || '');   // HTMLに入れるだけに使う（title の中と、見える文字の両方）
     // 印は「⚠」だけ（2026-11-16 小沼さん：「⚠未登録」だと「なにが未登録？」＝アサインのことに読める。
     //   「コンテンツ未登録」と書くと札が長くてぶかっこう → 記号だけにして、説明は乗せたときに出す）。
     const badge = c.contentMissing ? '<span class="cc-nocontent" title="コンテンツ未登録：この案件はコンテンツ（マスタ）につながっていません。案件名で仮に表示しています。案件名を押して、コンテンツを選ぶと消えます。（アサインとは関係ありません）">⚠</span> ' : '';
@@ -2381,7 +2381,7 @@
 
   // メンバーのポジション欄。手動編集中でスタッフIDがあればプルダウン（選ぶとDB保存）、それ以外は表示のみ。
   function posCellHtml(c, m){
-    const label = m.pos || '—';
+    const label = escHtml(m.pos || '—');
     if (!editing.has(c.id) || !m.id) return `<span class="m-pos">${label}</span>`;
     const opts = window.ECS_ROLE_OPTIONS || {};
     // 役割が未設定のときは「未定」を選んだ状態にする（FCに見せない＝決めたと勘違いするため・2026-12-25）。
@@ -2391,10 +2391,10 @@
     for (const code in opts){
       const sel = code === current ? ' selected' : '';
       if (code === current) found = true;
-      html += `<option value="${code}"${sel}>${opts[code]}</option>`;
+      html += `<option value="${escAttr(code)}"${sel}>${escHtml(opts[code])}</option>`;
     }
     // 今のコードが選択肢に無い場合（旧コード等）は、消えないよう先頭に足して選択済みにする
-    if (!found && current) html = `<option value="${current}" selected>${opts[current] || label}</option>` + html;
+    if (!found && current) html = `<option value="${escAttr(current)}" selected>${opts[current] ? escHtml(opts[current]) : label}</option>` + html;
     return `<select class="m-pos-sel" title="ポジションを変更（選ぶと保存されます）" onchange="changeMemberPos('${c.id}','${m.id}', this.value)">${html}</select>`;
   }
   // メンバーの兼任（サブ役割）欄。1人が2役こなす場合に選ぶ。手動編集中で id があればプルダウン、それ以外はバッジ表示。
@@ -2406,7 +2406,7 @@
     const cur = m.roleCode2 || '';
     let html = `<option value="">＋兼任なし</option>`;
     for (const code in opts){
-      html += `<option value="${code}"${code === cur ? ' selected' : ''}>兼${opts[code]}</option>`;
+      html += `<option value="${escAttr(code)}"${code === cur ? ' selected' : ''}>兼${escHtml(opts[code])}</option>`;
     }
     return `<select class="m-pos-sel m-kenin-sel" title="兼任（サブ役割）＝1人で2役こなす場合に選ぶ（選ぶと保存されます）" onchange="changeMemberRole2('${c.id}','${m.id}', this.value)">${html}</select>`;
   }
@@ -2422,9 +2422,9 @@
   // メンバーの巡回数欄。手動編集中でスタッフIDがあれば数値入力、それ以外は数値があれば表示。
   function patrolCellHtml(c, m){
     if (!editing.has(c.id) || !m.id) {
-      return (m.patrol != null && m.patrol !== '') ? `<span class="m-patrol" title="巡回数">巡回${m.patrol}</span>` : '';
+      return (m.patrol != null && m.patrol !== '') ? `<span class="m-patrol" title="巡回数">巡回${escHtml(m.patrol)}</span>` : '';
     }
-    const v = (m.patrol != null && m.patrol !== '') ? m.patrol : '';
+    const v = (m.patrol != null && m.patrol !== '') ? escAttr(m.patrol) : '';
     return `<input class="m-patrol-inp" type="number" min="0" placeholder="巡回" value="${v}" title="巡回数（入力すると保存されます）" onchange="changeMemberPatrol('${c.id}','${m.id}', this.value)">`;
   }
   // メンバーの備考（一言）欄。手動編集中でスタッフIDがあれば入力、それ以外は一言があれば表示。
@@ -2448,7 +2448,7 @@
     const tip  = st === '仮'
       ? 'いまは仮＝スタッフに見えません。押すと確定になります。'
       : '確定です（公開済みならスタッフに見えています）。押すと仮に戻します。';
-    return `<span class="m-st ${cls}" title="${tip}" onclick="changeMemberStatus('${c.id}','${m.id}','${next}')">${st}</span>`;
+    return `<span class="m-st ${cls}" title="${tip}" onclick="changeMemberStatus('${c.id}','${m.id}','${next}')">${escHtml(st)}</span>`;
   }
   function changeMemberStatus(caseId, staffId, next){
     const c = cases.find(z => z.id === caseId);
@@ -2690,7 +2690,7 @@
       block.className = 'day-block';
 
       const warnHtml = dupNames.size > 0
-        ? `<span class="d-warn">⚠ 同じ人が2件以上に入っています（${Array.from(dupNames).join('・')}）</span>`
+        ? `<span class="d-warn">⚠ 同じ人が2件以上に入っています（${escHtml(Array.from(dupNames).join('・'))}）</span>`
         : '';
 
       block.innerHTML = `
@@ -3346,7 +3346,7 @@
     const posHtml = c.pos.map(p => {
       const cls = p[1];
       const mark = cls === 'ok' ? '✓' : (cls === 'short' ? '△不足' : '未');
-      return `<span class="plamp ${cls}">${p[0]} ${mark}</span>`;
+      return `<span class="plamp ${escAttr(cls)}">${escHtml(p[0])} ${mark}</span>`;
     }).join('');
 
     // タグ（前日設営・連勤・前泊・◯日目）
@@ -3356,7 +3356,7 @@
       else if (t.includes('設営')) cls = 'setup';
       else if (t.includes('前泊')) cls = 'stay';
       else if (t.includes('日目')) cls = 'day';
-      return `<span class="ctag ${cls}">${t}</span>`;
+      return `<span class="ctag ${cls}">${escHtml(t)}</span>`;
     }).join('');
 
     // 案件の備考（見落とし＝事故を防ぐため必ず出す）。この帯からその場で直せる（2026-08-21 baba）。
@@ -3368,7 +3368,7 @@
     const members = buildMembers(c);
     const memRows = members.map((m, i) => {
       const dup = dupNames.has(m.name) ? 'dup' : '';
-      const x = editMode ? `<span class="m-x" title="外す" onclick="removeMember('${c.id}','${encodeURIComponent(m.id||m.name)}')">×</span>` : '';
+      const x = editMode ? `<span class="m-x" title="外す" data-key="${escAttr(m.id||m.name)}" onclick="removeMember('${c.id}', encodeURIComponent(this.dataset.key))">×</span>` : '';
       // 連勤（この期間に何日ぶん出ているか）を1個のまとめバッジで表示。
       // 案件ごとの細かいタグ（旧xcase）はやめて、行を短く保つ。同日かぶりは名前の⚠(dup)で警告する。
       // バッジにカーソルを合わせると「どの日・どの案件か」の内訳が出る（title属性）。
@@ -3383,7 +3383,7 @@
         return `・${d.getMonth() + 1}/${d.getDate()} ${oc.name}`;
       }).join('\n');
       const renkinTag = dayN >= 2
-        ? `<span class="renkin-badge ${dayN >= 4 ? 'hi' : ''}" title="連勤の内訳（この期間に ${dayN}日ぶん）：\n${renkinList}">連${dayN}日</span>`
+        ? `<span class="renkin-badge ${dayN >= 4 ? 'hi' : ''}" title="連勤の内訳（この期間に ${dayN}日ぶん）：\n${escAttr(renkinList)}">連${dayN}日</span>`
         : '';
       const capb = m.type === 'staff' ? capBadge(m.name, amap) : '';
       // 名前の色でも区別する（2026-08-28 baba要望）＝社員は青・派遣は紫。横に出るバッジと同じ色。
@@ -3392,7 +3392,7 @@
       // 拠点ごとに人数を分けた案件で、ほかの拠点の人（この拠点の人数には数えない・2026-10-09）。
       const away = m.here === false;
       const awayTag = away ? `<span class="m-office" title="${escAttr(m.office)}の人です。この拠点の人数には数えません">${escHtml(m.office)}</span>` : '';
-      return `<div class="mem-row${away ? ' away' : ''}"><span class="m-no">${i+1}</span><span class="m-name ${dup}${kindCls}" title="${m.name}">${dup ? '⚠' : ''}${m.name}</span>${prevMarkHtml(c, m)}${awayTag}${typeBadge(m.type)}${statusCellHtml(c, m)}${posCellHtml(c, m)}${role2CellHtml(c, m)}${noteCellHtml(c, m)}${patrolCellHtml(c, m)}${remarkCellHtml(c, m)}${capb}${renkinTag}${x}</div>`;
+      return `<div class="mem-row${away ? ' away' : ''}"><span class="m-no">${i+1}</span><span class="m-name ${dup}${kindCls}" title="${escAttr(m.name)}">${dup ? '⚠' : ''}${escHtml(m.name)}</span>${prevMarkHtml(c, m)}${awayTag}${typeBadge(m.type)}${statusCellHtml(c, m)}${posCellHtml(c, m)}${role2CellHtml(c, m)}${noteCellHtml(c, m)}${patrolCellHtml(c, m)}${remarkCellHtml(c, m)}${capb}${renkinTag}${x}</div>`;
     }).join('');
     // 「仮」の人数（この人たちはスタッフの画面に出ないので、見出しで気づけるようにする・2026-08-21 baba）
     const kariN = members.filter(m => m.status === '仮').length;
@@ -3450,11 +3450,11 @@
       const statTag = picked ? '<span class="cstat done">✓ アサイン済み</span>' : st.tag;
       const rowCls  = picked ? 'picked' : (where ? 'busy' : st.cls);
       const addTitle = where ? busyTitle(p.name, where) + ' それでも入れるときは押してください。' : 'メンバーに入れる';
-      const addBtn = (editMode && !picked) ? `<span class="c-add" title="${escHtml(addTitle)}" onclick="addCandidate('${c.id}','${p.id||''}','${encodeURIComponent(p.name)}','${p.lv}','${encodeURIComponent(p.pos||'')}','')">＋</span>` : '';
+      const addBtn = (editMode && !picked) ? `<span class="c-add" title="${escHtml(addTitle)}" data-sid="${escAttr(p.id||'')}" data-name="${escAttr(p.name)}" data-lv="${escAttr(p.lv)}" data-pos="${escAttr(p.pos||'')}" onclick="addCandidate('${c.id}', this.dataset.sid, encodeURIComponent(this.dataset.name), this.dataset.lv, encodeURIComponent(this.dataset.pos), '')">＋</span>` : '';
       // 本人が応募時に書いた一言。アサインの判断材料なので必ず見せる（2026-08-21 baba）。
       const cmt = (p.notes && p.notes[c.id]) ? p.notes[c.id] : '';
       const cmtHtml = cmt ? `<div class="cand-note" title="本人からの一言">💬 ${escHtml(cmt)}</div>` : '';
-      return `<div class="mem-row cand-row ${rowCls}"><span class="m-name">${p.name}</span>${prevMarkHtml(c, p)}<span class="m-lv ${p.lv}">${lvLabel[p.lv]}</span><span class="m-pos">${p.pos}</span>${capBadge(p.name, amap)}${busyTag}${stayTag}${statTag}${addBtn}${cmtHtml}</div>`;
+      return `<div class="mem-row cand-row ${rowCls}"><span class="m-name">${escHtml(p.name)}</span>${prevMarkHtml(c, p)}<span class="m-lv ${escAttr(p.lv)}">${lvLabel[p.lv]}</span><span class="m-pos">${escHtml(p.pos)}</span>${capBadge(p.name, amap)}${busyTag}${stayTag}${statTag}${addBtn}${cmtHtml}</div>`;
     }
 
     // ⚠ 社員は「基本イベントには出ない」ので、たたんでおく（2026-09-03 baba要望）。
@@ -3538,11 +3538,11 @@
           ${titleBlockHtml(c, groupBadgeHtml(c) + scaleBadgeHtml(c) + fmtBadgeHtml(c) + shareTagsHtml(c) + tagHtml)}
           <div class="cc-client">${escHtml(clientSama(c.client))}</div>
           <div class="cc-meta">
-            <span><span class="ic">🕘</span> 集合 ${c.meet || '—'}〜解散 ${c.leave || '—'}</span>
-            <span><span class="ic">📍</span> <span class="venue" title="${c.place || ''}">${c.placeShort || c.place || '—'}</span></span>
-            ${c.meetPlace ? `<span><span class="ic">🚩</span> 集合場所：${c.meetPlace}</span>` : ''}
+            <span><span class="ic">🕘</span> 集合 ${escHtml(c.meet || '—')}〜解散 ${escHtml(c.leave || '—')}</span>
+            <span><span class="ic">📍</span> <span class="venue" title="${escAttr(c.place || '')}">${escHtml(c.placeShort || c.place || '—')}</span></span>
+            ${c.meetPlace ? `<span><span class="ic">🚩</span> 集合場所：${escHtml(c.meetPlace)}</span>` : ''}
             ${c.sales ? `<span><span class="ic">💼</span> 営業：${escHtml(c.sales)}</span>` : ''}
-            ${(c.needLabel || c.needIkusaNote) ? `<span><span class="ic">👥</span> 運営 ${c.needLabel ? (c.needTentative ? '仮' : '') + c.needLabel + '名' : '—'}${c.needIkusaNote || ''}</span>` : ''}
+            ${(c.needLabel || c.needIkusaNote) ? `<span><span class="ic">👥</span> 運営 ${c.needLabel ? (c.needTentative ? '仮' : '') + escHtml(c.needLabel) + '名' : '—'}${escHtml(c.needIkusaNote || '')}</span>` : ''}
             ${guestTeamHtml(c)}
           </div>
         </div>
@@ -3561,7 +3561,7 @@
       </div>
       ${noteHtml}
       ${lineBoxHtml(c)}
-      <div class="cc-pos"><span class="badge cat-${c.cat}">${c.cat}</span>${posHtml}</div>
+      <div class="cc-pos"><span class="badge cat-${escAttr(c.cat)}">${escHtml(c.cat)}</span>${posHtml}</div>
       <div class="cc-fill">
         <div class="fbar"><i class="${barCls}" style="width:${Math.round(ratio*100)}%;"></i></div>
         <span class="fnum">${filled}${settled

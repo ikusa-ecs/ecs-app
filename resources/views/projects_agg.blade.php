@@ -172,6 +172,14 @@
         : (HAS_DB_AGG ? 'D決めの実績から集計' : '案件データから集計');
     }
 
+    // 文字として出す（2026-12-25）。この画面は layouts/app を使わない独立ページで ecsEsc が無いので、ここに持つ。
+    // ⚠ 数字の欄も通す＝親ウィンドウから届く値（agg-data）は中身を確かめていないため。
+    function aggEsc(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
     function render(rows) {
       const body = document.getElementById('aggBody');
       body.innerHTML = '';
@@ -186,12 +194,12 @@
         sum.total += total;
         ['d','realD','bigD','bigSD','onlineD'].forEach(k => sum[k] += r[k]);
         const tr = document.createElement('tr');
-        tr.innerHTML = `<td class="nm ${r.deptCls || ''}" title="${r.dept || ''}">${r.name}</td><td class="num"><b>${total}</b></td><td class="num">${r.d}</td><td class="num">${r.realD}</td><td class="num">${r.bigD}</td><td class="num">${r.bigSD}</td><td class="num">${r.onlineD}</td>`;
+        tr.innerHTML = `<td class="nm ${aggEsc(r.deptCls)}" title="${aggEsc(r.dept)}">${aggEsc(r.name)}</td><td class="num"><b>${aggEsc(total)}</b></td><td class="num">${aggEsc(r.d)}</td><td class="num">${aggEsc(r.realD)}</td><td class="num">${aggEsc(r.bigD)}</td><td class="num">${aggEsc(r.bigSD)}</td><td class="num">${aggEsc(r.onlineD)}</td>`;
         body.appendChild(tr);
       });
       const tr = document.createElement('tr');
       tr.className = 'agg-total';
-      tr.innerHTML = `<td>合計</td><td class="num">${sum.total}</td><td class="num">${sum.d}</td><td class="num">${sum.realD}</td><td class="num">${sum.bigD}</td><td class="num">${sum.bigSD}</td><td class="num">${sum.onlineD}</td>`;
+      tr.innerHTML = `<td>合計</td><td class="num">${aggEsc(sum.total)}</td><td class="num">${aggEsc(sum.d)}</td><td class="num">${aggEsc(sum.realD)}</td><td class="num">${aggEsc(sum.bigD)}</td><td class="num">${aggEsc(sum.bigSD)}</td><td class="num">${aggEsc(sum.onlineD)}</td>`;
       body.appendChild(tr);
     }
 

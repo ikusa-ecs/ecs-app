@@ -246,6 +246,9 @@
   const lvLabel = { new:'新人', mid:'中堅', vet:'ベテラン' };
   const body = document.getElementById('wlBody');
 
+  // 氏名などをHTMLに入れるときは必ず通す（この画面は layouts/app を使わないので、ここに持つ）。
+  function escHtml(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
   function rateOf(p){ return p.wish ? Math.round(p.assigned / p.wish * 100) : 0; }
   function submitOf(p){ return p.eventDays ? Math.round(p.submitDays / p.eventDays * 100) : 0; }
   function rateClass(r){ return r >= 70 ? 'hi' : (r >= 40 ? 'mid' : 'low'); }
@@ -273,12 +276,12 @@
     list.forEach(p => {
       const r = rateOf(p);
       const posHtml = p.pos.map(pos =>
-        `<span class="ptag ${KEY_POS.includes(pos) ? 'key' : ''}">${pos}</span>`
+        `<span class="ptag ${KEY_POS.includes(pos) ? 'key' : ''}">${escHtml(pos)}</span>`
       ).join('');
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><strong>${p.name}</strong> <span class="muted" style="font-size:11px;">${p.id}</span></td>
-        <td><span class="lv ${p.lv}">${lvLabel[p.lv]}</span></td>
+        <td><strong>${escHtml(p.name)}</strong> <span class="muted" style="font-size:11px;">${escHtml(p.id)}</span></td>
+        <td><span class="lv ${escHtml(p.lv)}">${lvLabel[p.lv]}</span></td>
         <td class="center"><b>${p.wish}</b><br><span class="muted" style="font-size:10.5px;">〇${p.okDays}日・応募${p.entries}件</span></td>
         <td>${p.eventDays ? '<b>' + submitOf(p) + '%</b><br><span class="muted" style="font-size:10.5px;">' + p.submitDays + '日／' + p.eventDays + '日</span>' : '—'}</td>
         <td class="center">${p.assigned}</td>

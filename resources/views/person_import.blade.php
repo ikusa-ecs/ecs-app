@@ -330,7 +330,7 @@
       good ? ok++ : ng++;
       var tr = document.createElement('tr');
       tr.className = good ? 'row-ok' : 'row-ng';
-      function td(t, cls) { return '<td' + (cls ? ' class="' + cls + '"' : '') + '>' + (t == null ? '' : String(t).replace(/</g, '&lt;')) + '</td>'; }
+      function td(t, cls) { return '<td' + (cls ? ' class="' + cls + '"' : '') + '>' + window.ecsEsc(t) + '</td>'; }
       tr.innerHTML = td(i + 2) + td(good ? '✓ OK' : '✗ NG') + td(r.type) + td(r.name) + td(r.email)
         + td(r.office) + td(r.dept) + td(r.hire) + td(r.expc) + td(r.pos) + td(errs.join('／'), 'pi-reason');
       body.appendChild(tr);

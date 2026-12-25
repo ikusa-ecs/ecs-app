@@ -213,7 +213,7 @@
       good ? ok++ : ng++;
       var tr = document.createElement('tr');
       tr.className = good ? 'row-ok' : 'row-ng';
-      function td(t, cls) { return '<td' + (cls ? ' class="' + cls + '"' : '') + '>' + (t == null ? '' : String(t).replace(/</g, '&lt;')) + '</td>'; }
+      function td(t, cls) { return '<td' + (cls ? ' class="' + cls + '"' : '') + '>' + window.ecsEsc(t) + '</td>'; }
       // ○表記は「○」に正規化して見やすく表示
       var phys = piTruthy(r.physical) ? '○' : '';
       var pap = piTruthy(r.paper) ? '○' : '';

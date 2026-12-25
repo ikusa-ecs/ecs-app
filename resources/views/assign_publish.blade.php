@@ -896,19 +896,19 @@
     tr.innerHTML = `
       <td class="chk"><input type="checkbox" ${checkedIds.has(c.id) ? 'checked' : ''} onchange="onCheck('${c.id}', this.checked)"></td>
       <td class="date-cell">${dateCell(c)}</td>
-      <td class="proj-cell"><a class="proj-link" href="/project-form?project=${encodeURIComponent(c.id)}" title="この案件の編集画面を開きます"><strong>${c.name}</strong></a>${yomiHtmlP(c)}${sizeHtmlP(c)} ${extra ? '<span class="badge extra">追加</span> ' : ''}${c.recruit === false ? '<span class="badge norec" title="案件登録で「募集しない」にしています。スタッフの募集一覧には出ません">募集なし</span> ' : ''}${otherOfficeHtml(c)}${seriesHtml(c)}<div class="client">${window.ecsSama(c.client)}</div><div class="added">登録 <b>${fmtAdded(c.addedDate)}</b></div></td>
-      <td class="place-cell">${c.place}<div class="mp">集合場所：${c.meetPlace}</div></td>
+      <td class="proj-cell"><a class="proj-link" href="/project-form?project=${encodeURIComponent(c.id)}" title="この案件の編集画面を開きます"><strong>${escapeHtml(c.name)}</strong></a>${yomiHtmlP(c)}${sizeHtmlP(c)} ${extra ? '<span class="badge extra">追加</span> ' : ''}${c.recruit === false ? '<span class="badge norec" title="案件登録で「募集しない」にしています。スタッフの募集一覧には出ません">募集なし</span> ' : ''}${otherOfficeHtml(c)}${seriesHtml(c)}<div class="client">${escapeHtml(window.ecsSama(c.client))}</div><div class="added">登録 <b>${fmtAdded(c.addedDate)}</b></div></td>
+      <td class="place-cell">${escapeHtml(c.place)}<div class="mp">集合場所：${escapeHtml(c.meetPlace)}</div></td>
       <td class="meet-cell">
         <div class="staff-row" style="flex-wrap:wrap;"><span class="lab">スタッフ</span>
-          <input class="smeet" type="text" value="${sm}" onchange="saveStaffTime('${c.id}', 'meet', this.value)" title="スタッフに見せる集合時間">
+          <input class="smeet" type="text" value="${escapeHtml(sm)}" onchange="saveStaffTime('${c.id}', 'meet', this.value)" title="スタッフに見せる集合時間">
           <span class="leave">〜</span>
-          <input class="smeet" type="text" value="${sl}" onchange="saveStaffTime('${c.id}', 'leave', this.value)" title="スタッフに見せる解散時間">
+          <input class="smeet" type="text" value="${escapeHtml(sl)}" onchange="saveStaffTime('${c.id}', 'leave', this.value)" title="スタッフに見せる解散時間">
           ${(diffM || diffL) ? '<span class="diff">別</span>' : ''}
         </div>
-        <div class="emp">社員 <b>${c.meet}</b> 〜 <b>${c.leave}</b></div>
+        <div class="emp">社員 <b>${escapeHtml(c.meet)}</b> 〜 <b>${escapeHtml(c.leave)}</b></div>
       </td>
       <td class="need-cell">
-        <input type="number" min="0" max="999" class="need-input" id="need-${c.id}" value="${c.need === '—' ? '' : c.need}"
+        <input type="number" min="0" max="999" class="need-input" id="need-${c.id}" value="${c.need === '—' ? '' : escapeHtml(c.need)}"
                onblur="saveNeed('${c.id}')" onkeydown="if(event.key==='Enter'){this.blur();}" placeholder="—" title="運営人数（Dも含む）">名
         <span class="saved" id="needsaved-${c.id}">✓</span>
       </td>
@@ -918,7 +918,7 @@
           ? `<button class="pub-toggle undo" onclick="toggle('${c.id}')" title="スタッフ画面から外します（案件は消えません）">非公開にする</button>`
           : `<button class="pub-toggle go" onclick="toggle('${c.id}')">公開する</button>`}
         <button class="cat-toggle ${extra ? 'is-extra' : ''}" onclick="toggleCategory('${c.id}')" title="スタッフ画面に「追加」バッジを付けます／外します（案件一覧の区分は変わりません）">${extra ? '追加解除' : '＋追加'}</button>
-        <a class="detail-link" href="/project-assign?project=${c.id}">アサイン画面 →</a>
+        <a class="detail-link" href="/project-assign?project=${encodeURIComponent(c.id)}">アサイン画面 →</a>
         <button class="note-btn${String(c.memo || '').trim() !== '' ? ' has' : ''}" id="notebtn-${c.id}"
                 onclick="toggleNote('${c.id}')"
                 title="社員用の備考（案件登録の備考と同じ欄）">💬 備考${String(c.memo || '').trim() !== '' ? '<span class="dot-mark">●</span>' : ''}</button>
@@ -1026,7 +1026,12 @@
     buildDayChips();
   }
 
-  function escapeHtml(s){ return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  // 5文字（& < > " '）を直す。title="" や value="" の中にも使うので、" と ' も要る（2026-12-25）。
+  function escapeHtml(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
 
   // 確度（Aヨミ/Bヨミ/Cヨミ）の印。日別ボードと同じ（「確定」は印を出さない）。
   const yomiMarkP = { 'Aヨミ':{ t:'A', c:'a' }, 'Bヨミ':{ t:'B', c:'b' }, 'Cヨミ':{ t:'C', c:'c' } };
@@ -1041,7 +1046,7 @@
     if (c.big)    h += '<span class="big-mark">大型</span>';
     if (c.online) h += '<span class="fbadge fmt-online">オンライン</span>';
     if (c.stay)   h += `<span class="tag-mini stay">${escapeHtml(c.lodging || '前泊')}</span>`;
-    if (c.repeat) h += `<span class="tag-mini repeat" title="リピート案件です${(c.repeatRoles || {}).all ? '&#10;これまでのD・MC：&#10;' + escapeHtml(c.repeatRoles.all).replace(/\n/g, '&#10;') : ''}">🔁 リピート${c.repeatCount ? ' ' + c.repeatCount + '回目' : ''}${c.repeatPrev ? '（前回 ' + escapeHtml(c.repeatPrev) + ((c.repeatRoles || {}).prev ? '・' + escapeHtml(c.repeatRoles.prev) : '') + '）' : ''}</span>`;
+    if (c.repeat) h += `<span class="tag-mini repeat" title="リピート案件です${(c.repeatRoles || {}).all ? '&#10;これまでのD・MC：&#10;' + escapeHtml(c.repeatRoles.all).replace(/\n/g, '&#10;') : ''}">🔁 リピート${c.repeatCount ? ' ' + escapeHtml(c.repeatCount) + '回目' : ''}${c.repeatPrev ? '（前回 ' + escapeHtml(c.repeatPrev) + ((c.repeatRoles || {}).prev ? '・' + escapeHtml(c.repeatRoles.prev) : '') + '）' : ''}</span>`;
     return h;
   }
 

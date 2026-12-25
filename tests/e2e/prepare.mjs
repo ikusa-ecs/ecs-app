@@ -12,7 +12,9 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
-const work = resolve(root, 'storage', 'e2e');
+// E2E_POISON=1 ＝「書いた文が画面で動かないか」の試験（specs-poison）。ふつうの試験と同時に回せるように置き場所を分ける。
+const poison = process.env.E2E_POISON === '1';
+const work = resolve(root, 'storage', poison ? 'e2e-poison' : 'e2e');
 const db = resolve(work, 'e2e.sqlite');
 const port = process.env.E2E_PORT || '8124';
 
@@ -42,6 +44,8 @@ const php = process.env.PHP_BIN || 'php';
 execFileSync(php, ['artisan', 'migrate', '--force'], { cwd: root, env, stdio: 'inherit' });
 // 設定画面の「メンションする人」を試せるように、社員1人だけに見本のチャットワークIDを入れる（試験用DBのコピーだけ。外には送らない）。
 execFileSync(php, ['-r', '$d = new PDO("sqlite:".$argv[1]); $d->exec("UPDATE people SET chatwork_id = 1 WHERE id = (SELECT id FROM people WHERE role <> \'staff\' ORDER BY id LIMIT 1)");', db], { stdio: 'inherit' });
+
+if (poison) execFileSync(php, [resolve(here, 'poison.php'), db], { stdio: 'inherit' });
 
 // 画面の一覧（GET・URLに {…} が無い・ログインが要る）
 const list = JSON.parse(execFileSync(php, ['artisan', 'route:list', '--json', '--method=GET'], { cwd: root, env, maxBuffer: 64 * 1024 * 1024 }).toString());

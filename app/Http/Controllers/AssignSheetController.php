@@ -341,7 +341,8 @@ class AssignSheetController extends Controller
                 'lineDouble'  => (bool) $p->prep_line_double_check,   // ダブチェ（2026-12-15 日別ボードから移した）
                 'handover'    => (bool) $p->prep_handover,
                 'script'      => (bool) $p->prep_script,
-                'opsSheet'    => $this->clean($p->ops_sheet_url),
+                // リンクにするので、http(s) で始まるURLだけ渡す（javascript: などを押させない・案件一覧と同じ・2026-12-25）
+                'opsSheet'    => preg_match('#^\s*https?://#i', (string) $p->ops_sheet_url) ? $this->clean($p->ops_sheet_url) : '',
                 'audio'       => $this->clean($p->audio_equipment),
                 'logo'        => $this->clean($p->pub_logo),
                 'camera'      => $this->clean($p->pub_camera),

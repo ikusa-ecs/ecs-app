@@ -15,8 +15,7 @@ use Tests\TestCase;
  *
  * ⚠ 名前がまぎらわしいので必ず分けること。
  *   applications.note   … 本人 → 運営（エントリーのときに書いた一言）＝ここで扱うもの
- *   assignments.remark  … 運営 → 本人（担当からの連絡）
- *   画面ではどちらも「myNote」という名前を使っていたので、こちらは entryNote で渡す。
+ *   assignments.remark  … 社内の担当メモ＝**本人の画面には渡さない**（2026-12-25 小沼さん）
  */
 class StaffPortalEntryNoteTest extends TestCase
 {
@@ -52,10 +51,12 @@ class StaffPortalEntryNoteTest extends TestCase
                 return $r
                     // 自分が書いた一言（本人 → 運営）
                     && $r['entryNote'] === '午後から入れます'
-                    // ⚠ 担当からの連絡（運営 → 本人）と混ざっていないこと
-                    && $r['myNote'] === '当日は受付をお願いします';
+                    && ! array_key_exists('myNote', $r);
             })
-            ->assertSee('応募のときに書いた一言', false);
+            ->assertSee('応募のときに書いた一言', false)
+            // 社内の担当メモは、隠すだけでなくページの中身にも入れない（文字は \u の形で入るので両方見る）
+            ->assertDontSee('当日は受付をお願いします', false)
+            ->assertDontSee(trim(json_encode('当日は受付をお願いします'), '"'), false);
     }
 
     /** 一言を書いていない案件は空のまま（空欄の見出しを出さない）。 */

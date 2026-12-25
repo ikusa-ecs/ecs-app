@@ -937,7 +937,7 @@
 
   function statusBadge(status) {
     const cls = status === '確定' ? 'ok' : (status === '調整中' ? 'blue' : 'amber');
-    return '<span class="badge ' + cls + '">' + (status || '—') + '</span>';
+    return '<span class="badge ' + cls + '">' + escHtmlG(status || '—') + '</span>';
   }
   // 役割コード → 短い表示（「D（ディレクター）」→「D」）。括弧内の役割名は付けない（baba要望）。
   // 軍師・サポーター／受付 は括弧が無いのでそのまま出る。
@@ -945,7 +945,7 @@
   function roleLabel(code) { return (ROLE_LABELS[code] || code).replace(/（.*?）/g, ''); }
   function posTag(pos) {
     const cls = pos === 'SD' ? ' sd' : (pos === 'MC' ? ' mc' : '');
-    return '<span class="role-tag' + cls + '">' + roleLabel(pos) + '</span>';
+    return '<span class="role-tag' + cls + '">' + escHtmlG(roleLabel(pos)) + '</span>';
   }
   function byId(id) { return (window.ECS_CASES || []).find(c => c.id === id); }
 
@@ -971,7 +971,7 @@
     // 色は文字と面を決め打ち（どの画面の色でも読めるように）。SFの商談の印と同じ色。
     if (c.yomi) {
       const yc = { 'Aヨミ': ['#dbeafe', '#1e40af'], 'Bヨミ': ['#fef3c7', '#92400e'], 'Cヨミ': ['#e5e7eb', '#374151'] }[c.yomi] || ['#e5e7eb', '#374151'];
-      t += '<span class="mtag" style="background:' + yc[0] + '; color:' + yc[1] + ';">' + String(c.yomi).replace(/[&<>"]/g, '') + '</span>';
+      t += '<span class="mtag" style="background:' + yc[0] + '; color:' + yc[1] + ';">' + escHtmlG(c.yomi) + '</span>';
     }
     // ⚠ 2026-09-15 に直した：以前は 'リハ' と比べていたが、保存される値は 'リハ日' なので
     //   リハの印が一度も出ていなかった。本番以外はそのまま印を出す形にして、
@@ -981,14 +981,14 @@
       const cls = dt.indexOf('予備') >= 0 ? 'yobi'
                 : dt.indexOf('リハ') >= 0 ? 'reha'
                 : dt.indexOf('設営') >= 0 ? 'setup' : 'yobi';
-      t += '<span class="mtag ' + cls + '">' + dt + '</span>';
+      t += '<span class="mtag ' + cls + '">' + escHtmlG(dt) + '</span>';
     }
     return t;
   }
   // 宿泊バッジ＝会社名の横に出す。前泊有／後泊あり／一部前泊有／前後泊あり など「無」以外はそのまま表示。
   function lodgingTag(c) {
     const lg = (c.lodging || '').trim();
-    return (lg && lg !== '無') ? '<span class="mtag stay">' + lg + '</span>' : '';
+    return (lg && lg !== '無') ? '<span class="mtag stay">' + escHtmlG(lg) + '</span>' : '';
   }
   // アーカイブ／営業担当の案件をクリック → 収支入力画面へ（その案件を選んだ状態で開く）
   function goFinance(id) { location.href = '/mypage-finance?case=' + encodeURIComponent(id); }
@@ -1027,10 +1027,10 @@
       : '<button class="cal-btn" onclick="addCal(\'' + c.id + '\')">📅 登録</button>' + stayCalLinks(c);
     return '<tr class="' + rowClass(c).trim() + '">' +
       '<td>' + fmtDate(c.off) + '</td>' +
-      '<td><strong>' + c.name + '</strong>' + caseTags(c) + '<br><span class="sub-loc">' + window.ecsSama(c.client) + '</span>' + lodgingTag(c) + '</td>' +
+      '<td><strong>' + escHtmlG(c.name) + '</strong>' + caseTags(c) + '<br><span class="sub-loc">' + escHtmlG(window.ecsSama(c.client)) + '</span>' + lodgingTag(c) + '</td>' +
       '<td>' + posTag(c.myPos) + '</td>' +
-      '<td>' + (c.meet || '—') + '〜' + (c.leave || '—') + '</td>' +
-      '<td>' + (c.placeShort || '—') + '</td>' +
+      '<td>' + escHtmlG(c.meet || '—') + '〜' + escHtmlG(c.leave || '—') + '</td>' +
+      '<td>' + escHtmlG(c.placeShort || '—') + '</td>' +
       '<td>' + statusBadge(c.status) + '</td>' +
       '<td>' + actBtn + '</td>' +
     '</tr>';
@@ -1040,10 +1040,10 @@
     return '<tr class="' + rowClass(c).trim() + '">' +
       '<td>' + fmtDate(c.off) + '</td>' +
       // 案件名を押すと編集画面へ（2026-11-20 小沼さん）。収支入力は右のボタンのまま。
-      '<td><a href="/project-form?project=' + encodeURIComponent(c.id) + '" title="この案件の編集画面を開きます"><strong>' + c.name + '</strong></a>' + caseTags(c) + '<br><span class="sub-loc">' + window.ecsSama(c.client) + '</span>' + lodgingTag(c) + '</td>' +
-      '<td>' + (c.dir || '—') + '</td>' +
-      '<td>' + (c.meet || '—') + '〜' + (c.leave || '—') + '</td>' +
-      '<td>' + (c.placeShort || '—') + '</td>' +
+      '<td><a href="/project-form?project=' + encodeURIComponent(c.id) + '" title="この案件の編集画面を開きます"><strong>' + escHtmlG(c.name) + '</strong></a>' + caseTags(c) + '<br><span class="sub-loc">' + escHtmlG(window.ecsSama(c.client)) + '</span>' + lodgingTag(c) + '</td>' +
+      '<td>' + escHtmlG(c.dir || '—') + '</td>' +
+      '<td>' + escHtmlG(c.meet || '—') + '〜' + escHtmlG(c.leave || '—') + '</td>' +
+      '<td>' + escHtmlG(c.placeShort || '—') + '</td>' +
       '<td>' + statusBadge(c.status) + '</td>' +
       '<td><button class="fin-btn" onclick="goFinance(\'' + c.id + '\')">💰 収支入力</button>' + salCalCell(c) + salDriveCell(c) + '</td>' +
     '</tr>';
@@ -1055,7 +1055,7 @@
       var st = (window.ECS_DRIVE_STATES || {})[c.id];
       if (c.archived || !st) return '';
       if (st.url) {
-        return '<br><a class="pdrv-link" href="' + String(st.url).replace(/"/g, '&quot;') + '" target="_blank" rel="noopener noreferrer" title="この案件のドライブのフォルダを開きます">📁 ドライブを開く</a>';
+        return '<br><a class="pdrv-link" href="' + escHtmlG(st.url) + '" target="_blank" rel="noopener noreferrer" title="この案件のドライブのフォルダを開きます">📁 ドライブを開く</a>';
       }
       return '<br><a class="pdrv-make" href="/project-form?project=' + encodeURIComponent(c.id) + '#drive-folder" title="編集画面で、作る場所と名前を確かめてから作ります">📁 フォルダを作る</a>';
     } catch (e) {
@@ -1179,8 +1179,8 @@
       ? list.map(c =>
           '<div class="bulk-row">' +
             '<span class="bulk-date">' + fmtDate(c.off) + '</span>' +
-            '<span class="bulk-name"><strong>' + c.content + '</strong>（' + window.ecsSama(c.client) + '）' +
-              '<br><span class="sub-loc">' + roleLabel(c.myPos) + ' / ' + (c.placeShort || '—') + '</span></span>' +
+            '<span class="bulk-name"><strong>' + escHtmlG(c.content) + '</strong>（' + escHtmlG(window.ecsSama(c.client)) + '）' +
+              '<br><span class="sub-loc">' + escHtmlG(roleLabel(c.myPos)) + ' / ' + escHtmlG(c.placeShort || '—') + '</span></span>' +
             '<a class="cal-btn" href="' + gcalUrl(c).replace(/&/g, '&amp;') + '" target="_blank" rel="noopener">📅 登録</a>' +
             stayCalLinks(c) +
           '</div>'
@@ -1344,8 +1344,8 @@
         '<div class="dnum">' + d + '</div>' +
         evs.map(c =>
           '<button class="mp-ev' + evClass(c) + '" onclick="addCal(\'' + c.id + '\')" title="クリックでGoogleカレンダー登録">' +
-            '<span class="ev-name">' + (c.content || c.name) + '</span>' +
-            '<span class="ev-pos">' + roleLabel(c.myPos) + (c.placeShort ? ' / ' + c.placeShort : '') + '</span>' +
+            '<span class="ev-name">' + escHtmlG(c.content || c.name) + '</span>' +
+            '<span class="ev-pos">' + escHtmlG(roleLabel(c.myPos) + (c.placeShort ? ' / ' + c.placeShort : '')) + '</span>' +
           '</button>'
         ).join('') +
         // 前泊・後泊。押すとその日をGoogleカレンダーに登録（前泊は集合時間から・リストの前泊・後泊ボタンと同じ）。
@@ -1353,8 +1353,8 @@
           '<a class="mp-ev ev-stay' + evClass(s.c) + '" href="' + stayGcalUrl(s.c, s.kind).replace(/&/g, '&amp;') + '" target="_blank" rel="noopener"'
             + ' title="' + s.kind + '（' + (s.kind === '前泊' ? '次の日' : '前の日') + 'が本番）＝クリックでGoogleカレンダー登録">' +
             '<span class="ev-name">' + s.kind + '</span>' +
-            '<span class="ev-pos">' + (s.c.content || s.c.name) +
-              (s.kind === '前泊' && s.c.stayPreMeet ? ' / 集合 ' + s.c.stayPreMeet : '') + '</span>' +
+            '<span class="ev-pos">' + escHtmlG((s.c.content || s.c.name) +
+              (s.kind === '前泊' && s.c.stayPreMeet ? ' / 集合 ' + s.c.stayPreMeet : '')) + '</span>' +
           '</a>'
         ).join('') +
       '</div>';

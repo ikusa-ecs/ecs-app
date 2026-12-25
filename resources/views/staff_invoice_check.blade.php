@@ -498,10 +498,8 @@
   function alEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]; }); }
   function alChip(id, name, role, checked) {
     var box = document.getElementById('alPeople');
-    if (box.querySelector('input[value="' + id + '"]')) {   // もう並んでいる人はチェックだけ
-      box.querySelector('input[value="' + id + '"]').checked = true;
-      return;
-    }
+    var had = box.querySelector('input[value="' + CSS.escape(id) + '"]');
+    if (had) { had.checked = true; return; }   // もう並んでいる人はチェックだけ
     var hint = box.querySelector('.si-who'); if (hint) hint.remove();
     var label = document.createElement('label');
     label.className = 'si-chip';

@@ -1149,7 +1149,7 @@
     var wish = {}, inCard = {};
     ((card && card.getAttribute('data-wish')) || '').split(',').forEach(function (id, i) { if (id) wish[id] = i + 1; });
     if (card) card.querySelectorAll('.mrow[data-staff]').forEach(function (r) { inCard[r.getAttribute('data-staff')] = 1; });
-    var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); };
+    var esc = window.ecsEsc;
     var top = [], emp = [], rest = [];
     rows.forEach(function (r) {
       var id = String(r[0]);
@@ -1402,7 +1402,7 @@
     var newName = sel.value.trim();
     // すでにこの案件に入っている人を選んだら止める（そのまま進むと、その人の役割が上書きされる）。
     var card = row.closest('.acard');
-    if (card && card.querySelector('.mrow[data-staff="' + val + '"]')) {
+    if (card && card.querySelector('.mrow[data-staff="' + CSS.escape(val) + '"]')) {
       reset(); alert(newName + ' さんは、この案件にもう入っています。'); return;
     }
     if (!confirm(oldName + ' さん → ' + newName + ' さんに入れ替えます。よろしいですか？')) { reset(); return; }
@@ -1731,7 +1731,7 @@
         // 編集中だったカードは編集のまま・絞り込みもそのまま。
         try {
           ((st && st.editing) || []).forEach(function (id) {
-            var card = document.querySelector('.acard[data-project="' + id + '"]');
+            var card = document.querySelector('.acard[data-project="' + CSS.escape(id) + '"]');
             var btn = card && card.querySelector('[onclick*="ecsSheetToggleEdit"]');
             if (btn && !card.classList.contains('editing')) ecsSheetToggleEdit(btn);
           });
@@ -1780,7 +1780,7 @@
     function run() {
       try {
         (st.editing || []).forEach(function (id) {
-          var card = document.querySelector('.acard[data-project="' + id + '"]');
+          var card = document.querySelector('.acard[data-project="' + CSS.escape(id) + '"]');
           var btn = card && card.querySelector('[onclick*="ecsSheetToggleEdit"]');
           if (btn && !card.classList.contains('editing')) ecsSheetToggleEdit(btn);
         });

@@ -500,7 +500,7 @@
 
   // HTML/属性エスケープ（担当メモ等に記号が入っても崩れないように）
   function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-  function escAttr(s){ return esc(s).replace(/"/g,'&quot;'); }
+  function escAttr(s){ return esc(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 
   // 派遣依頼の行（2026-09-16 baba要望「派遣で入力したら派遣会社と今の状況を出してほしい」）。
   // ⚠ 派遣の方は名簿（people）に入らない＝メンバー（assignments）には絶対に出てこない。
@@ -581,26 +581,26 @@
       const filled = memberCount(c);
       const short  = filled < c.need;
       const dt     = c.dayType && c.dayType !== '本番'
-        ? `<span class="e-badge dt-badge ${dtClass(c.dayType)}">${c.dayType}</span>` : '';
+        ? `<span class="e-badge dt-badge ${dtClass(c.dayType)}">${esc(c.dayType)}</span>` : '';
       const parent = parentInfo(c);
-      const guests = (c.guests && c.guests !== '—') ? `<span>参加者 ${c.guests}名</span>` : '';
-      const teams  = (c.teams  && c.teams  !== '—') ? `<span>${c.teams}チーム</span>` : '';
+      const guests = (c.guests && c.guests !== '—') ? `<span>参加者 ${esc(c.guests)}名</span>` : '';
+      const teams  = (c.teams  && c.teams  !== '—') ? `<span>${esc(c.teams)}チーム</span>` : '';
       return `
         <label class="pk-row ${on ? 'on' : ''}">
           <input type="checkbox" ${on ? 'checked' : ''} onchange="toggle('${c.id}')">
           <span class="pk-row-body">
             <span class="pk-row-line1">
               <span class="pk-row-date">${dateLabel(c.off)}</span>
-              <span class="pk-row-name">${c.content || c.name}</span>
-              <span class="pk-row-client">${window.ecsSama(c.client || '')}</span>
+              <span class="pk-row-name">${esc(c.content || c.name)}</span>
+              <span class="pk-row-client">${esc(window.ecsSama(c.client || ''))}</span>
               ${dt}${seriesBadge(c)}
               <span class="pk-row-prog ${short ? 'short' : ''}">アサイン <b>${filled}</b>/${c.need}</span>
             </span>
-            ${parent ? `<span class="pk-row-parent">${parent}</span>` : ''}
+            ${parent ? `<span class="pk-row-parent">${esc(parent)}</span>` : ''}
             <span class="pk-row-line2">
-              <span>⏱ ${c.meet || '—'}〜${c.leave || '—'}</span>
+              <span>⏱ ${esc(c.meet || '—')}〜${esc(c.leave || '—')}</span>
               ${guests}${teams}
-              <span>📍 ${c.place || '—'}</span>
+              <span>📍 ${esc(c.place || '—')}</span>
             </span>
           </span>
         </label>`;
@@ -707,7 +707,7 @@
       const memberIds = new Set(roster.map(m => m.id));
       const wishers = ents.filter(e => !memberIds.has(entId(e)));
       const dt = c.dayType && c.dayType !== '本番'
-        ? `<span class="e-badge dt-badge ${dtClass(c.dayType)}">${c.dayType}</span>` : '';
+        ? `<span class="e-badge dt-badge ${dtClass(c.dayType)}">${esc(c.dayType)}</span>` : '';
       const parent = parentInfo(c);
       const short  = roster.length < c.need;
 
@@ -761,8 +761,8 @@
         ? wishers.map(wishRow).join('')
         : '<div class="muted" style="font-size:12px; padding:4px 8px;">（希望者はいません）</div>';
 
-      const guests = (c.guests && c.guests !== '—') ? `<span>参加者 <b>${c.guests}</b>名</span>` : '';
-      const teams  = (c.teams  && c.teams  !== '—') ? `<span>チーム <b>${c.teams}</b></span>` : '';
+      const guests = (c.guests && c.guests !== '—') ? `<span>参加者 <b>${esc(c.guests)}</b>名</span>` : '';
+      const teams  = (c.teams  && c.teams  !== '—') ? `<span>チーム <b>${esc(c.teams)}</b></span>` : '';
       // 案件の備考＝必ず出す（見落とし防止）。この帯からその場で直せる（2026-08-21 baba）。
       const noteHtml = window.ecsNoteHtml(c.id, c.note, USING_DB);
       // 開催日が無い案件は保存できない（バックエンドが422で弾く）ので、その場で理由を出す。
@@ -775,18 +775,18 @@
             <span class="pk-case-name">${USING_DB
               ? `<a href="/project-form?project=${encodeURIComponent(c.id)}" title="案件の詳細・編集を開く">${esc(c.content || c.name)}</a>`
               : esc(c.content || c.name)}</span>
-            <span class="pk-case-client">${window.ecsSama(c.client || '')}</span>
+            <span class="pk-case-client">${esc(window.ecsSama(c.client || ''))}</span>
             ${dt}${seriesBadge(c)}
           </div>
-          ${parent ? `<div class="pk-case-parent">${parent}</div>` : ''}
+          ${parent ? `<div class="pk-case-parent">${esc(parent)}</div>` : ''}
           ${noteHtml}
           <div class="pk-case-meta">
-            <span>集合 <b>${c.meet || '—'}</b> / 解散 <b>${c.leave || '—'}</b></span>
-            <span>会場 <b>${c.place || '—'}</b></span>
-            <span>D <b>${c.dir || '—'}</b></span>
+            <span>集合 <b>${esc(c.meet || '—')}</b> / 解散 <b>${esc(c.leave || '—')}</b></span>
+            <span>会場 <b>${esc(c.place || '—')}</b></span>
+            <span>D <b>${esc(c.dir || '—')}</b></span>
             ${guests}${teams}
           </div>
-          <div class="pk-block-h">メンバー（アサイン済み） <span class="cnt ${short ? 'short' : ''}">${roster.length} / 必要 ${c.need}名</span>${c.needIkusaNote ? `<span class="cnt" style="font-weight:600;">${c.needIkusaNote}</span>` : ''}</div>
+          <div class="pk-block-h">メンバー（アサイン済み） <span class="cnt ${short ? 'short' : ''}">${roster.length} / 必要 ${c.need}名</span>${c.needIkusaNote ? `<span class="cnt" style="font-weight:600;">${esc(c.needIkusaNote)}</span>` : ''}</div>
           ${memHtml}
           ${dispatchHtml(c)}
           <div class="pk-block-h">希望者（未割当・エントリー中） <span class="cnt">${wishers.length}名</span></div>

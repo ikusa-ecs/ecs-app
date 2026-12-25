@@ -1932,7 +1932,7 @@ if (location.hash === '#drive-folder') {
     const note = document.getElementById('addtlNote');
     if (!note) return;
     const officeSel = document.getElementById('officeSel');
-    const officeName = officeSel && officeSel.value ? officeSel.value : 'この拠点';
+    const officeName = escHtml(officeSel && officeSel.value ? officeSel.value : 'この拠点');   // 下でHTMLに入れるだけなので、ここで直しておく
     if (!mtgDate()) {
       note.innerHTML = '<b>' + officeName + '</b>のアサインMTG日が<b>未設定</b>です'
         + '（共通設定で拠点ごとに登録できます）。区分は手動で選んでください。';
@@ -1943,7 +1943,7 @@ if (location.hash === '#drive-folder') {
     if (!sel) return;
     const v = sel.value;
     if (manualAddtl) {
-      note.innerHTML = '手動で「<b>' + v + '</b>」に設定しています（既定は' + officeName
+      note.innerHTML = '手動で「<b>' + escHtml(v) + '</b>」に設定しています（既定は' + officeName
         + 'の直近アサインMTG ' + MTG_LABEL + ' 基準の自動判定）。';
     } else if (v === '追加案件') {
       note.innerHTML = officeName + 'の直近のアサインMTG（' + MTG_LABEL + '・' + coveredLabel()
@@ -2030,7 +2030,7 @@ if (location.hash === '#drive-folder') {
     var box = document.getElementById('contentSuggest');
     var items = CONTENTS.filter(function(c) { return selectedContents.indexOf(c) === -1; });
     if (q) items = items.filter(function(c) { return c.indexOf(q) !== -1; });
-    var html = items.map(function(c) { return '<div class="item" onmousedown="addContent(\'' + c + '\')">' + c + '</div>'; }).join('');
+    var html = items.map(function(c) { return '<div class="item" data-name="' + escHtml(c) + '" onmousedown="addContent(this.dataset.name)">' + escHtml(c) + '</div>'; }).join('');
     if (q && CONTENTS.indexOf(q) === -1 && selectedContents.indexOf(q) === -1) {
       // 台帳に無い名前は、使い方が2通りあるので選べるようにする。
       // ①その案件限りの単発コンテンツ → 台帳を増やさない（既定として上に置く）
@@ -2229,14 +2229,14 @@ if (location.hash === '#drive-folder') {
     box.style.display = '';
     box.classList.toggle('warn', !!(res && res.danger) || others.length > 0);
     const more = others.map(function (r) {
-      return '<div>⚠ <b>' + r.iso.slice(5).replace('-', '/') + '（' + r.group + '）も危険日（高負荷日）かもしれません</b>'
-        + '<ul class="dh-reasons"><li>' + r.reasons.join('</li><li>') + '</li></ul></div>';
+      return '<div>⚠ <b>' + escHtml(r.iso.slice(5).replace('-', '/')) + '（' + escHtml(r.group) + '）も危険日（高負荷日）かもしれません</b>'
+        + '<ul class="dh-reasons"><li>' + r.reasons.map(escHtml).join('</li><li>') + '</li></ul></div>';
     }).join('') + (others.length && !(res && res.danger) ? '👉 アサイン担当に確認はしましたか？' : '');
     if (!res) { box.innerHTML = more; return; }
-    let html = '📅 この日の' + officeGroupOf((document.getElementById('officeSel') || {}).value) + 'の案件は <b>' + res.count + '件</b>（既存' + res.existing + '件＋この案件）・必要スタッフ数の合計 <b>' + res.needSum + '名</b>';
+    let html = '📅 この日の' + escHtml(officeGroupOf((document.getElementById('officeSel') || {}).value)) + 'の案件は <b>' + res.count + '件</b>（既存' + res.existing + '件＋この案件）・必要スタッフ数の合計 <b>' + res.needSum + '名</b>';
     if (res.danger) {
       html = '⚠ <b>危険日（高負荷日）かもしれません</b><br>' + html
-        + '<ul class="dh-reasons"><li>' + res.reasons.join('</li><li>') + '</li></ul>'
+        + '<ul class="dh-reasons"><li>' + res.reasons.map(escHtml).join('</li><li>') + '</li></ul>'
         + '👉 アサイン担当に確認はしましたか？';
     }
     box.innerHTML = html + more;
@@ -2512,8 +2512,11 @@ if (location.hash === '#drive-folder') {
     // --- ラジオ（値が一致するものを選ぶ）---
     const setRadio = function (name, v) {
       if (v == null || v === '') return;
-      const el = document.querySelector('input[name="' + name + '"][value="' + v + '"]');
-      if (el) el.checked = true;
+      // ⚠ 値を選択子（querySelector の中）に書き込まない。" や \ が入った値だと、そこで画面のプログラムが止まる（2026-12-25）。
+      const els = document.querySelectorAll('input[name="' + name + '"]');
+      for (let i = 0; i < els.length; i++) {
+        if (els[i].value === String(v)) { els[i].checked = true; break; }
+      }
     };
     setRadio('addtl', E.category);
     setRadio('yomi', E.yomi);
@@ -2726,10 +2729,11 @@ if (location.hash === '#drive-folder') {
       if (name === own) return;   // 自分の拠点には頼まない
       const on = Object.prototype.hasOwnProperty.call(cur, name);
       const kind = cur[name] || '巻き取り';
-      html += '<div data-share-office="' + name + '" style="display:flex; gap:8px; align-items:center;">'
+      const nm = escHtml(name);
+      html += '<div data-share-office="' + nm + '" style="display:flex; gap:8px; align-items:center;">'
         + '<label style="display:flex; gap:4px; align-items:center; min-width:6em; font-weight:normal;">'
-        + '<input type="checkbox" name="share_offices[]" value="' + name + '"' + (on ? ' checked' : '') + ' onchange="onShareChange()">' + name + '</label>'
-        + '<select name="share_kinds[' + name + ']" style="width:auto;" onchange="onShareChange()">'
+        + '<input type="checkbox" name="share_offices[]" value="' + nm + '"' + (on ? ' checked' : '') + ' onchange="onShareChange()">' + nm + '</label>'
+        + '<select name="share_kinds[' + nm + ']" style="width:auto;" onchange="onShareChange()">'
         + '<option value="巻き取り"' + (kind === '巻き取り' ? ' selected' : '') + '>巻き取り（実施する）</option>'
         + '<option value="ヘルプ"' + (kind === 'ヘルプ' ? ' selected' : '') + '>ヘルプ（人を出す）</option>'
         + '</select></div>';
@@ -2894,9 +2898,7 @@ if (location.hash === '#drive-folder') {
     let lastQueried = null;
 
     const esc = function (s) {
-      return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-        return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c];
-      });
+      return window.ecsEsc(s);
     };
 
     function render(data) {
@@ -3006,7 +3008,7 @@ if (location.hash === '#drive-folder') {
       if (!(base in O) && el.checked) { el.checked = false; touched.push(el); }
     });
     function setField(name, val) {
-      const els = form.querySelectorAll('[name="' + name.replace(/"/g, '\\"') + '"]');
+      const els = form.querySelectorAll('[name="' + CSS.escape(name) + '"]');
       const vals = Array.isArray(val) ? val.map(String) : [val == null ? '' : String(val)];
       els.forEach(function (el) {
         if (el.type === 'radio') { el.checked = vals.indexOf(el.value) !== -1; }
@@ -3078,7 +3080,7 @@ if (location.hash === '#drive-folder') {
     if (!box || !E || !E.id || window.ECS_FROM_CSV) return;   // 新規・複製・CSVから のときは出さない
     const pid = String(E.id);
     const T = cfg.T;
-    const esc = function (s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
+    const esc = window.ecsEsc;   // 属性（data-gear-… や href）の中にも使うので、" と ' も直す共通の部品を使う
 
     // ===== 車（vehicle）だけ：号ごとのチェック一覧（2026-12-03 小沼さん「号まで選択できるように」「複数台」） =====
     const isCar = cfg.kind === 'vehicle';

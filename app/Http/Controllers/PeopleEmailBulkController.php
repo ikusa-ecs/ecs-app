@@ -128,6 +128,12 @@ class PeopleEmailBulkController extends Controller
             $seenEmails[$lower] = true;
 
             if ($j['status'] === 'ok') {
+                // 自分より上の権限の人にメールを付けると、その人として入れてしまう（正本＝LoginEmailGate・2026-12-25）。
+                if ($why = \App\Support\LoginEmailGate::deny($person, $request->user())) {
+                    $failed[] = self::notSentRow($row, $why);
+
+                    continue;
+                }
                 try {
                     $person->email = $row['email'];
                     $person->save();

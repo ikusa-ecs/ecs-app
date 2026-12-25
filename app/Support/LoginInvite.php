@@ -82,7 +82,9 @@ final class LoginInvite
         //   アサインの判断に使う情報なので、ここで必ず聞く。
         // ⚠ 送り直し（パスワードを忘れた人への再送）では戻さない＝ password_set_at で見分ける。
         //   すでに自分でパスワードを決めた人は、初期設定も済んでいる人なので触らない。
-        if (! $person->password_set_at) {
+        // ⚠ 決めた日時の記録が無くても、もう使っている人は戻さない。戻すと「まだ使っていない人」に見えて、
+        //   次の送信でメールを書き換えられてしまう（2026-12-25・正本＝LoginEmailGate::inUse）。
+        if (! LoginEmailGate::inUse($person)) {
             $person->must_onboard = true;
         }
 

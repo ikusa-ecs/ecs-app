@@ -1037,7 +1037,7 @@
   // --- 拠点の切り替え（この画面のMTG日・その拠点の危険日はここで決まる）---
   function setEsc(x){
     return String(x == null ? '' : x)
-      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
   function settingsOffice(){
     const sel = document.getElementById('setOffice');
@@ -1116,7 +1116,7 @@
     list.innerHTML = MTG_DATES.map(function (d, i) {
       const isCur = (d === cur);
       return '<span class="mtg-chip' + (isCur ? ' is-current' : '') + '">' +
-             mdLabel(d) + '（' + coveredMonthLabel(d) + 'まで）' + (isCur ? '（基準）' : '') +
+             setEsc(mdLabel(d)) + '（' + coveredMonthLabel(d) + 'まで）' + (isCur ? '（基準）' : '') +
              ' <b class="rm" onclick="removeMtgDate(' + i + ')">×</b></span>';
     }).join('');
   }
@@ -1161,9 +1161,9 @@
       const client = e.client ? ('<span class="bclient">' + setEsc(window.ecsSama(e.client)) + '</span>') : '';
       const office = e.office ? ('<span class="boffice">' + setEsc(e.office) + '</span>') : '';
       return '<div class="big-row">' +
-        '<span class="bdate">' + e.label + '</span>' +
+        '<span class="bdate">' + setEsc(e.label) + '</span>' +
         '<span class="bname">' + setEsc(e.name) + '</span>' + client + office +
-        '<button class="line-btn badd' + (done ? ' done' : '') + '" onclick="addDangerFromBig(\'' + e.date + '\')">' +
+        '<button class="line-btn badd' + (done ? ' done' : '') + '" data-date="' + setEsc(e.date) + '" onclick="addDangerFromBig(this.dataset.date)">' +
         (done ? '追加済み' : '危険日にする') + '</button>' +
         '</div>';
     }).join('');
@@ -1189,7 +1189,7 @@
       list.className = 'mtg-list';
       list.innerHTML = DANGER_DATES.map(function (d, i) {
         if (isPastDay(d)) return '';
-        return '<span class="mtg-chip danger">' + mdLabel(d) +
+        return '<span class="mtg-chip danger">' + setEsc(mdLabel(d)) +
                ' <b class="rm" onclick="removeDangerDate(' + i + ')">×</b></span>';
       }).join('') + pastNote;
     }
@@ -1238,7 +1238,7 @@
       list.className = 'mtg-list';
       list.innerHTML = DANGER_ALL.map(function (d, i) {
         if (isPastDay(d)) return '';
-        return '<span class="mtg-chip danger">' + mdLabel(d) +
+        return '<span class="mtg-chip danger">' + setEsc(mdLabel(d)) +
                ' <b class="rm" onclick="removeDangerAllDate(' + i + ')">×</b></span>';
       }).join('') + pastNote;
     }
@@ -1275,7 +1275,7 @@
   function escAttrS(s) {   // input の value に安全に入れるためのエスケープ
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/"/g, '&quot;')
-      .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&#39;');
   }
 
   function renderStaffLinks() {

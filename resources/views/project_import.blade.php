@@ -467,16 +467,16 @@
       tr.className = (isOk ? 'row-ok' : 'row-err') + (canFix ? ' fixable' : '');
       tr.innerHTML = `
         <td class="num">${i + 1}</td>
-        <td>${r.name ? '<strong>' + r.name + '</strong>' : '<span class="err-detail">（空）</span>'}</td>
-        <td class="nowrap">${r.date}</td>
-        <td class="num">${r.count || '<span class="err-detail">（空）</span>'}</td>
-        <td>${r.kbn}</td>
+        <td>${r.name ? '<strong>' + window.ecsEsc(r.name) + '</strong>' : '<span class="err-detail">（空）</span>'}</td>
+        <td class="nowrap">${window.ecsEsc(r.date)}</td>
+        <td class="num">${r.count ? window.ecsEsc(r.count) : '<span class="err-detail">（空）</span>'}</td>
+        <td>${window.ecsEsc(r.kbn)}</td>
         <td>${isOk
           ? '<span class="res-ok">✓ OK</span>'
             + (isCountBlank(r)
               ? '<br><span class="err-detail">運営人数は「仮」で入ります（参加人数とコンテンツから算出・最少5名）。あとで直してください</span>'
               : '')
-          : '<span class="res-err">✕ エラー</span><br><span class="err-detail">' + errs.join('／') + '</span>'
+          : '<span class="res-err">✕ エラー</span><br><span class="err-detail">' + window.ecsEsc(errs.join('／')) + '</span>'
             + (canFix ? '<br><span class="fix-hint">✎ クリックで直して登録</span>' : '')}</td>`;
       if (canFix) {
         tr.dataset.line = i + 1;   // 別タブ登録の「✓済み」を後で当てるための行番号
@@ -584,8 +584,8 @@
     const list = document.getElementById('dangerList');
     if (dangerDays.length === 0) { box.style.display = 'none'; list.innerHTML = ''; return; }
     list.innerHTML = dangerDays.map(d =>
-      '<li><span class="d-date">' + d.iso + '</span>（' + d.res.count + '件・必要スタッフ数 合計' + d.res.needSum + '名）<br>'
-      + d.res.reasons.join('／') + '</li>'
+      '<li><span class="d-date">' + window.ecsEsc(d.iso) + '</span>（' + window.ecsEsc(d.res.count) + '件・必要スタッフ数 合計' + window.ecsEsc(d.res.needSum) + '名）<br>'
+      + window.ecsEsc(d.res.reasons.join('／')) + '</li>'
     ).join('');
     box.style.display = 'block';
   }

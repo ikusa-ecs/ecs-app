@@ -1958,30 +1958,30 @@
         // 日付が変わった印（7日間・2026-10-26）。旧→新を出す。全員に見える。
         // リピートの前回（2026-10-26）。前回アサインされた案件だと分かるように出す。
         if (j.repeatPrev)           tags += '<span class="tag-mini repeat">🔁 リピート案件</span>';
-        if (j.dateChange)           tags +='<span class="tag-mini dchg">📅 日付が変わりました（' + j.dateChange.from + '→' + j.dateChange.to + '）</span>';
+        if (j.dateChange)           tags +='<span class="tag-mini dchg">📅 日付が変わりました（' + escAttr(j.dateChange.from) + '→' + escAttr(j.dateChange.to) + '）</span>';
         if (j.extra)                tags += '<span class="tag-mini add">追加</span>';
         // 自分の拠点ではない拠点の案件にだけ、その拠点名を出す（全部に付けるとじゃまなので）。
         // 予備日・リハは本番（親）の拠点で見る。拠点名は決め打ちせず案件の office をそのまま出す。
         // 拠点名はHTMLに埋め込むので、念のため記号をエスケープする。
         const _of = anchorJob(j).office || j.office;
-        if (_of && window.ECS_MY_OFFICE && _of !== window.ECS_MY_OFFICE) tags += '<span class="tag-mini office" title="自分の拠点ではない拠点の案件です">' + String(_of).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch])) + '</span>';
+        if (_of && window.ECS_MY_OFFICE && _of !== window.ECS_MY_OFFICE) tags += '<span class="tag-mini office" title="自分の拠点ではない拠点の案件です">' + escAttr(_of) + '</span>';
         if (j.dayType === '予備日')  tags += '<span class="tag-mini yobi">予備日</span>';
         else if (j.dayType === 'リハ' || j.dayType === 'リハ日') tags += '<span class="tag-mini reha">リハ</span>';
         else if (j.dayType === '前日設営') tags += '<span class="tag-mini setup">前日設営</span>';
         // 連日イベントの印（2026-09-15・FBシート No.16）。
         if (j.series) tags += '<span class="tag-mini series" title="連日イベントです。複数の日に出られる方を優先します。">'
                             + j.series.idx + '日目／全' + j.series.total + '日</span>';
-        tags += `<span class="fbadge ${fb.c}">${fb.t}</span>`;
+        tags += `<span class="fbadge ${escAttr(fb.c)}">${escAttr(fb.t)}</span>`;
         if (j.size === '大型')      tags += '<span class="tag-mini size">大型</span>';
         if (j.repeat)               tags += '<span class="tag-mini rep">リピート</span>';
-        if (j.lodging && j.lodging !== '無') tags += `<span class="tag-mini stay">${j.lodging}</span>`;
+        if (j.lodging && j.lodging !== '無') tags += `<span class="tag-mini stay">${escAttr(j.lodging)}</span>`;
 
         // 締切・残り人数のチップ
         const remain = (typeof j.need === 'number') ? Math.max(0, j.need - (j.filled || 0)) : null;
         let slotChip = '';
         if (j.state === 'closed' || remain === 0) slotChip = '<span class="chip full">満員</span>';
         else if (remain !== null)                 slotChip = `<span class="chip slots${remain <= 2 ? ' few' : ''}">あと${remain}名</span>`;
-        const deadlineChip = j.deadline ? `<span class="chip deadline" title="締切を過ぎても応募は受け付けます（目安の日付です）">📅 締切 ${j.deadline}</span>` : '';
+        const deadlineChip = j.deadline ? `<span class="chip deadline" title="締切を過ぎても応募は受け付けます（目安の日付です）">📅 締切 ${escAttr(j.deadline)}</span>` : '';
 
         // コメントの保存内容（再描画でも消えないように保持）
         const cmt = commentState[j.id] || { text: '', open: false };
@@ -2021,14 +2021,14 @@
           ${j.groupDays ? `<div class="sr-ribbon">${escAttr(groupTitle(j))}<span>この日は ${escAttr((groupDaysOf(j).find(d => d.id === j.id) || {}).label || '')}</span></div>` : ''}
           <div class="jr-head">
             <span class="jr-date">${dateStr}</span>
-            <span class="jr-title">${(j.dayType === '予備日' || j.dayType === 'リハ') ? '<span style="color:var(--muted);">↳ </span>' : ''}${j.content}<span class="jr-client">${window.ecsSama(j.client)}</span>${j.applied ? '<span class="applied-mark">✅ ' + (j.groupDays ? 'この日' : '') + 'エントリー済み</span>' : ''}</span>
+            <span class="jr-title">${(j.dayType === '予備日' || j.dayType === 'リハ') ? '<span style="color:var(--muted);">↳ </span>' : ''}${escAttr(j.content)}<span class="jr-client">${escAttr(window.ecsSama(j.client))}</span>${j.applied ? '<span class="applied-mark">✅ ' + (j.groupDays ? 'この日' : '') + 'エントリー済み</span>' : ''}</span>
             <span class="j-badge ${sb.c}">${sb.t}</span>
           </div>
           <div class="jr-tags">${tags}</div>
           <div class="jr-meta">
-            <span><span class="ic">📍</span>${j.place}</span>
-            <span><span class="ic">🚩</span>集合 ${j.meetPlace}</span>
-            <span><span class="ic">⏰</span>${staffMeetOf(j.id, j.meet)}〜${j.leave}<span class="ev">${j.evTbd ? '（本番時間未定）' : `（入場${j.enter}/開始${j.evStart}/終了${j.evEnd}）`}</span></span>
+            <span><span class="ic">📍</span>${escAttr(j.place)}</span>
+            <span><span class="ic">🚩</span>集合 ${escAttr(j.meetPlace)}</span>
+            <span><span class="ic">⏰</span>${escAttr(staffMeetOf(j.id, j.meet))}〜${escAttr(j.leave)}<span class="ev">${j.evTbd ? '（本番時間未定）' : `（入場${escAttr(j.enter)}/開始${escAttr(j.evStart)}/終了${escAttr(j.evEnd)}）`}</span></span>
           </div>
           ${String(j.staffNotes || '').trim() !== ''
             ? `<div class="jr-note"><span class="ic">📣</span><span>${escLines(j.staffNotes)}</span></div>` : ''}
@@ -2651,8 +2651,8 @@
       // 空欄でも「特になし」と出す＝聞き忘れに見えないようにする。
       rows.push('<div class="ad-row"><span class="ad-l">スタッフに伝えること</span><span class="ad-v">'
         + (String(j.staffNotes || '').trim() !== '' ? escLines(j.staffNotes) : '特になし') + '</span></div>');
-      add('担当からの連絡', j.myNote, true);
-      // ⚠ 上の「担当からの連絡」（運営→あなた）とは別物。こちらは**あなたが応募のときに書いた一言**。
+      // 社内の担当メモ（assignments.remark）はここに出さない（2026-12-25 小沼さん・連絡はLINEで行う）。
+      // 下は**あなたが応募のときに書いた一言**。
       //   確定になると見返せなくなっていたので出すようにした（2026-08-28 baba要望）。
       add('応募のときに書いた一言', j.entryNote, true);
       return '<div class="ad-box">' + rows.join('')
@@ -2921,7 +2921,7 @@
         setTimeout(function () { const f = document.getElementById('pfBirthField'); if (f) f.scrollIntoView({ block: 'center' }); }, 600);
         return;
       }
-      const btn = document.querySelector('.s-tabs button[data-tab="' + h + '"]');
+      const btn = document.querySelector('.s-tabs button[data-tab="' + CSS.escape(h) + '"]');
       if (btn) switchTab(btn);
     })();
 
@@ -3136,7 +3136,7 @@
         const cur = sel[s.key] != null ? sel[s.key] : s.options[0];
         const item = document.createElement('div');
         item.className = 'pos-item';
-        const opts = s.options.map(o => `<option ${o === cur ? 'selected' : ''}>${o}</option>`).join('');
+        const opts = s.options.map(o => `<option ${o === cur ? 'selected' : ''}>${escAttr(o)}</option>`).join('');
         item.innerHTML = `
           <span class="pos-name">${s.label}<span class="note">${s.note}</span></span>
           <select class="pos-sel" data-key="${s.key}" style="padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px;flex-shrink:0;max-width:62%;">${opts}</select>`;
