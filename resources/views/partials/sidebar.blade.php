@@ -18,6 +18,9 @@
     <a class="{{ ($active ?? '') === 'finance_list' ? 'active' : '' }}" href="/finance-list"><span class="nav-icon">{!! \App\Support\NavIcon::svg('bars') !!}</span> 収支一覧</a>
     {{-- 使い方ガイド（社内向け）。別タブで開く＝作業を邪魔しない。機能が増えたら guide.blade.php を更新。 --}}
     <a href="/guide" target="_blank" rel="noopener"><span class="nav-icon">{!! \App\Support\NavIcon::svg('book') !!}</span> 使い方ガイド</a>
+    {{-- 🐞 不具合を報告（2026-12-14）。中身は partials/error_watch_js。⚠ 画面に浮かせると確定ボタンにかぶる・右上だとスクロールで消える（2026-12-25）のでメニューに置く。
+         マイメニューでは必須（正本 MyMenu::REQUIRED）＝絞っている人にも必ず出る。 --}}
+    <a href="#" id="ecsBugBtn" data-menu-key="popup:bug-report" onclick="if (window.ecsOpenBugReport) { ecsOpenBugReport(); } return false;"><span class="nav-icon">{!! \App\Support\NavIcon::svg('shield') !!}</span> 🐞 不具合を報告</a>
 
     <div class="nav-group" data-group="案件">
       <div class="group-label" onclick="ECStoggleGroup(this)"><span class="caret">▾</span> 案件</div>
@@ -217,6 +220,7 @@
       picked.forEach(function(k){
         var c = byKey[k].cloneNode(true);
         c.setAttribute('data-menu-clone', '1');
+        c.removeAttribute('id');   // 同じ id が2つにならないように
         mineBox.appendChild(c);
       });
       var edit = document.createElement('a');

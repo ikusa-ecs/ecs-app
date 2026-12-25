@@ -44,7 +44,13 @@ class MyMenu
      * マイメニューに必ず入れる項目（外せない）。2026-12-02 小沼さん「出勤可能日はマストで入れて。じゃないと出勤可否がどこってなる」「アサイン表もマストにして」「あとマストでスタッフと社員名簿とサイズ一覧と車・音響機材の空きをいれる」→同日「サイズ一覧はマストから外す」。
      * ⚠ 何も設定していない人には関係ない（もともと全部のメニューが出ているため）。
      */
-    public const REQUIRED = ['/employee-availability', '/assign-sheet', '/staff', '/employees', '/gear'];
+    public const REQUIRED = ['/employee-availability', '/assign-sheet', '/staff', '/employees', '/gear', self::BUG_REPORT];
+
+    /**
+     * 「🐞 不具合を報告」（2026-12-25 小沼さん・🐞#27）。必須だが、足すときは**いちばん下**（よく使う項目を押し下げない）。
+     * 右上に置くとスクロールで消えるので、追従する左メニューに置く。
+     */
+    public const BUG_REPORT = 'popup:bug-report';
 
     /** 覚えておける項目の数の上限（メニュー全体より少し多め）。 */
     public const MAX = 80;
@@ -95,7 +101,7 @@ class MyMenu
     }
 
     /**
-     * 必ず入れる項目を足す（入っていなければ先頭へ）。何も選んでいない人（空）はそのまま＝いままでのメニュー。
+     * 必ず入れる項目を足す（入っていなければ先頭へ。「不具合を報告」だけは最後へ）。何も選んでいない人（空）はそのまま＝いままでのメニュー。
      *
      * @param  list<string>  $keys
      * @return list<string>
@@ -106,7 +112,12 @@ class MyMenu
             return [];
         }
         foreach (array_reverse(self::REQUIRED) as $k) {
-            if (! in_array($k, $keys, true)) {
+            if (in_array($k, $keys, true)) {
+                continue;
+            }
+            if ($k === self::BUG_REPORT) {
+                $keys[] = $k;
+            } else {
                 array_unshift($keys, $k);
             }
         }

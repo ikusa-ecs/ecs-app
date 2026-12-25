@@ -1,5 +1,5 @@
 // 巻き取りを付けると、車・音響の選択肢が巻き取った拠点のものに変わる（🐞#24）／ヘルプだけの案件の見え方（🐞#22）／
-// 「不具合を報告」は右上・マイメニューを使っていても見える（🐞#27）（2026-12-25）。
+// 「不具合を報告」は左メニュー・マイメニューで絞っていても、スクロールしても見える（🐞#27）（2026-12-25）。
 import { test, expect } from '@playwright/test';
 import { login, watch } from './helpers.mjs';
 
@@ -55,17 +55,35 @@ test('巻き取り ⇔ ヘルプで車の選択肢が変わる → アサイン�
   expect(problems).toEqual([]);
 });
 
-test('不具合のボタンは右上・PCでもスマホでも見える', async ({ page }) => {
+test('不具合のボタンは左メニュー・マイメニューで絞っていても、スクロールしても押せる', async ({ page }) => {
   const problems = watch(page);
   await login(page, 'admin');
-  for (const [w, h] of [[1400, 900], [375, 812]]) {
-    await page.setViewportSize({ width: w, height: h });
-    await page.goto('/projects');
-    const b = page.locator('.topbar #ecsBugBtn');
-    await expect(b).toBeInViewport({ ratio: 1 });
-    await page.screenshot({ path: `../../storage/e2e/bug-${w}.png`, clip: { x: 0, y: 0, width: w, height: 130 } });
-    await b.click();
-    await expect(page.locator('#ecsBugText')).toBeVisible();
-  }
+  await page.goto('/my-menu');
+  const csrf = await page.evaluate(() => document.querySelector('#mmForm input[name=_token]').value);
+  const save = (keys) => page.request.post('/my-menu', { form: { _token: csrf, keys: JSON.stringify(keys) } });
+  try {
+    for (const keys of [[], ['/projects']]) {
+      expect((await save(keys)).ok()).toBeTruthy();
+      for (const [w, h] of [[1400, 900], [375, 812]]) {
+        await page.setViewportSize({ width: w, height: h });
+        await page.goto('/guide');
+        await page.goto('/projects');
+        await page.evaluate(() => { document.body.style.minHeight = '4000px'; window.scrollTo(0, 1500); });
+        if (w < 720) { await page.evaluate(() => window.scrollTo(0, 0)); await page.click('.nav-toggle'); }
+        const b = page.locator('.sidebar a[data-menu-key="popup:bug-report"]:visible');
+        await expect(b).toHaveCount(1);
+        await b.scrollIntoViewIfNeeded();
+        await expect(b).toBeInViewport({ ratio: 1 });
+        await page.screenshot({ path: `../../storage/e2e/bug-${w}-${keys.length}.png` });
+        await b.click();
+        await expect(page.locator('#ecsBugText')).toBeVisible();
+      }
+    }
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto('/my-menu');
+    const row = page.locator('#mmMine li[data-key="popup:bug-report"]');
+    await expect(row).toContainText('必須');
+    await expect(page.locator('#mmMine li').last()).toHaveAttribute('data-key', 'popup:bug-report');
+  } finally { await save([]); }
   expect(problems).toEqual([]);
 });

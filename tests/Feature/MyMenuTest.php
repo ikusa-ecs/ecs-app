@@ -20,6 +20,12 @@ class MyMenuTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** 先頭に足される必須（「不具合を報告」だけは最後に足される）。 */
+    private function top(): array
+    {
+        return array_values(array_diff(MyMenu::REQUIRED, [MyMenu::BUG_REPORT]));
+    }
+
     public function test_saved_order_is_kept_on_the_account(): void
     {
         $me = PersonFactory::new()->create(['permission' => 'employee', 'must_onboard' => false]);
@@ -29,12 +35,12 @@ class MyMenuTest extends TestCase
             ->assertRedirect('/my-menu');
 
         // 必須の2つ（出勤可能日・アサイン表）は先頭に足される。
-        $this->assertSame([...MyMenu::REQUIRED, '/assign', '/projects', 'popup:projects-agg'], MyMenu::keysFor($me->fresh()));
+        $this->assertSame([...$this->top(), '/assign', '/projects', 'popup:projects-agg', MyMenu::BUG_REPORT], MyMenu::keysFor($me->fresh()));
 
         // サイドバーに並びが渡っている（JSがこれを見て「★ マイメニュー」を作る）。
         $this->actingAsPerson($me->fresh())->get('/my-menu')
             ->assertOk()
-            ->assertSee(json_encode([...MyMenu::REQUIRED, '/assign', '/projects', 'popup:projects-agg']), false);
+            ->assertSee(json_encode([...$this->top(), '/assign', '/projects', 'popup:projects-agg', MyMenu::BUG_REPORT]), false);
     }
 
     public function test_empty_resets_to_the_usual_menu(): void
@@ -63,7 +69,7 @@ class MyMenuTest extends TestCase
         $this->actingAsPerson($me)->post('/my-menu', ['keys' => '["/assign"]', 'person_id' => $other->id]);
 
         $this->assertSame(['/projects'], json_decode($other->fresh()->menu_prefs, true));
-        $this->assertSame([...MyMenu::REQUIRED, '/assign'], MyMenu::keysFor($me->fresh()));
+        $this->assertSame([...$this->top(), '/assign', MyMenu::BUG_REPORT], MyMenu::keysFor($me->fresh()));
     }
 
     /** ⚠ はじめのセットのURLが、サイドバーに本当にある（URLを変えたのにセットを直し忘れると、黙って項目が消えるため）。 */
@@ -86,12 +92,23 @@ class MyMenuTest extends TestCase
         $me = PersonFactory::new()->create(['permission' => 'employee', 'must_onboard' => false]);
 
         $this->actingAsPerson($me)->post('/my-menu', ['keys' => '["/projects"]']);
-        $this->assertSame([...MyMenu::REQUIRED, '/projects'], MyMenu::keysFor($me->fresh()));
+        $this->assertSame([...$this->top(), '/projects', MyMenu::BUG_REPORT], MyMenu::keysFor($me->fresh()));
 
         // 自分で並べた位置はそのまま残す。
         $mine = array_merge(['/projects'], array_reverse(MyMenu::REQUIRED));
         $this->assertSame($mine, MyMenu::withRequired($mine));
         $this->assertSame([], MyMenu::withRequired([]));
+    }
+
+    /** 必須の項目が、サイドバーに本当にある（前に保存した人にも「不具合を報告」が出る・2026-12-25 🐞#27）。 */
+    public function test_required_keys_exist_in_the_sidebar(): void
+    {
+        $sidebar = file_get_contents(resource_path('views/partials/sidebar.blade.php'));
+        foreach (MyMenu::REQUIRED as $key) {
+            $this->assertStringContainsString(str_starts_with($key, 'popup:') ? 'data-menu-key="'.$key.'"' : 'href="'.$key.'"', $sidebar);
+        }
+        $old = PersonFactory::new()->create(['permission' => 'employee', 'menu_prefs' => '["/projects"]']);
+        $this->assertSame(MyMenu::BUG_REPORT, collect(MyMenu::keysFor($old))->last());
     }
 
     /** セットのボタンが並べ替え画面に出る。 */

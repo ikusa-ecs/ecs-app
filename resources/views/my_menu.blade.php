@@ -63,7 +63,7 @@
   <div class="mm-cols">
     <div>
       <h2>★ マイメニュー（上から順に出ます）</h2>
-      <p class="mm-note">⠿ をつかんで上下に動かせます（↑↓ でも動かせます）。× で外します。「必須」の項目（社員の出勤可能日・アサイン表・スタッフ名簿・社員名簿・車・音響機材の空き）は外せません（並べ替えはできます）。</p>
+      <p class="mm-note">⠿ をつかんで上下に動かせます（↑↓ でも動かせます）。× で外します。「必須」の項目（社員の出勤可能日・アサイン表・スタッフ名簿・社員名簿・車・音響機材の空き・🐞 不具合を報告）は外せません（並べ替えはできます）。</p>
       <ul class="mm-list" id="mmMine"></ul>
     </div>
     <div>
@@ -89,6 +89,7 @@
   var saved = @json($savedKeys);
   // 必ず入れる項目（外せない・正本＝App\Support\MyMenu::REQUIRED）。
   var required = @json(\App\Support\MyMenu::REQUIRED);
+  var bugKey = @json(\App\Support\MyMenu::BUG_REPORT);
   var items = [], byKey = {};
   document.querySelectorAll('.sidebar nav a').forEach(function(a){
     if (a.hasAttribute('data-menu-clone') || a.classList.contains('my-menu-edit')) return;
@@ -113,9 +114,9 @@
   function esc(s){ var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
 
   function render(){
-    // 1つでも選んだら、必ず入れる項目を足す（見えている項目だけ・入っていなければ先頭へ）。
+    // 1つでも選んだら、必ず入れる項目を足す（見えている項目だけ・入っていなければ先頭へ。「不具合を報告」だけは最後へ＝MyMenu::withRequired と同じ）。
     if (mine.length) {
-      required.slice().reverse().forEach(function(k){ if (byKey[k] && mine.indexOf(k) < 0) mine.unshift(k); });
+      required.slice().reverse().forEach(function(k){ if (byKey[k] && mine.indexOf(k) < 0) { if (k === bugKey) mine.push(k); else mine.unshift(k); } });
     }
     // マイメニュー側
     if (!mine.length) {

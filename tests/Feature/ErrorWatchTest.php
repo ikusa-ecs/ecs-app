@@ -196,9 +196,9 @@ class ErrorWatchTest extends TestCase
     {
         $u = PersonFactory::new()->create();
         $html = $this->actingAsPerson($u)->get('/projects')->assertOk()->getContent();
-        // 右上に1つだけ＝左メニューに置くと、マイメニューを使ったとき隠れる（2026-12-25 🐞#27）
+        // 左メニューに1つだけ＝右上だとスクロールで消える。マイメニューでは必須（2026-12-25 🐞#27）
         $this->assertSame(1, substr_count($html, 'id="ecsBugBtn"'));
-        $this->assertGreaterThan(strpos($html, 'class="topbar"'), strpos($html, 'id="ecsBugBtn"'));
+        $this->assertLessThan(strpos($html, 'class="topbar"'), strpos($html, 'id="ecsBugBtn"'));
         $this->assertStringContainsString("'/client-error'", $html);
     }
 }
