@@ -207,6 +207,8 @@ Route::middleware(['auth', 'twofa', 'onboarded', 'tier:employee'])->group(functi
     Route::get('/project-form', [ProjectController::class, 'form']);
     // 案件登録フォームの保存先（IDが来れば上書き更新、無ければ新規作成）。
     Route::post('/project-form', [ProjectController::class, 'store']);
+    // 新しく登録する前に、同じ日・同じ会社の案件がもう無いかを見る（読むだけ・🐞#21・2026-12-25）
+    Route::get('/project-form/duplicates', [ProjectController::class, 'duplicates']);
     // アサイン表からコピーした1案件ぶんを読んで、フォームの各欄に流し込む値を返す（登録はしない）。
     // ⚠ 読み取りは一括取込と同じ部品を使うので、置き場所も PastProjectImportController のまま。
     Route::post('/project-form/paste', [PastProjectImportController::class, 'pasteOne']);

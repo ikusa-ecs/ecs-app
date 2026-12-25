@@ -1587,6 +1587,20 @@ class ProjectController extends Controller
     }
 
     /**
+     * 新しく登録する前に「同じ日・同じ会社の案件」がもう無いかを返す（GET /project-form/duplicates・🐞#21）。
+     * 読むだけ。登録は止めない（画面が「それでも登録しますか？」と聞く）。正本＝App\Support\DuplicateProjects。
+     */
+    public function duplicates(Request $request)
+    {
+        $client = $request->query('client');
+        $parent = $request->query('parent');
+        $same = \App\Support\DuplicateProjects::find((array) $request->query('dates', []),
+            is_string($client) ? $client : null, is_string($parent) ? $parent : null);
+
+        return response()->json(['rows' => $same->map(fn (Project $p) => \App\Support\DuplicateProjects::label($p))->all()]);
+    }
+
+    /**
      * 案件の削除（POST /projects/{id}/delete）。
      * キャンセルになったイベントの案件を一覧から消すための機能。ログイン済みの社員以上が実行できる
      * （誰が実行できるかはルート側で制御済み。ここでは触らない）。
@@ -1614,6 +1628,8 @@ class ProjectController extends Controller
             // 先にアサインを消す（割り当てが宙に浮いて残らないように）。
             Assignment::whereIn('project_id', $targetIds)->delete();
             // そのあとで案件本体（子案件も含む）を消す。
+            // ⚠ まとめて消すと保存イベントを通らないので、「だれが消したか」をここで残す（🐞#21・2026-12-25）。
+            Project::whereIn('id', $targetIds)->get()->each(fn (Project $p) => ProjectHistoryRecorder::recordDeleted($p));
             Project::whereIn('id', $targetIds)->delete();
         });
 
@@ -1676,6 +1692,7 @@ class ProjectController extends Controller
         DB::transaction(function () use ($all) {
             // 1件ずつの削除と同じ順＝先にアサイン、そのあと案件本体（子案件も含む）。
             Assignment::whereIn('project_id', $all)->delete();
+            Project::whereIn('id', $all)->get()->each(fn (Project $p) => ProjectHistoryRecorder::recordDeleted($p));   // だれが消したかを残す（🐞#21）
             Project::whereIn('id', $all)->delete();
         });
 

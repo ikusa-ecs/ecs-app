@@ -87,7 +87,11 @@
             <span class="hist-who">{{ $h->person_name ?: 'システム' }}</span>
             @if ($projectId === '')
               <span class="hist-project">
-                <a href="/project-form?project={{ urlencode($h->project_id) }}">{{ $h->project_name ?: $h->project_id }}</a>
+                @if (isset($projectInfo[$h->project_id]))
+                  <a href="/project-form?project={{ urlencode($h->project_id) }}">{{ $h->project_name ?: $h->project_id }}</a>
+                @else
+                  {{ $h->project_name ?: $h->project_id }}（{{ $h->project_id }}・今は無い案件）
+                @endif
               </span>
               @if (! empty($projectInfo[$h->project_id]))
                 <span class="ph-info">{{ $projectInfo[$h->project_id] }}</span>
@@ -101,7 +105,7 @@
           @if ($h->action === 'created')
             <div class="hist-body"><span class="hist-tag new">新規登録</span>この案件を登録しました。</div>
           @elseif ($h->action === 'deleted')
-            <div class="hist-body"><span class="hist-tag del">削除</span>この案件を削除しました。</div>
+            <div class="hist-body"><span class="hist-tag del">削除</span>この案件を削除しました。@if ($h->old_value)（{{ $h->old_value }}・{{ $h->field_label }}）@endif</div>
           @else
             <div class="hist-body">
               <span class="hist-field">{{ $h->field_label ?: $h->field }}</span>

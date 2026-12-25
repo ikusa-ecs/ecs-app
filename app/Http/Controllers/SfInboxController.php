@@ -139,6 +139,7 @@ class SfInboxController extends Controller
         $nameByEmail = Person::whereNotNull('email')->get(['id', 'name', 'email'])
             ->mapWithKeys(fn (Person $x) => [mb_strtolower(trim((string) $x->email)) => (string) $x->name]);
         $shown = $shown->map(function (array $r) use ($me, $nameByEmail) {
+            $r['p'] = \App\Support\DuplicateProjects::addToSfCard($r['item'], $r['p']);   // 同じ日・同じ会社の案件がもうあれば注意（🐞#21）
             $mail = SfInboxOwner::emailOf($r['item']);
             $r['others'] = SfInboxOwner::isOwner($r['item'], $me instanceof Person ? $me : null) ? null
                 : ($mail === '' ? '担当営業が分からない商談です。'

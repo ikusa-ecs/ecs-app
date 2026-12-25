@@ -109,6 +109,7 @@ class MyPageController extends Controller
         return SfInboxOwner::waitingFor($me)->map(function ($item) {
             try {
                 $p = \App\Support\SfInboxDraft::previewFor($item);   // 「✏ 編集」で直していれば直したあとの値（2026-12-04）
+                $p = \App\Support\DuplicateProjects::addToSfCard($item, $p);   // 同じ日・同じ会社の案件がもうあれば注意（🐞#21）
             } catch (\Throwable $e) {
                 $p = null;
             }

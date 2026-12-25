@@ -80,6 +80,12 @@ class ProjectHistoryRecorder
         self::write($project, 'created', null, null, null);
     }
 
+    /** 削除の行の「項目」に入れる文字。拠点でしぼるときの目印にもなる（消えた案件は projects から拠点を引けないため）。 */
+    public static function deletedLabel(?string $office): string
+    {
+        return '登録拠点：'.(trim((string) $office) ?: OfficeScope::DEFAULT_OFFICE);
+    }
+
     /** 削除を1行残す（案件が消えても「誰が消したか」は残る）。 */
     public static function recordDeleted(Project $project): void
     {
@@ -87,7 +93,10 @@ class ProjectHistoryRecorder
             return;
         }
 
-        self::write($project, 'deleted', null, null, null);
+        // 消えたあとは案件を引けないので、いつの・どの会社の・どの拠点の案件だったかも一緒に残す（🐞#21・2026-12-25）。
+        $client = ClientName::withSama($project->client);
+        $day = $project->start_date ? $project->start_date->format('Y/n/j') : '日付未定';
+        self::write($project, 'deleted', null, $day.($client !== '' ? '・'.$client : ''), null, self::deletedLabel($project->office));
     }
 
     /**

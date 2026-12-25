@@ -71,11 +71,16 @@ class ProjectHistoryController extends Controller
             ? null
             : OfficeScope::applyToProjects(Project::query(), $officeScope)->pluck('id')->all();
 
-        $query = ProjectHistory::query()->orderByDesc('id');
-
-        if ($visibleIds !== null) {
-            $query->whereIn('project_id', $visibleIds);
+        // 消した案件は projects に無いので、拠点は「削除」の行に残した目印で見分ける（🐞#21・2026-12-25）。
+        $goneIds = [];
+        if ($officeScope !== null) {
+            $labels = array_map(fn ($o) => ProjectHistoryRecorder::deletedLabel($o), OfficeScope::members($officeScope));
+            $ids = ProjectHistory::where('action', 'deleted')->whereIn('field_label', $labels)->distinct()->pluck('project_id')->all();
+            $goneIds = array_values(array_diff($ids, Project::whereIn('id', $ids)->pluck('id')->all()));   // 同じ番号の案件がまたできていたら、そちらの拠点に従う
         }
+        $inScope = fn ($q) => $q->when($visibleIds !== null, fn ($w) => $w->whereIn('project_id', array_merge($visibleIds, $goneIds)));
+
+        $query = $inScope(ProjectHistory::query()->orderByDesc('id'));
         if ($projectId !== '') {
             $query->where('project_id', $projectId);
         }
@@ -105,8 +110,7 @@ class ProjectHistoryController extends Controller
         // ⚠ `distinct()` ＋ 選択していない列での並べ替え（例：ORDER BY id）は **MySQLではエラーになる**
         //   （SQLiteでは通るので気づきにくい／2026-08-18 にテストサーバーで500になった）。
         //   同じ意味を groupBy＋max() で書く。これならSQLiteでもMySQLでも通る。
-        $scopeQuery = fn () => ProjectHistory::query()
-            ->when($visibleIds !== null, fn ($q) => $q->whereIn('project_id', $visibleIds));
+        $scopeQuery = fn () => $inScope(ProjectHistory::query());
 
         $peopleOptions = $scopeQuery()
             ->whereNotNull('person_id')

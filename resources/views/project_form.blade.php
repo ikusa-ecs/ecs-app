@@ -2063,9 +2063,46 @@ if (location.hash === '#drive-folder') {
 
   // ===== 保存（DBへ実際に送信）=====
   // 選んだコンテンツと「下書き/募集中」を隠しフィールドに入れてフォーム送信する。
+  // 新しく登録する前に「同じ日・同じ会社の案件がもうありますが、登録しますか？」と聞く（🐞#21・2026-12-25）。
+  // ⚠ 知らせるだけ。調べられない・時間がかかるときは、そのまま登録へ進む（登録を止めない）。
+  //   直すとき（案件IDあり）と、Salesforce受信箱の「✏ 編集」では聞かない（受信箱はカードに注意が出る）。
+  let dupBusy = false;
+  function askDuplicate(go) {
+    if (dupBusy) return;
+    const f = document.getElementById('projForm');
+    const client = document.getElementById('client').value.trim();
+    const dates = [document.getElementById('startDate').value];
+    const series = f.querySelector('[name="has_series"]');
+    if (series && series.checked) f.querySelectorAll('input[name="series_dates[]"]').forEach(function (i) { dates.push(i.value); });
+    const days = dates.filter(Boolean);
+    if (document.getElementById('projectIdField').value || f.querySelector('[name="sf_item_id"]') || !client || !days.length) { go(); return; }
+    const q = new URLSearchParams();
+    q.set('client', client);
+    days.forEach(function (d) { q.append('dates[]', d); });
+    const sub = document.getElementById('hasSub'), parent = document.getElementById('parentProject');
+    if (sub && sub.checked && parent && parent.value) q.set('parent', parent.value);
+    dupBusy = true;
+    const stop = new AbortController();
+    const timer = setTimeout(function () { stop.abort(); }, 4000);
+    fetch('/project-form/duplicates?' + q.toString(), { headers: { Accept: 'application/json' }, signal: stop.signal })
+      .then(function (r) { return r.ok ? r.json() : { rows: [] }; })
+      .catch(function () { return { rows: [] }; })
+      .then(function (d) {
+        clearTimeout(timer);
+        dupBusy = false;
+        const rows = d.rows || [];
+        if (rows.length && !confirm('⚠ 同じ日・同じ会社の案件が、もうあります。\n\n・' + rows.slice(0, 5).join('\n・')
+          + (rows.length > 5 ? '\n・ほか' + (rows.length - 5) + '件' : '')
+          + '\n\n二重の登録でなければ「OK」、やめるときは「キャンセル」を押してください。')) return;
+        go();
+      });
+  }
   function submitForm(intent) {
     if (!check()) return;
     if (!confirmDanger()) return;
+    askDuplicate(function () { sendForm(intent); });
+  }
+  function sendForm(intent) {
     document.getElementById('contentNamesField').value = selectedContents.join(',');
     // 「この案件だけで使う」を選んだ名前も一緒に送る（この名前は台帳に登録されない）
     document.getElementById('oneoffNamesField').value = oneOffContents.join(',');
@@ -2100,13 +2137,10 @@ if (location.hash === '#drive-folder') {
   function savePublish(btn) {
     if (!check()) return;
     if (!confirmDanger()) return;
-    if (btn) { btn.disabled = true; btn.textContent = '保存しています…'; }
-    document.getElementById('contentNamesField').value = selectedContents.join(',');
-    // 「この案件だけで使う」を選んだ名前も一緒に送る（この名前は台帳に登録されない）
-    document.getElementById('oneoffNamesField').value = oneOffContents.join(',');
-    document.getElementById('intentField').value = 'publish';
-    markCsvDoneBeforeSubmit();
-    document.getElementById('projForm').submit();
+    askDuplicate(function () {
+      if (btn) { btn.disabled = true; btn.textContent = '保存しています…'; }
+      sendForm('publish');
+    });
   }
 
   // ===== M-7 危険日（高負荷日）の警告 =====
