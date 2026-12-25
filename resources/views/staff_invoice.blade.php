@@ -688,9 +688,10 @@
   // 長い辺を2000pxまで・JPEGにする。縮められない形式（端末によってはHEIC）のときは元のまま送る。
   (function () {
     try {
-      var form = document.querySelector('form.iv-add');
-      if (!form) return;
-      var input = form.querySelector('input[name="photo"]');
+      // ⚠ 「form.iv-add」で探さない＝働いた日がある人は先にCSVの欄（同じclass）が出るので、そちらに付いて写真が縮まず413になった（2026-12-25 小沼さん）。
+      var input = document.querySelector('#expenses input[name="photo"]');
+      if (!input) return;
+      var form = input.form;
       var LIMIT = 900 * 1024;   // これより小さければ何もしない
       var busy = false;
       form.addEventListener('submit', function (ev) {
