@@ -56,4 +56,23 @@ class AssignSheetOnlyOneCardTest extends TestCase
             ->getContent();
         $this->assertSame(0, substr_count($html, 'class="acard"'));
     }
+
+    /** 値を押して直せる目印（data-can）は、直せる案件のカードだけに付く（2026-12-25 馬場さん・🐞28）。 */
+    public function test_値を押して直せるのは直せる案件だけ(): void
+    {
+        $day = Carbon::now('Asia/Tokyo')->addMonth()->startOfMonth()->addDays(9);
+        $me = PersonFactory::new()->create(['role' => 'employee', 'permission' => 'employee', 'office' => '東京', 'must_onboard' => false]);
+        foreach (['東京', '大阪'] as $office) {
+            ProjectFactory::new()->create(['office' => $office, 'project_name' => $office.'テスト', 'start_date' => $day->format('Y-m-d')]);
+        }
+        $get = fn (string $office) => $this->actingAsPerson($me)
+            ->get('/assign-sheet?month='.$day->format('Y-m').'&office='.urlencode($office))->assertOk()->getContent();
+
+        $own = $get('東京');
+        $this->assertSame(1, substr_count($own, '<div class="acard"'));
+        $this->assertSame(1, preg_match_all('/<div class="acard"\s+data-can="1"/', $own));
+        $other = $get('大阪');
+        $this->assertSame(1, substr_count($other, '<div class="acard"'));
+        $this->assertSame(0, preg_match_all('/<div class="acard"\s+data-can="1"/', $other));
+    }
 }

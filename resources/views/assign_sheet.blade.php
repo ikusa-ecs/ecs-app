@@ -294,6 +294,11 @@
   .pe-edit { display: none; }
   .acard.editing .pe-read { display: none; }
   .acard.editing .pe-edit { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+  /* 値を押すと、その行だけ入力欄になる（2026-12-25 馬場さん「情報を押したら、そこを更新できるように」）。JS＝ecsSheetOneOpen。 */
+  .pe-row.one .pe-read, .pe-row.one .note-more { display: none !important; }
+  .pe-row.one .pe-edit { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+  .acard[data-can="1"] .pe-row .pe-read { cursor: pointer; }
+  .acard[data-can="1"] .pe-row .pe-read:hover { outline: 1px dashed #2f6fb3; outline-offset: 1px; border-radius: 3px; }
   /* ⚠ 2026-09-28、空の項目も**常に出す**ようにした（baba要望「空欄も未入力で表示してほしい」）。
      以前は .pe-empty を隠していたので、埋め忘れに気づけなかった。
      代わりに「未入力」の札を出す。色の意味は案件登録と同じ＝赤＝必須／黄＝後で必要／灰＝任意。
@@ -388,14 +393,15 @@
     /* ▼ 編集モードの入力欄。10px前後のままだとタップのたびにiPhoneが画面を拡大してしまうので16pxにする。
        そのぶん横幅を取るので、案件項目は1行に1つずつ縦に積む。 */
     .acard.editing .pe-in,
+    .pe-row.one .pe-in,
     .acard.editing .m-role,
     .acard.editing .m-role2,
     .acard.editing .m-note,
     .acard.editing .m-remark,
     .acard.editing .m-swapin,
     .acard.editing .m-patrol { font-size: 16px; padding: 4px 6px; }
-    .acard.editing .pe-in { width: 100%; }
-    .acard.editing .pe-in.num { width: 72px; }
+    .acard.editing .pe-in, .pe-row.one .pe-in { width: 100%; }
+    .acard.editing .pe-in.num, .pe-row.one .pe-in.num { width: 72px; }
 
     /* メンバー行は、役割・担当・巡回の幅をカード170pxに収まる値へ決め打ちする。
        割合(100%)にすると入れ物からはみ出してカードの外に飛び出すため。
@@ -774,7 +780,7 @@
             $rows[$i]['strongLbl'] = ! empty($r['strong']) && (($r['empty'] ?? false) || ! empty($r['anyEmpty']));
         }
       @endphp
-      <div class="acard"
+      <div class="acard" @if ($c['canEdit']) data-can="1" @endif
            data-project="{{ $c['id'] }}"
            data-no="{{ $c['no'] }}"
            {{-- 名前の欄の候補の上に出す希望者（エントリー or その日〇のスタッフ・2026-12-10）。 --}}
@@ -1453,6 +1459,7 @@
     var pid = card && card.getAttribute('data-project');
     if (!pid) return;
     card.setAttribute('data-dirty', '1');   // 「完了」で読み直す目印
+    inp.ecsUnsaved = false;
     ecsSheetPending++;
     var done = false;
     function finish() { if (!done) { done = true; ecsSheetPending = Math.max(0, ecsSheetPending - 1); } }
@@ -1461,9 +1468,14 @@
       headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF, 'Accept': 'application/json' },
       body: JSON.stringify({ project_id: pid, field: field, value: value })
     })
-      .then(function (r) { finish(); return r.json(); })
+      .then(function (r) { return r.json(); })
       .then(function (res) {
+        if (!(res && res.ok)) { card.setAttribute('data-save-err', '1'); inp.ecsUnsaved = true; }   // 読み直しで「保存しました」を出さない目印
+        else if (window.ecsGearForget) window.ecsGearForget(pid, field);   // 車・音響を変えた＝前の押さえの印はもう当てにならない
+        finish();
         if (!(res && res.ok)) { alert('保存に失敗しました。' + (res && res.message ? '\n' + res.message : '')); return; }
+        var oneRow = inp.closest('.pe-row.one');
+        if (oneRow && window.ecsToast) window.ecsToast('保存しました', true);
         // 備考は、ふつうの表示も赤・太字つきで書き直す（開き直さなくても見た目が合うように）。
         if (field === 'note' && window.ecsRichNote) {
           var row = inp.closest('.pe-row');
@@ -1473,7 +1485,7 @@
         // 備考の長さが変わったら「▼開く」を出すかどうかも見直す。
         if (field === 'note' && window.ecsSheetNoteMoreInit) { try { ecsSheetNoteMoreInit(); } catch (e) {} }
       })
-      .catch(function () { finish(); alert('通信エラーで保存できませんでした。'); });
+      .catch(function () { card.setAttribute('data-save-err', '1'); inp.ecsUnsaved = true; finish(); alert('通信エラーで保存できませんでした。'); });
   }
 
   // 実施形態を選び直したら保存して読み直す（2026-12-09）＝日付の色・請求書の目安まで新しい形態でそろえる。
@@ -1670,11 +1682,25 @@
     //   うまくいかないときだけ、今までどおり読み直す（下の location.reload）。
     // ⚠ 保存はもう終わっている（呼ぶのは保存できたあとだけ）。描き直しを待たずに、すぐ「保存しました」を出す
     //   （2026-12-17 小沼さん「閉じても保存されてるかわからない」）。
-    try { if (window.ecsToast) window.ecsToast('保存しました', true); } catch (e) {}
-    // 取り直すのは、さわったカード1枚だけ（月まるごとは重い・2026-12-17）。分からないときは月まるごと。
     var card = el && el.closest ? el.closest('.acard') : null;
+    if (card) card.removeAttribute('data-dirty');   // ここから先に付いた目印＝取り直しを始めたあとの変更
+    var failed = card && card.getAttribute('data-save-err') === '1';   // 保存できなかったものがある（理由はもう出している）
+    try { if (!failed && window.ecsToast) window.ecsToast('保存しました', true); } catch (e) {}
+    // 取り直すのは、さわったカード1枚だけ（月まるごとは重い・2026-12-17）。分からないときは月まるごと。
     var pid = card ? card.getAttribute('data-project') : '';
-    (pid ? ecsSheetSoftReloadOne(pid) : ecsSheetSoftReload()).catch(function () { location.reload(); });
+    (pid && !ecsSheetNeedAll ? ecsSheetSoftReloadOne(pid) : ecsSheetSoftReload()).catch(function () { location.reload(); });
+  }
+  // 裏で取ってきている間に、別の欄を押して入力を始めていたら差し替えない（打っている途中の文字が消えるため）。
+  // 目印（data-dirty）を付けておき、その欄を閉じたとき・「完了」を押したときに取り直す。
+  var ecsSheetNeedAll = false;
+  function ecsSheetTyping(st) {
+    var kept = (st && st.editing) || [], hit = false;
+    document.querySelectorAll('#sheetRow .acard').forEach(function (c) {
+      var changed = c.getAttribute('data-dirty') === '1' && !c.classList.contains('editing');
+      if (!changed && !c.querySelector('.pe-row.one') && !(c.classList.contains('editing') && kept.indexOf(c.getAttribute('data-project')) < 0)) return;
+      c.setAttribute('data-dirty', '1'); hit = true;
+    });
+    return hit;
   }
   // カード1枚だけ取り直して差し替える（サーバーの ?only=案件ID）。
   // その月から外れた（日付を別の月にした）・並び順が変わった（No.がずれた）ときは、月まるごとに切りかえる。
@@ -1692,7 +1718,13 @@
         try { st = JSON.parse(sessionStorage.getItem(ECS_SHEET_POS) || 'null'); sessionStorage.removeItem(ECS_SHEET_POS); } catch (e) {}
         var box = document.querySelector('.sheet-scroll');
         var sx = box ? box.scrollLeft : 0, sy = box ? box.scrollTop : 0, wy = window.scrollY;
+        // 取りに行ったあとに直したものがある＝取ってきた中身は古い。差し替えず、その変更のほうの取り直しに任せる。
+        if (cur.getAttribute('data-dirty') === '1' || cur.querySelector('.pe-row.one') || (cur.classList.contains('editing') && ((st && st.editing) || []).indexOf(pid) < 0)) {
+          cur.setAttribute('data-dirty', '1');
+          return;
+        }
         cur.outerHTML = fresh.outerHTML;
+        if (window.ecsGearApply) window.ecsGearApply(pid);   // 車・音響の印は後から足しているので、付け直す
         // 上の「人数が足りない案件だけ（◯）」の数は、画面のカードを数え直す（1枚しか取ってきていないため）。
         var n2 = document.getElementById('sheetShortN');
         if (n2) n2.textContent = document.querySelectorAll('#sheetRow .acard[data-short="1"]').length;
@@ -1721,7 +1753,10 @@
         try { st = JSON.parse(sessionStorage.getItem(ECS_SHEET_POS) || 'null'); sessionStorage.removeItem(ECS_SHEET_POS); } catch (e) {}
         var box = document.querySelector('.sheet-scroll');
         var sx = box ? box.scrollLeft : 0, sy = box ? box.scrollTop : 0, wy = window.scrollY;
+        if (ecsSheetTyping(st)) { ecsSheetNeedAll = true; return; }
+        ecsSheetNeedAll = false;
         cur.innerHTML = fresh.innerHTML;
+        if (window.ecsGearApply) window.ecsGearApply();
         // 上の「人数が足りない案件だけ（◯）」の数も新しくする。
         var n1 = doc.getElementById('sheetShortN'), n2 = document.getElementById('sheetShortN');
         if (n1 && n2) n2.textContent = n1.textContent;
@@ -1820,6 +1855,71 @@
     btn.textContent = open ? '▲閉じる' : '▼開く';
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ecsSheetNoteMoreInit); else ecsSheetNoteMoreInit();
+  // ===== 値を1回押すと、その欄だけ入力に変わる（2026-12-25 馬場さん・🐞28） =====
+  // 顧客・時間・人数・会場・備考など、案件の項目の行（.pe-row）だけ。保存は「✎編集」と同じ入力欄・同じ関数。
+  // ほかの所を押す・Enter（備考は改行）で閉じる。Esc は、いま打っている文字をやめて閉じる。
+  // ⚠ 閉じるのは click のとき。mousedown で閉じると行の高さが変わり、次に押した欄がずれて押せない。
+  // ⚠ 直せない案件（他拠点の見るだけなど）は data-can が無い＝何も起きない。
+  function ecsSheetOneOpen(row) {
+    row.classList.add('one');
+    var pop = row.querySelector('.pe-edit details.pick-pop');
+    if (pop) pop.open = true;
+    var f = row.querySelector('.pe-edit .pe-in') || row.querySelector('.pe-edit summary');
+    if (!f) return;
+    f.focus();
+    try { if (f.setSelectionRange) f.setSelectionRange(f.value.length, f.value.length); } catch (x) {}   // 末尾から続けて打てるように（数字の欄は対象外）
+    if (f.tagName === 'SELECT' && f.showPicker) { try { f.showPicker(); } catch (x) {} }
+  }
+  function ecsSheetOneClose(row) {
+    var card = row.closest('.acard');
+    if (row.contains(document.activeElement)) document.activeElement.blur();   // 打った分をここで保存に回す
+    var inputs = Array.prototype.slice.call(row.querySelectorAll('.pe-in, .pick-list input'));
+    // 前に保存できなかった欄は、文字を変えていなくてももう一度保存する。
+    inputs.forEach(function (f) { if (f.ecsUnsaved) f.dispatchEvent(new Event('change', { bubbles: true })); });
+    row.classList.remove('one');
+    if (!card || card.getAttribute('data-dirty') !== '1') return;
+    var tries = 0;
+    (function wait() {
+      if (!card.isConnected || card.classList.contains('editing')) return;
+      if (ecsSheetPending > 0 && tries++ < 100) { setTimeout(wait, 100); return; }
+      // 保存できなかったら、書いた文字を黙って消さない。残すか、やめるかを選んでもらう。
+      var bad = inputs.filter(function (f) { return f.ecsUnsaved; });
+      if (bad.length && !row.classList.contains('one')) {
+        if (confirm('保存できていません。書いた内容を残しますか？\n（OK＝残す。もう一度ほかの所を押すと保存し直します／キャンセル＝元に戻す）')) { row.classList.add('one'); return; }
+        bad.forEach(function (f) { f.ecsUnsaved = false; });
+      }
+      // 続けて別の欄を直している間は待つだけ＝その欄を閉じたときに取り直す。
+      if (card.querySelector('.pe-row.one')) return;
+      ecsSheetReload(card);
+    })();
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t.closest) return;
+    document.querySelectorAll('.pe-row.one').forEach(function (row) { if (!row.contains(t)) ecsSheetOneClose(row); });
+    var read = t.closest('.acard[data-can="1"] .pe-row .pe-read');
+    if (!read || t.closest('a, button, input, select, textarea, label, [onclick]')) return;
+    var sel = window.getSelection ? window.getSelection() : null;
+    if (sel && !sel.isCollapsed && read.contains(sel.anchorNode)) return;   // 文字をなぞってコピーしているとき
+    ecsSheetOneOpen(read.closest('.pe-row'));
+  }, true);
+  document.addEventListener('focusin', function (e) {
+    if (e.target.matches && e.target.matches('.pe-row.one .pe-in')) e.target.ecsPrev = e.target.value;
+  });
+  document.addEventListener('keydown', function (e) {
+    var row = e.target.closest ? e.target.closest('.pe-row.one') : null;
+    if (!row || e.isComposing || e.keyCode === 229) return;   // 日本語の変換を決める Enter では閉じない
+    if (e.key === 'Escape') {
+      if (e.target.matches('.pe-in') && e.target.ecsPrev !== undefined) e.target.value = e.target.ecsPrev;
+      row.querySelectorAll('.pe-in, .pick-list input').forEach(function (f) { f.ecsUnsaved = false; });   // やめる＝保存し直さない
+      ecsSheetOneClose(row);
+    } else if (e.key === 'Enter' && e.target.matches('input.pe-in')) {
+      e.preventDefault();
+      ecsSheetOneClose(row);
+    } else if (e.key === 'Tab') {
+      setTimeout(function () { if (row.classList.contains('one') && !row.contains(document.activeElement)) ecsSheetOneClose(row); }, 0);
+    }
+  });
   // ===== スプシのようにダブルクリックで入力（2026-11-11 小沼さん「名前のところダブルクリックしたら入力できるように」） =====
   // メンバー・空き行をダブルクリックすると、そのカードを ✎編集 にして、押したところの入力欄（名前なら社員の選択欄）を開く。
   // D の行も同じ（2026-11-17）。⚠ アサインの行が無く写しだけで補ったDの行は名前の入力欄が無い＝編集の状態になるだけ。
@@ -1860,28 +1960,35 @@
       .then(function (j) {
         if (!j || !j.ok || !j.marks) return;
         // 音響＝audio-row／車（移動）＝transport-row の見出しに付ける（2026-12-02 車両を足した）
-        var sets = [{ marks: (j.kinds && j.kinds.audio) || j.marks, row: '.audio-row' }];
-        if (j.kinds && j.kinds.vehicle) sets.push({ marks: j.kinds.vehicle, row: '.transport-row' });
-        sets.forEach(function (set) {
-         try {
-        Object.keys(set.marks).forEach(function (pid) {
-          try {
-            var list = set.marks[pid] || [];
-            if (!list.length) return;
-            var lbl = document.querySelector('.acard[data-project="' + CSS.escape(pid) + '"] ' + set.row + ' .lbl');
-            if (!lbl) return;
-            var ok = list.every(function (m) { return m.ok; });
-            // 🔗＝案件がカレンダーの予定とつながっていない（押さえたか分からない）。押さえ忘れの⚠️とは分ける
-            var unlinked = list.some(function (m) { return m.unlinked; });
-            var s = document.createElement('span');
-            s.className = 'gear-mark';
-            s.textContent = ok ? '✅' : (unlinked ? '🔗' : '⚠️');   // ⚠️＝色つきの絵文字で出す（⚠だけだと見出しの灰色になって目立たない）
-            s.title = list.map(function (m) { return m.title; }).join('\n');
-            lbl.appendChild(s);
-          } catch (e) { /* 1件の失敗で表を壊さない */ }
-        });
-         } catch (e) { /* 片方の種類の失敗で、もう片方を止めない */ }
-        });
+        var sets = [{ marks: (j.kinds && j.kinds.audio) || j.marks, row: '.audio-row', field: 'audio_equipment' }];
+        if (j.kinds && j.kinds.vehicle) sets.push({ marks: j.kinds.vehicle, row: '.transport-row', field: 'transport' });
+        // 印を付ける。カードを取り直して差し替えたときも呼ぶ（only＝その案件だけ・2026-12-25）。
+        window.ecsGearApply = function (only) {
+          sets.forEach(function (set) {
+            Object.keys(set.marks).forEach(function (pid) {
+              if (only && pid !== only) return;
+              try {
+                var list = set.marks[pid] || [];
+                if (!list.length) return;
+                var lbl = document.querySelector('.acard[data-project="' + CSS.escape(pid) + '"] ' + set.row + ' .lbl');
+                if (!lbl || lbl.querySelector('.gear-mark')) return;
+                var ok = list.every(function (m) { return m.ok; });
+                // 🔗＝案件がカレンダーの予定とつながっていない（押さえたか分からない）。押さえ忘れの⚠️とは分ける
+                var unlinked = list.some(function (m) { return m.unlinked; });
+                var s = document.createElement('span');
+                s.className = 'gear-mark';
+                s.textContent = ok ? '✅' : (unlinked ? '🔗' : '⚠️');   // ⚠️＝色つきの絵文字で出す（⚠だけだと見出しの灰色になって目立たない）
+                s.title = list.map(function (m) { return m.title; }).join('\n');
+                lbl.appendChild(s);
+              } catch (e) { /* 1件の失敗で表を壊さない */ }
+            });
+          });
+        };
+        // 車・音響そのものを選び直した案件は、読んだときの印が古い＝開き直すまで出さない（まちがった✅を残さない）。
+        window.ecsGearForget = function (pid, field) {
+          sets.forEach(function (set) { if (set.field === field) delete set.marks[pid]; });
+        };
+        window.ecsGearApply();
       })
       .catch(function () { /* 読めないときは印を出さないだけ */ });
   })();
