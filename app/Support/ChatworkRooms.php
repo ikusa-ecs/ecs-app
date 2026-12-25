@@ -65,6 +65,9 @@ final class ChatworkRooms
     /** 新人スタッフの初回フォロー所感が書かれた知らせ（2026-12-23 小沼さん）。メンション＝アサイン担当をここで選ぶ。正本 App\Support\FirstFollow。 */
     public const FIRST_FOLLOW = 'first_follow';
 
+    /** スタッフのアカウントを自動で用意した完了報告（2026-12-25 小沼さん）。番号が無ければ「エラーの見張り」の部屋へ。正本 App\Support\AccountRequestIntake。 */
+    public const ACCOUNT_ISSUE = 'account_issue';
+
     /**
      * 設定画面に出す一覧。[種類 => [見出し, 説明]]。
      * ⚠ 並び順がそのまま画面の並びになる。
@@ -110,6 +113,10 @@ final class ChatworkRooms
             '「🐞 不具合を報告」ボタンの報告',
             '「🐞 不具合を報告」（画面の右上／スタッフはマイページ）から届いた報告（だれが・どの画面で・ひとこと）を知らせます。',
         ],
+        self::ACCOUNT_ISSUE => [
+            'スタッフのアカウント自動発行',
+            '発行依頼フォームに答えたスタッフに、ログイン案内を送った報告です（送れなかった人は理由つき）。番号を入れなければ「エラーの見張り」の部屋へ送ります。',
+        ],
         self::TEST => [
             'テスト送信用',
             'お試しで送るときの部屋です（本番の部屋に流さずに確かめられます）。',
@@ -140,6 +147,11 @@ final class ChatworkRooms
         // 新しい案件の知らせも共通の部屋に落とさない（数が多いので、決めた部屋にだけ送る・2026-12-09）。
         if ($kind === self::NEW_PROJECT || $kind === self::NEW_PROJECT_ALL) {
             return '';
+        }
+
+        // アカウント発行の報告は、番号が無ければエラーの見張りの部屋へ（みんなの連絡の部屋に毎回流さない）。
+        if ($kind === self::ACCOUNT_ISSUE) {
+            return self::for(self::ERROR_WATCH);
         }
 
         $common = self::stored(self::COMMON);

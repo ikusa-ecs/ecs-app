@@ -4,6 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Project;
 use App\Models\SheetSync;
+use App\Support\AccountRequestIntake;
+use App\Support\ChatworkClient;
+use App\Support\ChatworkMentions;
+use App\Support\ChatworkRooms;
 use App\Support\ImportContents;
 use App\Support\MonthlySheetReader;
 use App\Support\SheetIdCheck;
@@ -36,6 +40,7 @@ use Illuminate\Support\Facades\Validator;
  *   ①合言葉（config('ecs.sheet_sync_token')）が一致しないと何もしない
  *   ②合言葉を決めていなければ入口そのものを閉じる（書き忘れが事故にならない）
  *   ③できるのは「受信箱に置くこと」だけ＝案件・アサインは書き換わらない
+ *     （例外＝スタッフのアカウント発行依頼 kind=accounts・2026-12-25。正本 AccountRequestIntake）
  */
 class SheetSyncController extends Controller
 {
@@ -93,6 +98,12 @@ class SheetSyncController extends Controller
         //   という決まりを守るため。入口が増えるほど、守り忘れる場所が増える。
         if ($request->input('kind') === 'report') {
             return $this->handleReport($request);
+        }
+
+        // スタッフのアカウント発行依頼（2026-12-25 小沼さん）。⚠ これだけは受信箱に置かず、その場で名簿に足して案内を送る。
+        //   作れるのはスタッフだけ・1日の上限あり（正本 AccountRequestIntake）。URLを増やさないのは上と同じ理由。
+        if ($request->input('kind') === 'accounts') {
+            return $this->handleAccounts($request);
         }
 
         // 縮めて送られてきたとき（rows_gz）は、ここで元の rows に戻す（2026-10-05）。
@@ -408,6 +419,35 @@ class SheetSyncController extends Controller
      * ⚠ 知らせに失敗しても 200 を返す（GAS側を止めない）。
      *   受け取りそのものは済んでいるので、チャットに出ないだけの話にする。
      */
+    private function handleAccounts(Request $request)
+    {
+        $data = $this->check($request, [
+            'rows' => ['required', 'array', 'min:1', 'max:100'],
+            'rows.*.row' => ['required', 'integer', 'min:1'],
+            'rows.*.name' => ['nullable', 'string', 'max:255'],
+            'rows.*.kana' => ['nullable', 'string', 'max:255'],
+            'rows.*.email' => ['nullable', 'string', 'max:255'],
+            'rows.*.office' => ['nullable', 'string', 'max:50'],
+            'rows.*.note' => ['nullable', 'string', 'max:500'],
+        ]);
+        $results = AccountRequestIntake::run($data['rows']);
+
+        // 報告を送れなくても、登録と案内は済んでいる＝結果は必ず返す（返さないとチェックが付かない）。
+        try {
+            $body = AccountRequestIntake::report($results);
+            $room = ChatworkRooms::for(ChatworkRooms::ACCOUNT_ISSUE);
+            $client = new ChatworkClient;
+            if ($body !== null && $room !== '' && $client->hasToken()) {
+                $client->postMessage($room, ChatworkMentions::prefix(ChatworkRooms::ACCOUNT_ISSUE, $body));
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return response()->json(['ok' => true, 'results' => array_map(
+            fn ($r) => ['row' => $r['row'], 'done' => $r['done'], 'sent' => $r['sent'], 'message' => $r['message']], $results)]);
+    }
+
     private function handleReport(Request $request)
     {
         $data = $this->check($request, [
