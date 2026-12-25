@@ -116,6 +116,9 @@ class AssignWishlistController extends Controller
                 // ⚠ 数字だけだと何を数えたのか分からない＝聞かれるたびに説明することになる。
                 'okDays'   => (int) ($mine['okDays'] ?? 0),
                 'entries'  => (int) ($mine['entries'] ?? 0),
+                // 提出割合の材料（正本 WishCount）。
+                'eventDays'  => (int) ($mine['eventDays'] ?? 0),
+                'submitDays' => (int) ($mine['submitDays'] ?? 0),
                 'assigned' => $assigned,
                 'mc'       => $mc,
                 'pos'      => $pos,

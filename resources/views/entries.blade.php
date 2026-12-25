@@ -1257,7 +1257,7 @@
                    : (e.status === '仮' ? 'tmp'
                    : (e.wish === 'ng' ? 'ng'
                    : ((e.src === 'cal') ? 'cal' : 'ent')));
-          m[e.name] = { st: st, id: e.id, role: e.roleCode || '', name: e.name, seriesOn: e.seriesOn || [], prev: !!e.prev, prevCount: e.prevCount || 0, entryNote: e.entryNote || '' };
+          m[e.name] = { st: st, id: e.id, name: e.name, seriesOn: e.seriesOn || [], prev: !!e.prev, prevCount: e.prevCount || 0, entryNote: e.entryNote || '' };
         });
         return m;
       });
@@ -1330,7 +1330,7 @@
           if (e.id){
             const cls = st === 'fix' ? 'is-fix' : (st === 'tmp' ? 'is-tmp' : (st === 'ng' ? 'is-ng' : (st === 'cal' ? 'is-cal' : 'is-ent')));
             body += `<td class="cell assignable ${cls}${(st==='fix'&&pub)?' is-pub':''}"`
-              + ` data-pid="${esc(c.id)}" data-sid="${esc(e.id)}" data-role="${esc(e.role)}" data-state="${st}"`
+              + ` data-pid="${esc(c.id)}" data-sid="${esc(e.id)}" data-state="${st}"`
               + ` data-pub="${pub?'1':''}" data-sname="${esc(name)}" data-cname="${escAttr(caseLabel(c))}"`
               + ` title="${tip}">` + mark + pv + nt + sr + lock + rmBtn + '</td>';
           } else {
@@ -1406,7 +1406,7 @@
   function onMatrixClick(ev){
     const cell = ev.target.closest('td.assignable');
     if (!cell || toggling) return;
-    const pid = cell.dataset.pid, sid = cell.dataset.sid, role = cell.dataset.role || '';
+    const pid = cell.dataset.pid, sid = cell.dataset.sid;
     const state = cell.dataset.state; // 'ent'=未 / 'tmp'=仮 / 'fix'=確定
     const isRemove = !!ev.target.closest('.m-x'); // 「×」を押したか
     // クリックは前に進むだけ：未→仮→確定。確定は押しても戻らない。外すのは「×」だけ。
@@ -1442,7 +1442,8 @@
     fetch(window.ECS_ASSIGN_URL, {
       method: 'POST',
       headers: { 'Content-Type':'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF, 'Accept':'application/json' },
-      body: JSON.stringify({ project_id: pid, staff_id: sid, role: role, action: action, status: status })
+      // ⚠ 役割は送らない＝新しく入れる人は「未定」・もう入っている人の役割はそのまま（2026-12-25 小沼さん・FBシート No.36）。
+      body: JSON.stringify({ project_id: pid, staff_id: sid, action: action, status: status })
     })
     .then(r => r.json())
     .then(res => {

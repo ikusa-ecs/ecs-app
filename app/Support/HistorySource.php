@@ -112,9 +112,27 @@ final class HistorySource
         'entry-move' => 'エントリーを別の案件へ移す',
     ];
 
+    /** 自動の処理が、自分の名前を出したいときに入れる（as() の間だけ）。 */
+    private static ?string $as = null;
+
+    /** $fn の間の変更は、編集履歴の「どこから」に $name と出す。 */
+    public static function as(string $name, callable $fn): mixed
+    {
+        $before = self::$as;
+        self::$as = $name;
+        try {
+            return $fn();
+        } finally {
+            self::$as = $before;
+        }
+    }
+
     /** いまの操作の「ページ › 部分」。画面からの操作でなければ「システム（自動の処理）」。 */
     public static function current(): string
     {
+        if (self::$as !== null) {
+            return self::$as;
+        }
         if (app()->runningInConsole() && ! app()->runningUnitTests()) {
             return 'システム（自動の処理）';
         }

@@ -466,7 +466,7 @@
     return ensureRoster(c).find(m => m.id === String(id)) || null;
   }
 
-  // 候補⇄メンバーの切替（id基準）。追加時は候補の役割を初期値に、担当メモ空・巡回なし・仮。
+  // 候補⇄メンバーの切替（id基準）。追加時の役割は空（自動で決めない・2026-12-25 FBシート No.36）、担当メモ空・巡回なし・仮。
   function toggleMember(caseId, id){
     const c = getCase(caseId); if (!c) return;
     const r = ensureRoster(c);
@@ -479,7 +479,7 @@
       r.push({
         id: key,
         name: e ? e.name : key,
-        roleCode: e ? (e.roleCode || e.pos || '') : '',
+        roleCode: '',
         roleCode2: '', note: '', patrol: null, remark: '', status: '仮',
       });
     }

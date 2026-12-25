@@ -39,7 +39,7 @@ final class WishCount
      *
      * @param  string  $period  'YYYY-MM'
      * @param  array<int, string>  $staffIds  空なら全員
-     * @return array<string, array{wish:int, days:int, okDays:int, entries:int}>
+     * @return array<string, array{wish:int, days:int, okDays:int, entries:int, eventDays:int, submitDays:int}>
      */
     public static function forMonth(string $period, array $staffIds = []): array
     {
@@ -91,7 +91,7 @@ final class WishCount
         }
 
         // その日の案件数（拠点ごと）。人の拠点が空なら東京あつかい（OfficeScope と同じ）。
-        $officeOf = Person::whereIn('id', array_keys($okDays))->pluck('office', 'id')
+        $officeOf = Person::whereIn('id', array_keys($okDays + $entryDays))->pluck('office', 'id')
             ->map(fn ($o) => trim((string) $o) ?: OfficeScope::DEFAULT_OFFICE);
         $perDay = [];   // 拠点 => ['Y-m-d' => その日の案件数]
         foreach ($officeOf->unique() as $office) {
@@ -124,6 +124,10 @@ final class WishCount
                 'days' => count($mine + ($entryDays[$sid] ?? [])),
                 'okDays' => count($mine),
                 'entries' => (int) ($entryTotal[$sid] ?? 0),
+                // 提出割合（2026-12-25 FBシート No.38 桑江さん）＝その人の拠点でイベントがある日のうち、〇かエントリーを出した日。
+                // ⚠ ×（NG）は出した日に数えない（小沼さん）。
+                'eventDays' => count($myDays),
+                'submitDays' => count(array_intersect_key($myDays, $mine + ($entryDays[$sid] ?? []))),
             ];
         }
 

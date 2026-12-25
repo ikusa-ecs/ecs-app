@@ -1558,8 +1558,9 @@
     }
 
     // 本物のアサイン：id・roleCode・status を持たせる＝追加直後から担当/巡回/備考を編集・保存できる。
+    // ⚠ 役割は自動で決めない（2026-12-25 小沼さん・FBシート No.36）。その人の得意な役割（MC・軍師など）を勝手に入れると、直す手間になる。
     const rc = roleCode || '';
-    const posLabel = (window.ECS_ROLE_OPTIONS || {})[rc] || pos || rc;
+    const posLabel = rc === '' ? '未定' : ((window.ECS_ROLE_OPTIONS || {})[rc] || rc);
     const m = { id: id, name: name, lv: (lv || '-'), pos: posLabel, roleCode: rc, roleCode2: '', note: '', patrol: null, remark: '', status: '仮', type: 'staff' };
     c.assigned.push(m);
     if (c.state === 'todo') c.state = 'adj';
@@ -1847,12 +1848,6 @@
     for (const [k, label] of order) { if (pos && pos[k]) return label; }
     return 'FC';
   }
-  // 上と同じ優先順で「役割コード（D/OP/…）」を返す。DB保存(assignments.role)にはラベルでなくコードが要るため。
-  function firstPosCodeOf(pos){
-    const order = ['D','OP','MC','FC','CK','SP','RP'];
-    for (const k of order) { if (pos && pos[k]) return k; }
-    return 'FC';
-  }
   // ===== メンバーの追加パネル（2026-08-26 baba要望）=====
   // 以前は「名簿から追加…」の長いプルダウン1つに社員とスタッフが全部入っていて使いにくかった。
   //  ・「＋社員を追加」「＋スタッフを追加」に分ける
@@ -2130,13 +2125,10 @@
     if (!pp) return;
     if (c.assigned.some(m => m.name === pp.name)) { alert(pp.name + ' さんはすでにこの案件のメンバーに入っています。'); return; }
     // ⚠ Dで入れるとき、その人がこのコンテンツ未経験なら先に確かめる（2026-12-15 小沼さん）。キャンセルなら入れない。
-    //   役割の決め方は下の roleCode と同じ（ここで先に見るだけ）。正本＝App\Support\DirectorExperience。
-    if (!dirChecked && window.ecsConfirmDirector) {
-      const willBe = slotRole ? slotRole : (pp.role === 'employee' ? ((pp.dexp && pp.dexp.length) ? 'D' : 'FC') : firstPosCodeOf(pp.pos));
-      if (willBe === 'D') {
-        window.ecsConfirmDirector(id, caseId).then(ok => { if (ok) addRosterMember(caseId, id, slotRole, memoId, true); });
-        return;
-      }
+    //   正本＝App\Support\DirectorExperience。
+    if (slotRole === 'D' && !dirChecked && window.ecsConfirmDirector) {
+      window.ecsConfirmDirector(id, caseId).then(ok => { if (ok) addRosterMember(caseId, id, slotRole, memoId, true); });
+      return;
     }
     if (takenSameDay(c).has(pp.name)) {
       if (!confirm(pp.name + ' さんは同じ日の別の案件にすでに割り当てられています。\nそれでも追加しますか？（かぶりは赤文字で表示されます）')) return;
@@ -2153,13 +2145,14 @@
       const k = c.memoSlots.findIndex(s => s.id === memoId);
       if (k >= 0) { memo = c.memoSlots[k]; c.memoSlots.splice(k, 1); }
     }
-    const roleCode = slotRole ? slotRole : (isEmp ? ((pp.dexp && pp.dexp.length) ? 'D' : 'FC') : firstPosCodeOf(pp.pos));
+    // ⚠ 役割が付くのは、役割の決まった枠から入れたときだけ。ふつうの追加は「未定」（2026-12-25 小沼さん・FBシート No.36）。
+    const roleCode = slotRole || '';
     // 空き枠から入れたときは、その枠をすぐ1つ消す（見た目だけ。保存のあとサーバーから取り直す）。
     if (slotRole && !memo && Array.isArray(c.autoSlots)) {
       const k = c.autoSlots.indexOf(slotRole);
       if (k >= 0) c.autoSlots.splice(k, 1);
     }
-    const posLabel = (window.ECS_ROLE_OPTIONS || {})[roleCode] || roleCode;
+    const posLabel = roleCode === '' ? '未定' : ((window.ECS_ROLE_OPTIONS || {})[roleCode] || roleCode);
     // id・roleCode・status を持たせる＝追加直後から担当/巡回を編集・保存できる（id が無いと入力欄が出ない）。
     const m = { id: pp.id, name: pp.name, lv: (isEmp ? '-' : (pp.lv || '-')), pos: posLabel, roleCode: roleCode, roleCode2: '',
       note: memo ? (memo.note || '') : '', patrol: memo ? (memo.patrol ?? null) : null, remark: memo ? (memo.remark || '') : '',
@@ -2391,9 +2384,9 @@
     const label = m.pos || '—';
     if (!editing.has(c.id) || !m.id) return `<span class="m-pos">${label}</span>`;
     const opts = window.ECS_ROLE_OPTIONS || {};
-    // 役割が未設定のときの初期選択は FC（先頭のDにしない）。
-    const current = m.roleCode || 'FC';
-    let html = '';
+    // 役割が未設定のときは「未定」を選んだ状態にする（FCに見せない＝決めたと勘違いするため・2026-12-25）。
+    const current = m.roleCode || '';
+    let html = current === '' ? '<option value="" selected>未定</option>' : '';
     let found = false;
     for (const code in opts){
       const sel = code === current ? ' selected' : '';
@@ -3457,7 +3450,7 @@
       const statTag = picked ? '<span class="cstat done">✓ アサイン済み</span>' : st.tag;
       const rowCls  = picked ? 'picked' : (where ? 'busy' : st.cls);
       const addTitle = where ? busyTitle(p.name, where) + ' それでも入れるときは押してください。' : 'メンバーに入れる';
-      const addBtn = (editMode && !picked) ? `<span class="c-add" title="${escHtml(addTitle)}" onclick="addCandidate('${c.id}','${p.id||''}','${encodeURIComponent(p.name)}','${p.lv}','${encodeURIComponent(p.pos||'')}','${p.roleCode||''}')">＋</span>` : '';
+      const addBtn = (editMode && !picked) ? `<span class="c-add" title="${escHtml(addTitle)}" onclick="addCandidate('${c.id}','${p.id||''}','${encodeURIComponent(p.name)}','${p.lv}','${encodeURIComponent(p.pos||'')}','')">＋</span>` : '';
       // 本人が応募時に書いた一言。アサインの判断材料なので必ず見せる（2026-08-21 baba）。
       const cmt = (p.notes && p.notes[c.id]) ? p.notes[c.id] : '';
       const cmtHtml = cmt ? `<div class="cand-note" title="本人からの一言">💬 ${escHtml(cmt)}</div>` : '';

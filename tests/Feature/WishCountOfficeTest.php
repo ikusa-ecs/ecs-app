@@ -63,6 +63,26 @@ class WishCountOfficeTest extends TestCase
             Application::create(['project_id' => $p->id, 'staff_id' => $id, 'intent' => '希望']);
         }
 
-        $this->assertSame(['wish' => 2, 'days' => 1, 'okDays' => 1, 'entries' => 2], WishCount::forMonth('2027-05')[$id]);
+        // 応募したのは東京の案件＝名古屋のイベントがある日は0日
+        $this->assertSame(['wish' => 2, 'days' => 1, 'okDays' => 1, 'entries' => 2, 'eventDays' => 0, 'submitDays' => 0], WishCount::forMonth('2027-05')[$id]);
+    }
+
+    /** 提出割合＝イベントがある日のうち、〇かエントリーを出した日。×は数えない（FBシート No.38）。 */
+    public function test_submit_days(): void
+    {
+        $id = $this->staff('名古屋');   // 5/10 に〇
+        $on = fn (string $d, string $office = '名古屋') => ProjectFactory::new()->create(['office' => $office, 'start_date' => $d, 'status' => '募集中']);
+        $on(self::DAY);
+        $on(self::DAY);                  // 同じ日に2件でも1日
+        $on('2027-05-11');               // 何も出していない日
+        $entry = $on('2027-05-12');
+        Application::create(['project_id' => $entry->id, 'staff_id' => $id, 'intent' => '希望']);
+        $on('2027-05-13');
+        ShiftPreference::create(['staff_id' => $id, 'period' => '2027-05', 'date' => '2027-05-13', 'availability' => 'NG']);
+        ShiftPreference::create(['staff_id' => $id, 'period' => '2027-05', 'date' => '2027-05-20', 'availability' => '稼働可']);   // イベントが無い日
+        $on('2027-05-21', '大阪');
+
+        $w = WishCount::forMonth('2027-05')[$id];
+        $this->assertSame([4, 2], [$w['eventDays'], $w['submitDays']]);
     }
 }

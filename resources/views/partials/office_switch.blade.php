@@ -4,13 +4,15 @@
      ⚠ 2026-09-10 baba要望＝**はじめは自分の拠点**が選ばれている（以前は全拠点だった）。
         「全拠点」を見たいときは ?office=all（OfficeScope::ALL）。 --}}
 @php
-    $__osCanSwitch = \App\Support\OfficeScope::canSeeAll();
+    // osView＝見るだけなら社員も選べる画面（アサイン表・2026-12-25）。Controller は OfficeScope::filterView を使う。
+    $__osView      = $osView ?? false;
+    $__osCanSwitch = $__osView ? \App\Support\OfficeScope::canView() : \App\Support\OfficeScope::canSeeAll();
     // osNoAll＝「全拠点」を出さない画面（公開ボードのように、まとめて操作すると事故になるもの）。
     // その画面では osActive に「いま見ている拠点」を渡してもらい、それを選択中として光らせる。
     $__osNoAll     = $osNoAll ?? false;
     $__osSelected  = $__osNoAll
         ? (string) ($osActive ?? \App\Support\OfficeScope::DEFAULT_OFFICE)
-        : \App\Support\OfficeScope::selected(request());
+        : ($__osView ? \App\Support\OfficeScope::param(\App\Support\OfficeScope::filterView(request())) : \App\Support\OfficeScope::selected(request()));
     $__osOptions   = \App\Support\OfficeScope::options();
 @endphp
 @if ($__osCanSwitch)

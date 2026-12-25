@@ -192,6 +192,7 @@
         <select id="fSort" onchange="render()">
           <option value="wish">希望数が多い順</option>
           <option value="rate">アサイン割合が低い順</option>
+          <option value="submit">提出割合が高い順</option>
           <option value="assigned">アサイン数が少ない順</option>
         </select>
       </div>
@@ -203,6 +204,7 @@
           <th>スタッフ</th>
           <th>区分</th>
           <th class="center" title="その月に入れる枠の数。〇を出した日は「その人の拠点の、その日の案件数（案件が無ければ1）」、〇は無いがエントリーした日はその件数。同じ日は二重に数えません。">希望数</th>
+          <th title="その人の拠点でイベントがある日のうち、〇かエントリーを出した日の割合。×（NG）は数えません。">提出割合</th>
           <th class="center">アサイン済</th>
           <th>アサイン割合</th>
           <th class="center">MCアサイン<br>回数</th>
@@ -217,6 +219,7 @@
       　・<b>〇を出した日</b>＝<b>その人の拠点の、その日の案件数</b>（案件が無い日は 1）／・<b>〇は無いがエントリーした日</b>＝その<b>エントリー件数</b>。<br>
       　⚠ <b>同じ日は二重に数えません</b>（〇の日のエントリーは「その日の案件数」に含まれます）。<br>
       　⚠ 前は「〇を出した日数」だけで、<b>エントリーが入っていませんでした</b>（エントリーだけの人はこの一覧に出ていませんでした）。<br>
+      ※「<b>提出割合</b>」＝〇かエントリーを出した日 ÷ <b>その人の拠点でイベントがある日</b>（×は出した日に数えません）。<br>
       ※「アサイン割合」＝アサイン済 ÷ 希望数。割合が低い人は、入れる枠があるのにまだ入れていない人です（優先的に検討の目安）。<br>
       ※できるポジションの青タグ（D／OP／MC／軍師・サポーター）は経験者向けポジションです。
     </div>
@@ -244,6 +247,7 @@
   const body = document.getElementById('wlBody');
 
   function rateOf(p){ return p.wish ? Math.round(p.assigned / p.wish * 100) : 0; }
+  function submitOf(p){ return p.eventDays ? Math.round(p.submitDays / p.eventDays * 100) : 0; }
   function rateClass(r){ return r >= 70 ? 'hi' : (r >= 40 ? 'mid' : 'low'); }
 
   // 描き直しても画面の位置を動かさない（2026-12-17 小沼さん「入力したら画面がぐわんぐわん」・共通の部品 ecsKeepScroll は layouts/app）。
@@ -261,6 +265,7 @@
 
     if (fSort === 'wish')      list.sort((a,b) => b.wish - a.wish);
     if (fSort === 'rate')      list.sort((a,b) => rateOf(a) - rateOf(b));
+    if (fSort === 'submit')    list.sort((a,b) => submitOf(b) - submitOf(a));
     if (fSort === 'assigned')  list.sort((a,b) => a.assigned - b.assigned);
 
     // テーブル
@@ -275,6 +280,7 @@
         <td><strong>${p.name}</strong> <span class="muted" style="font-size:11px;">${p.id}</span></td>
         <td><span class="lv ${p.lv}">${lvLabel[p.lv]}</span></td>
         <td class="center"><b>${p.wish}</b><br><span class="muted" style="font-size:10.5px;">〇${p.okDays}日・応募${p.entries}件</span></td>
+        <td>${p.eventDays ? '<b>' + submitOf(p) + '%</b><br><span class="muted" style="font-size:10.5px;">' + p.submitDays + '日／' + p.eventDays + '日</span>' : '—'}</td>
         <td class="center">${p.assigned}</td>
         <td><span class="rate"><span class="rbar"><i class="${rateClass(r)}" style="width:${r}%;"></i></span><span class="rtxt">${r}%</span></span></td>
         <td class="center">${p.pos.includes('MC') ? '<b>'+p.mc+'</b> 回' : '—'}</td>

@@ -68,8 +68,8 @@ class AssignSheetController extends Controller
     public function index(Request $request)
     {
         // 拠点の表示範囲（全拠点運用・設計書19.2）。管理者以上はスイッチで選んだ拠点、
-        // 一般社員は自拠点固定。null＝全拠点。現状は全員東京なので実質全件。
-        $officeScope = OfficeScope::filter($request);
+        // 社員も選べる（見るだけ・2026-12-25 説明会）。null＝全拠点。
+        $officeScope = OfficeScope::filterView($request);
 
         // ログイン中の拠点と、共有を操作できるか（＝アサイン担当＝管理者以上）。
         $myOffice = Auth::user()->office ?: '東京';
@@ -297,6 +297,9 @@ class AssignSheetController extends Controller
                 'gearOffice'    => \App\Support\GearCalendars::officeOf($p),   // 車・音響の選択肢を引く拠点（巻き取りがあれば巻き取った拠点・🐞#24）
                 'sharedOffices' => $shareRows->all(),                         // 関わっている他拠点＋種別
                 'isOwn'         => $ownerOffice === $myOffice,                // 自拠点が登録拠点か
+                // 直せるか。⚠ 決まりは ProjectAccess::canEdit と同じ（1件ずつDBを読まないよう、読みこみずみの共有で見る）。
+                'canEdit'       => $canManageShare || OfficeScope::covers($myOffice, $p->office)
+                    || $p->shares->whereIn('office', OfficeScope::members($myOffice))->isNotEmpty(),
                 'sharedToMe'    => (bool) $myShare,                           // 自拠点にコピー済みか
                 'myKind'        => $myShare['kind'] ?? 'ヘルプ',              // 自拠点の関わり方（種別）
                 'canCopy'       => $canManageShare && $ownerOffice !== '' && $ownerOffice !== $myOffice && ! $myShare,

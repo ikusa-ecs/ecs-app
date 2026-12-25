@@ -124,9 +124,11 @@ class SfChangeTest extends TestCase
         $rows = $this->rows();
         $this->assertSame('120', preg_replace('/\D/', '', $rows['guest_count']['options']['apply']['text']));
         $this->assertSame('apply', $rows['guest_count']['default']);
-        $this->assertSame('テスト会館', $rows['location']['options']['apply']['text']);
+        $this->assertArrayNotHasKey('location', $rows, '空欄だった会場は自動で入ったので、もう聞かない');
+        $this->assertSame('テスト会館', $p->fresh()->location);
+        $this->assertSame(80, (int) $p->fresh()->guest_count, '入っていた人数は変えない');
 
-        $res = SfChange::apply($this->item(), $this->sales(), ['guest_count' => 'apply', 'location' => 'apply'], SfChange::view($this->item())['token']);
+        $res = SfChange::apply($this->item(), $this->sales(), ['guest_count' => 'apply'], SfChange::view($this->item())['token']);
         $this->assertTrue($res['ok'], $res['message']);
         $this->assertSame(120, (int) $p->fresh()->guest_count);
         $this->assertSame('テスト会館', $p->fresh()->location);
@@ -134,6 +136,46 @@ class SfChangeTest extends TestCase
         // 商談も申込書も変わって値が違う＝両方出る
         $this->pull(['ninzu__c' => 110, 'apply_info__r' => ['participants_number__c' => 130, 'event_place_name__c' => 'テスト会館']]);
         $this->assertSame(['opp', 'apply'], array_keys($this->rows()['guest_count']['options']));
+    }
+
+    /** 申込書は空欄だけ自動で入れる（2026-12-25 説明会・横山さん）。 */
+    public function test_申込書は空欄だけ自動で入る(): void
+    {
+        $p = $this->registered();
+        $p->update(['event_start_time' => '10:00']);   // 人が入れた時間
+        $form = ['apply_info__r' => ['event_place_name__c' => 'テスト会館']];
+        $this->assertSame(0, $this->pull($form)['changed'], '入れるだけで済んだら知らせない');
+        $this->assertSame('テスト会館', $p->fresh()->location);
+        $this->assertSame('10:00', substr((string) $p->fresh()->event_start_time, 0, 5));
+        $h = \App\Models\ProjectHistory::where('project_id', $p->id)->where('field', 'location')->latest('id')->first();
+        $this->assertStringContainsString('申込書', (string) $h->source);
+
+        // あとで人が空に戻しても、同じ申込書では入れ直さない
+        $p->fresh()->update(['location' => null]);
+        $this->pull($form);
+        $this->assertNull($p->fresh()->location);
+    }
+
+    public function test_申込書の自動は_商談と食い違うとき・キャンセルの案件には入れない(): void
+    {
+        $p = $this->registered(['ninzu__c' => null]);
+        $this->assertNull($p->guest_count);
+        $this->pull(['ninzu__c' => 50, 'apply_info__r' => ['participants_number__c' => 60]]);
+        $this->assertNull($p->fresh()->guest_count, 'どちらが正しいかは人が選ぶ');
+        $this->assertSame(['opp', 'apply'], array_keys($this->rows()['guest_count']['options']));
+
+        $p->fresh()->update(['is_cancelled' => true]);
+        $this->pull(['ninzu__c' => null, 'apply_info__r' => ['event_place_name__c' => 'テスト会館']]);
+        $this->assertNull($p->fresh()->location);
+    }
+
+    public function test_申込書の自動は_連日の本番の空欄にも入る(): void
+    {
+        $p = $this->registered(['kaisainissu__c' => 3]);
+        $days = Project::where('parent_project_id', $p->id)->orderBy('start_date')->get();
+        $days[1]->update(['location' => '別の会場']);
+        $this->pull(['kaisainissu__c' => 3, 'apply_info__r' => ['event_place_name__c' => 'テスト会館']]);
+        $this->assertSame(['テスト会館', 'テスト会館', '別の会場'], [$p->fresh()->location, $days[0]->fresh()->location, $days[1]->fresh()->location]);
     }
 
     public function test_SFで空になった項目・元に戻した変更・申込書が読めない回は知らせない(): void

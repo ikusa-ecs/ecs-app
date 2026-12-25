@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\DB;
  *   ・ECSで人が直した項目は、はじめは「今のまま」を選んでおく（手で直した内容を消さない）。
  *   ・SFで空になった項目は出さない（ECSの中身を空にしない）。拠点も変えない（見える人が変わってしまうため）。
  *   ・連日イベント：開催日は動かさず知らせるだけ。ほかの項目は、1日目と同じ値だった日だけ一緒に直す（日ごとに直した値を消さない）。
+ *   ・お客様の申込書（時間・会場・人数）は、ECSが空欄の項目だけ自動で入れる。もう入っている項目は変えずに知らせる（2026-12-25 説明会・横山さん）。
  *   ・収支の売上は、SFから仮に入れたまま（人が確かめていない）ときだけ出す。
  */
 final class SfChange
@@ -59,7 +60,14 @@ final class SfChange
             return false;
         }
         $item->pending_payload = $payload;
+        $filled = $item->payload == $payload ? [] : self::fillBlanks($item);
         $view = $item->payload == $payload ? null : self::view($item);
+        if ($view === null && $filled !== []) {
+            // 自動で入れて、ほかに知らせることが無い＝この中身は確認ずみ（あとで人が空に戻しても、同じ申込書でまた入れない）
+            $item->update(['payload' => $payload, 'pending_payload' => null, 'changed_at' => null]);
+
+            return false;
+        }
         if ($view === null) {
             // 見せる違いが無い（関係ない項目だけ・SFで元に戻した）
             if (SfPull::isLost((array) $item->payload) && ! SfPull::isLost($payload)) {
@@ -74,6 +82,43 @@ final class SfChange
         $item->update(['pending_payload' => $payload, 'changed_at' => now(), 'owner_email' => $email ?? $item->owner_email]);
 
         return true;
+    }
+
+    /**
+     * 申込書で新しく届いた値を、ECSが空欄の項目にだけ入れる。
+     * ⚠ 商談にも違う値があるとき（どちらが正しいか人が選ぶ）・終わった案件・キャンセルの案件には入れない。
+     *
+     * @return list<string> 入れた項目
+     */
+    private static function fillBlanks(SfInboxItem $item): array
+    {
+        $project = Project::find($item->project_id);
+        $view = $project && ! $project->is_cancelled ? self::view($item, $project) : null;
+        $done = [];
+        foreach ($view['rows'] ?? [] as $row) {
+            $opt = count($row['options']) === 1 ? reset($row['options']) : null;   // 商談と申込書が同じ値なら1つにまとまっている
+            if ($row['now'] !== '' || $opt === null || ! str_contains($opt['from'], self::SOURCES['apply']) || ! in_array($row['field'], self::APPLY_FIELDS, true)) {
+                continue;
+            }
+            $done[$row['field']] = $opt['value'];
+        }
+        if ($done === []) {
+            return [];
+        }
+        HistorySource::as('Salesforceの申込書（空欄だけ自動で入れた）', fn () => DB::transaction(function () use ($project, $done) {
+            // 連日は、本番の日で同じく空欄の項目だけ一緒に入れる（apply() と同じ考え方）
+            $days = Project::where('parent_project_id', $project->id)->get()->filter(fn (Project $d) => ($d->date_type ?: '本番') === '本番');
+            foreach ($days->prepend($project) as $day) {
+                foreach ($done as $field => $value) {
+                    if (self::text($field, $day->{$field}) === '') {
+                        self::put($day, $field, $value, []);
+                    }
+                }
+                $day->save();
+            }
+        }));
+
+        return array_keys($done);
     }
 
     /** この人に出してよいか（担当営業・ECSの営業担当・その案件を直せる人）。 */

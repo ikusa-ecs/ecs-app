@@ -158,4 +158,25 @@ class OfficeScopeAssignTest extends TestCase
 
         $this->assertContains($noOffice->id, $ids);
     }
+
+    /** アサイン表は社員も全拠点を見られる。直せるのは自拠点の案件だけ（2026-12-25 説明会）。 */
+    public function test_assign_sheet_is_viewable_for_all_offices_but_read_only(): void
+    {
+        $emp = PersonFactory::new()->create(['office' => '大阪', 'permission' => 'employee', 'must_onboard' => false]);
+        $day = now()->startOfDay()->addDays(3)->format('Y-m-d');
+        $osaka = ProjectFactory::new()->create(['office' => '大阪', 'start_date' => $day, 'status' => '募集中']);
+        $tokyo = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $day, 'status' => '募集中']);
+        $shared = ProjectFactory::new()->create(['office' => '東京', 'start_date' => $day, 'status' => '募集中']);
+        ProjectShare::create(['project_id' => $shared->id, 'office' => '大阪', 'kind' => 'ヘルプ']);
+        $cards = fn (string $q) => collect($this->actingAsPerson($emp)->get('/assign-sheet?month='.substr($day, 0, 7).$q)->assertOk()
+            ->assertSee('表示する拠点')->original->getData()['cards'])->pluck('canEdit', 'id')->all();
+
+        $this->assertEquals([$osaka->id => true, $shared->id => true], $cards(''), 'はじめは自拠点');
+        $this->assertEquals([$osaka->id => true, $tokyo->id => false, $shared->id => true], $cards('&office=all'));
+        $this->assertEquals([$tokyo->id => false, $shared->id => true], $cards('&office='.urlencode('東京')));
+
+        $this->actingAsPerson($emp)->postJson('/assign-sheet/project', ['project_id' => $tokyo->id, 'field' => 'note', 'value' => 'x'])->assertForbidden();
+        // ほかの画面は今までどおり自拠点だけ
+        $this->actingAsPerson($emp)->get('/assign-director?office=all')->assertOk()->assertViewHas('officeScope', '大阪');
+    }
 }

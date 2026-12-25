@@ -136,6 +136,26 @@ class OfficeScope
     }
 
     /**
+     * 見るだけなら社員も拠点を選べる画面用（アサイン表・2026-12-25 説明会「全員見れた方がいい」）。null＝全拠点。
+     * ⚠ 直せるかどうかは別（ProjectAccess::canEdit）＝社員が直せるのは今までどおり自拠点の案件だけ。
+     */
+    public static function filterView(Request $request): ?string
+    {
+        if (self::canSeeAll() || ! self::canView()) {
+            return self::filter($request);
+        }
+        $sel = trim((string) $request->query('office', ''));
+
+        return $sel === self::ALL ? null : (in_array($sel, self::options(), true) ? $sel : self::mine());
+    }
+
+    /** 見るだけなら全拠点を選べる人か（社員以上）。 */
+    public static function canView(): bool
+    {
+        return in_array(Auth::user()->permission ?? 'staff', ['employee', 'manager', 'admin'], true);
+    }
+
+    /**
      * 「必ずどこか1拠点」を返す（＝全拠点は無し）。
      *
      * 公開ボードのように、全拠点をまとめて操作すると事故になる画面で使う

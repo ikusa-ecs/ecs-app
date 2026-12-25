@@ -1610,7 +1610,7 @@ if (location.hash === '#drive-folder') {
     del.type = 'button';
     del.className = 'btn ghost sm';
     del.textContent = '消す';
-    del.onclick = function () { row.remove(); renumberSeries(); };
+    del.onclick = function () { row.remove(); renumberSeries(); updateDangerHint(); };
     [label, input, type, small('集合'), st, small('〜 解散'), en, small('人数'), cnt, del].forEach(function (el) { row.appendChild(el); });
     box.appendChild(row);
     renumberSeries();
@@ -2163,9 +2163,8 @@ if (location.hash === '#drive-folder') {
     return o;
   }
   // ⚠ 数えるのは「登録する拠点」の案件だけ（2026-12-21 小沼さん。前は全国の案件を全部数えていて、名古屋などで厳しすぎた）。
-  function casesOnDate(iso) {
+  function casesOnDate(iso, g) {
     if (window.ECS_DAY_LOAD) {
-      const g = officeGroupOf((document.getElementById('officeSel') || {}).value);
       return (window.ECS_DAY_LOAD[iso] || []).filter(function (it) { return !it.group || it.group === g; });
     }
     return (typeof ECS_casesOnDate === 'function') ? ECS_casesOnDate(iso) : [];
@@ -2175,33 +2174,79 @@ if (location.hash === '#drive-folder') {
     const dateTbd = document.getElementById('dateTbd');
     const iso = document.getElementById('startDate').value;
     if (!iso || (dateTbd && dateTbd.checked)) return null;
-    const items = casesOnDate(iso).concat([currentCaseInput()]);
+    return dangerOn(iso, officeGroupOf((document.getElementById('officeSel') || {}).value));
+  }
+  // 1つの日×1つの拠点を判定する。need＝その日だけの運営人数（空なら1日目と同じ）
+  function dangerOn(iso, group, need) {
+    const mine = currentCaseInput();
+    if (need) mine.need = need;
+    const items = casesOnDate(iso, group).concat([mine]);
     // 7割の線も登録する拠点のスタッフ数で見る（直近3か月にエントリーした人・2026-12-22）
-    const res = ECS_dangerCheck(items, (typeof window.ECS_activeStaffFor === 'function' ? window.ECS_activeStaffFor(officeGroupOf((document.getElementById('officeSel') || {}).value)) : undefined));   // 古い cases.js がキャッシュに残っていても止まらない
-    res.iso = iso; res.existing = items.length - 1;
+    const res = ECS_dangerCheck(items, (typeof window.ECS_activeStaffFor === 'function' ? window.ECS_activeStaffFor(group) : undefined));   // 古い cases.js がキャッシュに残っていても止まらない
+    res.iso = iso; res.group = group; res.existing = items.length - 1;
     return res;
+  }
+  // 危険日に当たる「日×拠点」を全部返す（2026-12-25 説明会）。
+  //  ・日＝開催日＋連日イベントで足した日（リハ・設営・予備日も）
+  //  ・拠点＝登録拠点＋巻き取りをお願いする拠点（実施するのは相手なので、相手の拠点の忙しさも見る）
+  function dangerAll() {
+    const dateTbd = document.getElementById('dateTbd');
+    const own = officeGroupOf((document.getElementById('officeSel') || {}).value);
+    const groups = [own];
+    document.querySelectorAll('#sharePick [data-share-office]').forEach(function (r) {
+      const cb = r.querySelector('input[type=checkbox]');
+      const kind = r.querySelector('select');
+      const g = officeGroupOf(r.dataset.shareOffice);
+      if (cb && cb.checked && kind && kind.value === '巻き取り' && groups.indexOf(g) < 0) groups.push(g);
+    });
+    const days = [];
+    const iso = document.getElementById('startDate').value;
+    if (iso && !(dateTbd && dateTbd.checked)) days.push({ iso: iso });
+    const series = document.getElementById('hasSeries');
+    if (series && series.checked) {
+      document.querySelectorAll('#seriesDates .series-row').forEach(function (row) {
+        const d = row.querySelector('input[type=date]');
+        const n = row.querySelector('input[type=number]');
+        if (d && d.value && !days.some(function (x) { return x.iso === d.value; })) days.push({ iso: d.value, need: parseInt(n && n.value, 10) || 0 });
+      });
+    }
+    const out = [];
+    days.forEach(function (d) {
+      groups.forEach(function (g) {
+        const res = dangerOn(d.iso, g, d.need);
+        if (res.danger) out.push(res);
+      });
+    });
+    return out;
   }
   // 開催日の下のヒントを更新
   function updateDangerHint() {
     const box = document.getElementById('dangerHint');
     const res = dangerForForm();
-    if (!res) { box.style.display = 'none'; return; }
+    // 開催日×登録拠点のほかに、危険日に当たるもの（連日の2日目以降・巻き取りをお願いする拠点）
+    const others = dangerAll().filter(function (r) { return !res || r.iso !== res.iso || r.group !== res.group; });
+    if (!res && !others.length) { box.style.display = 'none'; return; }
     box.style.display = '';
-    box.classList.toggle('warn', res.danger);
+    box.classList.toggle('warn', !!(res && res.danger) || others.length > 0);
+    const more = others.map(function (r) {
+      return '<div>⚠ <b>' + r.iso.slice(5).replace('-', '/') + '（' + r.group + '）も危険日（高負荷日）かもしれません</b>'
+        + '<ul class="dh-reasons"><li>' + r.reasons.join('</li><li>') + '</li></ul></div>';
+    }).join('') + (others.length && !(res && res.danger) ? '👉 アサイン担当に確認はしましたか？' : '');
+    if (!res) { box.innerHTML = more; return; }
     let html = '📅 この日の' + officeGroupOf((document.getElementById('officeSel') || {}).value) + 'の案件は <b>' + res.count + '件</b>（既存' + res.existing + '件＋この案件）・必要スタッフ数の合計 <b>' + res.needSum + '名</b>';
     if (res.danger) {
       html = '⚠ <b>危険日（高負荷日）かもしれません</b><br>' + html
         + '<ul class="dh-reasons"><li>' + res.reasons.join('</li><li>') + '</li></ul>'
         + '👉 アサイン担当に確認はしましたか？';
     }
-    box.innerHTML = html;
+    box.innerHTML = html + more;
   }
   // 保存前の確認ポップアップ。危険日でなければそのまま true
   function confirmDanger() {
-    const res = dangerForForm();
-    if (!res || !res.danger) return true;
-    const msg = '⚠ この開催日（' + res.iso + '）は「危険日（高負荷日）」かもしれません。\n\n'
-      + '・' + res.reasons.join('\n・') + '\n\n'
+    const list = dangerAll();
+    if (!list.length) return true;
+    const msg = '⚠ 「危険日（高負荷日）」かもしれない日があります。\n\n'
+      + list.map(function (r) { return '【' + r.iso + '・' + r.group + '】\n・' + r.reasons.join('\n・'); }).join('\n\n') + '\n\n'
       + 'スタッフの手が足りなくなる恐れがあります。\n'
       + '👉 アサイン担当に確認はしましたか？\n\n'
       + 'このまま登録しますか？';
@@ -2395,6 +2440,11 @@ if (location.hash === '#drive-folder') {
   updateDow(); // 初期表示（編集・複製で開いたとき用）
   document.querySelectorAll('input[name="scale"]').forEach(function (r) {
     r.addEventListener('change', updateDangerHint);
+  });
+  // 連日の日付・人数、巻き取りをお願いする拠点を変えたとき（行はあとから増えるので、箱ごと見張る）
+  ['seriesDates', 'sharePick', 'hasSeries'].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', updateDangerHint);
   });
   updateDangerHint(); // 初期表示
 

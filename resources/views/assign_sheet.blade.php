@@ -515,7 +515,7 @@
 
 @section('content')
 
-@include('partials.office_switch')
+@include('partials.office_switch', ['osView' => true])
 @include('partials.rich_note')
 
 <style>
@@ -847,7 +847,7 @@
         <div class="arow hl first">
           <span class="lbl">案件</span>
           {{-- 案件名を押したら案件の詳細（編集画面）へ（2026-08-21 baba） --}}
-          <span class="val pe-read"><a href="/project-form?project={{ urlencode($c['id']) }}" title="案件の詳細・編集を開く" style="color:inherit;">@if (trim((string) $c['content']) !== ''){{ $c['content'] }}@else<span class="unfilled strong">未入力</span>@endif</a></span>
+          <span class="val pe-read">@if ($c['canEdit'])<a href="/project-form?project={{ urlencode($c['id']) }}" title="案件の詳細・編集を開く" style="color:inherit;">@endif @if (trim((string) $c['content']) !== ''){{ $c['content'] }}@else<span class="unfilled strong">未入力</span>@endif @if ($c['canEdit'])</a>@endif</span>
           <span class="val pe-edit"><input class="pe-in wide" type="text" value="{{ $c['projectName'] }}" placeholder="案件名" title="案件名（入れると保存）" onchange="ecsSheetSaveProject(this,'project_name',this.value)"></span>
         </div>
 
@@ -943,7 +943,7 @@
         <div class="chips">
           @foreach ([['prep_line_double_check', 'lineDouble', 'ダブチェ'], ['prep_line_sent', 'lineSent', '概要'],
                      ['prep_handover', 'handover', '引継'], ['prep_script', 'script', '台本']] as [$f, $k, $lb])
-            <label class="chip-ck {{ $c[$k] ? 'on' : '' }}"><input type="checkbox" {{ $c[$k] ? 'checked' : '' }}
+            <label class="chip-ck {{ $c[$k] ? 'on' : '' }}"><input type="checkbox" {{ $c[$k] ? 'checked' : '' }} {{ $c['canEdit'] ? '' : 'disabled' }}
               onchange="ecsSheetToggleChip(this,'{{ $f }}')">{{ $lb }}</label>
           @endforeach
         </div>
@@ -960,7 +960,12 @@
           <div class="mblk mblk-head">
             <span class="c-no">NO</span><span class="c-nm">名前</span><span class="c-p">P</span>
             <span class="c-jn">巡回</span><span class="c-rm">備考</span>
+            @if ($c['canEdit'])
             <span class="m-edit-btn" onclick="ecsSheetToggleEdit(this)">✎編集</span>
+            @else
+            {{-- ほかの拠点の案件＝見るだけ（社員・2026-12-25）。保存の門は ProjectAccess。 --}}
+            <span style="margin-left:auto; font-size:9.5px; color:var(--muted);" title="ほかの拠点の案件です。直せるのは、その拠点の人と管理者だけです">見るだけ</span>
+            @endif
           </div>
           {{-- Dが決まっていない案件は、1番の行が「D未定」の枠になる（2026-11-30 小沼さん）。
                そこで名前を選ぶ（Dで入る）か、「イベプラ」を押してイベプラ待ちの枠にする。
@@ -982,7 +987,7 @@
                 {{-- 「仮」を押すと確定にする（2026-12-17 小沼さん「仮をクリックしたら確定みたいな感じ」）。
                      アサインの行が無い補ったDの行（mirrorOnly）は保存できないので押せない札のまま。 --}}
                 @if ($m['status'] === '仮')
-                  @if ($mSwap)<span class="st kari kari-btn" role="button" tabindex="0" title="押すと「確定」にします" onclick="ecsSheetConfirmKari(this)">仮</span>@else<span class="st kari">仮</span>@endif
+                  @if ($mSwap && $c['canEdit'])<span class="st kari kari-btn" role="button" tabindex="0" title="押すと「確定」にします" onclick="ecsSheetConfirmKari(this)">仮</span>@else<span class="st kari">仮</span>@endif
                 @endif
                 </span>
                 {{-- 編集モードでは名前も直せる（2026-10-05 baba要望「名前を入れたら変更できない」）。

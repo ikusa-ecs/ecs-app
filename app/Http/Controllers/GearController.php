@@ -424,7 +424,7 @@ class GearController extends Controller
         if ($this->linkGate()) {
             return response()->json(['ok' => false, 'marks' => []]);
         }
-        $office = OfficeScope::fromValue((string) $request->query('office', ''));
+        $office = OfficeScope::filterView($request);   // アサイン表と同じ拠点（見るだけなら社員も選べる）
         $from = Carbon::createFromFormat('Y-m-d', $ym.'-01')->startOfMonth();
         try {
             $projects = OfficeScope::applyToProjects(Project::query(), $office)
