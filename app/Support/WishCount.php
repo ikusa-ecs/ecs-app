@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Application;
+use App\Models\Person;
 use App\Models\Project;
 use App\Models\ShiftPreference;
 use Illuminate\Support\Carbon;
@@ -17,6 +18,9 @@ use Illuminate\Support\Carbon;
  *
  * ⚠ **同じ日を二重に数えない。** 〇の日のエントリーは「その日の案件数」にすでに含まれる。
  * ⚠ 〇の日を「案件数」で数えるのは、その日は**その日の案件どれにでも入れる**という意味だから。
+ * ⚠ 「その日の案件数」は**その人の拠点の案件だけ**（2026-12-25 FBシート No.37 桑江さん）。
+ *   それまで全拠点の案件を数えていて、名古屋の人の〇8日が「57」になっていた。範囲は稼働希望カレンダーの
+ *   件数（StaffDayEventCount）と同じ＝OfficeScope（共有された案件は入れる・よそに巻き取られた案件は外す）。
  *   案件が無い日は入りようがないので 1 で置く（「その日を空けてくれている」重みだけ残す）。
  *
  * 【なぜ1か所にまとめたか】
@@ -46,7 +50,6 @@ final class WishCount
         $to = $end->format('Y-m-d').' 23:59:59';
 
         // その月の案件（下書き・キャンセル・片付け済みは数えない）。
-        $projectsPerDay = [];   // 'Y-m-d' => その日の案件数
         $dayOfProject = [];     // project_id => 'Y-m-d'
         $projects = Project::whereNotNull('start_date')
             ->whereBetween('start_date', [$from, $to])
@@ -55,7 +58,6 @@ final class WishCount
             ->filter(fn (Project $p) => $p->status !== '下書き' && $p->is_archived !== true);
         foreach ($projects as $p) {
             $d = $p->start_date->format('Y-m-d');
-            $projectsPerDay[$d] = ($projectsPerDay[$d] ?? 0) + 1;
             $dayOfProject[$p->id] = $d;
         }
 
@@ -88,12 +90,26 @@ final class WishCount
                 });
         }
 
+        // その日の案件数（拠点ごと）。人の拠点が空なら東京あつかい（OfficeScope と同じ）。
+        $officeOf = Person::whereIn('id', array_keys($okDays))->pluck('office', 'id')
+            ->map(fn ($o) => trim((string) $o) ?: OfficeScope::DEFAULT_OFFICE);
+        $perDay = [];   // 拠点 => ['Y-m-d' => その日の案件数]
+        foreach ($officeOf->unique() as $office) {
+            $q = OfficeScope::applyToProjects(Project::whereBetween('start_date', [$from, $to]), $office);
+            foreach (OfficeScope::hideTakenOver($q, $office, true)->pluck('id') as $pid) {
+                if ($d = $dayOfProject[$pid] ?? null) {   // 下書き・キャンセルなどは上で外してある
+                    $perDay[$office][$d] = ($perDay[$office][$d] ?? 0) + 1;
+                }
+            }
+        }
+
         $out = [];
         foreach (array_unique(array_merge(array_keys($okDays), array_keys($entryDays))) as $sid) {
             $mine = $okDays[$sid] ?? [];
+            $myDays = $perDay[$officeOf[$sid] ?? OfficeScope::DEFAULT_OFFICE] ?? [];
             $wish = 0;
             foreach (array_keys($mine) as $d) {
-                $wish += max(1, (int) ($projectsPerDay[$d] ?? 0));
+                $wish += max(1, (int) ($myDays[$d] ?? 0), (int) ($entryDays[$sid][$d] ?? 0));
             }
             foreach (($entryDays[$sid] ?? []) as $d => $n) {
                 if (! isset($mine[$d])) {
