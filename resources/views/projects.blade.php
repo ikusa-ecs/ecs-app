@@ -1311,14 +1311,22 @@
   function onCateringNote(id, inp) {
     saveCatering({ id: id, catering_note: inp.value });
   }
+  // 他拠点の案件などで断られた（403）ときは、サーバーが返した理由をそのまま見せる。
+  function saveRefused(r) {
+    return r.json().catch(() => ({})).then(d => {
+      const err = new Error('save failed');
+      if (r.status === 403 && d.message) err.reason = d.message;
+      throw err;
+    });
+  }
   function saveCatering(payload) {
     fetch('/projects/catering', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF },
       body: JSON.stringify(payload)
     })
-    .then(r => { if (!r.ok) throw new Error('save failed'); })
-    .catch(() => alert('ケータリングの保存に失敗しました。もう一度お試しください。'));
+    .then(r => { if (!r.ok) return saveRefused(r); })
+    .catch(e => alert(e.reason || 'ケータリングの保存に失敗しました。もう一度お試しください。'));
   }
 
   // 運営シート（スプシ）の作成（モック）：押すと「作成済」になり「シートを開く」に切り替わる
@@ -1667,7 +1675,7 @@
       headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF },
       body: JSON.stringify({ id: p.id, archived: next })
     })
-    .then(r => { if (!r.ok) throw new Error('save failed'); return r.json(); })
+    .then(r => r.ok ? r.json() : saveRefused(r))
     .then(() => {
       p.archived = next;
       const tr = document.querySelector('tr.main-row[data-idx="' + idx + '"]');
@@ -1676,7 +1684,7 @@
       if (a) a.textContent = p.archived ? '↩ 戻す' : '🗄 アーカイブ';
       applyFilter();   // 表示中タブから消える／現タブに現れるのを反映
     })
-    .catch(() => alert('アーカイブの保存に失敗しました。もう一度お試しください。'));
+    .catch(e => alert(e.reason || 'アーカイブの保存に失敗しました。もう一度お試しください。'));
   }
 
   // ===== キャンセルの印（中止になった案件） =====

@@ -1364,6 +1364,10 @@ class ProjectController extends Controller
         ]);
 
         $project = Project::findOrFail($data['id']);
+        // 他拠点の案件は変えられない（2026-12-25・正本＝ProjectAccess。キャンセル・セルの保存と同じ決まり）。
+        if ($deny = ProjectAccess::denyJson($project)) {
+            return $deny;
+        }
         if ($request->has('catering')) {
             $project->catering = trim((string) $request->input('catering')) ?: null;
         }
@@ -1524,6 +1528,10 @@ class ProjectController extends Controller
         ]);
 
         $project = Project::findOrFail($request->input('id'));
+        // 他拠点の案件は変えられない（2026-12-25・正本＝ProjectAccess。キャンセル・セルの保存と同じ決まり）。
+        if ($deny = ProjectAccess::denyJson($project)) {
+            return $deny;
+        }
         $project->is_archived = $request->boolean('archived');
         $project->save();
 
@@ -1615,6 +1623,12 @@ class ProjectController extends Controller
         if (! $project) {
             return redirect('/projects')
                 ->with('status', '指定の案件が見つかりませんでした（すでに削除された可能性があります）。');
+        }
+
+        // 他拠点の案件は消せない（2026-12-25・正本＝ProjectAccess。まとめて削除と同じ決まり）。理由を一覧の上に出す。
+        if (! ProjectAccess::canEdit($project)) {
+            return redirect('/projects')
+                ->with('status', 'この案件は他の拠点の案件なので、削除していません。削除できるのは、その拠点の社員と管理者以上だけです。');
         }
 
         // メッセージ用の表示名。未設定でも壊れないように代替名を用意する。
