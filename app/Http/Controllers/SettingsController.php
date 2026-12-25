@@ -102,7 +102,7 @@ class SettingsController extends Controller
             'dangerCalMonths' => DangerCalendar::MONTHS_AHEAD,
             // 案件の登録先＝拠点のイベントカレンダーのID（2026-12-01 小沼さん・FB No.33）。正本＝App\Support\EventCalendars。
             // 拠点名 => カレンダーID（空＝未設定）。直せるのは管理者以上。
-            'eventCalendars' => collect(OfficeScope::options())->mapWithKeys(fn ($o) => [$o => EventCalendars::forOffice($o)])->all(),
+            'eventCalendars' => collect(OfficeScope::options())->mapWithKeys(fn ($o) => [$o => EventCalendars::saved($o)])->all(),
             // 常勤さんの出社先（通勤交通費・2026-12-15 小沼さん）。正本＝App\Support\CommuteFare。
             'commutePlaces' => collect(OfficeScope::options())->mapWithKeys(fn ($o) => [$o => implode("\n", \App\Support\CommuteFare::namesFor($o))])->all(),
             'eventCalendarArena' => EventCalendars::arena(),

@@ -16,6 +16,7 @@ use App\Models\Setting;
  *   ARENA用は拠点とは別に1つだけ（どの拠点のARENA案件もここに入る）。
  *
  * ⚠ 空＝その拠点はまだ未設定（ボタンを押せない）。勝手に東京のカレンダーへ入れたりしない。
+ *   例外は東北だけ：東京の一部（OfficeScope::INCLUDES）なので、空なら東京のカレンダーに入れる（2026-12-25 小沼さん・🐞#25）。
  */
 final class EventCalendars
 {
@@ -25,8 +26,14 @@ final class EventCalendars
     /** ARENA用（【新】ARENAイベント）のキー。 */
     public const ARENA_KEY = 'event_calendar_arena';
 
-    /** その拠点のイベントカレンダーのID（未設定は空文字）。拠点が空なら東京あつかい（OfficeSettings と同じ）。 */
+    /** その拠点の案件を入れるカレンダーのID（未設定は空文字）。拠点が空なら東京あつかい。東北が空なら東京のもの。 */
     public static function forOffice(?string $office): string
+    {
+        return self::saved($office) ?: self::saved(OfficeScope::groupOf($office));
+    }
+
+    /** 設定画面に入っているIDそのもの（設定画面の欄はこちら。forOffice を出すと、保存したとき東北に東京のIDが書き込まれる）。 */
+    public static function saved(?string $office): string
     {
         return OfficeSettings::get(self::OFFICE, $office);
     }

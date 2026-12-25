@@ -577,7 +577,7 @@
         <div class="panel-head"><h2>案件を登録するイベントカレンダー<span class="set-scope is-office"><span class="js-set-office"></span>の設定</span></h2></div>
         <p class="muted" style="font-size:12.5px; margin:0 0 6px;">
           マイページの「営業担当の案件」などにある<b>「📅 カレンダーに登録」</b>で、案件を入れる先のGoogleカレンダーです。
-          入れる先は<b>案件を受けた拠点（案件の登録拠点）</b>のカレンダーです。<b>空の拠点は、ボタンが押せません</b>（「この拠点のカレンダーが未設定です」と出ます）。<br>
+          入れる先は<b>案件を受けた拠点（案件の登録拠点）</b>のカレンダーです。<b>空の拠点は、ボタンが押せません</b>（「この拠点のカレンダーが未設定です」と出ます）。<b>東北だけは、空なら東京のカレンダーに入ります</b>。<br>
           ARENAの案件（コンテンツ名が「ARENA」で始まるもの）は、下の<b>ARENA用</b>にも入ります。
         </p>
 
@@ -593,7 +593,7 @@
                 <td style="padding:6px 8px 6px 0; white-space:nowrap; width:110px;"><b>{{ $ecOffice }}</b></td>
                 <td style="padding:6px 0;">
                   <input type="text" name="calendars[{{ $ecOffice }}]" value="{{ $ecId }}" maxlength="255"
-                         placeholder="（未設定）" {{ $canEditEventCalendars ? '' : 'readonly' }}
+                         placeholder="{{ \App\Support\OfficeScope::groupOf($ecOffice) === $ecOffice ? '（未設定）' : '（空なら'.\App\Support\OfficeScope::groupOf($ecOffice).'のカレンダーに入ります）' }}" {{ $canEditEventCalendars ? '' : 'readonly' }}
                          style="width:100%; box-sizing:border-box; padding:7px 10px; border:1px solid var(--line);
                                 border-radius:8px; font-size:12.5px; font-family:inherit; background:var(--panel); color:var(--ink);">
                 </td>

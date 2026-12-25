@@ -71,7 +71,7 @@ class ProjectCalendarController extends Controller
 
         // ⚠ 登録先は「受けた拠点（案件の登録拠点）」なので、共有（巻き取り）ではなく projects.office で絞る。
         //   拠点が空の案件は東京あつかい（OfficeScope と同じ）。
-        $offices = $office === null ? $targets : array_values(array_intersect($targets, [$office]));
+        $offices = $office === null ? $targets : array_values(array_intersect($targets, OfficeScope::members($office)));   // 東京でしぼったら東北も
 
         return Project::query()
             ->notCancelled()

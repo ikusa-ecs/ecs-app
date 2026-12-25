@@ -159,7 +159,7 @@ class ProjectEventCalendarTest extends TestCase
     public function test_拠点字は5拠点とも正本どおり(): void
     {
         $p = $this->project();
-        foreach (['東京' => '東', '名古屋' => '名', '大阪' => '阪', '福岡' => '福', '札幌' => '札', '東北' => '東北'] as $office => $char) {
+        foreach (['東京' => '東', '名古屋' => '名', '大阪' => '阪', '福岡' => '福', '札幌' => '札', '東北' => '北'] as $office => $char) {
             $p->update(['office' => $office]);
             $this->assertStringStartsWith('【確定'.$char.'】', EventCalendarTitle::for($p->fresh()), $office);
         }
@@ -385,6 +385,40 @@ class ProjectEventCalendarTest extends TestCase
         $this->assertSame('', EventCalendars::forOffice('名古屋'));
         $ids = $this->actingAsPerson($admin)->get('/calendar-unregistered?office=all')->original->getData()['rows']->pluck('id')->all();
         $this->assertEqualsCanonicalizing([$p->id, $osaka->id], $ids);
+    }
+
+    /** 東北は東京の一部。カレンダーが空なら東京に入る（2026-12-25 小沼さん・🐞#25）。 */
+    public function test_東北の案件は東京のカレンダーに入る(): void
+    {
+        $this->fakeGoogle();
+        $me = $this->me();
+        $p = $this->project(['office' => '東北']);
+        $this->actingAsPerson($me)->postJson('/project-calendar/'.$p->id.'/register')->assertOk()->assertJson(['ok' => true]);
+        $r = $this->posted();
+        $this->assertCount(1, $r);
+        $this->assertStringContainsString(rawurlencode(self::TOKYO), $r[0]->url());
+        $this->assertSame('【確定北】捜査_OFS様100名_13-17_八重', $r[0]['summary']);
+
+        // 未登録の一覧は、東京でも東北でも出る。名古屋には出ない
+        $q = $this->project2();
+        $admin = PersonFactory::new()->create(['office' => '東京', 'permission' => 'admin', 'must_onboard' => false]);
+        $ids = fn ($o) => $this->actingAsPerson($admin)->get('/calendar-unregistered?office='.urlencode($o))->original->getData()['rows']->pluck('id')->all();
+        $this->assertSame([$q->id], $ids('東京'));
+        $this->assertSame([$q->id], $ids('東北'));
+        $this->assertSame([], $ids('名古屋'));
+
+        // 設定画面の東北の欄は空のまま（東京のIDを出すと、保存で書き込まれてしまう）。東北に入れたらそちらが勝つ。東京が空なら東北も未設定
+        $this->assertSame('', $this->actingAsPerson($admin)->get('/settings')->original->getData()['eventCalendars']['東北']);
+        EventCalendars::saveOffice('東北', 'tohoku@group.calendar.google.com');
+        $this->assertSame('tohoku@group.calendar.google.com', EventCalendars::forOffice('東北'));
+        EventCalendars::saveOffice('東北', '');
+        EventCalendars::saveOffice('東京', '');
+        $this->assertSame('', EventCalendars::forOffice('東北'));
+    }
+
+    private function project2(): Project
+    {
+        return ProjectFactory::new()->create(['office' => '東北', 'yomi' => 'Aヨミ', 'start_date' => Carbon::today()->addDays(20)->format('Y-m-d')]);
     }
 
     // ===== まとめてつなぐ（2026-12-01 小沼さん）=====
