@@ -215,10 +215,15 @@ final class GearCalendars
 
     // ===== 案件まわり =====
 
-    /** 機材を出す拠点＝案件の登録拠点（受けた拠点・空は東京）。イベントカレンダーの登録先と同じ。 */
+    /**
+     * 車・音響を出す拠点＝案件を運営する拠点（巻き取りがあれば巻き取った拠点・無ければ登録した拠点・空は東京）。
+     * 2026-12-25 🐞#24：登録した拠点だけを見ていて、東京が巻き取った名古屋の案件で東京の車が選べなかった。
+     * ⚠ イベントカレンダーの登録先（EventCalendarTitle::office＝登録した拠点）とは別。
+     * ⚠ 案件をまとめて回すときは shares を先に読んでおく（1件ずつ問い合わせないため）。
+     */
     public static function officeOf(Project $project): string
     {
-        return EventCalendarTitle::office($project);
+        return ContentOverlap::operatingOffice($project);
     }
 
     /** 案件の選択肢を「+」で分けたもの（空・重複を落とす）。 */
@@ -496,7 +501,7 @@ final class GearCalendars
             return $res;
         }
         $today = Carbon::now(self::TZ)->format('Y-m-d');
-        $projects = Project::notCancelled()->whereDate('start_date', '>=', $today)
+        $projects = Project::notCancelled()->with('shares')->whereDate('start_date', '>=', $today)
             ->whereIn('id', ProjectCalendarEvent::where('google_event_id', '!=', '')->select('project_id'))
             ->orderBy('start_date')->orderBy('id')->get();
         $tokens = [];
@@ -626,10 +631,12 @@ final class GearCalendars
         }
 
         $token = GoogleCalendarSync::tokenFor($me);
-        $out['held'] = self::heldOn($token, $records, $gears);
+        // 押さえているものは、ほかの拠点の車・機材でも出す（巻き取りを付ける前に元の拠点の車を押さえていたとき、外せるように）。
+        $known = self::all(null, $kind);
+        $out['held'] = self::heldOn($token, $records, $known);
         $heldIds = array_column($out['held'], 'gear_id');
         // 押さえている機材の、一覧のとっておきを捨てる（一覧が古いまま「⚠ まだ」でも、ここを開けば次は正しく出る・2026-12-18 水内さん）
-        foreach ($gears->whereIn('id', $heldIds) as $g) {
+        foreach ($known->whereIn('id', $heldIds) as $g) {
             self::forgetMonth($g, $project);
         }
         // ① カレンダー → ECS：載っている号機で欄を書き換える（断られたものは除く・0台や同じ値なら何もしない）。
@@ -688,7 +695,8 @@ final class GearCalendars
         if ($kind === self::KIND_VEHICLE) {
             $status = collect($out['held'])->keyBy('gear_id');
             $out['checks'] = [];
-            foreach ($gears as $g) {
+            $others = $known->whereIn('id', $heldIds)->where('office', '!=', $office);   // ほかの拠点の、押さえている車（外すため）
+            foreach ($gears->concat($others) as $g) {
                 try {
                     $row = $rowOf($g);
                     $h = $status->get($g->id);
@@ -758,6 +766,12 @@ final class GearCalendars
                     continue;
                 }
                 if ($ev['status'] === 'declined' || $ev['cancelled'] || $ev['transparent']) {
+                    continue;
+                }
+                // Googleは終日の予定を「そのカレンダーの時間帯」で探す。時間帯が日本でないカレンダー（3号・4号・CUBE）では
+                // 前の日の終日の予定まで返ってくるので、日付で確かめる（2026-12-25 🐞#23：前日の予定で「埋まり」になっていた）。
+                if ($ev['start'] !== null && $ev['end'] !== null
+                    && ($ev['end'] <= $from->format('Y-m-d') || $ev['start'] >= $to->format('Y-m-d'))) {
                     continue;
                 }
                 $out[] = ['id' => $ev['id'], 'summary' => $ev['summary']];
@@ -1363,7 +1377,7 @@ final class GearCalendars
     }
 
     /**
-     * 予定1件を扱いやすい形に。days＝かかっている日（JST・終わりの日は含めない。0時ちょうど終わりの時刻つきも同じ）。
+     * 予定1件を扱いやすい形に。start／end＝始まりの日と終わりの次の日（JST・読めなければ null）。days＝かかっている日（JST・終わりの日は含めない。0時ちょうど終わりの時刻つきも同じ）。
      * status＝機材自身の返事（accepted／declined など）。
      */
     public static function normalize(array $item, string $calendarId): array
@@ -1391,6 +1405,8 @@ final class GearCalendars
             'id' => $id,
             'baseId' => (string) $base,
             'summary' => trim((string) ($item['summary'] ?? '')) ?: '（題名なし）',
+            'start' => $start,
+            'end' => $start === null ? null : max($end ?? '', Carbon::parse($start, self::TZ)->addDay()->format('Y-m-d')),
             'days' => $days,
             'status' => (string) ($self['responseStatus'] ?? 'accepted'),   // ゲストの欄が無い＝機材のカレンダーに直接入れた予定
             'cancelled' => ($item['status'] ?? '') === 'cancelled',

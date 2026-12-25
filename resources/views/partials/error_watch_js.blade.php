@@ -1,6 +1,6 @@
 {{-- エラーの見張り（画面のほう）＋「🐞 不具合を報告」ボタン（2026-12-14 小沼さん）。正本＝App\Support\ErrorWatch。
      ・画面のプログラムが止まったら、自動で /client-error に送る（同じものは1画面で1回・1画面で5件まで）。
-     ・「🐞 不具合を報告」（左メニュー／スタッフはマイページ）を押すと、ひとことを書いて /bug-report に送る（画面のURL・直前のエラーも一緒に）。
+     ・「🐞 不具合を報告」（画面の右上／スタッフはマイページ）を押すと、ひとことを書いて /bug-report に送る（画面のURL・直前のエラーも一緒に）。
      ⚠ 頭（layouts/app）とスタッフ画面（staff_portal）に入れている。ログインしている画面だけ。
      ⚠ 見張りのせいで画面が止まらないよう、全部 try で包む。 --}}
 @auth
@@ -16,7 +16,7 @@
   @media print { #ecsBugBg { display: none !important; } }
 </style>
 {{-- ⚠ 画面の上に浮かせるボタンはやめた（12/14 小沼さん「確定ボタンにかぶってとってもじゃま」）。
-     押す場所＝社員の画面は左メニュー（partials/sidebar）・スタッフ画面はマイページのログアウトの上。どちらも ecsOpenBugReport() を呼ぶ。 --}}
+     押す場所＝社員の画面は右上（layouts/app の上の帯）・スタッフ画面はマイページのログアウトの上。どちらも ecsOpenBugReport() を呼ぶ。 --}}
 <div id="ecsBugBg" role="dialog" aria-modal="true" aria-labelledby="ecsBugTitle">
   <div id="ecsBugBox">
     <h3 id="ecsBugTitle">🐞 不具合があれば、内容を書いてください</h3>

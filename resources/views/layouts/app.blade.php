@@ -59,6 +59,12 @@
         @php
           $__permLabels = ['admin' => 'Administrator', 'manager' => '管理者', 'employee' => '社員', 'staff' => 'スタッフ'];
         @endphp
+        {{-- 🐞 不具合を報告（2026-12-14）。中身は partials/error_watch_js。
+             左メニューに置くと、マイメニューを使ったとき「すべてのメニュー」の中に隠れるので右上へ（2026-12-25 🐞#27）。
+             ⚠ 画面に浮かせない（確定ボタンにかぶる）。出す人は前と同じ「社員以上」。スタッフはマイページにボタンがある。 --}}
+        @if (in_array(Auth::user()->permission, ['employee', 'manager', 'admin'], true))
+          <button type="button" class="bug-btn" id="ecsBugBtn" onclick="if (window.ecsOpenBugReport) { ecsOpenBugReport(); }" title="不具合を報告" aria-label="不具合を報告">🐞<span class="bug-btn-text"> 不具合を報告</span></button>
+        @endif
         <span class="role-pill">{{ $__permLabels[Auth::user()->permission] ?? '社員' }}</span>
       @endauth
     </div>

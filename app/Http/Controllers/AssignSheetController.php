@@ -207,7 +207,7 @@ class AssignSheetController extends Controller
             ->map(fn ($rows) => $rows->flatMap(fn ($r) => [$r->kind, $r->category,
                 $r->must ? '新人必修' : null, $r->recommend ? '新人推奨' : null])->filter()->unique()->values()->all());
 
-        $cards = $monthProjects->map(function (Project $p, int $i) use ($contentTags, $membersByProject, $dispatchesByProject, $slotsByProject, $people, $contentNames, $reqByContent, $sharesByProject, $myOffice, $canManageShare, $entryNotes, $wishIdsByProject, $noOffset) {
+        $cards = $monthProjects->map(function (Project $p, int $i) use ($contentTags, $membersByProject, $dispatchesByProject, $slotsByProject, $people, $contentNames, $reqByContent, $sharesByProject, $myOffice, $officeScope, $canManageShare, $entryNotes, $wishIdsByProject, $noOffset) {
             // メンバー行（assignments → {name, pos, status, type}）。Dが先頭に来るよう優先順で並べる。
             $members = ($membersByProject->get($p->id) ?? collect())
                 ->map(function ($a) use ($people, $entryNotes) {
@@ -264,7 +264,8 @@ class AssignSheetController extends Controller
             $sales = is_array($p->sales_owners) ? implode('・', $p->sales_owners) : '';
 
             // 拠点間共有（全拠点運用・設計書19.2）。この案件に関わっている他拠点と種別。
-            $shareRows = ($sharesByProject->get($p->id) ?? collect())
+            $p->setRelation('shares', $sharesByProject->get($p->id) ?? collect());
+            $shareRows = $p->shares
                 ->map(fn ($s) => ['office' => $s->office, 'kind' => $s->kind])
                 ->values();
             $myShare = $shareRows->firstWhere('office', $myOffice);
@@ -277,6 +278,15 @@ class AssignSheetController extends Controller
                     && ! ($s->origin_helps && (($ownerOffice ?: OfficeScope::DEFAULT_OFFICE) === $myOffice))
             );
 
+            // いま見ている拠点が「ヘルプで人を出すだけ」の案件か（2026-12-25 🐞#22）。
+            // 見出しは「ヘルプのみ」の色にし、Dは相手の拠点が決めるので「D未定」の枠は出さない（人を出す黄色い枠は残す）。
+            // ⚠ 全拠点で見ているとき（$officeScope＝null）と、自分の拠点の案件（東京から見た東北も）は、いつもどおり。
+            $viewShares = $officeScope === null ? collect() : $p->shares->whereIn('office', OfficeScope::members($officeScope));
+            $helpOnly = $viewShares->isNotEmpty() && ! $viewShares->contains('kind', '巻き取り')
+                && ! OfficeScope::covers($officeScope, $ownerOffice);
+            // 見出しの色＝ヘルプのみ → 東北 → 実施形態 の順（東北の専用色は baba 2026-07-24）。
+            $typeKey = $helpOnly ? 'help' : (($ownerOffice === '東北') ? 'tohoku' : $this->classifyType($p->format));
+
             return [
                 'id'          => $p->id,
                 'no'          => $noOffset + $i + 1,
@@ -284,6 +294,7 @@ class AssignSheetController extends Controller
                 'projectName' => $this->clean($p->project_name),   // 編集用の生の案件名（見出しはコンテンツ名優先で出す）
                 // ---- 拠点まわり ----
                 'office'        => $ownerOffice,                              // 登録拠点（依頼元）
+                'gearOffice'    => \App\Support\GearCalendars::officeOf($p),   // 車・音響の選択肢を引く拠点（巻き取りがあれば巻き取った拠点・🐞#24）
                 'sharedOffices' => $shareRows->all(),                         // 関わっている他拠点＋種別
                 'isOwn'         => $ownerOffice === $myOffice,                // 自拠点が登録拠点か
                 'sharedToMe'    => (bool) $myShare,                           // 自拠点にコピー済みか
@@ -320,9 +331,8 @@ class AssignSheetController extends Controller
                 // 「6〜8」のような範囲もそのまま出す（2026-08-25 baba）。
                 'need'        => Headcount::label($p->required_count_min, $p->required_count),
                 'format'      => $this->clean($p->format),
-                // 日付ヘッダーの色分け＝登録拠点が東北なら専用色（baba 2026-07-24）、それ以外は形態で色分け。
-                'typeKey'     => ($ownerOffice === '東北') ? 'tohoku' : $this->classifyType($p->format),
-                'typeLabel'   => self::TYPE_LABELS[($ownerOffice === '東北') ? 'tohoku' : $this->classifyType($p->format)] ?? '',
+                'typeKey'     => $typeKey,   // 日付ヘッダーの色
+                'typeLabel'   => self::TYPE_LABELS[$typeKey] ?? '',
                 'staffRole'   => $this->clean($p->staff_role),
                 'lineSent'    => (bool) $p->prep_line_sent,
                 'lineDouble'  => (bool) $p->prep_line_double_check,   // ダブチェ（2026-12-15 日別ボードから移した）
@@ -366,17 +376,19 @@ class AssignSheetController extends Controller
                 // ⚠ 運営人数の行を1つ使う＝ほかの自動の空き枠の数にも入れる（運営人数を超えて空きを出さないため）。
                 // 人を出さない巻き取り案件か（D未定・自動の空き・黄色い枠を出さない）。
                 'noStaffing'  => $noStaffing,
-                'blockLines'  => (function () use ($p, $members, $dispatchesByProject, $slotsByProject, $noStaffing) {
+                'blockLines'  => (function () use ($p, $members, $dispatchesByProject, $slotsByProject, $noStaffing, $helpOnly) {
                     if ($noStaffing) {
                         // 入っている人・派遣・手で書いた枠だけ（自動の「D未定」「空き」は出さない）。
                         return AssignSlots::rows($members->all(), $dispatchesByProject[$p->id] ?? [], $slotsByProject[$p->id] ?? []);
                     }
-                    $slots = array_merge($slotsByProject[$p->id] ?? [], AssignSlots::directorAutoSlot($members->all(), $slotsByProject[$p->id] ?? []));
+                    $mine = $slotsByProject[$p->id] ?? [];
+                    $slots = array_merge($mine, AssignSlots::directorAutoSlot($members->all(), $mine));
 
                     return AssignSlots::rows(
                         $members->all(),
                         $dispatchesByProject[$p->id] ?? [],
-                        array_merge($slots, AssignSlots::autoSlots(
+                        // ヘルプで人を出すだけの案件は「D未定」を並べない。Dの1人ぶんは数えたまま（空き枠を1つ多く出さない）。
+                        array_merge($helpOnly ? $mine : $slots, AssignSlots::autoSlots(
                             PositionTemplate::of($p), $members->all(), $dispatchesByProject[$p->id] ?? [], $slots,
                             (int) ($p->required_count ?? 0)   // 運営人数を超えて空きを出さない
                         ))

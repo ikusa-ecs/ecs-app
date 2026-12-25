@@ -2645,7 +2645,7 @@ if (location.hash === '#drive-folder') {
       html += '<div data-share-office="' + name + '" style="display:flex; gap:8px; align-items:center;">'
         + '<label style="display:flex; gap:4px; align-items:center; min-width:6em; font-weight:normal;">'
         + '<input type="checkbox" name="share_offices[]" value="' + name + '"' + (on ? ' checked' : '') + ' onchange="onShareChange()">' + name + '</label>'
-        + '<select name="share_kinds[' + name + ']" style="width:auto;">'
+        + '<select name="share_kinds[' + name + ']" style="width:auto;" onchange="onShareChange()">'
         + '<option value="巻き取り"' + (kind === '巻き取り' ? ' selected' : '') + '>巻き取り（実施する）</option>'
         + '<option value="ヘルプ"' + (kind === 'ヘルプ' ? ' selected' : '') + '>ヘルプ（人を出す）</option>'
         + '</select></div>';
@@ -2662,13 +2662,30 @@ if (location.hash === '#drive-folder') {
       kind.disabled = !cb.checked;
       kind.style.opacity = kind.disabled ? '.5' : '';
     });
+    // 車・音響は「運営する拠点」のものを出す＝巻き取りを付けた／外したら選択肢を入れ替える（2026-12-25 🐞#24）
+    const own = (document.getElementById('officeSel') || {}).value || '';
+    if (gearOfficeNow(own) !== lastGearOffice) fillOfficeOptions(own, true);
+  }
+  // 車・音響を出す拠点＝巻き取った拠点（あれば）・無ければ登録拠点。サーバー側の正本は GearCalendars::officeOf。
+  var lastGearOffice;   // ⚠ ここで値を入れない（上の初期表示が先に入れた値を消してしまう）
+  function gearOfficeNow(own) {
+    let office = own;
+    Array.prototype.some.call(document.querySelectorAll('#sharePick [data-share-office]'), function (r) {
+      const cb = r.querySelector('input[type=checkbox]');
+      const kind = r.querySelector('select');
+      if (!cb || !cb.checked || !kind || kind.value !== '巻き取り') return false;
+      office = r.dataset.shareOffice;
+      return true;
+    });
+    return office;
   }
 
   // 拠点ごとの選択肢（集合形式・音響機材・移動車両・運営場所）をプルダウンに入れる。
   // ここは Blade を解釈しない区間なので、中身は JS で入れる（window.ECS_OFFICE_OPTIONS）。
   // 「登録拠点」を選び直すと、その拠点の内容に入れ替える（東京にしか無い「大住」「広宣」
   //  「IKUSAカー」が他拠点で出ないようにするため・2026-08-21 baba）。
-  function fillOfficeOptions(office) {
+  // gearOnly＝車・音響だけ入れ替える（巻き取りを付け外ししたとき）。
+  function fillOfficeOptions(office, gearOnly) {
     // 対象のプルダウン。blank＝先頭に置く「未定」等（空文字なら置かない）。
     const targets = [
       { id: 'assemblyTypeSel',   kind: 'assembly_type',   blank: '未定' },
@@ -2678,15 +2695,18 @@ if (location.hash === '#drive-folder') {
       { id: 'operationPlaceSel', kind: 'operation_place', blank: '' },
     ];
     const all = window.ECS_OFFICE_OPTIONS || {};
-    const set = all[office] || all[window.ECS_DEFAULT_OFFICE] || {};
+    const setOf = function (o) { return all[o] || all[window.ECS_DEFAULT_OFFICE] || {}; };
+    lastGearOffice = gearOfficeNow(office);
     const E   = window.ECS_EDIT || {};
 
     targets.forEach(function (t) {
       const sel = document.getElementById(t.id);
-      if (!sel) return;
+      if (!sel || (gearOnly && !t.box)) return;
+      const set = setOf(t.box ? lastGearOffice : office);
       // いま選んでいる値／編集で開いた案件の保存値は、その拠点の一覧に無くても残す
       // （過去の案件を開いたときに値が消えないようにするため）。
-      const keep = sel.value || (E[t.kind] || '');
+      // 巻き取りの付け外しでは画面の今の値だけを見る（外したチェックが戻らないように）。
+      const keep = gearOnly ? sel.value : (sel.value || (E[t.kind] || ''));
       const list = Array.isArray(set[t.kind]) ? set[t.kind] : [];
 
       // いくつでも選べる欄は、プルダウンではなくチェックボックスで作る。

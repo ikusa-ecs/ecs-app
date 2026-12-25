@@ -1009,4 +1009,77 @@ class GearCalendarsTest extends TestCase
         $this->assertSame('IKUSAカー1号', $p->fresh()->transport);
         $this->assertCount($n, $this->patches());
     }
+
+    /** 2026-12-25 🐞#23：時間帯が日本でないカレンダーは、前の日・次の日の終日の予定まで返してくる。 */
+    public function test_前の日や次の日の予定は埋まりに数えない_またがる予定は数える(): void
+    {
+        $me = $this->me();
+        $p = $this->project();
+        $gid = $this->gear(self::SANWA1)->id;
+        $allDay = fn (string $from, string $to) => ['start' => ['date' => $from], 'end' => ['date' => $to]] + $this->ev('X9', 'ほかの案件', self::SANWA1);
+        $free = function () use ($me, $p) {
+            return $this->actingAsPerson($me)->getJson('/gear/project/'.$p->id)->assertOk()->json('candidates.0.gears.0.free');
+        };
+
+        $this->g['list'][self::SANWA1] = [$allDay('2027-01-14', '2027-01-15'), $allDay('2027-01-16', '2027-01-17')];
+        $this->assertTrue($free());
+
+        foreach ([['2027-01-15', '2027-01-16'], ['2027-01-14', '2027-01-16'], ['2026-10-01', '2027-02-01']] as [$from, $to]) {
+            $this->g['list'][self::SANWA1] = [$allDay($from, $to)];
+            $this->assertFalse($free(), $from.'〜'.$to);
+            $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $gid])->assertStatus(422);
+        }
+
+        $this->g['list'][self::SANWA1] = [$allDay('2027-01-14', '2027-01-15')];
+        $this->actingAsPerson($me)->postJson('/gear/project/'.$p->id.'/hold', ['gear_id' => $gid])->assertOk();
+    }
+
+    /** 2026-12-25 🐞#24：東京が巻き取った名古屋の案件は、東京の車・音響を使う。ヘルプだけなら登録した拠点のまま。 */
+    public function test_巻き取った案件は巻き取った拠点の車と音響(): void
+    {
+        $me = $this->me();
+        $p = $this->project(['office' => '名古屋', 'transport' => 'IKUSAカー']);
+        $share = \App\Models\ProjectShare::create(['project_id' => $p->id, 'office' => '東京', 'kind' => 'ヘルプ']);
+        $url = '/gear/project/'.$p->id;
+        $this->assertSame('名古屋', $this->actingAsPerson($me)->getJson($url.'?kind=vehicle')->json('office'));
+
+        // withoutEvents＝カレンダーの予定を自動で直す処理（CalendarFollow）は、ここでは見ない
+        \App\Models\ProjectShare::withoutEvents(fn () => $share->update(['kind' => '巻き取り']));
+        $box = $this->actingAsPerson($me)->getJson($url.'?kind=vehicle')->assertOk()->json();
+        $this->assertSame('東京', $box['office']);
+        $this->assertCount(4, $box['checks']);
+        $this->assertCount(3, $this->actingAsPerson($me)->getJson($url)->json('candidates.0.gears'));
+        $this->actingAsPerson($me)->postJson($url.'/hold', ['gear_id' => $box['checks'][0]['gear_id'], 'kind' => 'vehicle'])->assertOk();
+
+        // 逆向き：巻き取りをやめても、もう押さえた東京の車は見えて外せる
+        \App\Models\ProjectShare::withoutEvents(fn () => $share->delete());
+        $box = $this->actingAsPerson($me)->getJson($url.'?kind=vehicle')->assertOk()->json();
+        $this->assertSame('名古屋', $box['office']);
+        $this->assertSame([true], array_column($box['checks'], 'held'));
+        $this->assertTrue($box['checks'][0]['checkable']);
+    }
+
+    public function test_巻き取りと号機を同時に保存しても巻き取った拠点の車を押さえる(): void
+    {
+        $me = $this->me(true, 'manager');
+        $p = $this->project(['office' => '名古屋', 'transport' => null]);
+        $this->actingAsPerson($me)->post('/project-form', [
+            'project_id' => $p->id, 'office' => '名古屋', 'start_date' => self::DAY, 'intent' => 'publish',
+            'content_names' => '水合戦', 'client' => 'OFS', 'required_count' => 8, 'ikusa_count' => '5',
+            'transport' => 'IKUSAカー1号', 'share_multi' => 1, 'share_offices' => ['東京'], 'share_kinds' => ['東京' => '巻き取り'],
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame('東京', GearCalendars::officeOf($p->fresh()));
+        $this->assertStringContainsString('押さえた：', (string) session('status'));
+    }
+
+    public function test_案件一覧とアサイン表の選択肢も巻き取った拠点(): void
+    {
+        $me = $this->me(false, 'manager');
+        $p = $this->project(['office' => '名古屋', 'transport' => null], null);
+        \App\Models\ProjectShare::create(['project_id' => $p->id, 'office' => '東京', 'kind' => '巻き取り']);
+        $card = collect($this->actingAsPerson($me)->get('/assign-sheet?month=2027-01')->assertOk()->original->getData()['cards'])->firstWhere('id', $p->id);
+        $this->assertSame('東京', $card['gearOffice']);
+        $this->assertSame('名古屋', $card['office']);
+        $this->assertMatchesRegularExpression('/"gearOffice":"(東京|\\\\u6771\\\\u4eac)"/u', $this->actingAsPerson($me)->get('/projects?ym=2027-01')->assertOk()->getContent());
+    }
 }

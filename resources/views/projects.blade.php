@@ -908,7 +908,7 @@
   const EMPLOYEES = Array.isArray(window.ECS_EMPLOYEES) ? window.ECS_EMPLOYEES : [];
   // 移動・車両／音響機材の選択肢は「拠点ごと」＝マスタ管理で拠点別に変えられる（正本＝App\Support\OfficeOptions）。
   // ここに直書きすると、東京にしか無い「IKUSAカー」が他拠点でも出てしまう（案件登録画面では2026-08-21 に解消済み）。
-  // 案件ごとに登録拠点が違うので、その案件の拠点で引く。拠点が空・拠点マスタが未登録のときは
+  // 案件ごとに拠点が違うので、その案件を運営する拠点（gearOffice＝巻き取りがあれば巻き取った拠点）で引く。拠点が空・拠点マスタが未登録のときは
   // 既定の一覧（ECS_OFFICE_OPTION_DEFAULTS）で代用する＝選べる物がゼロになって直せなくなるのを防ぐ。
   function officeOptsFor(office, kind) {
     const all = window.ECS_OFFICE_OPTIONS || {};
@@ -945,7 +945,7 @@
       needIkusa:c.needIkusa || '', needIkusaNote:c.needIkusaNote || '',
       // 拠点まわり（全拠点運用・設計書19.2）。ここに書き写さないと画面側では空になり、
       // 拠点の札も「自拠点にコピー」も出なくなる（ケータリングで同じ抜けをやった＝注意）。
-      office:c.office || '', sharedOffices:c.sharedOffices || [], isOwn:!!c.isOwn,
+      office:c.office || '', gearOffice:c.gearOffice || c.office || '', sharedOffices:c.sharedOffices || [], isOwn:!!c.isOwn,
       sharedToMe:!!c.sharedToMe, myKind:c.myKind || 'ヘルプ', canCopy:!!c.canCopy,
       // 巻き取ってもらった自拠点の案件＝「自拠点からも人を出す」（2026-09-30）。⚠ ここで詰め替えないと画面に出ない。
       takenOverBy:c.takenOverBy || '', originHelps:!!c.originHelps,
@@ -1552,8 +1552,8 @@
             </div>
             <div class="d-item">
               <span class="d-label">移動・音響</span>
-              <div class="mini-field"><span class="mini-label">移動</span>${multiPickHtml(p._i, p.id, 'transport', officeOptsFor(p.office, 'transport'), p.transport, 'ー（未設定）')}</div>
-              <div class="mini-field"><span class="mini-label">音響</span>${multiPickHtml(p._i, p.id, 'audio_equipment', officeOptsFor(p.office, 'audio_equipment'), p.sound, '（未設定）')}</div>
+              <div class="mini-field"><span class="mini-label">移動</span>${multiPickHtml(p._i, p.id, 'transport', officeOptsFor(p.gearOffice, 'transport'), p.transport, 'ー（未設定）')}</div>
+              <div class="mini-field"><span class="mini-label">音響</span>${multiPickHtml(p._i, p.id, 'audio_equipment', officeOptsFor(p.gearOffice, 'audio_equipment'), p.sound, '（未設定）')}</div>
             </div>
             <div class="d-item" style="flex-basis:100%;">
               <span class="d-label">準備チェック・制作記録</span>

@@ -226,6 +226,8 @@ class ProjectController extends Controller
                     : 0,
                 // ---- 拠点まわり（全拠点運用・設計書19.2）----
                 'office' => $p->office ?? '',                          // 登録拠点
+                // 車・音響の選択肢を引く拠点（巻き取りがあれば巻き取った拠点）。正本＝GearCalendars::officeOf（2026-12-25 🐞#24）
+                'gearOffice' => GearCalendars::officeOf($p->setRelation('shares', $sharesByProject->get($p->id, collect()))),
                 'sharedOffices' => $sharesByProject->get($p->id, collect())
                     ->map(fn ($s) => ['office' => $s->office, 'kind' => $s->kind])->values()->all(),
                 // 他の拠点にお願いしている印（例：「名古屋巻き取り」）。
@@ -1030,16 +1032,6 @@ class ProjectController extends Controller
                     report($e);
                 }
             }
-            // ② 移動・音響で号を書き換えたら、保存した人の名義で車・機材のカレンダーにも押さえ直す（12/3 小沼さん）。
-            // うまくいかなくても保存は済んでいる＝知らせだけ足す。
-            try {
-                foreach (GearCalendars::pushOnSave(Auth::user(), $editing, $gearOld) as $note) {
-                    $message .= ' '.$note;
-                }
-            } catch (\Throwable $e) {
-                report($e);
-            }
-
             // 編集で「連日イベント」に日程を足したときも、その日の案件を作って同じイベントに結ぶ（2026-12-21 小沼さん）。
             // これまでは新規登録のときしか作らず、「保存しました」と出るのに日程が増えていなかった。
             // ・本番の案件だけ（予備日・リハ日の案件は、その本番の画面で足す）。
@@ -1089,6 +1081,20 @@ class ProjectController extends Controller
         }
         if ($shared !== '') {
             $message .= ' '.$shared;
+        }
+
+        // ② 移動・音響で号を書き換えたら、保存した人の名義で車・機材のカレンダーにも押さえ直す（12/3 小沼さん）。
+        // うまくいかなくても保存は済んでいる＝知らせだけ足す。
+        // ⚠ 上の saveShare のあとに置く＝巻き取りを同時に変えたとき、新しい拠点の車・機材で押さえるため（2026-12-25）。
+        if ($editing) {
+            try {
+                $editing->unsetRelation('shares');
+                foreach (GearCalendars::pushOnSave(Auth::user(), $editing, $gearOld) as $note) {
+                    $message .= ' '.$note;
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
         }
 
         // 「同じ内容で次の日程を追加」＝保存したあと、同じ内容を入れた新規フォームをもう一度開く。

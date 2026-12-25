@@ -428,6 +428,7 @@ class GearController extends Controller
         $from = Carbon::createFromFormat('Y-m-d', $ym.'-01')->startOfMonth();
         try {
             $projects = OfficeScope::applyToProjects(Project::query(), $office)
+                ->with('shares')
                 ->notCancelled()
                 ->where(fn ($q) => $q->whereNull('status')->orWhereNotIn('status', ['完了', '下書き']))
                 ->whereBetween('start_date', [$from->format('Y-m-d'), $from->copy()->endOfMonth()->format('Y-m-d').' 23:59:59'])

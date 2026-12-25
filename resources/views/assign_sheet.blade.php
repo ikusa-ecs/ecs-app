@@ -640,8 +640,9 @@
         // 空でも常に積み、非編集時は .pe-empty で隠す（上に詰まる）。営業・物品担当もここで直せる（2026-11-09）。Dは下のメンバーの行で入れ替える（2026-11-17）。
         // 移動・音響の選択肢（2026-11-09 小沼さん要望＝選択式に）。案件一覧と同じく拠点ごとの設定（OfficeOptions）。
         // 「電車+IKUSAカー」のような組み合わせはばらして1つずつにし、今の値にしか無いものも足す（消えないように）。
+        // 拠点は「運営する拠点」＝巻き取りがあれば巻き取った拠点（gearOffice・2026-12-25 🐞#24）。
         $pickAtoms = function (string $kind, string $cur) use ($c) {
-          $office = $c['office'] !== '' ? $c['office'] : \App\Support\OfficeScope::DEFAULT_OFFICE;
+          $office = $c['gearOffice'];
           $atoms = [];
           foreach (array_merge(\App\Support\OfficeOptions::get($office, $kind), [$cur]) as $v) {
             foreach (explode('+', (string) $v) as $a) {

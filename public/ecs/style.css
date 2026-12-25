@@ -487,6 +487,20 @@ html.nav-collapsed .sidebar { display: none; }
 
 /* スマホでメニューを開いたときだけ出る「後ろの暗い幕」。PCでは出さない。 */
 .nav-backdrop { display: none; }
+/* 🐞 不具合を報告（右上・2026-12-25）。スマホは絵だけにする（下の max-width: 720px）。 */
+.topbar .bug-btn {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.topbar .bug-btn:hover { background: var(--brand-soft); }
 .topbar .role-pill {
   background: var(--brand-soft);
   color: var(--brand-dark);
@@ -744,6 +758,8 @@ table.tbl td.num { text-align: right; font-variant-numeric: tabular-nums; }
   }
   .topbar h1 { font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topbar .role-pill { padding: 4px 8px; font-size: 11px; flex-shrink: 0; }
+  .topbar .bug-btn { min-width: 36px; height: 34px; padding: 0 8px; font-size: 15px; }
+  .topbar .bug-btn-text { display: none; }
 
   .content { padding: 16px 16px; }
 
