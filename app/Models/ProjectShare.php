@@ -21,6 +21,10 @@ class ProjectShare extends Model
         // ⚠ まとめて消す処理（->where(...)->delete()）はここを通らない＝その場所で CalendarFollow を呼ぶ。
         static::saved(fn (ProjectShare $s) => ($s->wasRecentlyCreated || $s->wasChanged()) && \App\Support\CalendarFollow::projectChanged($s->project_id));
         static::deleted(fn (ProjectShare $s) => \App\Support\CalendarFollow::projectChanged($s->project_id));
+        // お願いした・区分を変えた・外したを、その拠点のアサイン担当に知らせる（2026-12-25 小沼さん）。
+        static::created(fn (ProjectShare $s) => \App\Support\ProjectChangeNotice::shareChanged($s, null, $s->kind));
+        static::updated(fn (ProjectShare $s) => \App\Support\ProjectChangeNotice::shareChanged($s, $s->getOriginal('kind'), $s->kind));
+        static::deleted(fn (ProjectShare $s) => \App\Support\ProjectChangeNotice::shareChanged($s, $s->getOriginal('kind'), null));
     }
 
     /** 対象案件（おおもと）。 */

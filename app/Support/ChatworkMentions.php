@@ -39,7 +39,7 @@ final class ChatworkMentions
      * 拠点ごとにメンションする人を分けられる知らせ（2026-12-16 小沼さん「拠点ごとにアサイン担当が違う」）。
      * 拠点の人は `new_project@大阪` のキーで持つ。拠点の人が空なら共通の人（今までの設定）。
      */
-    public const OFFICE_SPLIT_KINDS = [ChatworkRooms::NEW_PROJECT];
+    public const OFFICE_SPLIT_KINDS = [ChatworkRooms::NEW_PROJECT, ChatworkRooms::PROJECT_CHANGE];
 
     /** 拠点の行のキー（例 new_project@大阪）。 */
     public static function officeKey(string $kind, string $office): string

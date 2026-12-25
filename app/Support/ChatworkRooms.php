@@ -53,6 +53,9 @@ final class ChatworkRooms
      */
     public const NEW_PROJECT_ALL = 'new_project_all';
 
+    /** 開催日の変更・他の拠点へのお願いの知らせ（2026-12-25 小沼さん）。⚠ 共通の部屋には落とさない。正本 App\Support\ProjectChangeNotice。 */
+    public const PROJECT_CHANGE = 'project_change';
+
     /** メンションの欄を出さない知らせ（全部の部屋は知らせだけ＝だれも呼ばない）。 */
     public const NO_MENTION_KINDS = [self::NEW_PROJECT_ALL];
 
@@ -101,6 +104,10 @@ final class ChatworkRooms
             '新しい案件（全部・見張り用）',
             'ここに番号を入れると、新しい案件を通常案件も含めて全部この部屋に送ります（メンションなし）。そのとき上の「新しい案件」の部屋には、追加案件だけをすぐ送り、通常案件は夕方18時にまとめて送ります。空なら今までどおり、上の部屋に全部送ります。',
         ],
+        self::PROJECT_CHANGE => [
+            '日程の変更・他の拠点へのお願い',
+            '案件の開催日が変わったとき、他の拠点に「巻き取り」「ヘルプ」をお願いした（変えた・外した）ときに、すぐ知らせます。登録拠点と、お願いした拠点のアサイン担当にToが付きます（変えた本人には付きません）。人を選ばなければ、上の「新しい案件」で選んだ人に付きます。取込での変更・開催日が過ぎた案件は知らせません。⚠ ここに番号を入れたときだけ送ります（共通の部屋には送りません）。',
+        ],
         self::FIRST_FOLLOW => [
             '新人の初回フォロー所感',
             '新人スタッフが初めて入った案件の所感が書かれたら知らせます。メンションする人＝アサイン担当を選んでください（だれも選ばなければ To なしで送ります）。番号を入れなければ共通の部屋（ECS連絡）へ送ります。',
@@ -145,7 +152,8 @@ final class ChatworkRooms
         }
 
         // 新しい案件の知らせも共通の部屋に落とさない（数が多いので、決めた部屋にだけ送る・2026-12-09）。
-        if ($kind === self::NEW_PROJECT || $kind === self::NEW_PROJECT_ALL) {
+        // 日程の変更・他拠点へのお願いも同じ（2026-12-25）。
+        if (in_array($kind, [self::NEW_PROJECT, self::NEW_PROJECT_ALL, self::PROJECT_CHANGE], true)) {
             return '';
         }
 

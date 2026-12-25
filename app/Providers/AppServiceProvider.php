@@ -18,6 +18,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(\App\Support\SheetWriteBack::class);
         // 案件の保存・Dの確定をカレンダーに反映する係（同じ理由で1回の操作につき1つ・2026-12-23）。
         $this->app->singleton(\App\Support\CalendarFollow::class);
+        // 開催日・他拠点へのお願いの変更を知らせる係（同じ理由で1回の操作につき1つ・2026-12-25）。
+        $this->app->singleton(\App\Support\ProjectChangeNotice::class);
     }
 
     /**

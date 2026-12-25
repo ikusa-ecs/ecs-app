@@ -103,6 +103,9 @@ class Project extends Model
         // 登録ずみのイベントカレンダーの予定も自動で直す（2026-12-23 小沼さん）。送るのは画面に返事を返したあと。中身は CalendarFollow。
         static::updated(fn (Project $project) => \App\Support\CalendarFollow::projectChanged($project->id));
 
+        // 開催日が変わったら、その拠点のアサイン担当に知らせる（2026-12-25 小沼さん）。送るのは画面に返事を返したあと。中身は ProjectChangeNotice。
+        static::updated(fn (Project $project) => \App\Support\ProjectChangeNotice::projectUpdated($project));
+
         // Googleカレンダーの「直す必要がある」印（2026-08-27）。中身は CalendarSyncQueue に置く。
         // ⚠ ここで Google へは送らない。送るのは別のタイミング。
         //   通信が遅い・失敗したときに案件の保存そのものが止まらないようにするため。

@@ -696,8 +696,7 @@ class AssignSheetController extends Controller
         $office = Auth::user()->office ?: '東京';
         ProjectShare::where('project_id', $data['project_id'])
             ->where('office', $office)
-            ->delete();
-        \App\Support\CalendarFollow::projectChanged($data['project_id']);
+            ->get()->each->delete();   // 1件ずつ消す＝カレンダーと知らせ（ProjectChangeNotice）に届く
 
         return back()->with('status', '自拠点へのコピーを解除しました。');
     }

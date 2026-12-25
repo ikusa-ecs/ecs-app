@@ -1170,7 +1170,7 @@ class ProjectController extends Controller
             if ($existing->isEmpty()) {
                 return '';
             }
-            ProjectShare::where('project_id', $projectId)->delete();
+            $existing->each->delete();   // 1件ずつ消す＝外したことが知らせに届く（ProjectChangeNotice）
 
             return '他の拠点へのお願いは外しました。';
         }
@@ -1190,7 +1190,7 @@ class ProjectController extends Controller
         // 相手はひとつ。選び直したら前のものは消す。
         ProjectShare::where('project_id', $projectId)
             ->where('office', '!=', $office)
-            ->delete();
+            ->get()->each->delete();
 
         ProjectShare::updateOrCreate(
             ['project_id' => $projectId, 'office' => $office],
@@ -1226,7 +1226,7 @@ class ProjectController extends Controller
 
         ProjectShare::where('project_id', $projectId)
             ->whereNotIn('office', array_keys($want) ?: [''])
-            ->delete();
+            ->get()->each->delete();   // 1件ずつ消す＝外したことが知らせに届く（ProjectChangeNotice）
         foreach ($want as $office => $kind) {
             $row = ProjectShare::firstOrNew(['project_id' => $projectId, 'office' => $office]);
             $row->kind = $kind;

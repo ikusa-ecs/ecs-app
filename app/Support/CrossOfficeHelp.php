@@ -51,10 +51,11 @@ final class CrossOfficeHelp
         }
 
         // ⚠ すでに「巻き取り」等が入っていたら、そのまま残す（firstOrCreate＝上書きしない）。
-        $share = ProjectShare::firstOrCreate(
+        // 人を入れたことの記録で、お願いではない＝チャットワークには知らせない。
+        $share = ProjectChangeNotice::quietly(fn () => ProjectShare::firstOrCreate(
             ['project_id' => $project->id, 'office' => $personOffice],
             ['kind' => self::KIND, 'created_by' => Auth::id()]
-        );
+        ));
 
         return $share->wasRecentlyCreated;
     }
