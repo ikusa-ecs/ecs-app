@@ -30,9 +30,26 @@ class AssignSheetHeadTagTest extends TestCase
             ->assertOk()->getContent();
 
         $this->assertStringContainsString('<span class="htag takeover" title="他拠点との巻き取り">大阪が巻き取り</span>', $html);
-        $this->assertStringContainsString('<span class="htag yomi" title="ヨミ（受注の見込み）">Bヨミ</span>', $html);
+        // 2026-12-25：札は選ぶ欄になった。黄色いのは確定以外だけ。
+        $this->assertStringContainsString('<option value="Bヨミ" selected>Bヨミ</option>', $html);
+        $this->assertSame(2, substr_count($html, 'class="htag fmt-sel yomi-sel'));
         $this->assertStringContainsString('<span class="htag extra">追加案件</span>', $html);
-        $this->assertSame(1, substr_count($html, 'class="htag yomi"'), '確定のヨミまで札になっている');
+        $this->assertSame(1, substr_count($html, 'class="htag fmt-sel yomi-sel yomi"'), '確定まで黄色になっている');
+    }
+
+    /** 2026-12-25 小沼さん「Aヨミとかも選べるようにしてほしい」 */
+    public function test_確度をアサイン表から直せる・他拠点の社員は直せない(): void
+    {
+        $p = ProjectFactory::new()->create(['office' => '東京', 'start_date' => Carbon::today()->addDays(10)->format('Y-m-d'), 'yomi' => '確定']);
+        $save = fn (string $office, string $v) => $this->actingAsPerson(PersonFactory::new()->create(['permission' => 'employee', 'office' => $office, 'must_onboard' => false]))
+            ->postJson('/assign-sheet/project', ['project_id' => $p->id, 'field' => 'yomi', 'value' => $v]);
+
+        $save('東京', 'Aヨミ')->assertOk();
+        $this->assertSame('Aヨミ', $p->fresh()->yomi);
+        $save('東京', 'Dヨミ')->assertStatus(422);
+        $save('東京', '')->assertStatus(422);
+        $save('大阪', '確定')->assertStatus(403);
+        $this->assertSame('Aヨミ', $p->fresh()->yomi);
     }
 
     public function test_前泊は目立つ札・無はいままでどおり(): void

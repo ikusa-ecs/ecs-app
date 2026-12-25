@@ -463,7 +463,7 @@ class AssignSheetController extends Controller
     public function updateProject(Request $request)
     {
         $allowed = array_merge(self::TEXT_FIELDS, self::INT_FIELDS, self::BOOL_FIELDS,
-            [self::RANGE_FIELD, 'sales_owner', 'goods_owner_id', 'format']);
+            [self::RANGE_FIELD, 'sales_owner', 'goods_owner_id', 'format', 'yomi']);
 
         $data = $request->validate([
             'project_id' => ['required', 'string'],
@@ -490,6 +490,12 @@ class AssignSheetController extends Controller
                 return response()->json(['ok' => false, 'message' => '実施形態は一覧から選んでください。'], 422);
             }
             $project->format = $value === '' ? null : $value;
+        } elseif ($field === 'yomi') {
+            // 確度（2026-12-25 小沼さん「Aヨミとかも選べるようにしてほしい」）。案件登録と同じ4つだけ・空にはしない。
+            if (! in_array($value, \App\Support\ProjectYomi::ALL, true)) {
+                return response()->json(['ok' => false, 'message' => '確度は一覧から選んでください。'], 422);
+            }
+            $project->yomi = $value;
         } elseif ($field === 'sales_owner') {
             // 営業担当（2026-11-09 小沼さん要望）。案件登録と同じく名前で持つ（一覧に無い人もそのまま打てる）。
             // 2人以上は「・」区切りで入れる＝表示（implode('・')）と同じ形に戻す。

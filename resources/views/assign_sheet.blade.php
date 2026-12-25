@@ -86,6 +86,8 @@
   /* 実施形態の選び直し（2026-12-09）。見た目は今までの印のまま、押すと一覧が開く。 */
   .htag.fmt-sel { border: 0; color: inherit; font-family: inherit; line-height: 1.6; cursor: pointer; -webkit-appearance: none; appearance: none; }
   .htag.fmt-sel option { color: #222; background: #fff; }
+  /* 確度の選び直し（2026-12-25）。確定はふつうの札、確定以外は今までどおり黄色。幅は選んだ文字に合わせる。 */
+  .htag.yomi-sel { field-sizing: content; }
   .htag.yomi { background: #fde68a; color: #7a4a00; }
   /* 前泊・後泊あり＝赤地に白い字（未入力の札と同じ色・2026-12-21 小沼さん）。見落とすと宿が無い。 */
   .htag.lodging { background: #dc2626; color: #fff; }
@@ -298,6 +300,14 @@
   .pe-row.one .pe-read, .pe-row.one .note-more { display: none !important; }
   .pe-row.one .pe-edit { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
   .acard[data-can="1"] .pe-row .pe-read { cursor: pointer; }
+  /* メンバー・空き行の「P・巡回・備考」も、押したマスだけ入力欄になる（2026-12-25 小沼さん）。名前は今までどおりダブルクリック。 */
+  .mrow.mblk > .one .m-edit { display: block; width: 100%; max-width: 100%; margin-left: 0; }
+  .mrow.mblk > .one .m-patrol { margin-top: 2px; }
+  .mrow.mblk > .one .pos-badge, .mrow.mblk > .one .m-kenin,
+  .mrow.mblk > .one .m-tag, .mrow.mblk > .one .m-remark-tag { display: none; }
+  .mrow.mblk > .c-p.one { flex-basis: 58px; }
+  .acard[data-can="1"]:not(.editing) .mrow.mblk > :is(.c-p, .c-jn, .c-rm):not(.one):has(.m-edit) { cursor: pointer; }
+  .acard[data-can="1"]:not(.editing) .mrow.mblk > :is(.c-p, .c-jn, .c-rm):not(.one):has(.m-edit):hover { outline: 1px dashed #2f6fb3; outline-offset: -1px; }
   .acard[data-can="1"] .pe-row .pe-read:hover { outline: 1px dashed #2f6fb3; outline-offset: 1px; border-radius: 3px; }
   /* ⚠ 2026-09-28、空の項目も**常に出す**ようにした（baba要望「空欄も未入力で表示してほしい」）。
      以前は .pe-empty を隠していたので、埋め忘れに気づけなかった。
@@ -394,12 +404,16 @@
        そのぶん横幅を取るので、案件項目は1行に1つずつ縦に積む。 */
     .acard.editing .pe-in,
     .pe-row.one .pe-in,
+    .mrow.mblk > .one .m-edit,
     .acard.editing .m-role,
     .acard.editing .m-role2,
     .acard.editing .m-note,
     .acard.editing .m-remark,
     .acard.editing .m-swapin,
     .acard.editing .m-patrol { font-size: 16px; padding: 4px 6px; }
+    /* 備考のマスは20pxほどしか無く打てない＝開いている間だけ、1段下にカードの幅いっぱいで出す（2026-12-25）。 */
+    .mrow.mblk:has(> .c-rm.one) { flex-wrap: wrap; }
+    .mrow.mblk > .c-rm.one { flex: 1 0 100%; }
     .acard.editing .pe-in, .pe-row.one .pe-in { width: 100%; }
     .acard.editing .pe-in.num, .pe-row.one .pe-in.num { width: 72px; }
 
@@ -831,7 +845,16 @@
             @if ($c['category'] === '追加案件')<span class="htag extra">追加案件</span>@endif
             {{-- 巻き取り・ヨミも実施形態の横に出す（2026-11-12 小沼さん）。ヨミは「確定」以外のときだけ（確定が大半で、全部に出すと目立たなくなる）。 --}}
             @if (($c['takeoverTag'] ?? '') !== '')<span class="htag takeover" title="他拠点との巻き取り">{{ $c['takeoverTag'] }}</span>@endif
-            @if (($c['yomi'] ?? '') !== '' && $c['yomi'] !== '確定')<span class="htag yomi" title="ヨミ（受注の見込み）">{{ $c['yomi'] }}</span>@endif
+            {{-- 押すと確度を選び直せる（2026-12-25 小沼さん）。確定は目立たない札で出す＝ここからヨミにも変えられるように。 --}}
+            @php $yomi = $c['yomi'] ?? ''; @endphp
+            @if ($c['canEdit'])
+            <select class="htag fmt-sel yomi-sel {{ in_array($yomi, ['', '確定'], true) ? '' : 'yomi' }}" title="確度＝受注の見込み（選ぶとすぐ保存）" onchange="ecsSheetSaveFormat(this,'yomi')">
+              @if (! in_array($yomi, \App\Support\ProjectYomi::ALL, true))<option value="{{ $yomi }}" selected disabled>{{ $yomi === '' ? '確度未設定' : $yomi }}</option>@endif
+              @foreach (\App\Support\ProjectYomi::ALL as $y)
+                <option value="{{ $y }}" @selected($yomi === $y)>{{ $y === '確定' ? '確度：確定' : $y }}</option>
+              @endforeach
+            </select>
+            @elseif ($yomi !== '' && $yomi !== '確定')<span class="htag yomi" title="ヨミ（受注の見込み）">{{ $c['yomi'] }}</span>@endif
             {{-- 前泊・後泊は見落とすと宿が無い＝赤地に白い字（2026-12-21 🐞 くわえさん「前泊有が見えにくい」→小沼さん「未入力のように赤に白文字」）。 --}}
             {{-- 「無」はいままでどおり目立たせない（ほとんどの案件が「無」＝全部に色が付くと逆に見落とす）。 --}}
             @if ($c['lodging'] === '無')<span class="htag">{{ $c['lodging'] }}</span>
@@ -1009,7 +1032,8 @@
               <span class="c-p">
                 <span class="pos-badge {{ $m['roleCode'] === 'D' ? 'd' : ($m['pos'] === '—' ? 'none' : '') }}">{{ $m['pos'] }}</span>
                 <select class="m-edit m-role" title="役割（選ぶと保存）" onchange="ecsSheetSave(this,'role',this.value)">
-                  <option value="">—</option>
+                  {{-- 決まった役割を空には戻せない（保存側が今の役割を残す決まり）＝選べないようにする。 --}}
+                  <option value="" @disabled($m['roleCode'] !== '')>—</option>
                   @foreach ($roleOptions as $code => $label)
                     <option value="{{ $code }}" {{ $m['roleCode'] === $code ? 'selected' : '' }}>{{ $code }}</option>
                   @endforeach
@@ -1204,12 +1228,20 @@
   // メンバー・枠の保存も「完了」で読み直す目印を付ける（2026-12-03 小沼さん「アサイン表に書いたやつ、更新しないとすぐに反映されない」）。
   // ⚠ 以前は案件の項目だけが目印を付けていて、担当・備考・空き枠に書いたものは「完了」しても古い表示のままだった。
   // 返り値＝保存が終わったら呼ぶ関数（読み直しを待つ数を減らす）。
-  function ecsSheetMarkSaving(row) {
+  // finish(false)＝保存できなかった（書いた文字を残す目印を付ける）／finish(true)＝1マスだけ直しているときは「保存しました」を出す。
+  function ecsSheetMarkSaving(row, inp) {
     var card = row && row.closest('.acard');
     if (card) card.setAttribute('data-dirty', '1');
     ecsSheetPending++;
+    if (inp) inp.ecsUnsaved = false;
     var done = false;
-    return function () { if (!done) { done = true; ecsSheetPending = Math.max(0, ecsSheetPending - 1); } };
+    return function (ok) {
+      if (done) return;
+      done = true;
+      ecsSheetPending = Math.max(0, ecsSheetPending - 1);
+      if (ok === false) { if (inp) inp.ecsUnsaved = true; if (card) card.setAttribute('data-save-err', '1'); }
+      else if (ok && inp && inp.closest('.one') && window.ecsToast) window.ecsToast('保存しました', true);
+    };
   }
   // 変更したメンバーの役割/担当/巡回を assignments に保存する（送ったキーだけ更新）。
   function ecsSheetSave(inp, field, value, dirChecked) {
@@ -1230,7 +1262,7 @@
       return;
     }
     if (field === 'role' || field === 'role2') inp.setAttribute('data-saved', value);   // キャンセルで戻す先
-    var finish = ecsSheetMarkSaving(row);
+    var finish = ecsSheetMarkSaving(row, inp);
     var body = {
       project_id: row.getAttribute('data-project'),
       staff_id: row.getAttribute('data-staff'),
@@ -1244,8 +1276,14 @@
       body: JSON.stringify(body)
     })
       .then(function (r) { return r.json(); })
-      .then(function (res) { finish(); if (!(res && res.ok)) alert('保存に失敗しました。' + (res && res.message ? '\n' + res.message : '')); })
-      .catch(function () { finish(); alert('通信エラーで保存できませんでした。'); });
+      .then(function (res) {
+        finish(!!(res && res.ok));
+        if (!(res && res.ok)) alert('保存に失敗しました。' + (res && res.message ? '\n' + res.message : ''));
+        settle();
+      })
+      .catch(function () { finish(false); alert('通信エラーで保存できませんでした。'); settle(); });
+    // Dの確認の窓で「はい」を押すと、その時点でマスは閉じている＝保存のあとにここから取り直す。
+    function settle() { if (dirChecked) ecsSheetOneSettle(inp.closest('.mrow.mblk > span'), [inp]); }
   }
 
   // 「仮」を押す＝その人を確定にする（2026-12-17 小沼さん）。
@@ -1293,9 +1331,11 @@
   function ecsSheetSaveSlot(inp, field, value) {
     var row = inp.closest('.mrow');
     if (!row) return;
-    var finish = ecsSheetMarkSaving(row);
+    var finish = ecsSheetMarkSaving(row, inp);
+    // ⚠ 前の保存の返事（枠のID）を待ってから送る。待たないと、続けて書いたときに枠が2つできる（2026-12-25）。
+    row.ecsSlotJob = (row.ecsSlotJob || Promise.resolve()).then(function () {
     var slotId = row.getAttribute('data-slot') || null;
-    fetch('/assign-sheet/slot', {
+    return fetch('/assign-sheet/slot', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF, 'Accept': 'application/json' },
       body: JSON.stringify({
@@ -1309,11 +1349,12 @@
     })
       .then(function (r) { return r.json(); })
       .then(function (res) {
-        finish();
-        if (!(res && res.ok)) { alert('保存に失敗しました。' + (res && res.message ? '\n' + res.message : '')); return; }
-        row.setAttribute('data-slot', res.slot_id || '');
+        if (res && res.ok) row.setAttribute('data-slot', res.slot_id || '');
+        finish(!!(res && res.ok));
+        if (!(res && res.ok)) alert('保存に失敗しました。' + (res && res.message ? '\n' + res.message : ''));
       })
-      .catch(function () { finish(); alert('通信エラーで保存できませんでした。'); });
+      .catch(function () { finish(false); alert('通信エラーで保存できませんでした。'); });
+    });
   }
 
   // 空いている行の「＋社員」から社員を入れる（2026-09-28 baba要望）。
@@ -1489,7 +1530,8 @@
   }
 
   // 実施形態を選び直したら保存して読み直す（2026-12-09）＝日付の色・請求書の目安まで新しい形態でそろえる。
-  function ecsSheetSaveFormat(sel) {
+  // field を渡すと確度（yomi）なども同じ動きで保存する（2026-12-25）。
+  function ecsSheetSaveFormat(sel, field) {
     var card = sel.closest('.acard');
     var pid = card && card.getAttribute('data-project');
     if (!pid) return;
@@ -1497,14 +1539,19 @@
     fetch('/assign-sheet/project', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.ECS_CSRF, 'Accept': 'application/json' },
-      body: JSON.stringify({ project_id: pid, field: 'format', value: sel.value })
+      body: JSON.stringify({ project_id: pid, field: field || 'format', value: sel.value })
     })
       .then(function (r) { return r.json(); })
       .then(function (res) {
-        if (!(res && res.ok)) { sel.disabled = false; alert('保存に失敗しました。' + (res && res.message ? '\n' + res.message : '')); return; }
+        if (!(res && res.ok)) { back(); alert('保存に失敗しました。' + (res && res.message ? '\n' + res.message : '')); return; }
         ecsSheetReload(sel);
       })
-      .catch(function () { sel.disabled = false; alert('通信エラーで保存できませんでした。'); });
+      .catch(function () { back(); alert('通信エラーで保存できませんでした。'); });
+    // 保存できなかったら、選ぶ前の表示に戻す（変わったように見せない）。
+    function back() {
+      sel.disabled = false;
+      for (var i = 0; i < sel.options.length; i++) { if (sel.options[i].defaultSelected) sel.selectedIndex = i; }
+    }
   }
 
   // 社員を名前で選ぶ欄（物品担当・2026-11-30）。打った名前を社員IDに直して保存する。
@@ -1693,11 +1740,12 @@
   // 裏で取ってきている間に、別の欄を押して入力を始めていたら差し替えない（打っている途中の文字が消えるため）。
   // 目印（data-dirty）を付けておき、その欄を閉じたとき・「完了」を押したときに取り直す。
   var ecsSheetNeedAll = false;
+  var ECS_ONE = '.pe-row.one, .mrow.mblk > .one';   // いま1か所だけ開いている所（案件の項目の行／メンバー行のマス）
   function ecsSheetTyping(st) {
     var kept = (st && st.editing) || [], hit = false;
     document.querySelectorAll('#sheetRow .acard').forEach(function (c) {
       var changed = c.getAttribute('data-dirty') === '1' && !c.classList.contains('editing');
-      if (!changed && !c.querySelector('.pe-row.one') && !(c.classList.contains('editing') && kept.indexOf(c.getAttribute('data-project')) < 0)) return;
+      if (!changed && !c.querySelector(ECS_ONE) && !(c.classList.contains('editing') && kept.indexOf(c.getAttribute('data-project')) < 0)) return;
       c.setAttribute('data-dirty', '1'); hit = true;
     });
     return hit;
@@ -1719,7 +1767,7 @@
         var box = document.querySelector('.sheet-scroll');
         var sx = box ? box.scrollLeft : 0, sy = box ? box.scrollTop : 0, wy = window.scrollY;
         // 取りに行ったあとに直したものがある＝取ってきた中身は古い。差し替えず、その変更のほうの取り直しに任せる。
-        if (cur.getAttribute('data-dirty') === '1' || cur.querySelector('.pe-row.one') || (cur.classList.contains('editing') && ((st && st.editing) || []).indexOf(pid) < 0)) {
+        if (cur.getAttribute('data-dirty') === '1' || cur.querySelector(ECS_ONE) || (cur.classList.contains('editing') && ((st && st.editing) || []).indexOf(pid) < 0)) {
           cur.setAttribute('data-dirty', '1');
           return;
         }
@@ -1864,23 +1912,27 @@
     row.classList.add('one');
     var pop = row.querySelector('.pe-edit details.pick-pop');
     if (pop) pop.open = true;
-    var f = row.querySelector('.pe-edit .pe-in') || row.querySelector('.pe-edit summary');
+    var f = row.querySelector('.pe-edit .pe-in') || row.querySelector('.pe-edit summary') || row.querySelector('.m-edit');
     if (!f) return;
     f.focus();
     try { if (f.setSelectionRange) f.setSelectionRange(f.value.length, f.value.length); } catch (x) {}   // 末尾から続けて打てるように（数字の欄は対象外）
     if (f.tagName === 'SELECT' && f.showPicker) { try { f.showPicker(); } catch (x) {} }
   }
   function ecsSheetOneClose(row) {
-    var card = row.closest('.acard');
     if (row.contains(document.activeElement)) document.activeElement.blur();   // 打った分をここで保存に回す
-    var inputs = Array.prototype.slice.call(row.querySelectorAll('.pe-in, .pick-list input'));
+    var inputs = Array.prototype.slice.call(row.querySelectorAll('.pe-in, .pick-list input, .m-edit'));
     // 前に保存できなかった欄は、文字を変えていなくてももう一度保存する。
     inputs.forEach(function (f) { if (f.ecsUnsaved) f.dispatchEvent(new Event('change', { bubbles: true })); });
     row.classList.remove('one');
+    ecsSheetOneSettle(row, inputs);
+  }
+  // 閉じたあと：保存が終わるのを待って、できていればカードを取り直す。できていなければ書いた文字を残す。
+  function ecsSheetOneSettle(row, inputs) {
+    var card = row && row.closest('.acard');
     if (!card || card.getAttribute('data-dirty') !== '1') return;
     var tries = 0;
     (function wait() {
-      if (!card.isConnected || card.classList.contains('editing')) return;
+      if (!card.isConnected || card.getAttribute('data-dirty') !== '1' || card.classList.contains('editing')) return;
       if (ecsSheetPending > 0 && tries++ < 100) { setTimeout(wait, 100); return; }
       // 保存できなかったら、書いた文字を黙って消さない。残すか、やめるかを選んでもらう。
       var bad = inputs.filter(function (f) { return f.ecsUnsaved; });
@@ -1889,31 +1941,34 @@
         bad.forEach(function (f) { f.ecsUnsaved = false; });
       }
       // 続けて別の欄を直している間は待つだけ＝その欄を閉じたときに取り直す。
-      if (card.querySelector('.pe-row.one')) return;
+      if (card.querySelector(ECS_ONE)) return;
       ecsSheetReload(card);
     })();
   }
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t.closest) return;
-    document.querySelectorAll('.pe-row.one').forEach(function (row) { if (!row.contains(t)) ecsSheetOneClose(row); });
+    document.querySelectorAll(ECS_ONE).forEach(function (row) { if (!row.contains(t)) ecsSheetOneClose(row); });
     var read = t.closest('.acard[data-can="1"] .pe-row .pe-read');
+    // メンバー・空き行の「P・巡回・備考」のマス（入力欄があるものだけ。派遣の行などは何も起きない）。
+    var cell = read ? null : t.closest('.acard[data-can="1"]:not(.editing) .mrow.mblk > :is(.c-p, .c-jn, .c-rm):not(.one)');
+    if (cell && cell.querySelector('.m-edit')) read = cell;
     if (!read || t.closest('a, button, input, select, textarea, label, [onclick]')) return;
     var sel = window.getSelection ? window.getSelection() : null;
     if (sel && !sel.isCollapsed && read.contains(sel.anchorNode)) return;   // 文字をなぞってコピーしているとき
-    ecsSheetOneOpen(read.closest('.pe-row'));
+    ecsSheetOneOpen(read === cell ? cell : read.closest('.pe-row'));
   }, true);
   document.addEventListener('focusin', function (e) {
-    if (e.target.matches && e.target.matches('.pe-row.one .pe-in')) e.target.ecsPrev = e.target.value;
+    if (e.target.matches && e.target.matches('.pe-row.one .pe-in, .mrow.mblk > .one .m-edit')) e.target.ecsPrev = e.target.value;
   });
   document.addEventListener('keydown', function (e) {
-    var row = e.target.closest ? e.target.closest('.pe-row.one') : null;
+    var row = e.target.closest ? e.target.closest(ECS_ONE) : null;
     if (!row || e.isComposing || e.keyCode === 229) return;   // 日本語の変換を決める Enter では閉じない
     if (e.key === 'Escape') {
-      if (e.target.matches('.pe-in') && e.target.ecsPrev !== undefined) e.target.value = e.target.ecsPrev;
-      row.querySelectorAll('.pe-in, .pick-list input').forEach(function (f) { f.ecsUnsaved = false; });   // やめる＝保存し直さない
+      if (e.target.matches('.pe-in, .m-edit') && e.target.ecsPrev !== undefined) e.target.value = e.target.ecsPrev;
+      row.querySelectorAll('.pe-in, .pick-list input, .m-edit').forEach(function (f) { f.ecsUnsaved = false; });   // やめる＝保存し直さない
       ecsSheetOneClose(row);
-    } else if (e.key === 'Enter' && e.target.matches('input.pe-in')) {
+    } else if (e.key === 'Enter' && e.target.matches('input.pe-in, input.m-edit')) {
       e.preventDefault();
       ecsSheetOneClose(row);
     } else if (e.key === 'Tab') {
